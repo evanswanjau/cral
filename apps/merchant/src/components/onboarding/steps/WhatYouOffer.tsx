@@ -2,12 +2,15 @@ import { useState, type CSSProperties } from "react";
 import { netFromGross } from "@cral/types";
 import { CheckSquare } from "@phosphor-icons/react/dist/ssr/CheckSquare";
 import { Square } from "@phosphor-icons/react/dist/ssr/Square";
+import { Gear } from "@phosphor-icons/react/dist/ssr/Gear";
+import { Wrench } from "@phosphor-icons/react/dist/ssr/Wrench";
+import { Tag } from "@phosphor-icons/react/dist/ssr/Tag";
 import { O } from "../styles.js";
 import { PrimaryButton } from "../primitives.js";
 import { whatsappLink } from "../../../lib/support.js";
-import { COMING_SUPPLIERS, SUPPLIERS, SUPPLIER_TYPES } from "../../../lib/supplier-types.js";
+import { COMING_SUPPLIERS, SUPPLIERS, type SupplierType } from "../../../lib/supplier-types.js";
 import { SUPPLIER_ICONS } from "../../landing/SupplierDoors.js";
-import { type Offer } from "../../../lib/onboarding-offer.js";
+import { OFFER_ORDER, isNoFleetOffer, isPremisesOffer, type Offer } from "../../../lib/onboarding-offer.js";
 
 /**
  * Onboarding step 1, "What do you offer?". Replaces the old Welcome step
@@ -24,7 +27,19 @@ const OPTION_COPY: Record<Offer, { title: string; body: string }> = {
   trucks: { title: "Trucks", body: "By trip, day, km or tonne, or quote each job" },
   machinery: { title: "Machinery", body: "Excavators, loaders, rollers and other plant" },
   drivers: { title: "Driving", body: "You, or drivers who work for you" },
+  garage: { title: "Garage services", body: "Servicing and repairs at your own premises" },
+  parts: { title: "Spare parts", body: "Parts from your own shop, delivered or fitted" },
+  selling: { title: "Cars for sale", body: "List cars you are selling. Free to list" },
 };
+
+const OFFER_ICONS = { ...SUPPLIER_ICONS, garage: Wrench, parts: Gear, selling: Tag };
+
+/**
+ * Not open to join yet (garages left this list in GS4, parts dealers in PT2).
+ * Car sellers are pickable here from CS1 ("Cars for sale"); the public
+ * landing keeps them as coming until their join page exists.
+ */
+const STILL_COMING: readonly string[] = COMING_SUPPLIERS.filter((c) => c !== "Car sellers");
 
 const ASK_URL = whatsappLink("Hi CRAL, a question about joining");
 
@@ -68,10 +83,10 @@ export function WhatYouOffer({
         <p style={O.stepLede}>Pick all that apply. You can add more later.</p>
 
         <div role="group" aria-label="What you offer" style={S.list}>
-          {SUPPLIER_TYPES.map((t) => {
+          {OFFER_ORDER.map((t) => {
             const on = offers.includes(t);
             const isLocked = locked.has(t);
-            const Icon = SUPPLIER_ICONS[t];
+            const Icon = OFFER_ICONS[t];
             return (
               <button
                 key={t}
@@ -97,17 +112,19 @@ export function WhatYouOffer({
           })}
         </div>
 
+        {STILL_COMING.length > 0 && (
         <div style={S.coming}>
           <div style={O.panelGroupLabel}>COMING TO CRAL</div>
           <p style={S.comingBody}>
             Not open to join yet. Each one appears here when it opens.
           </p>
           <div style={O.docPillRow}>
-            {COMING_SUPPLIERS.map((c) => (
+            {STILL_COMING.map((c) => (
               <span key={c} style={{ ...O.docPill, color: "#838C9B" }}>{c}</span>
             ))}
           </div>
         </div>
+        )}
 
         {showError && <div style={O.fieldError}>Pick at least one to continue.</div>}
 
@@ -130,7 +147,11 @@ export function WhatYouOffer({
       </div>
 
       <div style={O.rightCol}>
-        <EarningsExample offer={offers[0] ?? "cars"} />
+        {(() => {
+          const first = offers.find((o): o is SupplierType => !isNoFleetOffer(o));
+          if (first || offers.length === 0) return <EarningsExample offer={first ?? "cars"} />;
+          return offers.some(isPremisesOffer) ? <GarageExample /> : <SellingExample />;
+        })()}
         <HaveReady offers={offers} />
       </div>
     </div>
@@ -138,7 +159,7 @@ export function WhatYouOffer({
 }
 
 /** One worked example in the first picked offer's own unit, as take-home after CRAL's service fee. */
-function EarningsExample({ offer }: { offer: Offer }): JSX.Element {
+function EarningsExample({ offer }: { offer: SupplierType }): JSX.Element {
   const supplier = SUPPLIERS[offer];
   const unit = supplier.units[0];
   const gross = unit.exampleRate * unit.qtyDefault;
@@ -168,8 +189,54 @@ function EarningsExample({ offer }: { offer: Offer }): JSX.Element {
   );
 }
 
+/**
+ * Garage services alone: jobs are quoted one by one, so there is no honest
+ * monthly figure to show. How it works instead.
+ */
+function GarageExample(): JSX.Element {
+  return (
+    <div style={O.darkCard}>
+      <div style={O.darkEyebrow}>
+        <span style={O.skewRuleDark} />
+        <span style={O.darkEyebrowText}>HOW GARAGE JOBS AND PARTS ORDERS WORK</span>
+      </div>
+      <p style={O.darkBody}>
+        Customers describe what their car needs, or the part they want for it, and you send an itemised price. They
+        pay CRAL when they accept, so the money is there before you start or hand over the part. You&rsquo;re paid
+        after they confirm the job is done or that it&rsquo;s the right part, after CRAL&rsquo;s service fee. Someone
+        from CRAL visits your premises first.
+      </p>
+      <div style={O.darkChipRow}>
+        <span style={O.darkChip}>M-PESA OR BANK PAYOUT</span>
+        <span style={O.darkChip}>YOU SET THE PRICE</span>
+      </div>
+    </div>
+  );
+}
+
+/** Selling cars alone: classifieds, so there is no earnings figure. How it works instead (Phase 6 CS1). */
+function SellingExample(): JSX.Element {
+  return (
+    <div style={O.darkCard}>
+      <div style={O.darkEyebrow}>
+        <span style={O.skewRuleDark} />
+        <span style={O.darkEyebrowText}>HOW SELLING A CAR WORKS</span>
+      </div>
+      <p style={O.darkBody}>
+        You list the car with photos and the logbook. CRAL checks the listing against the logbook before it goes up.
+        Buyers contact you through CRAL, and you and the buyer agree the price and pay each other directly. CRAL takes
+        no cut of the sale.
+      </p>
+      <div style={O.darkChipRow}>
+        <span style={O.darkChip}>FREE TO LIST</span>
+        <span style={O.darkChip}>YOU SET THE PRICE</span>
+      </div>
+    </div>
+  );
+}
+
 function HaveReady({ offers }: { offers: Offer[] }): JSX.Element {
-  const vehicleOffers = offers.filter((o) => o !== "drivers");
+  const vehicleOffers = offers.filter((o) => o !== "drivers" && !isNoFleetOffer(o));
   const vehicleLabel =
     vehicleOffers.length === 1 && vehicleOffers[0] === "trucks"
       ? "FOR EACH TRUCK"
@@ -187,6 +254,18 @@ function HaveReady({ offers }: { offers: Offer[] }): JSX.Element {
             <span style={O.docPill}>KRA PIN certificate</span>
           </div>
         </div>
+        {offers.some(isPremisesOffer) && (
+          <div>
+            <div style={O.panelGroupLabel}>
+              {offers.includes("garage") ? "FOR EACH GARAGE" : "FOR EACH PARTS SHOP"} · AFTER YOU SUBMIT
+            </div>
+            <div style={O.docPillRow}>
+              <span style={O.docPill}>Address</span>
+              <span style={O.docPill}>Opening hours</span>
+              <span style={O.docPill}>2 or more photos</span>
+            </div>
+          </div>
+        )}
         {(vehicleOffers.length > 0 || offers.length === 0) && (
           <div>
             <div style={O.panelGroupLabel}>{vehicleLabel}</div>
@@ -194,6 +273,15 @@ function HaveReady({ offers }: { offers: Offer[] }): JSX.Element {
               <span style={O.docPill}>Logbook</span>
               <span style={O.docPill}>Comprehensive insurance</span>
               <span style={O.docPill}>Tracker certificate</span>
+            </div>
+          </div>
+        )}
+        {offers.includes("selling") && (
+          <div>
+            <div style={O.panelGroupLabel}>FOR EACH CAR FOR SALE · AFTER YOU SUBMIT</div>
+            <div style={O.docPillRow}>
+              <span style={O.docPill}>Logbook</span>
+              <span style={O.docPill}>4 or more photos</span>
             </div>
           </div>
         )}

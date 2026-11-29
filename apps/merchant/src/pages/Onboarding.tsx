@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { O } from "../components/onboarding/styles.js";
 import { ErrorBanner } from "../components/onboarding/primitives.js";
 import { getMe, logout } from "../lib/auth-api.js";
+import { ApiClientError } from "../lib/api.js";
 import { endAssist, fetchAssistInfo, isAssistSession } from "../lib/assist.js";
 import { AssistBanner } from "../components/onboarding/AssistBanner.js";
 import { setSession } from "../lib/auth.js";
@@ -17,6 +18,8 @@ import {
 } from "../lib/onboarding-draft.js";
 import { WhatYouOffer } from "../components/onboarding/steps/WhatYouOffer.js";
 import { Drivers } from "../components/onboarding/steps/Drivers.js";
+import { Premises } from "../components/onboarding/steps/Premises.js";
+import { Selling } from "../components/onboarding/steps/Selling.js";
 import { YourDetails } from "../components/onboarding/steps/YourDetails.js";
 import { Vehicles } from "../components/onboarding/steps/Vehicles.js";
 import { Documents } from "../components/onboarding/steps/Documents.js";
@@ -29,6 +32,8 @@ import {
   fleetKind,
   initialOffers,
   isDriversOnlyChoice,
+  isGarageOnlyChoice,
+  isSellsOnlyChoice,
   lockedOffers,
   rememberPickedOffers,
   type Offer,
@@ -67,7 +72,8 @@ export function Onboarding(): JSX.Element {
   const [draft, setDraft] = useState<OnboardingDraft | null>(null);
   const [saved, setSaved] = useState(false);
   // What the merchant offers: derived from the draft, never stored
-  // server-side (only Driving alone becomes `drivers_only`).
+  // server-side (only Driving alone becomes `drivers_only`, and Garage
+  // services alone `garage_only`).
   const [offers, setOffers] = useState<Offer[]>([]);
   const fleet = draft ? fleetKind(draft, offers) : "vehicles";
   const STEPS = stepsFor(FLEET_WORDS[fleet].step);
@@ -188,11 +194,13 @@ export function Onboarding(): JSX.Element {
     rememberPickedOffers(next);
   }
 
-  /** Leaving step 1: Driving alone (and no vehicle yet) is the one choice the server hears about. */
+  /** Leaving step 1: Driving alone or Garage services alone (and no vehicle yet) are the choices the server hears about. */
   function continueFromOffer() {
     if (!draft) return;
     const driversOnly = isDriversOnlyChoice(offers) && draft.vehicles.length === 0;
-    goStep(2, { driversOnly });
+    const garageOnly = isGarageOnlyChoice(offers) && draft.vehicles.length === 0;
+    const sellsOnly = isSellsOnlyChoice(offers) && draft.vehicles.length === 0;
+    goStep(2, { driversOnly, garageOnly, sellsOnly });
   }
 
   const [submitting, setSubmitting] = useState(false);
@@ -217,10 +225,29 @@ export function Onboarding(): JSX.Element {
         navigate("/drivers/new", { replace: true });
         return;
       }
+      if (next.sellsOnly && !next.garageOnly && next.vehicles.length === 0) {
+        // Selling cars only: straight on to listing the first car (Phase 6 CS1).
+        queryClient.setQueryData(["onboarding"], next);
+        navigate("/sales/new", { replace: true });
+        return;
+      }
+      if (next.garageOnly && next.vehicles.length === 0) {
+        // Garage services or spare parts only: straight on to adding the premises.
+        queryClient.setQueryData(["onboarding"], next);
+        const partsOnly = offers.includes("parts") && !offers.includes("garage");
+        navigate(partsOnly ? "/premises/new?kind=parts" : "/premises/new", { replace: true });
+        return;
+      }
       window.scrollTo({ top: 0 });
     } catch (err) {
       // The wizard's own client-side gates should normally prevent this - 
       // this is the honest backstop when the server disagrees.
+      if (err instanceof ApiClientError && err.code === "email_not_verified") {
+        // PR H6: Review's "Verify your email" card is the step, not a banner.
+        setDraft((d) => (d ? { ...d, emailVerified: false } : d));
+        window.scrollTo({ top: 0 });
+        return;
+      }
       setSubmitError(err instanceof Error ? err.message : "Couldn't submit. Please try again.");
     } finally {
       setSubmitting(false);
@@ -338,6 +365,10 @@ export function Onboarding(): JSX.Element {
           <YourDetails draft={draft} onChange={patch} onBack={() => goStep(1)} onContinue={() => goStep(3)} />
         ) : draft.step === 3 && fleet === "drivers" ? (
           <Drivers onBack={() => goStep(2)} onContinue={() => goStep(4)} />
+        ) : draft.step === 3 && fleet === "sales" ? (
+          <Selling onBack={() => goStep(2)} onContinue={() => goStep(4)} />
+        ) : draft.step === 3 && fleet === "premises" ? (
+          <Premises onBack={() => goStep(2)} onContinue={() => goStep(4)} />
         ) : draft.step === 3 ? (
           <Vehicles
             draft={draft}

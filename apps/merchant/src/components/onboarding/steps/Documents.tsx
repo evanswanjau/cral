@@ -200,7 +200,7 @@ export function Documents({
   onContinue,
 }: {
   draft: OnboardingDraft;
-  /** "drivers" = Driving only: no vehicle documents; drivers' papers come in the portal. */
+  /** "drivers" = Driving only: no vehicle documents; drivers' papers come in the portal. "premises" = garage services only, the same. */
   fleet: FleetKind;
   onChange: (patch: Partial<OnboardingDraft>) => void;
   onBack: () => void;
@@ -252,7 +252,15 @@ export function Documents({
       <div style={O.stepEyebrow}>STEP 4 OF 5</div>
       <h1 style={O.h1Step}>Documents</h1>
       <p style={{ ...O.stepLede, marginBottom: 20 }}>
-        {fleet === "drivers"
+        {fleet === "premises"
+          ? isCompany
+            ? "Company papers, then the contact person's ID. Your premises come after you submit."
+            : "Your own papers. Your premises come after you submit."
+          : fleet === "sales"
+          ? isCompany
+            ? "Company papers, then the contact person's ID. Each car's logbook comes with its listing, after you submit."
+            : "Your own papers. Each car's logbook comes with its listing, after you submit."
+          : fleet === "drivers"
           ? isCompany
             ? "Company papers, then the contact person's ID. Each driver's papers come when you add them, after you submit."
             : "Your own papers. Each driver's papers come when you add them, after you submit."
@@ -383,7 +391,13 @@ export function Documents({
 
             <DocRow
               title="Logbook"
-              body="All pages showing owner and chassis number"
+              body={
+                // A machine often has no logbook plate (decision 4): its
+                // ownership papers carry the serial number instead (PR H6).
+                v.type === "machinery" && v.registrationKind === "serial"
+                  ? "Or the purchase or import papers showing the owner and serial number"
+                  : "All pages showing owner and chassis number"
+              }
               doc={v.docs.logbook}
               onChange={(doc) => setDocs({ logbook: doc })}
               kind="logbook"
@@ -402,7 +416,7 @@ export function Documents({
               expiryExpired={Boolean(v.docs.comprehensiveInsurance) && isExpiredIso(v.insuranceExpiry)}
             />
             <DocRow
-              title="Car tracker certificate"
+              title="Tracker certificate"
               body="From your tracking provider"
               doc={v.docs.trackerCertificate}
               onChange={(doc) => setDocs({ trackerCertificate: doc })}

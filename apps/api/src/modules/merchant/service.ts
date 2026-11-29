@@ -18,7 +18,7 @@ import {
   emailParagraph,
 } from "../../lib/email-templates.js";
 import { createStorageAdapter } from "../../adapters/storage/index.js";
-import { truckColumns } from "../vehicles/categories.js";
+import { assertMachineDetails, machineColumns, truckColumns } from "../vehicles/categories.js";
 import type {
   DocumentKind,
   DocumentRow,
@@ -80,7 +80,10 @@ const VEHICLE_DOC_KINDS: DocumentKind[] = [
   "tracker_certificate",
 ];
 const OWNER_DOC_KINDS: DocumentKind[] = ["national_id", "kra_pin"];
-const MAX_VEHICLE_PHOTOS = 3;
+// At least 3 photos to submit, up to 8 kept (F28 of the product review:
+// "at least 3", not "exactly 3" - PR H6 of docs/plans/hire-that-works.md).
+const MIN_VEHICLE_PHOTOS = 3;
+const MAX_VEHICLE_PHOTOS = 8;
 
 // Built lazily, not at module load, so importing this module (which every
 // test file does transitively via app.ts) doesn't require a working
@@ -177,6 +180,7 @@ export async function getOnboardingState(
   return {
     ...serializeState(merchant, vehicles, documents, user?.phone ?? null, Boolean(user?.phone_verified)),
     account_email: (user?.email as string | undefined) ?? "",
+    email_verified: Boolean(user?.email_verified),
     assist: current,
     assists: await assistHistory(userId),
   };
@@ -228,6 +232,8 @@ function serializeState(
     terms_accepted: merchant.merchant_terms_accepted_version !== null,
     owner_docs: ownerDocs,
     drivers_only: merchant.drivers_only,
+    garage_only: merchant.garage_only,
+    sells_only: merchant.sells_only,
     vehicles: vehicles.map((v) => serializeVehicle(v, documents)),
     submitted: merchant.onboarding_submitted,
     last_activity_at: merchant.last_activity_at.toISOString(),
@@ -243,11 +249,14 @@ function serializeVehicle(vehicle: VehicleRow, documents: DocumentRow[]) {
     model: vehicle.model,
     year: vehicle.year,
     registration: vehicle.registration,
+    registration_kind: vehicle.registration_kind,
+    seats: vehicle.seats,
     transmission: vehicle.transmission,
     fuel: vehicle.fuel,
     colour: vehicle.colour,
     truck_type: vehicle.truck_type,
     payload_kg: vehicle.payload_kg,
+    machine_type: vehicle.machine_type,
     county: vehicle.county,
     pickup_address: vehicle.pickup_address,
     daily_rate: String(Math.round(vehicle.daily_rate_amount / 100)),
@@ -817,11 +826,16 @@ function toDailyRateCents(value: string | undefined): number | undefined {
 /**
  * `category` is the type the vehicle will have after this write - the
  * input's own `type` if it sends one, else the row's. A non-truck never
- * keeps truck fields (`truckColumns`).
+ * keeps truck fields (`truckColumns`), and a non-machine keeps no machine
+ * type or serial number (`machineColumns`).
  */
 function vehicleUpdateFromInput(input: VehicleInput, category: string | undefined) {
-  const { daily_rate, truck_type, payload_kg, ...rest } = input;
-  const update: Record<string, unknown> = { ...rest, ...truckColumns(category, { truck_type, payload_kg }) };
+  const { daily_rate, truck_type, payload_kg, machine_type, registration_kind, ...rest } = input;
+  const update: Record<string, unknown> = {
+    ...rest,
+    ...truckColumns(category, { truck_type, payload_kg }),
+    ...machineColumns(category, { machine_type, registration_kind }),
+  };
   const cents = toDailyRateCents(daily_rate);
   if (cents !== undefined) update.daily_rate_amount = cents;
   return update;
@@ -914,7 +928,7 @@ async function assertPhotoSlotAvailable(conn: Knex | Knex.Transaction, vehicleId
       status: 422,
       type: "validation_error",
       code: "too_many_photos",
-      message: `Only ${MAX_VEHICLE_PHOTOS} photos are allowed per vehicle.`,
+      message: `Up to ${MAX_VEHICLE_PHOTOS} photos per vehicle. Remove one to add another.`,
     });
   }
 }
@@ -1139,6 +1153,18 @@ async function assertCompleteForSubmission(userId: string): Promise<{
     });
   }
 
+  // Nobody goes live on an address nobody has proved they read (PR H6).
+  // Its own code so the wizard can show the "Verify your email" step.
+  if (!user?.email_verified) {
+    throw new ApiError({
+      status: 422,
+      type: "validation_error",
+      code: "email_not_verified",
+      message: "Verify your email before submitting. We'll send a code to your sign-in address.",
+      field: "email",
+    });
+  }
+
   // Mirrors YourDetails.tsx's requiredFilled exactly.
   if (!merchant.first_name?.trim()) fail("First name is required.");
   if (!merchant.surname?.trim()) fail("Surname is required.");
@@ -1168,12 +1194,21 @@ async function assertCompleteForSubmission(userId: string): Promise<{
 
   // Someone with no car lists drivers from the portal instead (owner's
   // call, 2026-10-18 - docs/plans/drivers.md).
-  if (vehicles.length === 0 && !merchant.drivers_only) fail("Add at least one vehicle.");
+  // A garage-only merchant adds premises from the portal (Phase 4 GS1 -
+  // docs/decisions/garage.md).
+  if (vehicles.length === 0 && !merchant.drivers_only && !merchant.garage_only && !merchant.sells_only) fail("Add at least one vehicle.");
 
   for (const v of vehicles) {
     if (!v.county?.trim()) fail(`${v.registration || "A vehicle"} is missing its county.`);
     if (v.type === "truck" && (!v.truck_type || !v.payload_kg)) {
       fail(`${v.registration || "A truck"} needs its truck type and how much it carries.`);
+    }
+    // A machine without a type can't be filtered for (decision 4); same
+    // code as `submitVehicle` so the client reads one error either way.
+    assertMachineDetails(v);
+    const photoCount = documents.filter((d) => d.vehicle_id === v.id && d.kind === "vehicle_photo").length;
+    if (photoCount < MIN_VEHICLE_PHOTOS) {
+      fail(`${v.registration || "A vehicle"} needs at least ${MIN_VEHICLE_PHOTOS} photos.`);
     }
     for (const kind of VEHICLE_DOC_KINDS) {
       if (!documents.some((d) => d.vehicle_id === v.id && d.kind === kind)) {

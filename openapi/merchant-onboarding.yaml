@@ -160,7 +160,8 @@ paths:
         `tracker_certificate`, `vehicle_photo`) and forbidden for owner
         kinds (`national_id`, `kra_pin`). Every kind except `vehicle_photo`
         is single-slot — a second upload replaces the first. `vehicle_photo`
-        allows up to 3 per vehicle; a 4th is rejected with 422.
+        allows up to 8 per vehicle (at least 3 are needed to submit); a 9th
+        is rejected with 422 `too_many_photos`.
       requestBody:
         required: true
         content:
@@ -250,10 +251,12 @@ paths:
       summary: Submit the draft for review
       operationId: submitOnboarding
       description: >
-        Validates completeness server-side (owner details, payout, at least
-        one vehicle with all three vehicle documents and a non-expired
-        insurance-expiry date if comprehensive insurance is attached, both
-        owner documents, and merchant terms accepted) — the same rules the
+        Validates completeness server-side (a verified sign-in email first,
+        then owner details, payout, at least
+        one vehicle with at least 3 photos, all three vehicle documents and a non-expired
+        insurance-expiry date if comprehensive insurance is attached, a
+        truck type and capacity for every truck, a machine type for every
+        machine, both owner documents, and merchant terms accepted) — the same rules the
         wizard already enforces client-side, re-checked here as the honest
         backstop. On success, flips `onboarding_submitted` and writes an
         audit row in the same transaction.
@@ -264,7 +267,11 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/OnboardingState" }
         "422":
-          description: Incomplete — `message` names the first missing thing
+          description: >
+            Incomplete — `message` names the first missing thing. Code
+            `email_not_verified` (field `email`) when the sign-in email has
+            not been confirmed: the client shows its "Verify your email"
+            step. Otherwise code `incomplete_onboarding`.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
@@ -325,7 +332,25 @@ components:
         make: { type: string }
         model: { type: string }
         year: { type: string }
-        registration: { type: string }
+        registration:
+          type: string
+          description: >
+            The number plate, or for a machine with `registration_kind:
+            serial`, its serial number. Unique across CRAL either way.
+        registration_kind:
+          type: string
+          enum: [plate, serial]
+          default: plate
+          description: >
+            `serial` is allowed only for machinery that carries no plate
+            (owner's call, 2026-11-26); any other category stores `plate`.
+        seats:
+          type: integer
+          minimum: 1
+          maximum: 70
+          description: >
+            Seats, asked for a sedan, SUV or van. Defaults to 5 when never
+            sent. Renters filter cars on it.
         transmission: { type: string, enum: [Automatic, Manual] }
         fuel: { type: string, enum: [Petrol, Diesel, Hybrid, Electric] }
         colour: { type: string }
@@ -342,6 +367,14 @@ components:
           minimum: 1
           maximum: 100000
           description: How much the truck carries, in kilograms. Same rules as `truck_type`.
+        machine_type:
+          type: string
+          nullable: true
+          enum: [excavator, backhoe_loader, wheel_loader, skid_steer, bulldozer, grader, roller, forklift, telehandler, mobile_crane, concrete_mixer, other]
+          description: >
+            Only kept when `type` is `machinery`; any other category stores
+            null. Required at submission for a machine (PR H1 of
+            `docs/plans/hire-that-works.md`).
         county: { type: string, description: "Kenyan county the vehicle is based in — required at submission" }
         pickup_address: { type: string }
         daily_rate: { type: string, description: "KES, whole shillings, as a numeric string. Always the gross/list price the hirer pays, even when rate_mode is 'net'." }
@@ -408,6 +441,12 @@ components:
         drivers_only:
           type: boolean
           description: No car - this merchant only lists drivers, so submission needs no vehicle (docs/plans/drivers.md).
+        garage_only:
+          type: boolean
+          description: No vehicle - this merchant signed up for garage services only, so submission needs no vehicle; premises are added in the portal (docs/decisions/garage.md).
+        sells_only:
+          type: boolean
+          description: No vehicle - this merchant signed up to sell cars only, so submission needs no vehicle; sale listings are added in the portal (docs/decisions/car-sales.md).
 
     OnboardingState:
       type: object
@@ -445,6 +484,12 @@ components:
         drivers_only:
           type: boolean
           description: No car - this merchant only lists drivers, so submission needs no vehicle (docs/plans/drivers.md).
+        garage_only:
+          type: boolean
+          description: No vehicle - this merchant signed up for garage services only, so submission needs no vehicle; premises are added in the portal (docs/decisions/garage.md).
+        sells_only:
+          type: boolean
+          description: No vehicle - this merchant signed up to sell cars only, so submission needs no vehicle; sale listings are added in the portal (docs/decisions/car-sales.md).
         owner_docs:
           # "Your documents" = national_id + kra_pin (individual and the
           # contact person of a company). certificate_of_incorporation +
@@ -465,6 +510,14 @@ components:
         account_email:
           type: string
           description: The account's sign-in email, for the wizard's read-only email field (an assist token can't call `/me`).
+        email_verified:
+          type: boolean
+          description: >
+            Whether the sign-in email has passed its code check (PR H6).
+            Required before submit; while false the review step shows a
+            "Verify your email" card that sends a code with
+            `POST /auth/otp/request` (`purpose: signup`) and checks it with
+            `POST /auth/otp/verify` (identity.yaml).
         assist:
           type: object
           nullable: true

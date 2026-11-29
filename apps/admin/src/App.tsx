@@ -7,6 +7,11 @@ import { Queue } from "./pages/vehicles/Queue.js";
 import { Case } from "./pages/vehicles/Case.js";
 import { Queue as DriversQueue } from "./pages/drivers/Queue.js";
 import { Case as DriverCase } from "./pages/drivers/Case.js";
+import { Queue as OutletsQueue } from "./pages/outlets/Queue.js";
+import { Case as OutletCase } from "./pages/outlets/Case.js";
+import { Queue as SalesQueue } from "./pages/sales/Queue.js";
+import { Case as SaleCase } from "./pages/sales/Case.js";
+import { Reports as SaleReports } from "./pages/sales/Reports.js";
 import { Merchants } from "./pages/Merchants.js";
 import { MerchantFile } from "./pages/MerchantFile.js";
 import { Renters } from "./pages/Renters.js";
@@ -17,6 +22,8 @@ import { Settings } from "./pages/Settings.js";
 import { Communications } from "./pages/Communications.js";
 import { Queue as ServicesQueue } from "./pages/services/Queue.js";
 import { Case as ServiceCase } from "./pages/services/Case.js";
+import { Queue as GarageOrdersQueue } from "./pages/garage-orders/Queue.js";
+import { Case as GarageOrderCase } from "./pages/garage-orders/Case.js";
 import { Queue as PayoutsQueue } from "./pages/payouts/Queue.js";
 import { Run as PayoutRun } from "./pages/payouts/Run.js";
 import { MyMerchants } from "./pages/agents/MyMerchants.js";
@@ -47,6 +54,11 @@ const router = createBrowserRouter([
           { path: "vehicles/:vehicleId", element: <Case /> },
           { path: "drivers", element: <DriversQueue /> },
           { path: "drivers/:driverId", element: <DriverCase /> },
+          { path: "outlets", element: <OutletsQueue /> },
+          { path: "outlets/:outletId", element: <OutletCase /> },
+          { path: "sales", element: <SalesQueue /> },
+          { path: "sales/reports", element: <SaleReports /> },
+          { path: "sales/:listingId", element: <SaleCase /> },
           { path: "merchants", element: <Merchants /> },
           { path: "merchants/:merchantId", element: <MerchantFile /> },
           { path: "renters", element: <Renters /> },
@@ -55,6 +67,8 @@ const router = createBrowserRouter([
           { path: "bookings/:id", element: <BookingDetail /> },
           { path: "services", element: <ServicesQueue /> },
           { path: "services/:id", element: <ServiceCase /> },
+          { path: "garage-orders", element: <GarageOrdersQueue /> },
+          { path: "garage-orders/:id", element: <GarageOrderCase /> },
           { path: "payouts", element: <PayoutsQueue /> },
           { path: "payouts/:id", element: <PayoutRun /> },
           // A sales agent's whole console (`AppLayout` keeps them here).

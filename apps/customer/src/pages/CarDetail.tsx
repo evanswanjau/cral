@@ -5,7 +5,7 @@ import { getCatalogVehicle, photoSrc, formatMoney } from "../lib/catalog-api.js"
 import { PlateBadge } from "../components/site/PlateBadge.js";
 import { Rating, Stars } from "../components/site/Rating.js";
 import { SpecIcon, type SpecIconName } from "../components/site/SpecIcon.js";
-import { formatPayload, isCarCategory, listingBase, specLine, truckTypeLabel, vehicleNoun, VEHICLE_CATEGORY_LABEL } from "../lib/vehicle-categories.js";
+import { crewNote, formatPayload, isCarCategory, listingBase, specLine, truckTypeLabel, vehicleNoun, VEHICLE_CATEGORY_LABEL } from "../lib/vehicle-categories.js";
 import { HIRING_UNIT_LABEL, unitRate } from "../lib/hiring-units.js";
 import { CarRequestPanel } from "../components/cars/CarRequestPanel.js";
 import { TruckRequestPanel } from "../components/subsite/TruckRequestPanel.js";
@@ -39,14 +39,15 @@ export function CarDetail(): JSX.Element {
    * state, so that case falls back to the unfiltered search rather than
    * `history.back()`, which would leave the site.
    */
-  // `/trucks/:id` (UI2a) and `/machinery/:id` (UI2b) render this page too,
-  // each going back to its own sub-site's search.
+  // `/trucks/:id` (UI2a) and `/machinery/:id` (UI2b) render this page too.
   const path = location.pathname;
   const base = path.startsWith("/trucks/") ? "/trucks" : path.startsWith("/machinery/") ? "/machinery" : "/cars";
-  const state = location.state as { browseSearch?: string; truckSearch?: string; machinerySearch?: string } | null;
-  const backSearch = (base === "/trucks" ? state?.truckSearch : base === "/machinery" ? state?.machinerySearch : state?.browseSearch) ?? "";
-  const backBase = `${base}/search`;
-  const backTo = backSearch ? `${backBase}?${backSearch}` : backBase;
+  // Back to the `/hire` list it was opened from (PR H4), or that type's list.
+  const state = location.state as { hireSearch?: string } | null;
+  const backTo =
+    state?.hireSearch !== undefined
+      ? `/hire${state.hireSearch ? `?${state.hireSearch}` : ""}`
+      : `/hire?type=${base.slice(1)}`;
   const navigate = useNavigate();
   const { data: car, isLoading, isError } = useQuery({
     queryKey: ["catalog", "vehicle", id],
@@ -324,8 +325,7 @@ export function CarDetail(): JSX.Element {
                * find the car described differently on the next screen.
                */}
               <span style={{ font: "400 14px/1.4 'Instrument Sans',sans-serif", color: "#5A6373" }}>
-                {specLine(car)}
-                {car.chauffeured ? " · With driver" : isCar ? " · Self-drive" : ""}
+                {[specLine(car), crewNote(car)].filter(Boolean).join(" · ")}
               </span>
               <span style={{ width: 4, height: 4, borderRadius: 999, background: "#CDD2DA" }} />
               {/*
@@ -508,7 +508,7 @@ export function CarDetail(): JSX.Element {
                     }}
                   >
                     <span>
-                      {car.owner.listed_count} car{car.owner.listed_count === 1 ? "" : "s"} listed
+                      {car.owner.listed_count} listing{car.owner.listed_count === 1 ? "" : "s"}
                     </span>
                     <span style={{ width: 4, height: 4, borderRadius: 999, background: "#CDD2DA" }} />
                     {/* The owner's score across every car they list - a

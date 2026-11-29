@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import type { AdminRole } from "../../lib/auth-api.js";
+import { fetchRenters } from "../../lib/renters-api.js";
 import { C } from "./styles.js";
 
 /**
@@ -41,10 +43,14 @@ const ITEMS: Item[] = [
   { kind: "leaf", to: "/", label: "Dashboard", roles: ["admin_reviewer", "admin_finance", "admin_support"], built: false },
   { kind: "leaf", to: "/vehicles", label: "Vehicles", roles: ["admin_reviewer"], built: true },
   { kind: "leaf", to: "/drivers", label: "Drivers", roles: ["admin_reviewer"], built: true },
+  { kind: "leaf", to: "/outlets", label: "Outlets", roles: ["admin_reviewer"], built: true },
+  { kind: "leaf", to: "/sales", label: "Car sales", roles: ["admin_reviewer"], built: true },
   { kind: "leaf", to: "/merchants", label: "Merchants", roles: ["admin_reviewer", "admin_support"], built: true },
   { kind: "leaf", to: "/renters", label: "Renters", roles: ["admin_reviewer"], built: true },
   { kind: "leaf", to: "/bookings", label: "Bookings", roles: ["admin_support"], built: true },
   { kind: "leaf", to: "/services", label: "Services", roles: ["admin_support", "admin_reviewer"], built: true },
+  // Phase 4 GS4: the roles `/admin/garage-orders` allows.
+  { kind: "leaf", to: "/garage-orders", label: "Garage jobs and parts", roles: ["admin_support", "admin_finance"], built: true },
   { kind: "leaf", to: "/payouts", label: "Payouts", roles: ["admin_finance"], built: true },
   // A sales agent (`admin_sales`) sees these two and nothing else (Phase 3,
   // PR AG1). An owner sees every agent's sign-ups under the first.
@@ -80,11 +86,29 @@ const ITEMS: Item[] = [
   { kind: "leaf", to: "/settings", label: "Settings", roles: [], built: true },
 ];
 
+/**
+ * Renters whose papers are waiting to be read (H5). A renter can't pay
+ * until Ops clears them, so this queue now holds up money - the count sits
+ * on the nav, in front of Ops on every page including the home. A reviewer
+ * without the renters queue gets a 403 and simply sees no count.
+ */
+function useRentersWaiting(enabled: boolean): number | null {
+  const { data } = useQuery({
+    queryKey: ["admin", "renters", "pending-count"],
+    queryFn: () => fetchRenters({ filter: "pending" }),
+    enabled,
+    retry: false,
+    refetchInterval: 60_000,
+  });
+  return data ? data.total : null;
+}
+
 export function SideNav({ role }: { role: AdminRole }): JSX.Element {
   const location = useLocation();
   const [openOverride, setOpenOverride] = useState<Record<string, boolean>>({});
 
   const visible = ITEMS.filter((it) => it.built && (role === "admin_super" || it.roles.includes(role)));
+  const rentersWaiting = useRentersWaiting(visible.some((it) => it.kind === "leaf" && it.to === "/renters"));
 
   return (
     <nav style={C.nav}>
@@ -105,6 +129,11 @@ export function SideNav({ role }: { role: AdminRole }): JSX.Element {
                 <>
                   <span style={{ ...C.navDot, background: isActive ? "#0F23A8" : "#E4E7EC" }} />
                   <span style={C.navLabel}>{role === "admin_super" && it.superLabel ? it.superLabel : it.label}</span>
+                  {it.to === "/renters" && rentersWaiting !== null && rentersWaiting > 0 && (
+                    <span style={C.navCount} aria-label={`${rentersWaiting} waiting`}>
+                      {rentersWaiting}
+                    </span>
+                  )}
                 </>
               )}
             </NavLink>

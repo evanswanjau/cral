@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { commissionOn } from "@cral/types";
 import { O } from "../styles.js";
 import { Combobox } from "../Combobox.js";
-import { MAX_PHOTOS, PhotoUpload } from "../PhotoUpload.js";
+import { MIN_PHOTOS, PhotoUpload } from "../PhotoUpload.js";
 import { MAKE_NAMES, modelsForMake, POPULAR_KENYAN_MAKES } from "../../../lib/vehicle-catalogue.js";
 import {
   formatPayload,
+  machineTypeLabel,
   TRUCK_TYPES,
   truckTypeLabel,
   VEHICLE_CATEGORIES,
@@ -13,6 +14,14 @@ import {
   type TruckType,
 } from "../../../lib/vehicle-categories.js";
 import { payloadKgFromTonnes } from "../../vehicle/VehicleDetailsFields.js";
+import {
+  asksSeats,
+  MachineTypeField,
+  machineTypeMissing,
+  RegistrationField,
+  SeatsField,
+  seatsFromText,
+} from "../../vehicle/ClassFields.js";
 import { COUNTIES } from "../../../lib/kenya.js";
 import { RateField } from "../RateField.js";
 import {
@@ -24,6 +33,7 @@ import {
   TextInput,
 } from "../primitives.js";
 import { FLEET_WORDS, type FleetKind } from "../../../lib/onboarding-offer.js";
+import { formWords } from "../vehicle-form-words.js";
 import {
   createVehicleOnServer,
   deleteVehicleOnServer,
@@ -40,14 +50,14 @@ import {
 const VEHICLE_TYPES = VEHICLE_CATEGORIES;
 const TRANSMISSIONS: Transmission[] = ["Automatic", "Manual"];
 const FUELS: Fuel[] = ["Petrol", "Diesel", "Hybrid", "Electric"];
-/**
- * Kenyan plates are 3 letters + 3 digits + 1 letter (KDL 442N). Space is
- * inserted after the first three characters as the merchant types, rather
- * than requiring them to type it themselves.
- */
-function formatPlate(raw: string): string {
-  const clean = raw.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 7);
-  return clean.length > 3 ? `${clean.slice(0, 3)} ${clean.slice(3)}` : clean;
+
+/** "Excavator", "Tipper (14 t)", "Sedan / small cars" - what the fleet row calls a vehicle. */
+function fleetKind(v: DraftVehicle): string {
+  if (v.type === "machinery" && v.machineType) return machineTypeLabel(v.machineType);
+  if (v.type !== "truck") return vehicleTypeLabel(v.type);
+  const kg = payloadKgFromTonnes(v.payloadT);
+  const name = v.truckType ? truckTypeLabel(v.truckType) : vehicleTypeLabel(v.type);
+  return kg ? `${name} (${formatPayload(kg)})` : name;
 }
 
 export function Vehicles({
@@ -73,7 +83,10 @@ export function Vehicles({
     // the vehicle being edited.
     const inProgress =
       draft.vehicleDraft && draft.vehicleDraft.id === draft.editingVehicleId ? draft.vehicleDraft : null;
-    const editing = inProgress ?? saved ?? { ...emptyVehicle(draft.editingVehicleId ?? ""), type: newVehicleType };
+    const base = { ...emptyVehicle(draft.editingVehicleId ?? ""), type: newVehicleType };
+    // Spread over the empty vehicle so a draft saved before a field existed
+    // (seats, machine type - PR H1) still opens with every field set.
+    const editing: DraftVehicle = { ...base, ...(inProgress ?? saved ?? {}) };
     return (
       <VehicleForm
         key={editing.id}
@@ -116,8 +129,17 @@ export function Vehicles({
             <div style={{ flex: "1 1 0%", minWidth: "min(100%,160px)" }}>
               <div style={O.fleetName}>{v.make} {v.model}</div>
               <div style={O.fleetSub}>
-                {v.type === "truck" && v.truckType ? truckTypeLabel(v.truckType) : vehicleTypeLabel(v.type)}
-                {v.type === "truck" && payloadKgFromTonnes(v.payloadT) ? ` (${formatPayload(payloadKgFromTonnes(v.payloadT))})` : ""} · {v.year} · {v.transmission} · {v.colour || "-"} · {v.county || "-"} · {v.chauffeured ? "With driver" : "Self-drive"}
+                {/* A machine shows no gearbox, and who comes with it reads for its type (PR H6). */}
+                {[
+                  fleetKind(v),
+                  v.year,
+                  v.type === "machinery" ? "" : v.transmission,
+                  v.colour,
+                  v.county,
+                  v.chauffeured ? formWords(v).withCrew : formWords(v).withoutCrew,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </div>
             </div>
             <div style={{ textAlign: "right" }}>
@@ -200,8 +222,10 @@ function VehicleForm({
     });
 
   const truckMissing = v.type === "truck" && (!v.truckType || payloadKgFromTonnes(v.payloadT) === null);
-  const requiredFilled = v.make.trim() && v.model.trim() && v.year.trim() && v.registration.trim() && v.county.trim() && v.pickupAddress.trim() && v.dailyRate.trim() && !truckMissing;
-  const photosOk = v.photos.length === MAX_PHOTOS;
+  const seatsMissing = asksSeats(v.type) && seatsFromText(v.seats) === null;
+  const requiredFilled = v.make.trim() && v.model.trim() && v.year.trim() && v.registration.trim() && v.county.trim() && v.pickupAddress.trim() && v.dailyRate.trim() && !truckMissing && !seatsMissing && !machineTypeMissing(v.type, v.machineType);
+  const photosOk = v.photos.length >= MIN_PHOTOS;
+  const words = formWords(v);
 
   // Lazily create the vehicle on the server the first moment it's saveable
   // in principle - this is what lets PhotoUpload attach photos to a real
@@ -260,19 +284,23 @@ function VehicleForm({
 
   return (
     <div style={O.wVehicleForm}>
-      <button type="button" onClick={handleCancel} style={O.backLink}>← All vehicles</button>
-      <h1 style={O.h1Step}>{isNew ? "Add a vehicle" : `Edit ${vehicle.registration || "vehicle"}`}</h1>
-      <p style={{ ...O.stepLede, marginBottom: 20 }}>
-        Copy the make, model and registration straight from the logbook, then add at least three
-        photos. Documents come in the next step.
-      </p>
+      <button type="button" onClick={handleCancel} style={O.backLink}>← All {words.noun === "vehicle" ? "vehicles" : `${words.noun}s`}</button>
+      <h1 style={O.h1Step}>{isNew ? `Add a ${words.noun}` : `Edit ${vehicle.registration || words.noun}`}</h1>
+      <p style={{ ...O.stepLede, marginBottom: 20 }}>{words.lede}</p>
 
       <div style={O.formRow}>
         <div style={O.formMain}>
           <div style={O.formCard}>
             <div style={O.formFields}>
               <FormField label="Vehicle type">
-                <Select value={v.type} onChange={(e) => patch({ type: e.target.value as VehicleType })}>
+                <Select
+                  value={v.type}
+                  onChange={(e) => {
+                    const type = e.target.value as VehicleType;
+                    // Only a machine may go without a plate.
+                    patch(type === "machinery" ? { type } : { type, registrationKind: "plate" });
+                  }}
+                >
                   {VEHICLE_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
                 </Select>
               </FormField>
@@ -300,13 +328,16 @@ function VehicleForm({
                   </FormField>
                 </>
               )}
+              {v.type === "machinery" && (
+                <MachineTypeField value={v.machineType} onChange={(machineType) => patch({ machineType })} showErrors={showErrors} />
+              )}
               <FormField label="Make" required error={showErrors && !v.make.trim() ? "Required." : undefined} helper="Pick from the list or type your own.">
                 <Combobox
                   value={v.make}
                   onChange={(make) => patch({ make })}
                   options={MAKE_NAMES}
                   defaultOptions={POPULAR_KENYAN_MAKES}
-                  placeholder="Toyota"
+                  placeholder={words.makePlaceholder}
                   error={showErrors && !v.make.trim()}
                   emptyHint="Not listed - we'll use what you typed."
                 />
@@ -316,7 +347,7 @@ function VehicleForm({
                   value={v.model}
                   onChange={(model) => patch({ model })}
                   options={modelsForMake(v.make)}
-                  placeholder="Land Cruiser Prado"
+                  placeholder={words.modelPlaceholder}
                   error={showErrors && !v.model.trim()}
                   emptyHint="Not listed - we'll use what you typed."
                 />
@@ -324,19 +355,24 @@ function VehicleForm({
               <FormField label="Year" required error={showErrors && !v.year.trim() ? "Required." : undefined} helper="Four digits.">
                 <TextInput value={v.year} onChange={(e) => patch({ year: e.target.value.replace(/\D/g, "").slice(0, 4) })} placeholder="2019" error={showErrors && !v.year.trim()} />
               </FormField>
-              <FormField label="Registration" required error={showErrors && !v.registration.trim() ? "Required." : undefined} helper="Spaced and uppercased as you type.">
-                <TextInput
-                  value={v.registration}
-                  onChange={(e) => patch({ registration: formatPlate(e.target.value) })}
-                  placeholder="KDL 442N"
-                  error={showErrors && !v.registration.trim()}
-                />
-              </FormField>
-              <FormField label="Transmission">
-                <Select value={v.transmission} onChange={(e) => patch({ transmission: e.target.value as Transmission })}>
-                  {TRANSMISSIONS.map((t) => <option key={t} value={t}>{t}</option>)}
-                </Select>
-              </FormField>
+              <RegistrationField
+                type={v.type}
+                kind={v.registrationKind}
+                value={v.registration}
+                onChange={(next) => patch(next)}
+                showErrors={showErrors}
+              />
+              {asksSeats(v.type) && (
+                <SeatsField value={v.seats} onChange={(seats) => patch({ seats })} showErrors={showErrors} />
+              )}
+              {/* Nobody picks a machine by its gearbox, and no screen shows it (PR H6). */}
+              {v.type !== "machinery" && (
+                <FormField label="Transmission">
+                  <Select value={v.transmission} onChange={(e) => patch({ transmission: e.target.value as Transmission })}>
+                    {TRANSMISSIONS.map((t) => <option key={t} value={t}>{t}</option>)}
+                  </Select>
+                </FormField>
+              )}
               <FormField label="Fuel">
                 <Select value={v.fuel} onChange={(e) => patch({ fuel: e.target.value as Fuel })}>
                   {FUELS.map((f) => <option key={f} value={f}>{f}</option>)}
@@ -356,13 +392,13 @@ function VehicleForm({
               <FormField label="Pickup address" required error={showErrors && !v.pickupAddress.trim() ? "Required." : undefined} helper="Road or estate, plus town - hirers see the area only.">
                 <TextInput value={v.pickupAddress} onChange={(e) => patch({ pickupAddress: e.target.value })} placeholder="Westlands, Nairobi" error={showErrors && !v.pickupAddress.trim()} />
               </FormField>
-              <FormField label="Driver" helper="Whether this hire comes with your driver, or the hirer drives it themselves.">
+              <FormField label={words.crewLabel} helper={words.crewHelper}>
                 <Select
                   value={v.chauffeured ? "chauffeured" : "self_drive"}
                   onChange={(e) => patch({ chauffeured: e.target.value === "chauffeured" })}
                 >
-                  <option value="chauffeured">With driver (chauffeured)</option>
-                  <option value="self_drive">Self-drive</option>
+                  <option value="chauffeured">{words.withCrew}</option>
+                  <option value="self_drive">{words.withoutCrew}</option>
                 </Select>
               </FormField>
               <div style={{ gridColumn: "1 / -1" }}>
@@ -387,19 +423,17 @@ function VehicleForm({
               color: photosOk ? "#076945" : "#8A5200",
             }}
           >
-            {v.photos.length}/{MAX_PHOTOS}
+            {photosOk ? `${v.photos.length} PHOTOS` : `${v.photos.length} OF ${MIN_PHOTOS}`}
           </span>
         </div>
         <p style={{ ...O.helper, marginTop: 0, marginBottom: 14 }}>
-          Exactly three - outside, inside, and the back or side. Drag onto a card or click to browse.
+          {words.photoHint}
         </p>
 
-        <PhotoUpload photos={v.photos} onChange={(photos) => patch({ photos })} vehicleId={serverVehicleId} />
+        <PhotoUpload photos={v.photos} onChange={(photos) => patch({ photos })} vehicleId={serverVehicleId} captions={words.captions} />
 
-        {showErrors && !photosOk && <div style={O.fieldError}>Add three photos before saving.</div>}
-        <p style={{ ...O.helper, marginTop: 6 }}>
-          Daylight, no number plate blur, whole vehicle in frame. JPG, PNG or WEBP, up to 2MB each.
-        </p>
+        {showErrors && !photosOk && <div style={O.fieldError}>Add at least three photos before saving.</div>}
+        <p style={{ ...O.helper, marginTop: 6 }}>{words.photoTips}</p>
       </div>
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>

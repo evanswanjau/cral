@@ -343,7 +343,12 @@ export function Case(): JSX.Element {
             </div>
             <h1 style={RS.h1}>{c.title}</h1>
             <div style={RS.subline}>
-              {c.type} · {c.year} · {c.transmission} · {c.seats} seats · {c.county ?? "—"}
+              {/* A truck or machine is never described by seats or gearbox (PR H6). */}
+              {(c.type === "truck" || c.type === "machinery"
+                ? [c.type, c.year]
+                : [c.type, c.year, c.transmission, `${c.seats} seats`]
+              ).join(" · ")}{" "}
+              · {c.county ?? "—"}
               {c.pickup_address ? ` · ${c.pickup_address}` : ""}
             </div>
           </div>
@@ -410,7 +415,7 @@ export function Case(): JSX.Element {
             </div>
             <div style={{ padding: 18, display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))", gap: "16px 18px" }}>
               {[
-                ["REGISTRATION", c.registration],
+                [c.registration_kind === "serial" ? "SERIAL NUMBER (NO PLATE)" : "REGISTRATION", c.registration],
                 ["MAKE & MODEL", c.title],
                 ["TYPE", c.type],
                 ...(c.type === "truck"
@@ -419,8 +424,10 @@ export function Case(): JSX.Element {
                       ["CARRIES UP TO", c.payload_kg ? `${c.payload_kg / 1000} t` : "—"],
                     ]
                   : []),
+                ...(c.type === "machinery" ? [["MACHINE TYPE", humaniseSlug(c.machine_type) || "—"]] : []),
                 ["YEAR", c.year],
-                ["SEATS", String(c.seats)],
+                // Seats mean nothing on a truck or a machine (H1 asks them for cars and vans only).
+                ...(c.type === "truck" || c.type === "machinery" ? [] : [["SEATS", String(c.seats)]]),
                 ["TRANSMISSION", c.transmission],
                 ["FUEL", c.fuel],
                 ["COLOUR", c.colour ?? "—"],

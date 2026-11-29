@@ -2,7 +2,7 @@ import { Router } from "express";
 import { asyncHandler } from "../../lib/async-handler.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import { safeContentType, safeDisposition } from "../../lib/uploads.js";
-import { CatalogSearchQuerySchema } from "./schemas.js";
+import { CatalogSearchQuerySchema, CountiesQuerySchema } from "./schemas.js";
 import * as catalog from "./service.js";
 import * as drivers from "./drivers.js";
 import { z } from "zod";
@@ -35,8 +35,18 @@ catalogRouter.get(
 catalogRouter.get(
   "/catalog/counties",
   browse,
+  asyncHandler(async (req, res) => {
+    const { group } = CountiesQuerySchema.parse(req.query);
+    res.status(200).json(await catalog.getCounties(group));
+  }),
+);
+
+// The Hire doors on the home page (PR H1): count + from-price per group.
+catalogRouter.get(
+  "/catalog/hire-summary",
+  browse,
   asyncHandler(async (_req, res) => {
-    res.status(200).json(await catalog.getCounties());
+    res.status(200).json(await catalog.getHireSummary());
   }),
 );
 
@@ -72,14 +82,41 @@ catalogRouter.get(
 );
 
 // Drivers for hire (docs/plans/drivers.md) - same public bucket as cars.
-const DriverSearchQuerySchema = PaginationQuerySchema.extend({ county: z.string().min(1).optional() });
+// DR1 (docs/plans/drivers-that-work.md): searched by county, rate and a
+// window; a price sort orders on the chosen rate, so it needs one.
+const DriverSearchQuerySchema = PaginationQuerySchema.extend({
+  county: z.string().trim().min(1).max(60).optional().catch(undefined),
+  unit: z.enum(["day", "hour", "trip"]).optional(),
+  pickup_at: z.coerce.date().optional(),
+  dropoff_at: z.coerce.date().optional(),
+  sort: z.enum(["recommended", "price_asc", "price_desc"]).optional(),
+}).superRefine((q, ctx) => {
+  if (!!q.pickup_at !== !!q.dropoff_at) {
+    ctx.addIssue({ code: "custom", message: "pickup_at and dropoff_at must be given together", path: [q.pickup_at ? "dropoff_at" : "pickup_at"] });
+  }
+  if (q.pickup_at && q.dropoff_at && q.dropoff_at <= q.pickup_at) {
+    ctx.addIssue({ code: "custom", message: "dropoff_at must be after pickup_at", path: ["dropoff_at"] });
+  }
+  if ((q.sort === "price_asc" || q.sort === "price_desc") && !q.unit) {
+    ctx.addIssue({ code: "custom", message: "Pick a rate (day, hour or trip) to sort by price", path: ["unit"] });
+  }
+});
 
 catalogRouter.get(
   "/catalog/drivers",
   browse,
   asyncHandler(async (req, res) => {
     const q = DriverSearchQuerySchema.parse(req.query);
-    res.status(200).json(await drivers.listPublicDrivers({ county: q.county, cursor: q.cursor, limit: q.limit }));
+    res.status(200).json(await drivers.listPublicDrivers(q));
+  }),
+);
+
+// Before `/catalog/drivers/:id`, so "counties" is never read as a driver id.
+catalogRouter.get(
+  "/catalog/drivers/counties",
+  browse,
+  asyncHandler(async (_req, res) => {
+    res.status(200).json(await drivers.driverCounties());
   }),
 );
 
@@ -88,6 +125,20 @@ catalogRouter.get(
   browse,
   asyncHandler(async (req, res) => {
     res.status(200).json(await drivers.getPublicDriver(req.params.id as string));
+  }),
+);
+
+// The driver's photo (DR2), served like a listing photo.
+catalogRouter.get(
+  "/catalog/drivers/:id/photo/:photoId",
+  browse,
+  asyncHandler(async (req, res) => {
+    const photo = await drivers.readPublicDriverPhoto(req.params.id as string, req.params.photoId as string);
+    res.setHeader("Content-Type", safeContentType(photo.contentType));
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    res.setHeader("Content-Disposition", `${safeDisposition(photo.contentType)}; filename="driver-photo"`);
+    res.status(200).send(photo.body);
   }),
 );
 

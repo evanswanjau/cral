@@ -13,7 +13,7 @@
 import { getCurrentUserId } from "./auth.js";
 import { apiDelete, apiGet, apiPatch, apiPost, apiUpload } from "./api.js";
 import { ASSIST_BLOCKED_DRAFT_KEYS, isAssistSession } from "./assist.js";
-import type { TruckType, VehicleType } from "./vehicle-categories.js";
+import type { MachineType, TruckType, VehicleType } from "./vehicle-categories.js";
 
 export type OwnerType = "individual" | "company";
 /**
@@ -57,6 +57,10 @@ export interface DraftVehicle {
   model: string;
   year: string;
   registration: string;
+  /** "serial": a machine with no plate, `registration` is its serial number (PR H1). */
+  registrationKind: "plate" | "serial";
+  /** Seats as typed - asked for sedan / SUV / van (PR H1). */
+  seats: string;
   transmission: Transmission;
   fuel: Fuel;
   colour: string;
@@ -64,6 +68,8 @@ export interface DraftVehicle {
   truckType: TruckType | "";
   /** Truck-only capacity in tonnes as typed; the wire carries kg. */
   payloadT: string;
+  /** Machinery-only (PR H1). "" until picked; required before submitting. */
+  machineType: MachineType | "";
   county: string;
   pickupAddress: string;
   dailyRate: string;
@@ -106,6 +112,11 @@ export interface OnboardingDraft {
   phoneVerified: boolean;
   /** Read-only here - collected once at sign-up (CLAUDE.md's recorded decision), prefilled from GET /me. */
   email: string;
+  /**
+   * Server-owned: false until the sign-in email has passed its code check.
+   * Submit is refused until it has (PR H6); Review shows "Verify your email".
+   */
+  emailVerified: boolean;
   payoutSame: boolean;
   payoutMethod: PayoutMethod;
   /** M-Pesa payout number, national format without the +254. */
@@ -118,6 +129,10 @@ export interface OnboardingDraft {
   ownerDocs: OwnerDocs;
   /** No car - this merchant only lists drivers (owner's call, 2026-10-18). */
   driversOnly: boolean;
+  /** No vehicle - garage services only (`garage_only`, Phase 4 GS1). */
+  garageOnly: boolean;
+  /** No vehicle - sells cars only (`sells_only`, Phase 6 CS1). */
+  sellsOnly: boolean;
   vehicles: DraftVehicle[];
   editingVehicleId: string | null;
   vehicleDraft: DraftVehicle | null;
@@ -150,6 +165,7 @@ export function emptyDraft(): OnboardingDraft {
     phone: "",
     phoneVerified: false,
     email: "",
+    emailVerified: true,
     payoutSame: true,
     payoutMethod: "mpesa",
     payoutDetail: "",
@@ -166,6 +182,8 @@ export function emptyDraft(): OnboardingDraft {
       cr12: null,
     },
     driversOnly: false,
+    garageOnly: false,
+    sellsOnly: false,
     vehicles: [],
     editingVehicleId: null,
     vehicleDraft: null,
@@ -181,11 +199,14 @@ export function emptyVehicle(id: string): DraftVehicle {
     model: "",
     year: "",
     registration: "",
+    registrationKind: "plate",
+    seats: "5",
     transmission: "Automatic",
     fuel: "Petrol",
     colour: "",
     truckType: "",
     payloadT: "",
+    machineType: "",
     county: "",
     pickupAddress: "",
     dailyRate: "",
@@ -225,7 +246,7 @@ export function clearDraft(): void {
  * empty dashboard.
  */
 export function isOnboardingComplete(draft: OnboardingDraft): boolean {
-  return draft.submitted && (draft.vehicles.length > 0 || draft.driversOnly);
+  return draft.submitted && (draft.vehicles.length > 0 || draft.driversOnly || draft.garageOnly || draft.sellsOnly);
 }
 
 // --- server sync ---------------------------------------------------------
@@ -246,11 +267,14 @@ interface WireVehicle {
   model: string;
   year: string;
   registration: string;
+  registration_kind?: "plate" | "serial";
+  seats?: number;
   transmission: Transmission;
   fuel: Fuel;
   colour: string | null;
   truck_type?: TruckType | null;
   payload_kg?: number | null;
+  machine_type?: MachineType | null;
   county: string | null;
   pickup_address: string | null;
   daily_rate: string;
@@ -298,9 +322,13 @@ interface WireOnboardingState {
     cr12: WireDocSlot | null;
   };
   drivers_only?: boolean;
+  garage_only?: boolean;
+  sells_only?: boolean;
   vehicles: WireVehicle[];
   submitted: boolean;
   last_activity_at: string;
+  /** PR H6. Optional so a server that predates it reads as "nothing to ask". */
+  email_verified?: boolean;
 }
 
 function toDraftDoc(slot: WireDocSlot | null): DraftDocument | null {
@@ -321,11 +349,14 @@ function toDraftVehicle(v: WireVehicle): DraftVehicle {
     model: v.model,
     year: v.year,
     registration: v.registration,
+    registrationKind: v.registration_kind === "serial" ? "serial" : "plate",
+    seats: String(v.seats ?? 5),
     transmission: v.transmission,
     fuel: v.fuel,
     colour: v.colour ?? "",
     truckType: v.truck_type ?? "",
     payloadT: v.payload_kg ? String(v.payload_kg / 1000) : "",
+    machineType: v.machine_type ?? "",
     county: v.county ?? "",
     pickupAddress: v.pickup_address ?? "",
     chauffeured: v.chauffeured ?? true,
@@ -374,6 +405,9 @@ function toDraft(state: WireOnboardingState): OnboardingDraft {
     phone: state.phone ?? "",
     phoneVerified: state.phone_verified ?? false,
     email: "", // filled separately from GET /me, as before
+    // Unknown reads as verified: the server still refuses submit if not, and
+    // the 422 flips this so Review shows the step (PR H6).
+    emailVerified: state.email_verified ?? true,
     payoutSame: state.payout_same,
     payoutMethod: state.payout_method,
     payoutDetail: state.payout_detail ?? "",
@@ -390,6 +424,8 @@ function toDraft(state: WireOnboardingState): OnboardingDraft {
       cr12: toDraftDoc(state.owner_docs.cr12 ?? null),
     },
     driversOnly: state.drivers_only ?? false,
+    garageOnly: state.garage_only ?? false,
+    sellsOnly: state.sells_only ?? false,
     vehicles: state.vehicles.map(toDraftVehicle),
     editingVehicleId: null,
     vehicleDraft: null,
@@ -444,6 +480,8 @@ const PATCHABLE_KEYS: (keyof OnboardingDraft)[] = [
   "bankAccountNumber",
   "termsAccepted",
   "driversOnly",
+  "garageOnly",
+  "sellsOnly",
 ];
 
 const DRAFT_TO_WIRE_KEY: Partial<Record<keyof OnboardingDraft, string>> = {
@@ -467,6 +505,8 @@ const DRAFT_TO_WIRE_KEY: Partial<Record<keyof OnboardingDraft, string>> = {
   bankAccountNumber: "bank_account_number",
   termsAccepted: "terms_accepted",
   driversOnly: "drivers_only",
+  garageOnly: "garage_only",
+  sellsOnly: "sells_only",
 };
 
 /** Maps a partial draft patch to the PATCH /merchant/onboarding wire shape and sends it. Debounced by callers. */
@@ -505,9 +545,27 @@ export async function confirmPhoneVerification(code: string): Promise<void> {
 // --- vehicles --------------------------------------------------------
 
 function vehicleToWireInput(v: Partial<DraftVehicle>) {
-  const { pickupAddress, dailyRate, rateMode, insuranceExpiry, truckType, payloadT, ...rest } = v;
+  const {
+    pickupAddress,
+    dailyRate,
+    rateMode,
+    insuranceExpiry,
+    truckType,
+    payloadT,
+    machineType,
+    registrationKind,
+    seats,
+    ...rest
+  } = v;
   const body: Record<string, unknown> = { ...rest };
   if (truckType !== undefined) body.truck_type = truckType || null;
+  if (machineType !== undefined) body.machine_type = machineType || null;
+  if (registrationKind !== undefined) body.registration_kind = registrationKind;
+  if (seats !== undefined) {
+    const n = Number(seats);
+    // A half-typed seats box isn't sent; the server keeps what it had (5 by default).
+    if (Number.isInteger(n) && n >= 1 && n <= 70) body.seats = n;
+  }
   if (payloadT !== undefined) {
     const t = Number(payloadT);
     body.payload_kg = Number.isFinite(t) && t > 0 && t <= 100 ? Math.round(t * 1000) : null;

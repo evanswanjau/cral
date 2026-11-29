@@ -78,6 +78,17 @@ paths:
           in: query
           schema: { type: string, format: date }
           description: Hire end (Nairobi calendar day). Requires `from`.
+        - name: group
+          in: query
+          schema:
+            type: string
+            enum: [cars, trucks, machinery]
+          description: >
+            A hire group (PR H1 of `docs/plans/hire-that-works.md`):
+            `cars` is sedan + suv + van, `trucks` is truck, `machinery` is
+            machinery. Use it for "all cars"; `category` still narrows to
+            one type inside it. A `category` outside the group returns an
+            empty page, never the other type.
         - name: category
           in: query
           schema:
@@ -105,6 +116,22 @@ paths:
           description: >
             Only trucks that carry at least this many kilograms. The browse
             UI asks in tonnes and converts. Implies `category=truck`.
+        - name: machine_type
+          in: query
+          schema:
+            type: string
+            enum: [excavator, backhoe_loader, wheel_loader, skid_steer, bulldozer, grader, roller, forklift, telehandler, mobile_crane, concrete_mixer, other]
+          description: Only machines of this kind. Implies `category=machinery`.
+        - name: priced
+          in: query
+          schema:
+            type: string
+            enum: [fixed, quote]
+          description: >
+            PR H3 of `docs/plans/hire-that-works.md`. `quote` returns only
+            listings where a request gets a price from the owner (the
+            summary's `quoted: true`); `fixed` only those with an instant
+            total. Omit for both.
         - name: chauffeured
           in: query
           schema: { type: boolean }
@@ -239,17 +266,51 @@ paths:
   /catalog/drivers:
     get:
       tags: [catalog]
-      summary: Drivers for hire (docs/plans/drivers.md)
+      summary: Drivers for hire, searched by county, rate and dates (docs/plans/drivers-that-work.md DR1)
       operationId: listCatalogDrivers
       security: []
       description: >
         Live drivers with a licence in date, on an approved merchant. Thin
-        public projection - first name and surname initial, county, rates
-        and who they drive for. Never the ID, KRA PIN, licence or phone.
+        public projection - the driver's full name, county, rates and who
+        they drive for. Never the ID, KRA PIN, licence or phone.
+
+        With `pickup_at` and `dropoff_at`, a driver already on a confirmed
+        or active booking that overlaps the window (starts before
+        `dropoff_at` and ends after `pickup_at`) is left out - the same
+        rule `POST /bookings` refuses with `driver_unavailable`. The
+        customer site builds the window the way the booking form does: a
+        day hire runs 09:00 on the first day to 17:00 on the last
+        (Nairobi); an hour or trip hire is one day between the times
+        picked.
+
+        Paged by cursor. `total_count` is how many drivers match the
+        filters across every page.
       parameters:
-        - { name: county, in: query, schema: { type: string } }
+        - name: county
+          in: query
+          description: Case-insensitive match on the driver's county.
+          schema: { type: string }
+        - name: unit
+          in: query
+          description: Only drivers who offer this rate.
+          schema: { type: string, enum: [day, hour, trip] }
+        - name: pickup_at
+          in: query
+          description: ISO 8601 instant. Given together with `dropoff_at`, which must be later.
+          schema: { type: string, format: date-time }
+        - name: dropoff_at
+          in: query
+          description: ISO 8601 instant. Given together with `pickup_at`.
+          schema: { type: string, format: date-time }
+        - name: sort
+          in: query
+          description: >
+            `recommended` (default) is newest first. `price_asc` and
+            `price_desc` order on the `unit` rate and need `unit`
+            (422 `invalid_request` on `unit` without it).
+          schema: { type: string, enum: [recommended, price_asc, price_desc], default: recommended }
         - { name: cursor, in: query, schema: { type: string } }
-        - { name: limit, in: query, schema: { type: integer, default: 25 } }
+        - { name: limit, in: query, schema: { type: integer, default: 25, maximum: 100 } }
       responses:
         "200":
           description: A page of drivers.
@@ -257,10 +318,44 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data, next_cursor, has_more, total_count]
                 properties:
                   data: { type: array, items: { $ref: "#/components/schemas/CatalogDriver" } }
                   next_cursor: { type: string, nullable: true }
                   has_more: { type: boolean }
+                  total_count: { type: integer, description: "Drivers matching the filters, all pages." }
+        "422":
+          description: >
+            `invalid_request` - a half window, `dropoff_at` not after
+            `pickup_at`, or a price sort without `unit`.
+
+  /catalog/drivers/counties:
+    get:
+      tags: [catalog]
+      summary: Counties that have a live driver, with how many
+      operationId: getCatalogDriverCounties
+      security: []
+      description: >
+        Built from the same live-driver gate as the list, so the county
+        picker never offers a county with nobody in it. Ordered by count
+        descending, then name.
+      responses:
+        "200":
+          description: The counties.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [counties]
+                properties:
+                  counties:
+                    type: array
+                    items:
+                      type: object
+                      required: [county, count]
+                      properties:
+                        county: { type: string }
+                        count: { type: integer }
 
   /catalog/drivers/{id}:
     get:
@@ -277,6 +372,32 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/CatalogDriver" }
         "404": { description: "`driver_not_found` - not live, licence lapsed, or merchant not approved." }
+
+  /catalog/drivers/{id}/photo/{photoId}:
+    get:
+      tags: [catalog]
+      summary: Stream a driver's photo
+      operationId: getCatalogDriverPhoto
+      security: []
+      description: >
+        The driver's one photo (DR2). Scoped by the driver id, so the same
+        live-driver gate applies - a photo of a driver who isn't public
+        404s - and `photoId` must be the driver's current photo, so an old
+        URL stops working once the photo is replaced. `photo_url` on
+        `CatalogDriver` points here. Served with
+        `X-Content-Type-Options: nosniff` and a content type forced through
+        the upload allowlist.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: photoId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Image bytes.
+          content:
+            image/jpeg: {}
+            image/png: {}
+            image/webp: {}
+        "404": { description: "`driver_not_found` or `photo_not_found`." }
 
   /catalog/vehicles/{id}/drivers:
     get:
@@ -309,7 +430,15 @@ paths:
         dressed up as a choice. `county` is free text on a vehicle, so
         these are the values merchants have actually typed, deduplicated
         case-insensitively and trimmed; ordered by count descending, then
-        name.
+        name. With `group`, only that group's listings are counted, so the
+        trucks page never offers a county that only has cars.
+      parameters:
+        - name: group
+          in: query
+          schema:
+            type: string
+            enum: [cars, trucks, machinery]
+          description: Count only this hire group (see `GET /catalog/vehicles`).
       responses:
         "200":
           description: Counties with live listings, most first.
@@ -327,6 +456,40 @@ paths:
                       properties:
                         county: { type: string, example: "Nairobi" }
                         vehicle_count: { type: integer, example: 12 }
+        "422":
+          description: An unknown `group`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+
+  /catalog/hire-summary:
+    get:
+      tags: [catalog]
+      summary: Count and from-price per hire group
+      operationId: getHireSummary
+      security: []
+      description: >
+        What the home page's Hire doors show (PR H1 of
+        `docs/plans/hire-that-works.md`): for cars, trucks and machinery,
+        how many live listings there are and the lowest price among them.
+        Same two gates as search. The price is each listing's own unit -
+        a per-trip truck's trip rate, never its daily rate - and `unit`
+        says which, so a client writes "from KES 4,500 / trip", never
+        "/ day" for it. Quote-first listings (per km, per tonne, or the
+        owner's "Always quote me first") are counted but not priced. When
+        nothing in a group has a price, `from` and `unit` are null.
+      responses:
+        "200":
+          description: One entry per group, always all three.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [cars, trucks, machinery]
+                properties:
+                  cars: { $ref: "#/components/schemas/HireGroupSummary" }
+                  trucks: { $ref: "#/components/schemas/HireGroupSummary" }
+                  machinery: { $ref: "#/components/schemas/HireGroupSummary" }
 
 components:
   schemas:
@@ -344,6 +507,14 @@ components:
             trip: { $ref: "#/components/schemas/Money", nullable: true }
         merchant_id: { type: string }
         merchant_name: { type: string }
+        photo_url:
+          type: string
+          nullable: true
+          example: /catalog/drivers/drv_01J.../photo/fil_01J...
+          description: >
+            API path of the driver's photo, or null when there is none (the
+            site shows the first letter instead). A picture, not a check:
+            nothing about it says the driver was verified.
 
     Money:
       type: object
@@ -402,6 +573,8 @@ components:
           seats,
           truck_type,
           payload_kg,
+          machine_type,
+          registration_kind,
           chauffeured,
           county,
           daily_rate,
@@ -431,7 +604,15 @@ components:
           description: >
             The plate, shown on the card in the design ("papers still
             read"). Public-observable on the car itself; included
-            deliberately, not an oversight.
+            deliberately, not an oversight. For a machine with no plate
+            this is its serial number - see `registration_kind`.
+        registration_kind:
+          type: string
+          enum: [plate, serial]
+          description: >
+            `serial` only for machinery that carries no number plate
+            (owner's call, 2026-11-26); the client labels `registration`
+            "Serial no." then, not "Plate".
         transmission: { type: string, enum: [automatic, manual] }
         fuel: { type: string }
         colour: { type: string, nullable: true }
@@ -445,6 +626,11 @@ components:
           type: integer
           nullable: true
           description: What the truck carries, in kilograms. Set only when `category` is `truck`.
+        machine_type:
+          type: string
+          nullable: true
+          enum: [excavator, backhoe_loader, wheel_loader, skid_steer, bulldozer, grader, roller, forklift, telehandler, mobile_crane, concrete_mixer, other]
+          description: Set only when `category` is `machinery`.
         chauffeured: { type: boolean }
         county: { type: string, nullable: true }
         daily_rate:
@@ -497,6 +683,23 @@ components:
           description: Relative path to the first photo, or null if none uploaded.
         owner: { $ref: "#/components/schemas/CatalogOwner" }
         created_at: { type: string, format: date-time }
+
+    HireGroupSummary:
+      type: object
+      required: [count, from, unit]
+      properties:
+        count:
+          type: integer
+          description: Live listings in the group, quote-first ones included.
+        from:
+          allOf: [{ $ref: "#/components/schemas/Money" }]
+          nullable: true
+          description: Lowest price among the group's priced listings, in that listing's own unit.
+        unit:
+          type: string
+          nullable: true
+          enum: [day, hour, trip]
+          description: The unit `from` is in. Null when `from` is.
 
     CatalogVehicleDetail:
       allOf:

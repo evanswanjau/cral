@@ -37,6 +37,10 @@ export interface MerchantRow {
   approved_at: Date | null;
   /** Someone with no car who only lists drivers - waives onboarding's "at least one vehicle" (20261018090000). */
   drivers_only: boolean;
+  /** Someone with no vehicle who offers garage services only - waives the same rule (20261120090000). */
+  garage_only: boolean;
+  /** Someone with no vehicle who only sells cars - waives the same rule (20261124090000). */
+  sells_only: boolean;
   /** Set by an admin's business-level "Request changes"; cleared on approve (20261109090000). */
   review_changes_requested_at: Date | null;
   /** What the merchant was told with that request. */
@@ -68,6 +72,10 @@ export interface VehicleRow {
   truck_type: string | null;
   /** Kilograms, only when `type = 'truck'`. */
   payload_kg: number | null;
+  /** Machine sub-type, only when `type = 'machinery'` (20261126090000). */
+  machine_type: string | null;
+  /** "plate" | "serial" - what `registration` holds; serial is machinery only. */
+  registration_kind: string;
   county: string | null;
   pickup_address: string | null;
   daily_rate_amount: number;
@@ -177,6 +185,10 @@ export interface DriverRow {
   review_assignee: string | null;
   submitted_at: Date | null;
   decided_at: Date | null;
+  /** One optional photo (DR2) - a picture, not a document; all three set or all null. */
+  photo_id: string | null;
+  photo_storage_key: string | null;
+  photo_content_type: string | null;
   created_at: Date;
   updated_at: Date;
 }

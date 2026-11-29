@@ -1,5 +1,6 @@
 import { apiGet, apiPost } from "./api.js";
 import type { Money } from "./catalog-api.js";
+import type { DocumentState, RenterDocKind } from "./documents-api.js";
 
 /** Typed client for `openapi/customer-bookings.yaml`. */
 
@@ -69,6 +70,13 @@ export function acceptQuote(id: string) {
   });
 }
 
+/** Enter the code a driver read out - a driver-only job starts (DR4). */
+export function enterDriverCode(id: string, code: string) {
+  return apiPost<BookingDetail>(`/bookings/${id}/driver-code`, { code }, {
+    headers: { "Idempotency-Key": idempotencyKey() },
+  });
+}
+
 /** Where a truck collects the load and where it goes (PR T2). */
 export interface BookingRoute {
   from: string;
@@ -129,6 +137,8 @@ export type HandoverState =
 export interface HandoverStatus {
   kind: HandoverKind;
   state: HandoverState;
+  /** `driver`: texted to the driver, who reads it to you, and you enter it here (DR4). `hirer`: emailed to you. */
+  code_holder: "hirer" | "driver";
   masked_destination: string | null;
   otp_expires_at: string | null;
   completed_at: string | null;
@@ -151,6 +161,14 @@ export interface BookingDetail extends BookingSummary {
   handovers: HandoverStatus[];
   /** The other half of a car + another owner's driver request - accepted and paid on its own. */
   linked_booking: { id: string; ref: string; status: BookingStatus; gross: Money } | null;
+  /**
+   * The renter's papers this hire needs (H5): the ID always, the licence
+   * only for self-drive. Pay is refused until `cleared`.
+   */
+  documents: {
+    cleared: boolean;
+    items: { kind: RenterDocKind; state: DocumentState; review_note: string | null }[];
+  };
 }
 
 export interface BookingsPage {

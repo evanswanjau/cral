@@ -86,6 +86,27 @@ export const ID_PREFIXES = {
   // The consent code a sales agent asks the owner for before an assist
   // session (Phase 3, PR AG3). Internal entity.
   assistChallenge: "asc",
+  // A merchant's physical premises - a garage (Phase 4, PR GS1) or, from
+  // PT1, a parts shop. Its own record, reviewed after a real visit, the
+  // way a driver is. Photos of it are their own rows, kept out of
+  // `documents` so no account-document query can mistake one for an ID.
+  outlet: "out",
+  outletPhoto: "olp",
+  // Phase 4 GS2: a customer's own car ("My cars"), a request for a quote
+  // on it, and a garage's itemised quote with one row per line.
+  customerCar: "car",
+  quoteRequest: "rfq",
+  quote: "quo",
+  quoteLine: "qln",
+  // Phase 4 GS3: a paid garage job. Accepting a quote creates one; the
+  // customer pays CRAL, the garage is paid out after confirmation.
+  order: "ord",
+  // Phase 6 CS1: a car a merchant lists for sale, and its photos and
+  // logbook (own rows, kept out of `documents` like outlet photos).
+  saleListing: "sal",
+  saleListingFile: "slf",
+  // Phase 6 CS2: a buyer's report of a live listing, for Ops.
+  saleListingReport: "slr",
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIXES;

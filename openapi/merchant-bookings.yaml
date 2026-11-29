@@ -26,6 +26,17 @@ info:
     second confirmation slot in later without a schema change — see the
     `handover` tag description.
 
+    **A booking with no car of the merchant's** (a driver alone, or the
+    driver half of a linked booking) also starts from the renter's side
+    (DR4, 2026-11-27): once it is paid, the driver is texted the job and a
+    pickup code, reads it to the renter, and the renter enters it in the
+    customer app (`POST /bookings/{id}/driver-code` in
+    `customer-bookings.yaml`). The booking goes `active` with no call
+    here; the timeline shows `driver_texted` and then
+    `vehicle_handed_over` ("Job started", `actor_type: hirer`). The
+    handover endpoints below still work for such a booking, as the
+    owner's fallback when the driver's code is spent.
+
     The 25% late-cancellation fee has no source in the spec at all
     (spec §28 lists the cancellation/refund ladder as an acknowledged,
     never-specified gap).
@@ -847,9 +858,10 @@ components:
         CRAL-observable conduct facts only — never another booking's
         free-text comment, vehicle, dates or location. `id_verified` is
         real as of the admin renters-review slice — it reflects whether
-        Ops has accepted both the hirer's national_id and driving_licence
-        documents (admin-renters), the same two rows the pickup handover
-        gate checks. Before that slice existed there was nothing honest to
+        Ops has accepted the papers this hire needs (admin-renters): the
+        national_id always, the driving_licence only for a self-drive hire
+        (H5, owner's decision 3) - the same check the pickup handover gate
+        runs. Before that slice existed there was nothing honest to
         report here; the field was omitted rather than hardcoded true.
       properties:
         name: { type: string }
@@ -866,7 +878,7 @@ components:
         licence_valid_to: { type: string, format: date, nullable: true }
         id_verified:
           type: boolean
-          description: True once Ops has accepted both the hirer's national_id and driving_licence.
+          description: True once Ops has accepted the papers this hire needs - the national_id, plus the driving_licence when the hirer drives.
 
     RatingSummary:
       type: object

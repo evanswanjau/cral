@@ -38,9 +38,21 @@ dashboard or notifications. Bookings and payouts are in
 
 ## Onboarding
 
+- **Vehicle form by type** (PR H1, owner's decision 4, 2026-11-26): seats
+  for a sedan, SUV or van (default 5); a required machine type for
+  machinery (`categories.ts#MACHINE_TYPES`, CHECK in migration
+  `20261126090000`, mirrored in both `lib/vehicle-categories.ts`); a
+  machine with no plate lists by serial number (`registration_kind:
+  serial`, held in `registration`, machinery only). Submit refuses a
+  machine without a type (422 `machine_type_required`), in onboarding and
+  in the portal. Hourly hire stays off.
+
 - **Step 1 is "What do you offer?"** (UI5, 2026-11-18; replaced the
-  Welcome step): multi-select Cars and vans, Trucks, Machinery, Driving;
-  garages, parts and car sales listed as coming, not selectable. The choice
+  Welcome step): multi-select Cars and vans, Trucks, Machinery, Driving,
+  and (Phase 4 GS1) Garage services; parts and car sales listed as coming,
+  not selectable. Garage services alone sets `garage_only` the same way
+  Driving alone sets `drivers_only`; premises and the "Premises" nav
+  item are in [`garage.md`](./garage.md). The choice
   is **derived, never stored** (no `offers` column): from the draft's
   vehicle categories and `drivers_only`, plus this device's pick in
   localStorage (`lib/onboarding-offer.ts`), and `?offer=` on a first visit.
@@ -73,6 +85,19 @@ dashboard or notifications. Bookings and payouts are in
   (`drivers.md`).
 - Merchant-terms intro copy is 13px body text, not the 15px `stepLede`.
 - Photos that already uploaded are kept when a step is revisited.
+- **Submit needs a verified email** (PR H6, 2026-11-26). Submit is 422
+  `email_not_verified` (field `email`) until `users.email_verified`; the
+  Review step then shows a "Verify your email" card that reuses the
+  sign-up code pair (`/auth/otp/request` + `/auth/otp/verify`, purpose
+  `signup`). Checked before every other submission rule.
+- **At least 3 photos, up to 8** per vehicle (F28, PR H6). Submit refuses
+  a vehicle with fewer than 3; a 9th upload is 422 `too_many_photos`.
+  The photo slots and captions read for the type (car, truck, machine).
+- **The vehicle form reads for its type** (PR H6): "Add a truck" / "Add a
+  machine"; a machine has an "Operator" (with my operator / hirer brings
+  their own), no transmission field, and asks for its serial number's
+  papers when it has no plate. Seats are asked only for a sedan, SUV or
+  van, and no screen shows seats for a truck or machine.
 
 ## Portal by offering
 

@@ -140,6 +140,10 @@ export function AccountMenu(): JSX.Element {
     },
     { label: "My bookings", go: goTo("/bookings"), tag: bookingCount > 0 ? String(bookingCount) : "" },
     { label: "My documents", go: goTo("/documents"), tag: docTag, tagColor: verified ? "#1B8A5A" : "#C77400" },
+    // Phase 4 GS2: the cars garage requests name.
+    { label: "My cars", go: goTo("/my-cars"), tag: "" },
+    // Phase 5 PT1: parts requests and orders (the `/parts` landing leads here too).
+    { label: "My parts", go: goTo("/my-parts"), tag: "" },
   ];
   return (
     <div ref={rootRef} style={{ position: "relative" }}>

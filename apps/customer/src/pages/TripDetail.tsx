@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { CodeInput } from "@cral/ui";
 import { usePageTitle } from "../lib/use-page-title.js";
 import {
   acceptQuote,
   bookingTitle,
   cancelMyBooking,
+  enterDriverCode,
   getMyBooking,
   ownerName,
   type BookingDetail,
@@ -14,8 +16,16 @@ import {
 import { getPaymentState, payForBooking } from "../lib/payments-api.js";
 import { BookingSteps, bookingSteps } from "../components/site/BookingSteps.js";
 import { formatMoney, photoSrc } from "../lib/catalog-api.js";
-import { VEHICLE_CATEGORY_LABEL, formatPayload, listingBase, vehicleNoun } from "../lib/vehicle-categories.js";
+import {
+  VEHICLE_CATEGORY_LABEL,
+  crewNote,
+  formatPayload,
+  isCarCategory,
+  listingBase,
+  vehicleNoun,
+} from "../lib/vehicle-categories.js";
 import { ApiClientError } from "../lib/api.js";
+import { PapersBeingChecked } from "../components/hire/RenterPapers.js";
 
 /**
  * `/bookings/:id` - **the home of a booking once it exists**, and the whole
@@ -72,15 +82,25 @@ function HandoverCard({ handovers }: { handovers: HandoverStatus[] }): JSX.Eleme
         const h = latestByKind.get(kind);
         if (!h) return null;
         const isOpen = h.state === "otp_sent";
+        // A driver-only job's code went to the driver (DR4): they read it
+        // to the renter, who enters it in DriverCodeCard above.
+        const fromDriver = h.code_holder === "driver";
+        const copy = fromDriver
+          ? h.state === "otp_sent"
+            ? "your driver has it - enter it above when you meet"
+            : h.state === "failed"
+              ? "too many wrong attempts - ask the owner to start the handover"
+              : HANDOVER_STATE_COPY[h.state]
+          : isOpen && h.masked_destination
+            ? `Sent to ${h.masked_destination} - read it to the merchant`
+            : HANDOVER_STATE_COPY[h.state];
         return (
           <div key={kind} style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
             <span style={{ font: "400 13.5px/1.4 'Instrument Sans',sans-serif", color: "#5A6373" }}>
               {kind === "pickup" ? "Pickup code" : "Return code"}
             </span>
             <span style={{ font: "500 13.5px/1.4 'Instrument Sans',sans-serif", color: "#0B0F1A", textAlign: "right" }}>
-              {isOpen && h.masked_destination
-                ? `Sent to ${h.masked_destination} - read it to the merchant`
-                : HANDOVER_STATE_COPY[h.state]}
+              {copy}
             </span>
           </div>
         );
@@ -300,6 +320,110 @@ function QuoteCard({ booking, onAccepted }: { booking: BookingDetail; onAccepted
 }
 
 /**
+ * A driver-only job starts from the renter's side (DR4). Once it is paid,
+ * the driver is texted a 4-digit code; when they meet, the driver reads it
+ * out and the renter types it here. That proves the driver is the one
+ * CRAL booked, and the owner's login isn't needed at the roadside. The
+ * code itself never reaches this page - only whether one is waiting.
+ */
+function DriverCodeCard({ booking, onStarted }: { booking: BookingDetail; onStarted: () => Promise<void> }): JSX.Element | null {
+  const [code, setCode] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const pickup = booking.handovers.find((h) => h.kind === "pickup");
+  if (!pickup || pickup.code_holder !== "driver") return null;
+  if (pickup.state !== "otp_sent" && pickup.state !== "failed") return null;
+  const driverFirst = booking.driver?.display_name.split(" ")[0] ?? "your driver";
+
+  if (pickup.state === "failed") {
+    return (
+      <div style={CARD}>
+        <Pill tone="red">Code locked</Pill>
+        <div style={{ font: "700 19px/1.25 Archivo,sans-serif", fontVariationSettings: "'wdth' 108", color: "#0B0F1A", marginBottom: 6 }}>
+          Too many wrong codes.
+        </div>
+        <p style={{ margin: 0, font: "400 14px/1.6 'Instrument Sans',sans-serif", color: "#5A6373" }}>
+          For your safety the code no longer works. Ask {ownerName(booking)} to start the handover from their CRAL
+          account - they&apos;ll email you a new code to read to them.
+        </p>
+      </div>
+    );
+  }
+
+  const send = async (value: string) => {
+    setError(null);
+    if (!/^\d{4}$/.test(value)) {
+      setError(`Enter the 4-digit code ${driverFirst} reads out.`);
+      return;
+    }
+    setSending(true);
+    try {
+      await enterDriverCode(booking.id, value);
+      await onStarted();
+    } catch (e) {
+      setError(e instanceof ApiClientError ? e.message : "Couldn't check that code. Try again.");
+      setCode("");
+      // A wrong code may have spent the last try - show where it stands.
+      await onStarted();
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div style={CARD}>
+      <Pill tone="blue">Start the job</Pill>
+      <div style={{ font: "700 19px/1.25 Archivo,sans-serif", fontVariationSettings: "'wdth' 108", color: "#0B0F1A", marginBottom: 6 }}>
+        Meet {driverFirst}, then enter their code.
+      </div>
+      <p style={{ margin: "0 0 16px", font: "400 14px/1.6 'Instrument Sans',sans-serif", color: "#5A6373" }}>
+        We texted {driverFirst} a 4-digit code. Ask them to read it to you, and type it here. A right code shows
+        they&apos;re the driver CRAL booked, and the job starts.
+      </p>
+      <label htmlFor="driver-code" style={{ display: "block", font: "500 13px/1.4 'Instrument Sans',sans-serif", color: "#0B0F1A", marginBottom: 8 }}>
+        {driverFirst}&apos;s code
+      </label>
+      <div style={{ marginBottom: 14 }}>
+        <CodeInput
+          id="driver-code"
+          label={`${driverFirst}'s code`}
+          length={4}
+          value={code}
+          onChange={setCode}
+          onComplete={(value) => void send(value)}
+          disabled={sending}
+          invalid={!!error}
+        />
+      </div>
+      {error && (
+        <p role="alert" style={{ margin: "0 0 12px", font: "500 13px/1.5 'Instrument Sans',sans-serif", color: "#A50E22" }}>
+          {error}
+        </p>
+      )}
+      <button
+        type="button"
+        onClick={() => void send(code)}
+        disabled={sending}
+        style={{
+          width: "100%",
+          height: 48,
+          background: "#0F23A8",
+          color: "#FFFFFF",
+          border: "none",
+          borderRadius: 8,
+          font: "600 15px/1 'Instrument Sans',sans-serif",
+          cursor: sending ? "default" : "pointer",
+          opacity: sending ? 0.7 : 1,
+        }}
+      >
+        {sending ? "Checking…" : "Start the job"}
+      </button>
+    </div>
+  );
+}
+
+/**
  * The paying half of a confirmed booking. Everything it renders comes from
  * `GET /bookings/{id}/payment`, so a reload mid-prompt picks up exactly
  * where it was rather than offering to charge the renter a second time.
@@ -364,7 +488,9 @@ function PaymentCard({ booking }: { booking: BookingDetail }): JSX.Element {
             `Walk around the ${vehicleNoun(booking.vehicle.category)} together and make sure you're both happy with its condition before it leaves.`,
           ]
         : [`Your driver is ${booking.driver?.display_name ?? "named on this booking"}, from ${ownerName(booking)}. Check that's who turns up.`]),
-      "We email you a pickup code when the handover starts - read it to the owner, and never send it to anyone who asks for it first.",
+      booking.vehicle
+        ? "We email you a pickup code when the handover starts - read it to the owner, and never send it to anyone who asks for it first."
+        : "When you meet, your driver reads you a 4-digit code. Enter it on this page to start the job - never give a code to anyone yourself.",
     ];
 
     return (
@@ -680,8 +806,24 @@ export function TripDetail(): JSX.Element {
     enabled: !!id,
     retry: false,
     // Quote requests and sent quotes wait on someone too (PR T3).
-    refetchInterval: (query) =>
-      ["requested", "quote_requested", "quoted"].includes(query.state.data?.status ?? "") ? 8000 : false,
+    // So does an accepted booking whose papers CRAL is still reading (H5):
+    // the M-Pesa prompt opens on its own once they're cleared.
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      if (["requested", "quote_requested", "quoted"].includes(data?.status ?? "")) return 8000;
+      if (data?.status === "confirmed" && !data.documents.cleared) return 30000;
+      // A paid driver-only job: the driver's code is texted from a queue,
+      // so the "Start the job" card appears a few seconds after payment.
+      if (
+        data?.status === "confirmed" &&
+        !data.vehicle &&
+        data.driver &&
+        !data.handovers.some((h) => h.code_holder === "driver")
+      ) {
+        return 10000;
+      }
+      return false;
+    },
     // An answer that lands while the tab was in the background should be
     // on screen the moment they look at it again.
     refetchOnWindowFocus: true,
@@ -835,6 +977,16 @@ export function TripDetail(): JSX.Element {
        */}
       {booking.status === "requested" &&
         (paid ? <PaymentCard booking={booking} /> : <WaitingCard booking={booking} />)}
+      {/* While the owner decides, say early which papers are still being
+          read - the renter can't pay until they're cleared (H5). */}
+      {open && !booking.documents.cleared && (
+        <PapersBeingChecked
+          items={booking.documents.items}
+          accepted={false}
+          ownerName={ownerName(booking)}
+          here={`/bookings/${booking.id}`}
+        />
+      )}
       {(booking.status === "quote_requested" || booking.status === "quoted") && (
         <QuoteCard
           booking={booking}
@@ -843,8 +995,28 @@ export function TripDetail(): JSX.Element {
           }}
         />
       )}
-      {(booking.status === "confirmed" || booking.status === "active") && (
-        <PaymentCard booking={booking} />
+      {/* No Pay button until CRAL has cleared the papers this hire needs
+          (H5) - the API refuses with `papers_not_cleared` anyway. A booking
+          already paid still shows its receipt. */}
+      {(booking.status === "confirmed" || booking.status === "active") &&
+        (paid || booking.documents.cleared ? (
+          <PaymentCard booking={booking} />
+        ) : (
+          <PapersBeingChecked
+            items={booking.documents.items}
+            accepted
+            ownerName={ownerName(booking)}
+            here={`/bookings/${booking.id}`}
+          />
+        ))}
+
+      {booking.status === "confirmed" && (
+        <DriverCodeCard
+          booking={booking}
+          onStarted={async () => {
+            await queryClient.invalidateQueries({ queryKey: ["bookings", id] });
+          }}
+        />
       )}
 
       <HandoverCard handovers={booking.handovers} />
@@ -1075,10 +1247,20 @@ export function TripDetail(): JSX.Element {
                 {booking.vehicle.registration} · {booking.vehicle.county ?? "Location on request"}
               </div>
               <div style={{ font: "400 12.5px/1.5 'Instrument Sans',sans-serif", color: "#5A6373", marginBottom: 16 }}>
-                {VEHICLE_CATEGORY_LABEL[booking.vehicle.category] ?? booking.vehicle.category} ·{" "}
-                {booking.vehicle.seats} seats ·{" "}
-                {booking.vehicle.transmission === "manual" ? "Manual" : "Auto"} ·{" "}
-                {booking.driver || booking.vehicle.chauffeured ? "With driver" : "Self-drive"}
+                {/* Seats and gearbox describe a car only; a truck or machine
+                    never shows them, and a machine comes "With operator" (PR H6). */}
+                {[
+                  VEHICLE_CATEGORY_LABEL[booking.vehicle.category] ?? booking.vehicle.category,
+                  ...(isCarCategory(booking.vehicle.category)
+                    ? [`${booking.vehicle.seats} seats`, booking.vehicle.transmission === "manual" ? "Manual" : "Auto"]
+                    : []),
+                  crewNote({
+                    category: booking.vehicle.category,
+                    chauffeured: Boolean(booking.driver) || booking.vehicle.chauffeured,
+                  }),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </div>
             </>
           ) : (

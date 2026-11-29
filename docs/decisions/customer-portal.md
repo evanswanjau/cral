@@ -14,11 +14,33 @@ portals.
   booking writes the hirer an in-app row (`GET /me/notifications`,
   `openapi/customer-notifications.yaml`). Renter documents (ID, licence
   with expiry) use `documents.user_id` the same way.
+- **Hire groups** (PR H1 of `docs/plans/hire-that-works.md`, 2026-11-26):
+  the catalog takes `group=cars|trucks|machinery`, cars = sedan + SUV +
+  van, so "any type" on the cars page never lists a truck or a machine.
+  `GET /catalog/hire-summary` gives each group's live count and cheapest
+  price in that listing's own unit (quote-first listings counted, never
+  priced); `GET /catalog/counties?group=` counts one group. Machines carry
+  a `machine_type` filter.
+- **Renter papers by hire type** (PR H5, owner's decision 3, 2026-11-26):
+  the national ID always; the driving licence only when the renter drives
+  (a self-drive vehicle with no driver of the owner's, and none added).
+  A chauffeured truck, a machine with its operator or a driver-only hire
+  needs the ID alone. One rule, `apps/api/src/lib/renter-papers.ts`, read
+  by the request gate (`documents_required`), the pay gate
+  (`papers_not_cleared`: no STK push until Ops has cleared them), the
+  pickup gate (`hirer_documents_not_accepted`, now a backstop) and the
+  merchant's `id_verified`. The booking carries a `documents` block, and
+  Trip detail shows "Papers being checked - pay once cleared" in place of
+  Pay. The Ops nav shows how many renters are waiting.
 - **The pickup code is never shown in the customer app**: only a hash
   exists and the code goes out by email; trip detail shows the handover's
-  state.
-- **Renters see a driver's full name** and nothing else about them
-  (`drivers.md`).
+  state. For a booking with no car of the merchant's (a driver alone),
+  the code goes to the driver by SMS instead, and trip detail has a
+  "Start the job" card where the renter **types** the code the driver
+  reads out (DR4, `drivers.md`) - the app still never displays one.
+- **Renters see a driver's full name** and photo (DR2, when the
+  merchant added one; else the first letter) and nothing else about
+  them (`drivers.md`). The photo carries no "verified" mark.
 - Auth screens share the merchant auth layout; a renter's reset link opens
   on the customer site.
 - "List your car" sends people to the merchant app; the customer copy was
@@ -30,3 +52,44 @@ portals.
   `deploy.md`.
 
 - Customer PRs are numbered `C*` (C4 booking flow, C8 trips, C9 marketing, C11 Ops renters/bookings). Renter documents: `documents.merchant_id` nullable + `user_id`.
+- **One hire search at `/hire`** (PR H4, 2026-11-26,
+  `docs/plans/hire-search-first.md`; replaces H3's three listing pages).
+  `?type=cars|trucks|machinery`, none = All; titles "Vehicles / Cars /
+  Trucks / Machinery on hire". A Type dropdown (not tabs) opens the filter
+  bar; each type keeps H3's filters, and All has county and dates only.
+  Changing type keeps `county`, `from`, `to` and a sort the type offers,
+  and drops the rest. The county is `county` for every type (a truck's
+  "from"), sent to `/trucks/:id` as `from_county`.
+  - **"All" never sorts or caps by price**: per-day, per-trip and
+    quote-first listings have no one price to compare. It offers
+    Recommended (newest first), Newest and Best-rated owners; a price sort
+    in an All link is ignored. Pick a type for price.
+  - Paging is a "Show 24 more" button on the cursor (no infinite scroll).
+    Filters past where and when sit behind one "Filters" pill (a bottom
+    sheet on a phone) and show as removable tags.
+  - The short text for search engines (a paragraph and three questions
+    with FAQPage JSON-LD) sits **below** the results.
+  - `/cars`, `/cars/search`, `/trucks`, `/trucks/search`, `/machinery`,
+    `/machinery/search` and `/browse` redirect to `/hire?type=...` with
+    their query. Detail and booking paths (`/cars/:id`,
+    `/trucks/:id/request`, ...) did not move. The sitemap lists `/hire`
+    and its three typed views (each its own canonical URL), not the old
+    paths.
+- **Masthead "Hire"** is a dropdown (All vehicles, Cars, Trucks,
+  Machinery), each straight to results: opens on click or tap, closes on
+  Escape and outside click, arrow keys move, 44px rows, portalled so the
+  phone's scrolling tab row can't clip it. Drivers, Towing, Garage and
+  Parts stay plain tabs. **"Buy and sell" goes first in the menu and on
+  home only once its pages exist** (CS3b); until then no link to it.
+- **`/drivers` is a search like `/hire`** (DR1, 2026-11-27,
+  `docs/plans/drivers-that-work.md`): "Drivers for hire", one bar
+  (County, Rate, dates, or a date and two times for hour or trip, Sort
+  by price), a count ("5 drivers in Nairobi free on those dates"),
+  results, "Show 24 more" on the cursor. The hero, four steps, prices
+  and five questions became a paragraph and three questions below the
+  results; "Drive for a living?" is last. Drivers stays its own masthead
+  tab right after Hire. Server rules in `docs/decisions/drivers.md`.
+- **Home opens with the hire search** (Type, County, dates, Search; dates
+  hide for Trucks) and submits to `/hire`. Below it only the trust strip
+  and the other services' doors; "How CRAL works", "Coming to CRAL" and
+  the earn band were cut, and the footer's "What's coming" link with them.

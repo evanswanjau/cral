@@ -9,6 +9,16 @@ import { AddVehicle } from "./pages/AddVehicle.js";
 import { DriverList } from "./pages/DriverList.js";
 import { DriverDetail } from "./pages/DriverDetail.js";
 import { AddDriver } from "./pages/AddDriver.js";
+import { PremisesList } from "./pages/PremisesList.js";
+import { PremisesDetail } from "./pages/PremisesDetail.js";
+import { AddPremises } from "./pages/AddPremises.js";
+import { SaleList } from "./pages/SaleList.js";
+import { SaleDetail } from "./pages/SaleDetail.js";
+import { AddSaleListing } from "./pages/AddSaleListing.js";
+import { GarageRequestList } from "./pages/GarageRequestList.js";
+import { GarageRequestDetail } from "./pages/GarageRequestDetail.js";
+import { GarageOrderList } from "./pages/GarageOrderList.js";
+import { GarageOrderDetail } from "./pages/GarageOrderDetail.js";
 import { BookingList } from "./pages/BookingList.js";
 import { BookingDetail } from "./pages/BookingDetail.js";
 import { PayoutList } from "./pages/PayoutList.js";
@@ -21,6 +31,8 @@ import { CreateAccount } from "./pages/CreateAccount.js";
 import { ForgotPassword } from "./pages/ForgotPassword.js";
 import { ResetPassword } from "./pages/ResetPassword.js";
 import { JoinPage } from "./pages/join/JoinPage.js";
+import { GarageJoinPage } from "./pages/join/GarageJoinPage.js";
+import { PartsJoinPage } from "./pages/join/PartsJoinPage.js";
 import { Assist } from "./pages/Assist.js";
 import { rememberAgentCode } from "./lib/agent-link.js";
 
@@ -34,6 +46,9 @@ const router = createBrowserRouter([
   { path: "/forgot-password", element: <ForgotPassword /> },
   { path: "/reset-password", element: <ResetPassword /> },
   // Supplier pages, public like the landing at `/` (UI4).
+  // Garages (GS4) have their own page: no vehicle, no per-day estimator.
+  { path: "/join/garages", element: <GarageJoinPage /> },
+  { path: "/join/parts", element: <PartsJoinPage /> },
   { path: "/join/:type", element: <JoinPage /> },
   // A sales agent's assist session lands here from CRAL Ops (PR AG3).
   { path: "/assist", element: <Assist /> },
@@ -62,6 +77,16 @@ const router = createBrowserRouter([
               { path: "drivers", element: <DriverList /> },
               { path: "drivers/new", element: <AddDriver /> },
               { path: "drivers/:driverId", element: <DriverDetail /> },
+              { path: "premises", element: <PremisesList /> },
+              { path: "premises/new", element: <AddPremises /> },
+              { path: "premises/:outletId", element: <PremisesDetail /> },
+              { path: "sales", element: <SaleList /> },
+              { path: "sales/new", element: <AddSaleListing /> },
+              { path: "sales/:listingId", element: <SaleDetail /> },
+              { path: "garage/requests", element: <GarageRequestList /> },
+              { path: "garage/requests/:requestId", element: <GarageRequestDetail /> },
+              { path: "garage/orders", element: <GarageOrderList /> },
+              { path: "garage/orders/:orderId", element: <GarageOrderDetail /> },
               { path: "bookings", element: <BookingList /> },
               { path: "bookings/:bookingId", element: <BookingDetail /> },
               { path: "payouts", element: <PayoutList /> },
