@@ -35,16 +35,30 @@ export const FULFILMENT_LABELS: Record<Fulfilment, string> = {
   delivered: "Delivered to you",
 };
 
+/**
+ * A car names its model from CRAL's list (`model_id`, Phase 5 PT3) or, for
+ * one the list doesn't have, as typed `make` and `model`.
+ */
 export interface CarInput {
-  make: string;
-  model: string;
+  model_id?: string | null;
+  make?: string;
+  model?: string;
   year: number;
   plate: string;
   chassis_number: string | null;
 }
 
-export interface Car extends CarInput {
+export interface Car {
   id: string;
+  make: string;
+  model: string;
+  year: number;
+  plate: string;
+  chassis_number: string | null;
+  make_id: string | null;
+  model_id: string | null;
+  /** Not linked to CRAL's make/model list yet: asked once to pick it. */
+  needs_model: boolean;
   created_at: string;
 }
 

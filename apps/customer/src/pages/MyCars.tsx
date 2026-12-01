@@ -4,7 +4,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiClientError } from "../lib/api.js";
 import { usePageTitle } from "../lib/use-page-title.js";
 import { carName, createCar, deleteCar, listCars, updateCar, type Car } from "../lib/garage-api.js";
-import { CarFields, EMPTY_CAR, carDraftProblem, toCarInput, type CarDraft } from "../components/garage/CarFields.js";
+import { CarFields, EMPTY_CAR, OTHER, carDraftProblem, toCarInput, type CarDraft } from "../components/garage/CarFields.js";
+import { VEHICLE_MAKES_KEY, listVehicleMakes, type VehicleMake } from "../lib/parts-catalog-api.js";
 import { bodyText } from "../components/subsite/Section.js";
 
 /**
@@ -15,8 +16,18 @@ import { bodyText } from "../components/subsite/Section.js";
  * Not from a canvas; built from tokens.ts and the sub-site's idiom.
  */
 
-function toDraft(c: Car): CarDraft {
-  return { make: c.make, model: c.model, year: String(c.year), plate: c.plate, chassis_number: c.chassis_number ?? "" };
+/**
+ * A car already on CRAL's list opens with its make and model picked. One
+ * that isn't (added before the list, or typed) opens with its make picked
+ * when the name matches one on the list, so the customer only picks the
+ * model; a make the list doesn't have stays typed ("Not listed").
+ */
+function toDraft(c: Car, makes: VehicleMake[]): CarDraft {
+  const rest = { make: c.make, model: c.model, year: String(c.year), plate: c.plate, chassis_number: c.chassis_number ?? "" };
+  if (c.model_id && c.make_id) return { ...rest, make_id: c.make_id, model_id: c.model_id };
+  if (!makes.length) return { ...rest, make_id: "", model_id: "" };
+  const make = makes.find((m) => m.name.toLowerCase() === c.make.trim().toLowerCase());
+  return make ? { ...rest, make_id: make.id, model_id: "" } : { ...rest, make_id: OTHER, model_id: OTHER };
 }
 
 export function MyCars(): JSX.Element {
@@ -28,6 +39,8 @@ export function MyCars(): JSX.Element {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cars = data?.data ?? [];
+  const { data: makesData } = useQuery({ queryKey: VEHICLE_MAKES_KEY, queryFn: listVehicleMakes, staleTime: 60 * 60 * 1000 });
+  const makes = makesData?.data ?? [];
 
   function open(id: string | "new", d: CarDraft) {
     setEditing(id);
@@ -87,12 +100,20 @@ export function MyCars(): JSX.Element {
                   {c.plate}
                   {c.chassis_number ? ` · ${c.chassis_number}` : ""}
                 </div>
+                {c.needs_model && makes.length > 0 && (
+                  <p style={{ ...bodyText, fontSize: 13, margin: "6px 0 0" }}>
+                    Pick this car's model from our list so parts can be matched to it.{" "}
+                    <button type="button" style={S.inlineLink} onClick={() => open(c.id, toDraft(c, makes))}>
+                      Pick the model
+                    </button>
+                  </p>
+                )}
               </div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <Link to={`/my-cars/${c.id}`} style={{ ...S.secondary, display: "inline-flex", alignItems: "center", textDecoration: "none", boxSizing: "border-box" }}>
                   Service record
                 </Link>
-                <button type="button" style={S.secondary} onClick={() => open(c.id, toDraft(c))}>Edit</button>
+                <button type="button" style={S.secondary} onClick={() => open(c.id, toDraft(c, makes))}>Edit</button>
                 <button type="button" style={{ ...S.secondary, color: "#A50E22" }} disabled={busy} onClick={() => void run(() => deleteCar(c.id))}>
                   Remove
                 </button>
@@ -121,5 +142,6 @@ const S = {
   title: { font: "600 16px/1.3 Archivo,sans-serif", color: "#0B0F1A" },
   card: { padding: 16, background: "#FFFFFF", border: "1px solid #E4E7EC", borderRadius: 12 },
   primary: { height: 44, padding: "0 18px", background: "#0F23A8", border: "none", borderRadius: 8, font: "600 14px/1 'Instrument Sans',sans-serif", color: "#FFFFFF", cursor: "pointer" },
+  inlineLink: { padding: 0, background: "none", border: "none", font: "600 13px/1.4 'Instrument Sans',sans-serif", color: "#0F23A8", cursor: "pointer" },
   secondary: { height: 44, padding: "0 16px", background: "#FFFFFF", border: "1px solid #CDD2DA", borderRadius: 8, font: "600 14px/1 'Instrument Sans',sans-serif", color: "#0F23A8", cursor: "pointer" },
 } satisfies Record<string, CSSProperties>;

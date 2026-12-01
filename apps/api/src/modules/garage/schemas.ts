@@ -7,25 +7,41 @@ import { SERVICE_TYPES } from "../outlets/schemas.js";
 
 const thisYear = new Date().getUTCFullYear();
 
-export const CarSchema = z.object({
-  make: z.string().trim().min(2, "Enter the make, like Toyota.").max(60),
-  model: z.string().trim().min(1, "Enter the model, like Fielder.").max(60),
-  year: z.coerce.number().int().min(1960, "Enter the year it was made.").max(thisYear + 1, "Enter the year it was made."),
-  plate: z
-    .string()
-    .trim()
-    .min(4, "Enter the number plate.")
-    .max(20)
-    .regex(/^[A-Za-z0-9 -]+$/, "Letters and numbers only."),
-  chassis_number: z
-    .string()
-    .trim()
-    .max(30)
-    .regex(/^[A-Za-z0-9]*$/, "Letters and numbers only, as on the logbook.")
-    .nullable()
-    .optional()
-    .transform((v) => (v ? v.toUpperCase() : null)),
-});
+/**
+ * A car names its model from CRAL's list (`model_id`, PT3) or, for one the
+ * list doesn't have, as typed text. With `model_id` the server writes the
+ * make and model from the list (`parts-catalog/service.ts#resolveCarModel`).
+ */
+export const CarSchema = z
+  .object({
+    model_id: z
+      .string()
+      .regex(/^vmd_[0-9A-HJKMNP-TV-Z]{26}$/, "Pick the model from the list.")
+      .nullable()
+      .optional(),
+    make: z.string().trim().max(60).optional(),
+    model: z.string().trim().max(60).optional(),
+    year: z.coerce.number().int().min(1960, "Enter the year it was made.").max(thisYear + 1, "Enter the year it was made."),
+    plate: z
+      .string()
+      .trim()
+      .min(4, "Enter the number plate.")
+      .max(20)
+      .regex(/^[A-Za-z0-9 -]+$/, "Letters and numbers only."),
+    chassis_number: z
+      .string()
+      .trim()
+      .max(30)
+      .regex(/^[A-Za-z0-9]*$/, "Letters and numbers only, as on the logbook.")
+      .nullable()
+      .optional()
+      .transform((v) => (v ? v.toUpperCase() : null)),
+  })
+  .superRefine((v, ctx) => {
+    if (v.model_id) return;
+    if (!v.make || v.make.length < 2) ctx.addIssue({ code: "custom", message: "Enter the make, like Toyota.", path: ["make"] });
+    if (!v.model) ctx.addIssue({ code: "custom", message: "Enter the model, like Fielder.", path: ["model"] });
+  });
 export type CarInput = z.infer<typeof CarSchema>;
 
 export const CreateRequestSchema = z.object({

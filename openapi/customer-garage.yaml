@@ -416,10 +416,19 @@ components:
 
     CarInput:
       type: object
-      required: [make, model, year, plate]
+      description: >
+        Since PT3 a car names its model from CRAL's list (`model_id`,
+        `openapi/parts-catalog.yaml`); the server then writes `make` and
+        `model` from the list and ignores any text sent. Without `model_id`
+        (a make or model the list doesn't have) `make` and `model` are
+        required free text, and the server links the car to the list
+        anyway when the text matches one make and one of its models
+        exactly (ignoring case).
+      required: [year, plate]
       properties:
-        make: { type: string }
-        model: { type: string }
+        model_id: { type: string, nullable: true, example: vmd_01JD0000000000000000000000 }
+        make: { type: string, description: Required without `model_id`. }
+        model: { type: string, description: Required without `model_id`. }
         year: { type: integer, minimum: 1960 }
         plate: { type: string, example: KDA 123B }
         chassis_number: { type: string, nullable: true, description: The VIN. Shown only to garages asked to quote. }
@@ -430,6 +439,13 @@ components:
         - type: object
           properties:
             id: { type: string, example: car_01JD0000000000000000000000 }
+            make_id: { type: string, nullable: true }
+            needs_model:
+              type: boolean
+              description: >
+                True when the car isn't linked to CRAL's make/model list yet
+                (added before PT3, or typed by hand). The screen asks the
+                customer once to pick the model, so "fits my car" can use it.
             created_at: { type: string, format: date-time }
 
     QuoteLine:

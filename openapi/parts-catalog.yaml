@@ -1,0 +1,355 @@
+openapi: 3.0.3
+info:
+  title: Cruz Ride Auto - Parts catalogue reference data
+  version: "1.0.0"
+  description: >
+    Phase 5 PT3 (`docs/decisions/parts.md`, "Categories (CRAL-owned)" and
+    "Makes and models (CRAL-owned)"). CRAL owns two lists the parts store
+    is built on: the **part categories** (two levels, e.g. Brakes -> Brake
+    pads) merchants file products under, and the **vehicle makes and
+    models** that fitment and "fits my car" use. Ops manages both in the
+    console; the public reads only what is active.
+
+    **Nothing is ever deleted.** A category, make or model is `hidden`
+    instead, so products and cars that point at it keep working. There is
+    no DELETE endpoint.
+
+    **Slugs are stable.** A category's slug is made from its name when it
+    is created and does not change on rename, so `/parts/c/:slug` links
+    keep working.
+
+    **Two levels only.** A category either has no parent (top level) or a
+    top-level parent. A category that has children can't be given a
+    parent, and a child can't have children (422 `category_too_deep`).
+    Products (PT4) sit in a child ("leaf") category only.
+
+    **Whole lists, not pages.** These are short reference lists (tens of
+    categories, a few hundred models) and every screen that uses them needs
+    all of them at once, so they are returned whole. Nothing here pages
+    by offset.
+
+    Every Ops write is `admin_super` only and writes `audit_log` in the same
+    transaction (`part_category.*`, `vehicle_make.*`, `vehicle_model.*`).
+    No write here moves money, so none takes an `Idempotency-Key`.
+servers:
+  - url: https://api.cral.co.ke/v1
+
+tags:
+  - name: parts-catalog
+    description: Public reads of the category tree and the make/model list
+  - name: admin-parts-catalog
+    description: Ops management of categories, makes and models (admin_super)
+
+paths:
+  /catalog/part-categories:
+    get:
+      tags: [parts-catalog]
+      summary: The active category tree
+      description: >
+        Top-level categories in `sort_order` then name, each with its active
+        children. A hidden top-level category hides its children too.
+      operationId: listPartCategories
+      responses:
+        "200":
+          description: The tree
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/PublicCategory" } }
+
+  /catalog/vehicle-makes:
+    get:
+      tags: [parts-catalog]
+      summary: The active makes, each with its active models
+      operationId: listVehicleMakes
+      responses:
+        "200":
+          description: Makes A-Z, models A-Z
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/PublicMake" } }
+
+  /admin/part-categories:
+    get:
+      tags: [admin-parts-catalog]
+      summary: Every category, hidden ones included, as a tree
+      operationId: adminListPartCategories
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: The full tree
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/AdminCategory" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [admin-parts-catalog]
+      summary: Add a category
+      operationId: adminCreatePartCategory
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 60 }
+                parent_id: { type: string, nullable: true, description: A top-level category, or null for a new top-level one. }
+                used_allowed: { type: boolean, default: true }
+                sort_order: { type: integer, default: 0 }
+      responses:
+        "201":
+          description: Created
+          content: { application/json: { schema: { $ref: "#/components/schemas/AdminCategory" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: "`category_not_found` (the parent)", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "409": { description: "`category_exists`: the same name under the same parent", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "422": { description: "`category_too_deep`: the parent is itself a child", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+
+  /admin/part-categories/{categoryId}:
+    patch:
+      tags: [admin-parts-catalog]
+      summary: Rename, hide or show, move, reorder, or change whether used parts are allowed
+      operationId: adminUpdatePartCategory
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: categoryId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 2, maxLength: 60 }
+                parent_id: { type: string, nullable: true }
+                used_allowed: { type: boolean }
+                sort_order: { type: integer }
+                status: { type: string, enum: [active, hidden] }
+      responses:
+        "200":
+          description: Updated
+          content: { application/json: { schema: { $ref: "#/components/schemas/AdminCategory" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: "`category_not_found`", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "409": { description: "`category_exists`", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "422": { description: "`category_too_deep` (would make three levels, or its own parent)", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+
+  /admin/vehicle-makes:
+    get:
+      tags: [admin-parts-catalog]
+      summary: Every make with every model, hidden ones included
+      operationId: adminListVehicleMakes
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Makes A-Z, models A-Z
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/AdminMake" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [admin-parts-catalog]
+      summary: Add a make
+      operationId: adminCreateVehicleMake
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 60 }
+      responses:
+        "201":
+          description: Created
+          content: { application/json: { schema: { $ref: "#/components/schemas/AdminMake" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { description: "`make_exists` (case-insensitive)", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+
+  /admin/vehicle-makes/{makeId}:
+    patch:
+      tags: [admin-parts-catalog]
+      summary: Rename, hide or show a make
+      description: Hiding a make hides it and all its models from the public list; its models keep their own status.
+      operationId: adminUpdateVehicleMake
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: makeId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 2, maxLength: 60 }
+                status: { type: string, enum: [active, hidden] }
+      responses:
+        "200":
+          description: Updated
+          content: { application/json: { schema: { $ref: "#/components/schemas/AdminMake" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: "`make_not_found`", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "409": { description: "`make_exists`", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+
+  /admin/vehicle-makes/{makeId}/models:
+    post:
+      tags: [admin-parts-catalog]
+      summary: Add a model to a make
+      operationId: adminCreateVehicleModel
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: makeId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 60 }
+      responses:
+        "201":
+          description: Created
+          content: { application/json: { schema: { $ref: "#/components/schemas/AdminModel" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: "`make_not_found`", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "409": { description: "`model_exists` (same make, case-insensitive)", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+
+  /admin/vehicle-models/{modelId}:
+    patch:
+      tags: [admin-parts-catalog]
+      summary: Rename, hide or show a model
+      operationId: adminUpdateVehicleModel
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: modelId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 1, maxLength: 60 }
+                status: { type: string, enum: [active, hidden] }
+      responses:
+        "200":
+          description: Updated
+          content: { application/json: { schema: { $ref: "#/components/schemas/AdminModel" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: "`model_not_found`", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "409": { description: "`model_exists`", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+
+  responses:
+    Unauthorized:
+      description: Missing / wrong-audience / expired / revoked ops token
+      content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } }
+    Forbidden:
+      description: insufficient_scope - the caller is not `admin_super`
+      content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } }
+
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [type, code, message, request_id]
+          properties:
+            type: { type: string }
+            code: { type: string }
+            message: { type: string }
+            field: { type: string }
+            request_id: { type: string }
+
+    PublicCategory:
+      type: object
+      properties:
+        id: { type: string, example: pct_01JD0000000000000000000000 }
+        name: { type: string, example: Brakes }
+        slug: { type: string, example: brakes }
+        used_allowed: { type: boolean }
+        children:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              name: { type: string, example: Brake pads }
+              slug: { type: string, example: brake-pads }
+              used_allowed: { type: boolean }
+
+    AdminCategory:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        slug: { type: string }
+        parent_id: { type: string, nullable: true }
+        used_allowed: { type: boolean }
+        sort_order: { type: integer }
+        status: { type: string, enum: [active, hidden] }
+        created_at: { type: string, format: date-time }
+        children: { type: array, items: { $ref: "#/components/schemas/AdminCategory" }, description: Top level only; empty on a child. }
+
+    PublicMake:
+      type: object
+      properties:
+        id: { type: string, example: vmk_01JD0000000000000000000000 }
+        name: { type: string, example: Toyota }
+        models:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, example: vmd_01JD0000000000000000000000 }
+              name: { type: string, example: Fielder }
+
+    AdminModel:
+      type: object
+      properties:
+        id: { type: string }
+        make_id: { type: string }
+        name: { type: string }
+        status: { type: string, enum: [active, hidden] }
+        created_at: { type: string, format: date-time }
+
+    AdminMake:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        status: { type: string, enum: [active, hidden] }
+        created_at: { type: string, format: date-time }
+        models: { type: array, items: { $ref: "#/components/schemas/AdminModel" } }
