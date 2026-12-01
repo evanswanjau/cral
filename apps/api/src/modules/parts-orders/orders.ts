@@ -267,7 +267,7 @@ async function adminView(o: StoreOrderRow) {
 
 export async function listAdminStoreOrders(query: { status: string; cursor?: string | undefined; limit: number }) {
   const q = db<StoreOrderRow>("orders").whereNotNull("checkout_id");
-  if (query.status !== "all") q.where({ status: query.status });
+  if (query.status !== "all") q.where("status", query.status);
   const rows = (await applyCursor(q.select("*"), {
     sortColumn: "created_at",
     direction: "desc",
