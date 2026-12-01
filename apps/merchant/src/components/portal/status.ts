@@ -176,3 +176,16 @@ export const SALE_STATUS: Record<SaleStatus, { label: string; core: string; tint
   sold: { label: "Sold", core: "#076945", tint: "#DDF3E9", border: "#A8DEC7", text: "#076945" },
   withdrawn: { label: "Withdrawn", core: "#838C9B", tint: "#F1F3F6", border: "#CDD2DA", text: "#5A6373" },
 };
+
+export type ProductStatus = VehicleStatus | "removed";
+
+/**
+ * Parts product statuses (Phase 5 PT4, docs/decisions/parts.md). The first
+ * seven reuse the listing tints; `live` reads "On sale"; `removed` is an
+ * Ops takedown. Never colour alone: every chip pairs the dot with the word.
+ */
+export const PRODUCT_STATUS: Record<ProductStatus, { label: string; core: string; tint: string; border: string; text: string }> = {
+  ...STATUS,
+  live: { ...STATUS.live, label: "On sale" },
+  removed: { label: "Taken down", core: "#D81E32", tint: "#FDE7EA", border: "#F7BDC5", text: "#A50E22" },
+};

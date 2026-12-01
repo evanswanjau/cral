@@ -28,6 +28,7 @@ import { outletsRouter } from "./modules/outlets/routes.js";
 import { saleListingsRouter } from "./modules/sale-listings/routes.js";
 import { garageRouter } from "./modules/garage/routes.js";
 import { partsCatalogRouter } from "./modules/parts-catalog/routes.js";
+import { partsProductsRouter } from "./modules/parts-products/routes.js";
 import { catalogRouter } from "./modules/catalog/routes.js";
 import { customerAccountRouter } from "./modules/customer-account/routes.js";
 import { customerBookingsRouter } from "./modules/customer-bookings/routes.js";
@@ -139,6 +140,7 @@ export function createApp(): Express {
   app.use(saleListingsRouter);
   app.use(garageRouter);
   app.use(partsCatalogRouter);
+  app.use(partsProductsRouter);
   app.use(catalogRouter);
   app.use(customerAccountRouter);
   app.use(customerBookingsRouter);

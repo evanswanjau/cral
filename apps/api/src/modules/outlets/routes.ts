@@ -7,6 +7,7 @@ import { assertDeclaredTypeMatchesBytes, createUpload, safeContentType, safeDisp
 import type { RequestContext } from "../merchant/service.js";
 import * as outlets from "./service.js";
 import { CreateOutletSchema, ListOutletsQuerySchema, UpdateOutletSchema } from "./schemas.js";
+import { DeliveryFeesSchema } from "../parts-products/schemas.js";
 
 /** Merchant outlets ("Your premises") - openapi/merchant-outlets.yaml. */
 export const outletsRouter = Router();
@@ -133,5 +134,15 @@ outletsRouter.post(
   authenticate(),
   asyncHandler(async (req, res) => {
     res.status(200).json(await outlets.resumeOutlet(req.auth!.sub, id(req), ctxOf(req)));
+  }),
+);
+
+// Phase 5 PT4: a parts shop's own delivery fees (openapi/merchant-parts.yaml).
+outletsRouter.put(
+  "/merchant/outlets/:outletId/delivery-fees",
+  authenticate(),
+  validateBody(DeliveryFeesSchema),
+  asyncHandler(async (req, res) => {
+    res.status(200).json(await outlets.setDeliveryFees(req.auth!.sub, id(req), req.body, ctxOf(req)));
   }),
 );

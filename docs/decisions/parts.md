@@ -398,6 +398,57 @@ paid -> in_progress (packing, optional) -> ready -> completed
   `Make|Model|from-to` list per row against the CRAL list; unknown makes
   are row errors, never created.
 
+## Built in PT4 (2026-12-01)
+
+Migration `20261202090000_parts_products`; module `modules/parts-products/`;
+contract `openapi/merchant-parts.yaml`; merchant `pages/{ProductList,AddProduct,ProductDetail}.tsx`,
+`components/parts/{ProductFields,ProductPhotos,DeliveryFees}.tsx`.
+
+- **Tables:** `parts_products` (`prd_`), `parts_product_photos` (`pph_`),
+  `parts_product_fitments` (`pft_`), `parts_stock_movements` (`psm_`);
+  `merchants.parts_approved_products` (PT5 increments it on approval);
+  `outlets.delivery_in_county_*` / `delivery_elsewhere_*` (null = doesn't
+  deliver there). DB CHECKs: condition and status sets, price > 0,
+  `0 <= stock_reserved <= stock_on_hand`, fitment years in order. SKU is
+  unique per merchant ignoring case (409 `sku_taken`); OEM numbers are a
+  GIN-indexed `text[]`, stored upper case, letters and digits only.
+- **A draft** can name any of the merchant's own parts outlets (422
+  `outlet_not_parts` for a garage or someone else's). The category must be
+  an active leaf (422 `category_not_leaf` / `category_not_found`); a
+  category with `used_allowed = false` refuses `used` and `refurbished`
+  (422 `used_not_allowed`). Fitment models must be active on the list.
+- **Submit** needs the account approved (409 `merchant_not_approved`), the
+  outlet live (422 `outlet_not_live`), a photo, and fitment or
+  `universal_fit`. Under 20 approvals it goes `pending` (or `review` back
+  to the reviewer who had it) and the seller gets a feed line
+  (`subject_type: parts_product`, CTA `/products/:id`); from 20 it goes
+  `live` at once.
+- **Editing:** locked while Ops has it (409 `product_locked`) and after a
+  takedown (409 `product_removed`). On a live or paused product of a
+  seller under the 20-rule, a new category, condition, `universal_fit` or
+  fitment list sends it back to `pending`. Price and words change at once.
+  Only a draft can be deleted.
+- **Stock** changes through `POST .../stock` (a signed change and a
+  reason, audited) or, from PT7, checkouts. One conditional update keeps
+  on hand >= reserved and >= 0 (422 `stock_below_reserved`); every change
+  writes a movement row with the totals after it. "Units sold" is counted
+  from `sale` and `return` movements, never stored. Low = available above
+  0 and at or under the seller's threshold; out = none available. The
+  low-stock *alert* (notification) is PT9; PT4 shows the state and counts.
+- **Take-home:** every product carries `take_home` per unit and
+  `POST /merchant/parts/price-preview` answers the form, both from
+  `lib/commission.ts#takeHome` at `commission.parts` (the same rounding
+  as garage quotes, one rule). The rate is never sent.
+- **Portal:** nav "Products" right after Premises when the merchant has a
+  parts shop or picked spare parts on this device; its badge counts
+  products sent back and products out of stock. The list filters by
+  status and stock and searches name, brand, SKU or an exact part number.
+  The detail screen shows stock with its history, units sold, photos, and
+  submit / edit / change stock / pause / delete-draft by status. The
+  premises screen of a parts shop has a Delivery card.
+- Not from a canvas (none exists for parts products): built from
+  `tokens.ts` and the sale-listing screens.
+
 ## Customer screens
 
 Look and feel follow `/hire` and `/drivers` (results first, the search

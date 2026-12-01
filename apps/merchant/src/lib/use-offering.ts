@@ -4,7 +4,8 @@ import { useVehicleList } from "./vehicles-api.js";
 import { useDriverList } from "./drivers-api.js";
 import { useOutletList } from "./outlets-api.js";
 import { useSaleListingList } from "./sales-api.js";
-import { offersGarage, offersSelling } from "./onboarding-offer.js";
+import { offersGarage, offersParts, offersSelling } from "./onboarding-offer.js";
+import { useProductCounts } from "./parts-products-api.js";
 import { FLEET_WORDS, fleetKind, isDriverOnly, type FleetWord, type OfferingInput } from "../components/portal/nav-sections.js";
 
 export type Offering = OfferingInput & {
@@ -18,6 +19,8 @@ export type Offering = OfferingInput & {
   premisesActionCount: number;
   /** Sale listings sent back or turned down. */
   saleActionCount: number;
+  /** Products sent back, turned down or out of stock (PT4). */
+  productActionCount: number;
 };
 
 /**
@@ -31,6 +34,9 @@ export function useOffering(): Offering {
   const { data: drivers } = useDriverList();
   const { data: outlets } = useOutletList();
   const { data: sales } = useSaleListingList();
+  const hasPartsShop = (outlets?.data ?? []).some((o) => o.kind === "parts");
+  const showProducts = hasPartsShop || offersParts();
+  const { data: products } = useProductCounts(showProducts);
   const garageOnly = draft?.garageOnly ?? false;
   const sellsOnly = draft?.sellsOnly ?? false;
   const input: OfferingInput = {
@@ -42,6 +48,7 @@ export function useOffering(): Offering {
     showPremises: (outlets?.counts.all ?? 0) > 0 || offersGarage(garageOnly),
     sellsOnly,
     showSales: (sales?.counts.all ?? 0) > 0 || offersSelling(sellsOnly),
+    showProducts,
   };
   return {
     ...input,
@@ -50,5 +57,6 @@ export function useOffering(): Offering {
     driverCount: drivers?.counts.all ?? 0,
     premisesActionCount: outlets?.counts.needs_action ?? 0,
     saleActionCount: sales?.counts.needs_action ?? 0,
+    productActionCount: (products?.counts.needs_action ?? 0) + (products?.counts.out_of_stock ?? 0),
   };
 }

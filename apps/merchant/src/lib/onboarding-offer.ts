@@ -151,6 +151,14 @@ export function offersGarage(garageOnly: boolean): boolean {
   return garageOnly || (readPicked() ?? []).some(isPremisesOffer);
 }
 
+/**
+ * Whether this merchant said they sell parts (Phase 5 PT4): a pick kept on
+ * this device. A merchant with a parts shop shows "Products" anyway.
+ */
+export function offersParts(): boolean {
+  return (readPicked() ?? []).includes("parts");
+}
+
 /** Offers that can't be unticked because a vehicle of that kind is already added. */
 export function lockedOffers(draft: OnboardingDraft): Set<Offer> {
   return new Set(draft.vehicles.map((v) => offerForCategory(v.type)));

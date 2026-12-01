@@ -43,6 +43,11 @@ export interface Outlet {
   visited: boolean;
   visited_on: string | null;
   photos: OutletPhoto[];
+  /** Parts shops only (PT4): null means it doesn't deliver there; pickup is always free. Null on a garage. */
+  delivery_fees: {
+    in_county: { amount: number; currency: "KES" } | null;
+    elsewhere: { amount: number; currency: "KES" } | null;
+  } | null;
   submitted_at: string | null;
   created_at: string;
 }

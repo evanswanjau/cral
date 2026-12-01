@@ -59,6 +59,7 @@ export function AppLayout(): ReactNode {
                 notificationUnread: notificationUnread ?? 0,
                 premisesActionCount: offering.premisesActionCount,
                 saleActionCount: offering.saleActionCount,
+                productActionCount: offering.productActionCount,
                 quoteRequestCount: garageRequests?.counts.to_quote ?? 0,
                 garageJobCount: garageJobs?.counts.to_start ?? 0,
               })}

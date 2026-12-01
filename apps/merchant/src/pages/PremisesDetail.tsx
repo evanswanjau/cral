@@ -22,6 +22,7 @@ import {
   type Outlet,
 } from "../lib/outlets-api.js";
 import { usePageTitle } from "../lib/use-page-title.js";
+import { DeliveryFees } from "../components/parts/DeliveryFees.js";
 
 /**
  * One set of premises (Phase 4 GS1). Not from a canvas; built from
@@ -285,6 +286,8 @@ export function PremisesDetail(): JSX.Element {
         </div>
       </div>
       )}
+
+      {o.kind === "parts" && <DeliveryFees o={o} flash={flash} />}
 
       <Photos o={o} canRemove={!isLive || o.photos.length > MIN_PHOTOS} flash={flash} />
 
