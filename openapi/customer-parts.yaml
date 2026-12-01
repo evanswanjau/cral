@@ -10,6 +10,62 @@ servers:
   - url: https://api.cral.co.ke/v1
 
 paths:
+  /parts/products:
+    get:
+      summary: Search and browse the store (PT6), public
+      description: >
+        Only live products of live shops of approved, unpaused sellers. `q`
+        matches title, brand and description (full text) or, exactly, an
+        OEM part number or SKU (ignoring spaces and dashes). Fits: with
+        `model_id` (and `year`) or `make_id`, universal parts always match.
+        `category` is a slug; a top-level one covers its sub-categories.
+        `in_stock` (default true) hides products with nothing available.
+        Prices in cents. Cursor paging only. There is no relevance sort:
+        matches come in the chosen order (newest by default).
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: category, in: query, schema: { type: string } }
+        - { name: make_id, in: query, schema: { type: string } }
+        - { name: model_id, in: query, schema: { type: string } }
+        - { name: year, in: query, schema: { type: integer } }
+        - { name: condition, in: query, schema: { type: string, enum: [new_genuine, new_aftermarket, used, refurbished] } }
+        - { name: county, in: query, schema: { type: string }, description: The shop's county. }
+        - { name: min_price, in: query, schema: { type: integer } }
+        - { name: max_price, in: query, schema: { type: integer } }
+        - { name: in_stock, in: query, schema: { type: string, enum: ["true", "false"], default: "true" } }
+        - { name: sort, in: query, schema: { type: string, enum: [newest, price_asc, price_desc], default: newest } }
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 25, maximum: 100 } }
+      responses:
+        "200":
+          description: A page of products
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/ProductSummary" } }
+                  next_cursor: { type: string, nullable: true }
+                  has_more: { type: boolean }
+
+  /parts/products/{productId}:
+    parameters: [{ name: productId, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: One product on sale (PT6), public
+      responses:
+        "200": { description: The product, content: { application/json: { schema: { $ref: "#/components/schemas/Product" } } } }
+        "404": { description: "`product_not_found` (not on sale)" }
+
+  /parts/products/{productId}/photos/{photoId}:
+    parameters:
+      - { name: productId, in: path, required: true, schema: { type: string } }
+      - { name: photoId, in: path, required: true, schema: { type: string } }
+    get:
+      summary: A photo of a product on sale, public
+      responses:
+        "200": { description: The image }
+        "404": { description: "`photo_not_found`" }
+
   /parts/products/{productId}/reports:
     parameters: [{ name: productId, in: path, required: true, schema: { type: string } }]
     post:
@@ -41,3 +97,62 @@ paths:
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    Money:
+      type: object
+      properties:
+        amount: { type: integer, description: Cents }
+        currency: { type: string, enum: [KES] }
+    ProductSummary:
+      type: object
+      properties:
+        id: { type: string }
+        title: { type: string }
+        brand: { type: string, nullable: true }
+        condition: { type: string }
+        price: { $ref: "#/components/schemas/Money" }
+        primary_photo_url: { type: string, nullable: true, description: Relative to the API. }
+        available: { type: integer }
+        category: { type: object, nullable: true, properties: { name: { type: string }, slug: { type: string } } }
+        universal_fit: { type: boolean }
+        fits_summary: { type: string, nullable: true, example: "Toyota Fielder 2007-2012 +2 more" }
+        shop: { type: object, nullable: true, properties: { name: { type: string }, county: { type: string } } }
+    Product:
+      type: object
+      description: The seller's claims (condition, fitment) are shown as claims. Never the seller's phone, email or the commission.
+      properties:
+        id: { type: string }
+        title: { type: string }
+        brand: { type: string, nullable: true }
+        description: { type: string }
+        condition: { type: string }
+        price: { $ref: "#/components/schemas/Money" }
+        sku: { type: string, nullable: true }
+        oem_numbers: { type: array, items: { type: string } }
+        universal_fit: { type: boolean }
+        fitments:
+          type: array
+          items:
+            type: object
+            properties:
+              make_id: { type: string }
+              make: { type: string }
+              model_id: { type: string }
+              model: { type: string }
+              year_from: { type: integer }
+              year_to: { type: integer }
+              engine: { type: string, nullable: true }
+        category: { type: object, nullable: true, properties: { name: { type: string }, slug: { type: string }, parent_name: { type: string, nullable: true } } }
+        photos: { type: array, items: { type: object, properties: { id: { type: string }, url: { type: string } } } }
+        available: { type: integer }
+        max_per_order: { type: integer, description: The most one checkout can take (stock, capped at 20). }
+        shop:
+          type: object
+          properties:
+            id: { type: string }
+            name: { type: string }
+            county: { type: string }
+            visited_on: { type: string, nullable: true, description: From CRAL's recorded visit only. }
+            delivery_in_county: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+            delivery_elsewhere: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+        live_at: { type: string, nullable: true }

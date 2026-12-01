@@ -503,6 +503,48 @@ merchant terms** (that is a copy change for the owner):
 - Devices that defeat emissions controls, speed governors or odometers.
 - Anything illegal to sell in Kenya.
 
+## Built in PT6 (2026-12-01)
+
+Migration `20261204090000_parts_search` (indexes only); module
+`modules/parts-store/service.ts`; contract `openapi/customer-parts.yaml`;
+customer `pages/parts/{PartsShop,ProductPage,Cart}.tsx`,
+`components/parts/ProductCard.tsx`, `lib/parts-store-api.ts`.
+
+- **One public predicate**, `parts-store/service.ts#liveProducts`: product
+  `live`, outlet `live`, merchant approved and not parts-paused. Search,
+  the product page and public photos all start from it.
+- **Allowlist:** the customer sees the part, price, stock available, the
+  seller's claims (condition, fitment) as claims, part numbers, and the
+  shop's name, county, recorded visit date (only from a real visit) and
+  delivery fees. Never the merchant's contact, the commission, reserved
+  stock, take-home or a reviewer note (a test checks the JSON).
+- **Search:** `q` matches title, brand and description with Postgres full
+  text (`simple` config, GIN expression index) or a title substring, or
+  exactly an OEM number or SKU ignoring spaces and dashes. **No relevance
+  sort** (a deviation from the design's "relevance when there's a
+  query"): keyset paging on a computed rank is awkward, so matches come in
+  the chosen order, newest by default; price low-high and high-low.
+- **Filters:** category by slug (a top-level one covers its children),
+  fits by `model_id` (+ `year`) or `make_id` with universal parts always
+  matching, condition, the shop's county, max price, and in stock (default;
+  out of stock is shown only when asked, labelled). Cursor paging, 24 a
+  page behind "Show 24 more", like `/hire`.
+- **"Fits my car"**: a signed-in customer with cars linked to the list
+  (PT3) picks one; it fills make, model and year. Anyone can pick make,
+  model and year in Filters.
+- **Pages:** `/parts` (and `/parts/c/:slug`) is results first in the hire
+  page's frame, with a "Can't find the part? Ask dealers" box; the PT2
+  explainer (now `PartsAbout`, about the quote flow) follows. `/parts/p/:id`
+  is the product page with add to cart and "Report this listing" (sign-in
+  first). `/cart` groups lines by shop.
+- **The cart is on the device** (localStorage `cral.parts.cart.v1`,
+  wrapped in try/catch, shared across tabs by the storage event). It keeps
+  ids, quantities and what was seen; checkout (PT7) re-reads the server.
+  Quantity is capped at the stock available and 20. PT6 shows no checkout
+  button: the cart says checkout is on its way.
+- Not from a canvas (none exists for the parts store): built from
+  `tokens.ts` and the hire search page.
+
 ## Customer screens
 
 Look and feel follow `/hire` and `/drivers` (results first, the search
