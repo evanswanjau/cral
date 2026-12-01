@@ -192,7 +192,7 @@ export function ProductDetail(): JSX.Element {
               Pause
             </button>
           )}
-          {p.status === "paused" && (
+          {p.status === "paused" && !p.paused_by_cral && (
             <button
               type="button"
               style={{ ...P.actionBtn, minHeight: 44 }}
@@ -209,6 +209,19 @@ export function ProductDetail(): JSX.Element {
           )}
         </div>
       </div>
+
+      {p.paused_by_cral && (
+        <div style={{ ...P.noteCard, marginTop: 16 }}>
+          <div style={{ ...P.noteBar, background: "#D81E32" }} />
+          <div style={P.noteBody}>
+            <div style={P.noteKickerRow}>
+              <span style={{ ...P.noteRule, background: "#D81E32" }} />
+              <span style={P.noteKicker}>PAUSED BY CRAL</span>
+            </div>
+            <p style={P.noteText}>CRAL has paused your parts listings. Your notifications say why; contact CRAL support to sort it out.</p>
+          </div>
+        </div>
+      )}
 
       {p.reviewer_note && ["action", "rejected", "removed"].includes(p.status) && (
         <div style={{ ...P.noteCard, marginTop: 16 }}>

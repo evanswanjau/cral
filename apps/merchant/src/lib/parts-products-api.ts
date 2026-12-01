@@ -68,6 +68,8 @@ export interface Product {
   stock: { on_hand: number; reserved: number; available: number; low_stock_threshold: number; state: "ok" | "low" | "out" };
   units_sold: number;
   status: ProductStatus;
+  /** PT5: CRAL paused this seller's parts; only CRAL can put it back. */
+  paused_by_cral: boolean;
   reviewer_note: string | null;
   photos: { id: string; original_name: string; created_at: string }[];
   submitted_at: string | null;

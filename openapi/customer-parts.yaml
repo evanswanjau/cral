@@ -1,0 +1,43 @@
+openapi: 3.0.3
+info:
+  title: Cruz Ride Auto - Customer parts store
+  version: "1.0.0"
+  description: >
+    The customer side of the parts store (Phase 5, `docs/decisions/parts.md`).
+    PT5 adds reporting a product; PT6 adds browsing and search; PT7 adds
+    checkout.
+servers:
+  - url: https://api.cral.co.ke/v1
+
+paths:
+  /parts/products/{productId}/reports:
+    parameters: [{ name: productId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Report a live product to CRAL (PT5)
+      description: >
+        Signed in. The seller never learns who reported. One open report per
+        customer per product (409 `already_reported`); 5 an hour per
+        customer.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, enum: [counterfeit, wrong_category, prohibited, misleading, other] }
+                details: { type: string, nullable: true, maxLength: 1000 }
+      responses:
+        "201":
+          description: Filed
+          content:
+            application/json:
+              schema: { type: object, properties: { id: { type: string }, status: { type: string, enum: [open] }, created_at: { type: string } } }
+        "404": { description: "`product_not_found` (not live)" }
+        "409": { description: "`already_reported`" }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }

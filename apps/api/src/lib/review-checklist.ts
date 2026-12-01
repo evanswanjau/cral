@@ -101,6 +101,8 @@ export const getMerchantChecklistDefinition = () => loadDefinition("merchant_app
 export const getOutletChecklistDefinition = () => loadDefinition("outlet_review.checklist");
 /** Sale-listing review (Phase 6 CS2, migration 20261125090000). Items hang under `logbook` or `photos`. */
 export const getSaleChecklistDefinition = () => loadDefinition("sale_review.checklist");
+/** Parts product review (Phase 5 PT5, migration 20261203090000). Photo items hang under `photos`. */
+export const getPartsChecklistDefinition = () => loadDefinition("parts_review.checklist");
 
 // ---------------------------------------------------------------------
 // applies_when

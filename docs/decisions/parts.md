@@ -449,6 +449,60 @@ contract `openapi/merchant-parts.yaml`; merchant `pages/{ProductList,AddProduct,
 - Not from a canvas (none exists for parts products): built from
   `tokens.ts` and the sale-listing screens.
 
+## Built in PT5 (2026-12-01)
+
+Migration `20261203090000_parts_moderation`; module `modules/admin-parts/`
+(Ops), `modules/parts-store/reports.ts` (customer); contracts
+`openapi/admin-parts.yaml`, `openapi/customer-parts.yaml`; console
+`pages/parts/{Queue,Case,Reports}.tsx` (nav "Parts", queue `parts` on the
+Team tab).
+
+- **Review** is checklist-first on `lib/review-checklist.ts`
+  (`platform_settings` `parts_review.checklist`: photos are of this part,
+  title and category match, condition believable, not prohibited, fitment
+  looks right, price plausible). Every item answered before any decision;
+  approve needs no flags, the account approved, the seller not paused and
+  a photo. Answers go stale when the seller resubmits (and photo answers
+  when a newer photo arrives). `admin_reviewer` with the `parts` queue.
+- **The 20-rule count:** a product's first approval sets
+  `first_approved_at` and adds one to `merchants.parts_approved_products`
+  in the same transaction; a re-approval after an edit doesn't count again.
+- **Takedown** (`POST /admin/parts/products/:id/take-down`, note required)
+  makes it `removed`, final for the seller, closes its open reports
+  (`actioned`) and tells the seller why. Orders already placed are not
+  touched.
+- **Reports:** `POST /parts/products/:id/reports` (signed in, live products
+  only, one open per customer per product, 5 an hour). Ops dismisses or
+  takes the product down from `/parts/reports`. The seller never sees who
+  reported.
+- **Pausing a seller's parts** (`POST /admin/merchants/:id/parts-pause`,
+  note required; `.../parts-resume`): every live product goes `paused` with
+  `ops_paused`; while `merchants.parts_paused_at` is set the seller gets
+  409 `parts_paused` on submit and resume, and Ops can't approve its
+  products. Lifting puts exactly the `ops_paused` products back on sale.
+  The merchant portal shows "Paused by CRAL" and hides its own resume.
+- The case shows the commission at today's parts rate (Ops only), the
+  seller's approved count, how many of its products were taken down, the
+  shop and its visit date.
+- Decisions, takedowns, report resolutions and pauses take an
+  `Idempotency-Key`; everything is audited (`parts_product.*`,
+  `parts_report.dismissed`, `merchant.parts_paused/resumed`).
+
+### Prohibited parts (default list, for the owner to confirm)
+
+The design left this list to the owner; PT5 shipped with this default in
+the reviewer's checklist help, to confirm or change. It is **not yet in the
+merchant terms** (that is a copy change for the owner):
+
+- Counterfeit or copied branded parts (sold as genuine when they aren't).
+- Used airbags, seat belts, brake pads and brake hoses (those categories
+  are new-only via `used_allowed`), and any used safety-critical part a
+  reviewer judges unsafe.
+- Stolen parts or parts with removed or altered serial numbers, and
+  number plates, logbooks or chassis plates.
+- Devices that defeat emissions controls, speed governors or odometers.
+- Anything illegal to sell in Kenya.
+
 ## Customer screens
 
 Look and feel follow `/hire` and `/drivers` (results first, the search
