@@ -96,6 +96,53 @@ in the PR that builds them, and say so here.
   the rest are asked to pick once ("Which model is this?") before the
   fits-your-car filter can use them. Free text stays for display.
 
+## Built in PT3 (2026-12-01)
+
+Migration `20261201090000_parts_catalog`; module `modules/parts-catalog/`;
+contract `openapi/parts-catalog.yaml` (and the My cars part of
+`openapi/customer-garage.yaml`); console `pages/settings/PartsCatalogTab.tsx`;
+customer `components/garage/CarFields.tsx`, `pages/MyCars.tsx`.
+
+- **Where Ops manages them:** Settings -> "Parts catalogue" (a seventh
+  tab, not on the Settings canvas), two lists: Categories and Makes and
+  models. `admin_super` only, like Team. Add, rename, hide/show; for a
+  category also "Stop used parts" / "Allow used parts" and "Add
+  sub-category". No delete anywhere (no DELETE endpoint).
+- **Two levels, enforced in the service:** a parent must be top level
+  (422 `category_too_deep`), a category with children can't be moved under
+  another, and a DB CHECK stops a category being its own parent.
+- **Names** are unique ignoring case: categories per parent
+  (`part_categories_sibling_name_unique`, 409 `category_exists`), makes
+  overall (409 `make_exists`), models per make (409 `model_exists`).
+  Whitespace runs are collapsed.
+- **Slugs** are made at create time and never change: the name's own,
+  then prefixed with the parent's (`engine-sensors` beside `sensors`),
+  then numbered.
+- **Public reads** `GET /catalog/part-categories` and
+  `GET /catalog/vehicle-makes` return the active rows as whole lists (no
+  paging: short reference lists every screen needs at once). A hidden
+  top-level category hides its children; a hidden make hides its models.
+- **My cars:** a car sends `model_id` from the list, or typed `make` and
+  `model` for one the list doesn't have ("Not listed" in the form).
+  `parts-catalog/service.ts#resolveCarModel` is the one place that turns
+  either into the row: with `model_id` the text is written from the list;
+  typed text that matches one active make and model exactly (ignoring
+  case) is linked too. A hidden model is accepted only for a car already
+  on it. The API returns `make_id`, `model_id` and `needs_model`; a car
+  with `needs_model` shows "Pick the model" on My cars, which opens the
+  form with its make already picked when the name matches. With no list
+  loaded the form falls back to typing, as before PT3.
+- **Starting lists** (owner OK 2026-12-01, as proposed): migration
+  `20261201090100_parts_catalog_lists`, 15 top-level categories with
+  their sub-categories (no used parts in consumables, gaskets, brake pads
+  and hoses, clutch kits, airbags and seat belts) and 21 makes with about
+  120 models common in Kenya. It fills only empty tables and links
+  existing My cars rows that match exactly. Used tyres are allowed until
+  the owner decides (the KEBS position on part-worn tyres is unconfirmed).
+- **Audit:** `part_category.created/updated`, `vehicle_make.*`,
+  `vehicle_model.*` (admin actor), and `car.updated` now records the
+  `model_id` before and after.
+
 ## Products
 
 - `parts_products` (`prd_`; `prt_` is taken by password reset tokens):

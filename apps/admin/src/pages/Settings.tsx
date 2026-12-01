@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { usePageTitle } from "../lib/use-page-title.js";
 import { Placeholder } from "./Placeholder.js";
 import { TeamTab } from "./settings/TeamTab.js";
+import { PartsCatalogTab } from "./settings/PartsCatalogTab.js";
 
 /**
  * Settings — one tabbed screen, per "Cruz Admin Settings.dc.html"'s own
@@ -17,6 +18,8 @@ import { TeamTab } from "./settings/TeamTab.js";
  * bookmark that briefly existed. Only Team is built — the other five
  * tabs render the same "not built yet" card every other unbuilt console
  * screen uses (`Placeholder`), same footing as Dashboard/Payouts/etc.
+ * "Parts catalogue" (Phase 5 PT3) is not one of the canvas's six: it
+ * holds CRAL's part categories and make/model list, `admin_super` only.
  * `platform_settings` already backs a real "Review rules" tab (SLA,
  * auto-checks, required documents) — it just has no UI yet.
  */
@@ -26,6 +29,7 @@ const TABS = [
   { key: "communication", label: "Communication" },
   { key: "invoicing", label: "Invoicing" },
   { key: "team", label: "Team" },
+  { key: "parts-catalogue", label: "Parts catalogue" },
   { key: "audit-log", label: "Audit log" },
 ] as const;
 
@@ -43,8 +47,8 @@ export function Settings(): JSX.Element {
     <div>
       <h1 style={S.h1}>Settings</h1>
       <p style={S.lede}>
-        Review rules, money, how CRAL reaches merchants, invoicing, the Ops team, and the audit
-        trail.
+        Review rules, money, how CRAL reaches merchants, invoicing, the Ops team, the parts
+        catalogue, and the audit trail.
       </p>
 
       <div style={S.tabStrip} role="tablist" aria-label="Settings sections">
@@ -75,6 +79,7 @@ export function Settings(): JSX.Element {
       {tab === "communication" && <Placeholder title="Communication" />}
       {tab === "invoicing" && <Placeholder title="Invoicing" />}
       {tab === "team" && <TeamTab />}
+      {tab === "parts-catalogue" && <PartsCatalogTab />}
       {tab === "audit-log" && <Placeholder title="Audit log" />}
     </div>
   );

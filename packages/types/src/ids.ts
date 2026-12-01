@@ -107,6 +107,12 @@ export const ID_PREFIXES = {
   saleListingFile: "slf",
   // Phase 6 CS2: a buyer's report of a live listing, for Ops.
   saleListingReport: "slr",
+  // Phase 5 PT3: CRAL-owned reference lists for the parts store - the part
+  // categories merchants file products under, and the makes and models
+  // that fitment and "fits my car" use.
+  partCategory: "pct",
+  vehicleMake: "vmk",
+  vehicleModel: "vmd",
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIXES;

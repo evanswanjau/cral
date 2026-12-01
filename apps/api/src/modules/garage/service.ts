@@ -1,6 +1,7 @@
 import { ApiError, kes } from "@cral/types";
 import type { Knex } from "knex";
 import { db } from "../../db/client.js";
+import { resolveCarModel } from "../parts-catalog/service.js";
 import { generateId } from "../../lib/ids.js";
 import { writeAuditEntry } from "../../lib/audit.js";
 import { applyCursor, toPaginatedResult } from "../../lib/pagination.js";
@@ -44,6 +45,8 @@ export interface CarRow {
   year: number;
   plate: string;
   chassis_number: string | null;
+  make_id: string | null;
+  model_id: string | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -163,6 +166,11 @@ export function serializeCar(c: CarRow) {
     year: c.year,
     plate: c.plate,
     chassis_number: c.chassis_number,
+    make_id: c.make_id,
+    model_id: c.model_id,
+    // Not on CRAL's make/model list yet: the screen asks once to pick it,
+    // so "fits my car" in the parts store can use it (PT3).
+    needs_model: c.model_id === null,
     created_at: c.created_at.toISOString(),
   };
 }
@@ -213,12 +221,12 @@ export async function requireCar(userId: string, carId: string): Promise<CarRow>
 export async function createCar(userId: string, input: CarInput, ctx: RequestContext) {
   const row = await db
     .transaction(async (trx) => {
+      const listed = await resolveCarModel(trx, input);
       const [car] = await trx<CarRow>("customer_cars")
         .insert({
           id: generateId("customerCar"),
           user_id: userId,
-          make: input.make,
-          model: input.model,
+          ...listed,
           year: input.year,
           plate: normalisePlate(input.plate),
           chassis_number: input.chassis_number ?? null,
@@ -234,18 +242,27 @@ export async function createCar(userId: string, input: CarInput, ctx: RequestCon
 
 export async function updateCar(userId: string, carId: string, input: CarInput, ctx: RequestContext) {
   const car = await requireCar(userId, carId);
-  const update = {
-    make: input.make,
-    model: input.model,
-    year: input.year,
-    plate: normalisePlate(input.plate),
-    chassis_number: input.chassis_number ?? null,
-  };
   const row = await db
     .transaction(async (trx) => {
+      const update = {
+        ...(await resolveCarModel(trx, input, car)),
+        year: input.year,
+        plate: normalisePlate(input.plate),
+        chassis_number: input.chassis_number ?? null,
+        updated_at: new Date(),
+      };
       const [next] = await trx<CarRow>("customer_cars").where({ id: car.id }).update(update).returning("*");
       if (!next) throw new Error("Failed to update car");
-      await audit(trx, userId, "car.updated", "customer_car", car.id, ctx, { plate: car.plate }, { plate: next.plate });
+      await audit(
+        trx,
+        userId,
+        "car.updated",
+        "customer_car",
+        car.id,
+        ctx,
+        { plate: car.plate, model_id: car.model_id },
+        { plate: next.plate, model_id: next.model_id },
+      );
       return next;
     })
     .catch(rethrowCarTaken);
