@@ -253,6 +253,45 @@ paths:
         "200": { description: The order }
         "404": { description: "`order_not_found` (another merchant's too)" }
 
+  /merchant/parts-orders/{orderId}/sent:
+    parameters: [{ name: orderId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Sent (delivery) or ready to collect (pickup) (PT8)
+      responses:
+        "200": { description: "The order, `in_progress`" }
+        "409": { description: "`order_not_paid`" }
+
+  /merchant/parts-orders/{orderId}/handed-over:
+    parameters: [{ name: orderId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Delivered or collected; the customer's 72 h starts (PT8)
+      responses:
+        "200": { description: "The order, `ready`" }
+        "409": { description: "`order_not_open`" }
+
+  /merchant/parts-orders/{orderId}/refund-items:
+    parameters: [{ name: orderId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Refund reported items once they are back (PT8)
+      parameters: [{ name: Idempotency-Key, in: header, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [item_ids], properties: { item_ids: { type: array, items: { type: string } } } } } }
+      responses:
+        "200": { description: The order }
+        "409": { description: "`order_not_in_problem`" }
+
+  /merchant/parts-orders/{orderId}/dispute:
+    parameters: [{ name: orderId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Tell CRAL why the reported problem is not right (PT8)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [note], properties: { note: { type: string } } } } }
+      responses:
+        "200": { description: The order }
+        "409": { description: "`order_not_in_problem`, `already_disputed`" }
+
   /merchant/outlets/{outletId}/delivery-fees:
     parameters:
       - { name: outletId, in: path, required: true, schema: { type: string } }

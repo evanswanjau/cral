@@ -157,6 +157,48 @@ paths:
       responses:
         "200": { description: The order }
         "404": { description: "`order_not_found`" }
+  /me/parts-orders/{orderId}/confirm:
+    parameters: [{ name: orderId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: The customer confirms a handed-over order (PT8)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: Idempotency-Key, in: header, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: "The order, `completed`" }
+        "409": { description: "`order_not_ready`" }
+
+  /me/parts-orders/{orderId}/problem:
+    parameters: [{ name: orderId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Report a problem with some items (PT8), within the 72 h after hand-over
+      description: "`not_received` covers every item. The order waits; the shop has 48 h to refund or dispute, then Ops decides."
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  items: { type: object, properties: { item_id: { type: string }, reason: { type: string, enum: [wrong_part, damaged, not_as_described, not_received] } } }
+                note: { type: string }
+      responses:
+        "200": { description: "The order, `problem`" }
+        "409": { description: "`order_not_ready`" }
+
+  /me/parts-orders/{orderId}/cancel:
+    parameters: [{ name: orderId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Cancel an order the shop has not sent 3 days after payment (PT8); all of it refunded
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: Idempotency-Key, in: header, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: "The order, `refunded`" }
+        "409": { description: "`order_not_cancellable`, `too_soon_to_cancel`" }
+
   /parts/products/{productId}/reports:
     parameters: [{ name: productId, in: path, required: true, schema: { type: string } }]
     post:

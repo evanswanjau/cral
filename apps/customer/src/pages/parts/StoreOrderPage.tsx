@@ -1,15 +1,29 @@
+import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { color, font } from "@cral/ui";
 import { useSeo } from "../../lib/use-seo.js";
+import { ApiClientError } from "../../lib/api.js";
 import { formatMoney } from "../../lib/catalog-api.js";
-import { CONDITION_LABEL, getStoreOrder, listStoreOrders, type PartCondition, type StoreOrder } from "../../lib/parts-store-api.js";
+import {
+  CONDITION_LABEL,
+  cancelStoreOrder,
+  confirmStoreOrder,
+  getStoreOrder,
+  listStoreOrders,
+  reportStoreOrderProblem,
+  type PartCondition,
+  type ProblemReason,
+  type StoreOrder,
+} from "../../lib/parts-store-api.js";
 
 /**
  * `/parts-orders` and `/parts-orders/:id` (Phase 5 PT7, signed in): the
  * customer's parts store orders, one per shop of a checkout. What was
  * paid, how it reaches them, and the shop's address and hours to collect.
- * PT8 adds "Got it, all good" and reporting a problem with an item.
+ * PT8: "Got it, all good", reporting a problem with some items (or that
+ * nothing arrived), and cancelling an order the shop hasn't sent 3 days
+ * after payment.
  *
  * Not from a canvas; built from tokens.ts.
  */
@@ -30,7 +44,13 @@ function next(o: StoreOrder): string {
       ? "The shop delivers it with its own rider. CRAL holds your payment until it arrives."
       : "Collect it from the shop below. CRAL holds your payment until you have it.";
   }
-  if (o.status === "completed") return "Confirmed. The shop is paid.";
+  if (o.status === "ready") return "Check the parts. Confirm they're right, or report a problem before the order confirms itself.";
+  if (o.status === "problem") {
+    return o.seller_disputed
+      ? "The shop disagrees, so CRAL support is deciding. Your money stays with CRAL meanwhile."
+      : "The shop has 48 hours to refund the parts you reported, or CRAL decides. Your money stays with CRAL meanwhile.";
+  }
+  if (o.status === "completed") return o.resolution_note ? `Settled: ${o.resolution_note}` : "Confirmed. The shop is paid.";
   if (o.status === "refunded") return "Your money is being sent back to the M-Pesa number it came from.";
   return "";
 }
@@ -140,6 +160,170 @@ export function StoreOrderPage(): JSX.Element {
           )
         )}
       </section>
+
+      <Actions o={o} />
     </div>
+  );
+}
+
+const REASONS: { value: ProblemReason; label: string }[] = [
+  { value: "wrong_part", label: "Wrong part, doesn't fit" },
+  { value: "damaged", label: "Damaged" },
+  { value: "not_as_described", label: "Not as described" },
+];
+
+const btn = (primary: boolean) =>
+  ({
+    height: 46,
+    padding: "0 18px",
+    background: primary ? color.cruzBlue : "#FFFFFF",
+    color: primary ? "#FFFFFF" : color.ink,
+    border: primary ? "none" : `1px solid ${color.neutral[300]}`,
+    borderRadius: 8,
+    font: `600 14px/1 ${font.sans}`,
+    cursor: "pointer",
+  }) as const;
+
+function Actions({ o }: { o: StoreOrder }): JSX.Element | null {
+  const qc = useQueryClient();
+  const [mode, setMode] = useState<null | "problem">(null);
+  const [picked, setPicked] = useState<Record<string, ProblemReason>>({});
+  const [notReceived, setNotReceived] = useState(false);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function run(fn: () => Promise<StoreOrder>) {
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await fn();
+      qc.setQueryData(["parts-order", o.id], updated);
+      void qc.invalidateQueries({ queryKey: ["parts-orders"] });
+      setMode(null);
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : "That didn't go through. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const canCancel = o.status === "paid" && o.cancellable_from !== null && new Date(o.cancellable_from).getTime() <= Date.now();
+  if (o.status !== "ready" && !canCancel) {
+    const refunded = o.items.filter((i) => i.status === "refunded").length;
+    const open = o.items.filter((i) => i.status === "problem").length;
+    return refunded || open ? (
+      <p style={{ marginTop: 14, font: `400 13px/1.5 ${font.sans}`, color: color.neutral[600] }}>
+        {refunded} refunded · {open} still open
+      </p>
+    ) : null;
+  }
+
+  return (
+    <section style={{ ...box, padding: 16, marginTop: 14, display: "grid", gap: 12 }}>
+      {error && (
+        <p role="alert" style={{ margin: 0, color: "#A50E22", font: `400 14px/1.4 ${font.sans}` }}>
+          {error}
+        </p>
+      )}
+      {canCancel && (
+        <>
+          <p style={{ margin: 0, font: `400 14px/1.5 ${font.sans}`, color: color.ink }}>
+            The shop hasn't sent or readied this order 3 days after you paid. You can cancel it and get all {formatMoney(o.total)} back.
+          </p>
+          <div>
+            <button type="button" style={btn(false)} disabled={busy} onClick={() => void run(() => cancelStoreOrder(o.id))}>
+              Cancel and refund
+            </button>
+          </div>
+        </>
+      )}
+      {o.status === "ready" && mode === null && (
+        <>
+          {o.auto_confirm_at && (
+            <p style={{ margin: 0, font: `400 13px/1.5 ${font.sans}`, color: color.neutral[600] }}>
+              Confirms itself on{" "}
+              {new Date(o.auto_confirm_at).toLocaleString("en-KE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Nairobi" })} unless
+              you report a problem.
+            </p>
+          )}
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button type="button" style={btn(true)} disabled={busy} onClick={() => void run(() => confirmStoreOrder(o.id))}>
+              Got it, all good
+            </button>
+            <button type="button" style={btn(false)} onClick={() => setMode("problem")}>
+              Report a problem
+            </button>
+          </div>
+        </>
+      )}
+      {o.status === "ready" && mode === "problem" && (
+        <>
+          <label style={{ display: "flex", gap: 8, alignItems: "center", font: `600 14px/1.4 ${font.sans}`, color: color.ink }}>
+            <input type="checkbox" checked={notReceived} onChange={(e) => setNotReceived(e.target.checked)} style={{ width: 20, height: 20 }} />
+            Nothing arrived
+          </label>
+          {!notReceived &&
+            o.items.map((i) => (
+              <div key={i.id} style={{ display: "grid", gap: 6 }}>
+                <span style={{ font: `600 14px/1.4 ${font.sans}`, color: color.ink }}>
+                  {i.qty} × {i.title}
+                </span>
+                <select
+                  value={picked[i.id] ?? ""}
+                  onChange={(e) => {
+                    const v = e.target.value as ProblemReason | "";
+                    const nextPicked = { ...picked };
+                    if (v) nextPicked[i.id] = v;
+                    else delete nextPicked[i.id];
+                    setPicked(nextPicked);
+                  }}
+                  aria-label={`Problem with ${i.title}`}
+                  style={{ height: 44, padding: "0 10px", border: `1px solid ${color.neutral[300]}`, borderRadius: 8, font: `400 14px/1 ${font.sans}` }}
+                >
+                  <option value="">No problem with this one</option>
+                  {REASONS.map((r) => (
+                    <option key={r.value} value={r.value}>
+                      {r.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ))}
+          <textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            rows={3}
+            maxLength={2000}
+            placeholder="What's wrong? The shop and CRAL read this."
+            style={{ padding: 10, border: `1px solid ${color.neutral[300]}`, borderRadius: 8, font: `400 14px/1.45 ${font.sans}` }}
+          />
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button
+              type="button"
+              style={btn(true)}
+              disabled={busy || (!notReceived && Object.keys(picked).length === 0)}
+              onClick={() =>
+                void run(() =>
+                  reportStoreOrderProblem(
+                    o.id,
+                    notReceived ? [{ item_id: o.items[0]!.id, reason: "not_received" }] : Object.entries(picked).map(([item_id, reason]) => ({ item_id, reason })),
+                    note,
+                  ),
+                )
+              }
+            >
+              Send to the shop
+            </button>
+            <button type="button" style={btn(false)} onClick={() => setMode(null)}>
+              Back
+            </button>
+          </div>
+          <p style={{ margin: 0, font: `400 12.5px/1.45 ${font.sans}`, color: color.neutral[600] }}>
+            The money for these parts stays with CRAL. A refunded part goes back to the shop at the shop's cost.
+          </p>
+        </>
+      )}
+    </section>
   );
 }

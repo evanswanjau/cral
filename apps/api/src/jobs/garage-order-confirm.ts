@@ -2,6 +2,7 @@ import { Queue, Worker } from "bullmq";
 import { redis } from "../lib/redis.js";
 import { sharedWorkerOptions } from "./queue.js";
 import { autoConfirmReadyOrders } from "../modules/garage/orders.js";
+import { autoConfirmStoreOrders } from "../modules/parts-orders/fulfilment.js";
 
 const QUEUE_NAME = "garage-order-confirm";
 const JOB_NAME = "auto-confirm-ready-orders";
@@ -23,6 +24,8 @@ export function startGarageOrderConfirmWorker(): Worker {
     QUEUE_NAME,
     async () => {
       await autoConfirmReadyOrders();
+      // Parts store orders (Phase 5 PT8) confirm on the same cadence.
+      await autoConfirmStoreOrders();
     },
     { connection: redis, ...sharedWorkerOptions },
   );

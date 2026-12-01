@@ -271,7 +271,24 @@ export interface ShopOrder {
   /** What the shop keeps: items less CRAL's fee, plus the whole delivery fee. */
   take_home: Money;
   delivery_county: string | null;
-  items: { id: string; product_id: string; title: string; condition: string; unit_price: Money; qty: number; line: Money; take_home: Money; status: string }[];
+  items: {
+    id: string;
+    product_id: string;
+    title: string;
+    condition: string;
+    unit_price: Money;
+    qty: number;
+    line: Money;
+    take_home: Money;
+    status: "ok" | "problem" | "refunded";
+    problem_reason: string | null;
+    problem_note: string | null;
+  }[];
+  auto_confirm_at: string | null;
+  seller_answer_by: string | null;
+  seller_disputed: boolean;
+  problem_note: string | null;
+  resolution_note: string | null;
   shop: { id: string; name: string } | null;
   /** Phone and address only on a delivery while it is open. */
   customer: { first_name: string | null; phone: string | null; delivery_address: string | null };
@@ -291,4 +308,23 @@ export function useShopOrders(filter: "to_send" | "active" | "done" | "all", ena
 
 export function useShopOrder(id: string | undefined) {
   return useQuery({ queryKey: ["parts-order", id], queryFn: () => apiGet<ShopOrder>(`/merchant/parts-orders/${id}`), enabled: !!id });
+}
+
+// PT8: the shop moves its order on, and answers a problem.
+export function useShopOrderAction(id: string) {
+  const qc = useQueryClient();
+  const done = () => {
+    void qc.invalidateQueries({ queryKey: ["parts-orders"] });
+    void qc.invalidateQueries({ queryKey: ["parts-order", id] });
+  };
+  return {
+    sent: useMutation({ mutationFn: () => apiPost<ShopOrder>(`/merchant/parts-orders/${id}/sent`), onSuccess: done }),
+    handedOver: useMutation({ mutationFn: () => apiPost<ShopOrder>(`/merchant/parts-orders/${id}/handed-over`), onSuccess: done }),
+    refundItems: useMutation({
+      mutationFn: (itemIds: string[]) =>
+        apiPost<ShopOrder>(`/merchant/parts-orders/${id}/refund-items`, { item_ids: itemIds }, { headers: { "Idempotency-Key": `mer-${crypto.randomUUID()}` } }),
+      onSuccess: done,
+    }),
+    dispute: useMutation({ mutationFn: (note: string) => apiPost<ShopOrder>(`/merchant/parts-orders/${id}/dispute`, { note }), onSuccess: done }),
+  };
 }

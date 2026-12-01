@@ -126,3 +126,41 @@ export async function partsPhotoObjectUrl(productId: string, photoId: string): P
 }
 
 export const kes = (m: Money) => `KES ${(m.amount / 100).toLocaleString("en-KE", { maximumFractionDigits: 0 })}`;
+
+// ---------------------------------------------------------------------
+// Parts store orders (PT8): problems for Ops to settle
+// ---------------------------------------------------------------------
+
+export type StoreOrderStatus = "paid" | "in_progress" | "ready" | "completed" | "problem" | "cancelled" | "refunded";
+
+export interface AdminStoreOrder {
+  id: string;
+  ref: string;
+  status: StoreOrderStatus;
+  fulfilment: "delivery" | "pickup";
+  items_total: Money;
+  delivery_fee: Money;
+  total: Money;
+  commission: Money;
+  take_home: Money;
+  delivery_address: string | null;
+  delivery_county: string | null;
+  problem_note: string | null;
+  resolution_note: string | null;
+  seller_disputed: boolean;
+  seller_dispute_note: string | null;
+  seller_answer_by: string | null;
+  waiting_for_shop: boolean;
+  paid_at: string | null;
+  ready_at: string | null;
+  created_at: string;
+  items: { id: string; title: string; condition: string; qty: number; line: Money; commission: Money; status: "ok" | "problem" | "refunded"; problem_reason: string | null; problem_note: string | null }[];
+  shop: { id: string; name: string; county: string; merchant_id: string } | null;
+  customer: { name: string | null; phone: string | null };
+}
+
+export const fetchStoreOrders = (status: string) =>
+  apiGet<{ data: AdminStoreOrder[]; next_cursor: string | null; has_more: boolean }>(`/admin/parts-orders?status=${status}&limit=100`);
+export const fetchStoreOrder = (id: string) => apiGet<AdminStoreOrder>(`/admin/parts-orders/${id}`);
+export const resolveStoreOrder = (id: string, refundItemIds: string[], note: string) =>
+  apiPost<AdminStoreOrder>(`/admin/parts-orders/${id}/resolve`, { refund_item_ids: refundItemIds, note }, idem());
