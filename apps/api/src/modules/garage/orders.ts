@@ -50,6 +50,13 @@ export type OrderStatus =
   | "cancelled"
   | "refunded";
 
+/**
+ * Since Phase 5 PT7 the `orders` table also holds parts store orders
+ * (`checkout_id` set, no request, quote or car). The garage engine's
+ * reads here filter them out (`whereNull("checkout_id")`); the store's
+ * own reads are in `modules/parts-orders/`. PT8 brings them into the 72 h
+ * sweep, Ops and payouts.
+ */
 export interface OrderRow {
   id: string;
   ref: string;
@@ -149,7 +156,7 @@ const isExpired = (q: QuoteRow) => q.valid_until.getTime() < Date.now();
  * day" shape as `CB-` bookings and `H-` listings (conventions.md), from its
  * own daily counter in the caller's transaction.
  */
-async function nextOrderRef(trx: Knex.Transaction, kind: RequestKind): Promise<string> {
+export async function nextOrderRef(trx: Knex.Transaction, kind: RequestKind): Promise<string> {
   const result = await trx.raw<{ rows: { day: string; n: number }[] }>(
     `INSERT INTO order_ref_daily_counters (day, n, created_at, updated_at)
      VALUES ((now() AT TIME ZONE 'Africa/Nairobi')::date, 1, now(), now())
@@ -293,14 +300,14 @@ async function serializeOrder(order: OrderRow, audience: Audience) {
 }
 
 async function requireMyOrder(userId: string, orderId: string): Promise<OrderRow> {
-  const o = await db<OrderRow>("orders").where({ id: orderId, user_id: userId }).first();
+  const o = await db<OrderRow>("orders").where({ id: orderId, user_id: userId }).whereNull("checkout_id").first();
   if (!o) notFound();
   return o;
 }
 
 async function requireMerchantOrder(userId: string, orderId: string): Promise<{ order: OrderRow; merchantId: string }> {
   const merchant = await getOrCreateMerchant(userId);
-  const o = await db<OrderRow>("orders").where({ id: orderId, merchant_id: merchant.id }).first();
+  const o = await db<OrderRow>("orders").where({ id: orderId, merchant_id: merchant.id }).whereNull("checkout_id").first();
   if (!o) notFound();
   return { order: o, merchantId: merchant.id };
 }
@@ -448,7 +455,7 @@ export async function acceptQuote(userId: string, requestId: string, quoteId: st
 }
 
 export async function listMyOrders(userId: string, query: { kind?: RequestKind | undefined; cursor?: string | undefined; limit: number }) {
-  const rows = await applyCursor(db<OrderRow>("orders").where({ user_id: userId, kind: query.kind ?? "service" }).select("*"), {
+  const rows = await applyCursor(db<OrderRow>("orders").where({ user_id: userId, kind: query.kind ?? "service" }).whereNull("checkout_id").select("*"), {
     sortColumn: "created_at",
     direction: "desc",
     limit: query.limit,
@@ -686,7 +693,7 @@ export async function listMerchantOrders(
   query: { filter: "active" | "done" | "all"; kind?: RequestKind | undefined; cursor?: string | undefined; limit: number },
 ) {
   const merchant = await getOrCreateMerchant(userId);
-  const base = db<OrderRow>("orders").where({ merchant_id: merchant.id }).select("*");
+  const base = db<OrderRow>("orders").where({ merchant_id: merchant.id }).whereNull("checkout_id").select("*");
   if (query.filter !== "all") base.whereIn("status", MERCHANT_FILTERS[query.filter]!);
   if (query.kind) base.where({ kind: query.kind });
   const rows = await applyCursor(base, {
@@ -700,6 +707,7 @@ export async function listMerchantOrders(
     (
       await db("orders")
         .where({ merchant_id: merchant.id, status: "paid" })
+        .whereNull("checkout_id")
         .modify((q) => {
           if (query.kind) q.where({ kind: query.kind });
         })
@@ -861,6 +869,7 @@ export async function autoConfirmReadyOrders(now: Date = new Date(), onlyOrderId
   const due = await db<OrderRow>("orders")
     .where({ status: "ready" })
     .where("ready_at", "<=", cutoff)
+    .whereNull("checkout_id")
     .modify((q) => {
       if (onlyOrderIds) q.whereIn("id", onlyOrderIds);
     })
@@ -916,7 +925,7 @@ export async function listAdminOrders(query: {
   cursor?: string | undefined;
   limit: number;
 }) {
-  const base = db<OrderRow>("orders").select("*");
+  const base = db<OrderRow>("orders").whereNull("checkout_id").select("*");
   if (query.status) base.where({ status: query.status });
   if (query.kind) base.where({ kind: query.kind });
   const rows = await applyCursor(base, {
@@ -934,7 +943,7 @@ export async function listAdminOrders(query: {
 }
 
 export async function getAdminOrder(orderId: string) {
-  const o = await db<OrderRow>("orders").where({ id: orderId }).first();
+  const o = await db<OrderRow>("orders").where({ id: orderId }).whereNull("checkout_id").first();
   if (!o) notFound();
   return serializeOrder(o, "admin");
 }
@@ -950,7 +959,7 @@ export async function resolveProblem(
   input: { outcome: "release" | "refund"; note: string },
   ctx: RequestContext,
 ) {
-  const order = await db<OrderRow>("orders").where({ id: orderId }).first();
+  const order = await db<OrderRow>("orders").where({ id: orderId }).whereNull("checkout_id").first();
   if (!order) notFound();
   const refundIds: string[] = [];
   const notices: Array<{ merchantId: string; id: string }> = [];

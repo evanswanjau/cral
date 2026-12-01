@@ -31,6 +31,7 @@ import { partsCatalogRouter } from "./modules/parts-catalog/routes.js";
 import { partsProductsRouter } from "./modules/parts-products/routes.js";
 import { partsStoreRouter } from "./modules/parts-store/routes.js";
 import { adminPartsRouter } from "./modules/admin-parts/routes.js";
+import { partsOrdersRouter } from "./modules/parts-orders/routes.js";
 import { catalogRouter } from "./modules/catalog/routes.js";
 import { customerAccountRouter } from "./modules/customer-account/routes.js";
 import { customerBookingsRouter } from "./modules/customer-bookings/routes.js";
@@ -145,6 +146,7 @@ export function createApp(): Express {
   app.use(partsProductsRouter);
   app.use(partsStoreRouter);
   app.use(adminPartsRouter);
+  app.use(partsOrdersRouter);
   app.use(catalogRouter);
   app.use(customerAccountRouter);
   app.use(customerBookingsRouter);

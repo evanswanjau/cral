@@ -34,6 +34,8 @@ import { MyParts } from "./pages/parts/MyParts.js";
 import { PartsShop } from "./pages/parts/PartsShop.js";
 import { ProductPage } from "./pages/parts/ProductPage.js";
 import { Cart } from "./pages/parts/Cart.js";
+import { Checkout } from "./pages/parts/Checkout.js";
+import { StoreOrderPage, StoreOrders } from "./pages/parts/StoreOrderPage.js";
 import { CarServiceRecord } from "./pages/CarServiceRecord.js";
 import { MyCars } from "./pages/MyCars.js";
 
@@ -137,6 +139,10 @@ export const routes: RouteObject[] = [
           // Spare parts (PT1): the request form and list, behind sign-in.
           // The public `/parts` landing (PT2) leads here.
           { path: "/my-parts", element: <MyParts /> },
+          // The parts store (PT7): checkout and the orders it creates.
+          { path: "/checkout", element: <Checkout /> },
+          { path: "/parts-orders", element: <StoreOrders /> },
+          { path: "/parts-orders/:id", element: <StoreOrderPage /> },
         ],
       },
     ],

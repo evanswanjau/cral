@@ -12,6 +12,7 @@ import { executeRefund } from "../../lib/refunds.js";
 import { bookingPapers } from "../../lib/renter-papers.js";
 import { enqueueDriverJobSms, enqueueNotificationDelivery } from "../../jobs/notification-delivery.js";
 import { applyOrderPayment, orderRefFor } from "../garage/order-settlement.js";
+import { applyCheckoutPayment } from "../parts-orders/settlement.js";
 
 export interface RequestContext {
   ip: string | null;
@@ -20,12 +21,14 @@ export interface RequestContext {
 
 export interface PaymentRequestRow {
   id: string;
-  /** Exactly one of `booking_id` / `order_id` is set (DB CHECK). */
+  /** Exactly one of `booking_id` / `order_id` / `checkout_id` is set (DB CHECK). */
   booking_id: string | null;
   /** A garage order's payment (Phase 4 GS3), with the quote it pays. */
   order_id: string | null;
   quote_id: string | null;
-  purpose: "deposit" | "full" | "order";
+  /** A parts store checkout's one payment for every shop in it (Phase 5 PT7). */
+  checkout_id: string | null;
+  purpose: "deposit" | "full" | "order" | "checkout";
   amount_amount: number;
   amount_currency: string;
   phone: string;
@@ -156,7 +159,7 @@ export async function initiatePayment(
  * rules are `applySettlement`'s.
  */
 export async function startStkPush(input: {
-  subject: { bookingId: string } | { orderId: string; quoteId: string };
+  subject: { bookingId: string } | { orderId: string; quoteId: string } | { checkoutId: string };
   purpose: PaymentRequestRow["purpose"];
   amountCents: number;
   /** Already normalised. */
@@ -169,8 +172,10 @@ export async function startStkPush(input: {
   const { purpose, amountCents, phone, userId, ctx } = input;
   const subject =
     "bookingId" in input.subject
-      ? { booking_id: input.subject.bookingId, order_id: null, quote_id: null }
-      : { booking_id: null, order_id: input.subject.orderId, quote_id: input.subject.quoteId };
+      ? { booking_id: input.subject.bookingId, order_id: null, quote_id: null, checkout_id: null }
+      : "checkoutId" in input.subject
+        ? { booking_id: null, order_id: null, quote_id: null, checkout_id: input.subject.checkoutId }
+        : { booking_id: null, order_id: input.subject.orderId, quote_id: input.subject.quoteId, checkout_id: null };
   // Ours, generated before the call. A raw ulid() is 26 chars, inside
   // Co-op's 27-char `MessageReference` limit; a prefixed id (e.g.
   // "pay_...") would not fit.
@@ -214,8 +219,8 @@ export async function startStkPush(input: {
       actorType: "user",
       actorId: userId,
       action: "payment.initiated",
-      entityType: subject.order_id ? "order" : "booking",
-      entityId: (subject.order_id ?? subject.booking_id)!,
+      entityType: subject.order_id ? "order" : subject.checkout_id ? "checkout" : "booking",
+      entityId: (subject.order_id ?? subject.checkout_id ?? subject.booking_id)!,
       after: {
         payment_request_id: inserted.id,
         ...(subject.quote_id ? { quote_id: subject.quote_id } : {}),
@@ -394,6 +399,14 @@ export async function applySettlement(
       if (outcome.refundId) refundsToSend.push({ refundId: outcome.refundId, ref: existing.order_id });
       if (outcome.merchantNotice) merchantNotices.push(outcome.merchantNotice);
     }
+    // A parts checkout's money (Phase 5 PT7): it splits into one part order
+    // per shop in this same transaction, or what can't be applied is
+    // recorded as a refund. The rules above are not repeated there.
+    if (succeeded && existing.checkout_id) {
+      const outcome = await applyCheckoutPayment(trx, existing, ctx);
+      for (const r of outcome.refundIds) refundsToSend.push({ refundId: r, ref: `checkout:${existing.checkout_id}` });
+      merchantNotices.push(...outcome.merchantNotices);
+    }
 
     await writeAuditEntry(trx, {
       actorType: "system",
@@ -403,8 +416,8 @@ export async function applySettlement(
         : succeeded
           ? "payment.succeeded"
           : "payment.failed",
-      entityType: existing.order_id ? "order" : "booking",
-      entityId: (existing.order_id ?? existing.booking_id)!,
+      entityType: existing.order_id ? "order" : existing.checkout_id ? "checkout" : "booking",
+      entityId: (existing.order_id ?? existing.checkout_id ?? existing.booking_id)!,
       after: {
         payment_request_id: existing.id,
         succeeded,
@@ -420,7 +433,9 @@ export async function applySettlement(
   });
   for (const n of merchantNotices) await enqueueNotificationDelivery(n.merchantId, [n.id]);
   await enqueueDriverJobSms(driverJobs);
-  for (const r of refundsToSend) await executeRefund(r.refundId, await orderRefFor(r.ref));
+  for (const r of refundsToSend) {
+    await executeRefund(r.refundId, r.ref.startsWith("checkout:") ? "Parts order" : await orderRefFor(r.ref));
+  }
 }
 
 /**

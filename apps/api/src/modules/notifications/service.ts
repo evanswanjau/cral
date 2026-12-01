@@ -76,6 +76,9 @@ function ctaFor(row: NotificationRow): { cta: string; cta_href: string } | null 
       return row.subject_id ? { cta: "Open listing", cta_href: `/sales/${row.subject_id}` } : null;
     case "parts_product":
       return row.subject_id ? { cta: "Open product", cta_href: `/products/${row.subject_id}` } : null;
+    case "parts_order":
+      // Same path in both apps: the customer's order page and the shop's.
+      return row.subject_id ? { cta: "Open order", cta_href: `/parts-orders/${row.subject_id}` } : null;
     case "payout_run":
       return row.subject_id ? { cta: "Open payout", cta_href: `/payouts/${row.subject_id}` } : null;
     case "merchant":

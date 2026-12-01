@@ -230,6 +230,29 @@ paths:
                   next_cursor: { type: string, nullable: true }
                   has_more: { type: boolean }
 
+  /merchant/parts-orders:
+    get:
+      summary: Parts store orders from this merchant's shops (PT7)
+      description: >
+        One order per checkout per shop. The shop sees each line and what it
+        keeps (`take_home`, shillings), the customer's first name and, on a
+        delivery only while the order is open, the customer's phone and the
+        delivery address. Never the commission.
+      parameters:
+        - { name: filter, in: query, schema: { type: string, enum: [active, to_send, done, all], default: active } }
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 25 } }
+      responses:
+        "200": { description: "A page of orders, with `counts.to_send`" }
+
+  /merchant/parts-orders/{orderId}:
+    parameters: [{ name: orderId, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: One parts store order
+      responses:
+        "200": { description: The order }
+        "404": { description: "`order_not_found` (another merchant's too)" }
+
   /merchant/outlets/{outletId}/delivery-fees:
     parameters:
       - { name: outletId, in: path, required: true, schema: { type: string } }

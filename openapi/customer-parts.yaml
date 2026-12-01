@@ -66,6 +66,97 @@ paths:
         "200": { description: The image }
         "404": { description: "`photo_not_found`" }
 
+  /me/checkouts/preview:
+    post:
+      summary: Price a cart without holding anything (PT7)
+      description: >
+        Re-reads every price and stock level and each shop's delivery fees.
+        Lists every problem (`product_unavailable`, `not_enough_stock`,
+        `delivery_unavailable`, `delivery_address_required`,
+        `checkout_over_mpesa_limit`); writes nothing.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CheckoutInput" } } }
+      responses:
+        "200": { description: Shops with lines, fees and totals, and the problems }
+
+  /me/checkouts:
+    post:
+      summary: Freeze the cart and hold its stock for 15 minutes (PT7)
+      description: >
+        Snapshots prices, conditions, each shop's delivery or pickup and fee,
+        and the commission per line (never sent to a merchant). Holds the
+        stock (a conditional update per product). One open checkout per
+        customer: a new one cancels the old and gives its stock back. Refused
+        with the first problem the preview would list (409 for stock, 422
+        otherwise). The total may not pass the M-Pesa per-transaction limit
+        (`platform_settings` `parts.checkout_max_total`).
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: Idempotency-Key, in: header, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CheckoutInput" } } }
+      responses:
+        "201": { description: The checkout, `awaiting_payment` }
+        "409": { description: "`product_unavailable`, `not_enough_stock`" }
+        "422": { description: "`delivery_unavailable`, `delivery_address_required`, `checkout_over_mpesa_limit`" }
+
+  /me/checkouts/{checkoutId}:
+    parameters: [{ name: checkoutId, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: A checkout, its payment and the orders it became
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: "Status `awaiting_payment` / `paid` / `expired` / `cancelled`, the shops and lines, the payment state, and `orders` once paid" }
+        "404": { description: "`checkout_not_found`" }
+
+  /me/checkouts/{checkoutId}/pay:
+    parameters: [{ name: checkoutId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: One M-Pesa prompt for every shop in the checkout
+      description: >
+        Through the shared `startStkPush`; `applySettlement` settles it and
+        splits the checkout into one part order per shop. An open prompt is
+        returned rather than a second one sent. Paying pushes the hold out to
+        at least 10 minutes from now.
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: Idempotency-Key, in: header, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [phone], properties: { phone: { type: string } } } } }
+      responses:
+        "200": { description: "`{ payment_request_id, status }`" }
+        "409": { description: "`already_paid`, `checkout_expired`" }
+
+  /me/checkouts/{checkoutId}/cancel:
+    parameters: [{ name: checkoutId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Give an unpaid checkout's stock back
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: Idempotency-Key, in: header, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: The checkout, `cancelled` }
+        "409": { description: "`checkout_not_open`" }
+
+  /me/parts-orders:
+    get:
+      summary: The customer's parts store orders, newest first (PT7)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 25 } }
+      responses:
+        "200": { description: A page of orders }
+
+  /me/parts-orders/{orderId}:
+    parameters: [{ name: orderId, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: One parts store order - items, what was paid, delivery or the shop's address and hours to collect
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: The order }
+        "404": { description: "`order_not_found`" }
   /parts/products/{productId}/reports:
     parameters: [{ name: productId, in: path, required: true, schema: { type: string } }]
     post:
@@ -98,6 +189,22 @@ components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
   schemas:
+    CheckoutInput:
+      type: object
+      required: [lines]
+      properties:
+        lines:
+          type: array
+          items: { type: object, required: [product_id, qty], properties: { product_id: { type: string }, qty: { type: integer, minimum: 1, maximum: 20 } } }
+        shops:
+          type: array
+          description: Per shop, `delivery` or `pickup` (the default).
+          items: { type: object, properties: { outlet_id: { type: string }, fulfilment: { type: string, enum: [delivery, pickup] } } }
+        delivery:
+          type: object
+          nullable: true
+          description: Needed when any shop delivers. The shop's fee is its in-county fee when the county matches, else its elsewhere fee.
+          properties: { address: { type: string }, county: { type: string } }
     Money:
       type: object
       properties:

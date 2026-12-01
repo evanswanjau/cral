@@ -114,7 +114,7 @@ export async function customerServiceRecord(userId: string, carId: string, query
 
 export async function merchantServiceRecord(userId: string, orderId: string, query: Page) {
   const merchant = await getOrCreateMerchant(userId);
-  const order = await db<OrderRow>("orders").where({ id: orderId, merchant_id: merchant.id }).first();
+  const order = await db<OrderRow>("orders").where({ id: orderId, merchant_id: merchant.id }).whereNull("checkout_id").first();
   if (!order) {
     throw new ApiError({ status: 404, type: "not_found", code: "order_not_found", message: "That job isn't on your account." });
   }

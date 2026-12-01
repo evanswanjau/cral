@@ -121,6 +121,12 @@ export const ID_PREFIXES = {
   stockMovement: "psm",
   // Phase 5 PT5: a customer's report of a live parts product, for Ops.
   partsProductReport: "ppr",
+  // Phase 5 PT7: a parts checkout (one cart, one M-Pesa payment), its
+  // shops and lines, and the lines of the part orders it splits into.
+  checkout: "chk",
+  checkoutShop: "cks",
+  checkoutItem: "cki",
+  orderItem: "oit",
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIXES;

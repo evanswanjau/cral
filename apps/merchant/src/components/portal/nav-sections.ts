@@ -62,7 +62,7 @@ export function isDriverOnly(input: Pick<OfferingInput, "vehicleCount" | "driver
   return input.driversOnly && input.vehicleCount === 0;
 }
 
-export type NavKey = "dashboard" | "vehicles" | "drivers" | "premises" | "products" | "quotes" | "garage-jobs" | "sales" | "bookings" | "payouts" | "notifications" | "settings";
+export type NavKey = "dashboard" | "vehicles" | "drivers" | "premises" | "products" | "parts-orders" | "quotes" | "garage-jobs" | "sales" | "bookings" | "payouts" | "notifications" | "settings";
 
 export interface NavItem {
   key: NavKey;
@@ -86,6 +86,8 @@ export interface NavCounts {
   saleActionCount?: number;
   /** Products sent back, turned down, or out of stock (PT4). */
   productActionCount?: number;
+  /** Paid parts orders waiting to be sent or got ready (PT7). */
+  partsOrderCount?: number;
 }
 
 export function navSections(input: OfferingInput, counts: NavCounts): NavItem[] {
@@ -130,7 +132,13 @@ export function navSections(input: OfferingInput, counts: NavCounts): NavItem[] 
   };
   const withSales = input.showSales ? [sales] : [];
   // Products sit right after Premises (PT4), so the premises block carries them.
-  const premisesBlock = input.showProducts ? [premises, products] : [premises];
+  const partsOrders: NavItem = {
+    key: "parts-orders",
+    to: "/parts-orders",
+    label: "Parts orders",
+    ...(counts.partsOrderCount ? { count: counts.partsOrderCount } : {}),
+  };
+  const premisesBlock = input.showProducts ? [premises, products, partsOrders] : [premises];
   const garageOnly = input.garageOnly && input.vehicleCount === 0;
   const sellsOnly = input.sellsOnly && input.vehicleCount === 0;
   if (garageOnly) {
