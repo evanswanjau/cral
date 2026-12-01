@@ -683,6 +683,32 @@ merchant `pages/ImportProducts.tsx` and the overview tiles on `ProductList.tsx`.
   reserved); any other row becomes a draft. The template downloads from
   the import page.
 
+## Built in PT10 (2026-12-02)
+
+Migration `20261208090000_parts_reviews`; `modules/parts-store/reviews.ts`;
+customer `components/parts/Reviews.tsx` (product page, order page, card);
+console `pages/parts/ReviewsAdmin.tsx` (`/parts/reviews`); merchant
+`/join/parts` and onboarding copy.
+
+- **Reviews** `parts_product_reviews` (`prv_`): `POST
+  /me/parts-orders/:orderId/items/:itemId/review` (1-5, optional words),
+  only for an item of a **completed** order that wasn't refunded (409
+  `not_reviewable`), once per item (unique `order_item_id`, 409
+  `already_reviewed`). `GET /parts/products/:id/reviews` lists visible
+  reviews newest first with the reviewer's first name only.
+- **Averages** come from visible reviews with their real count, one
+  decimal: `rating` on search results and the product page, and the
+  seller's `shop.rating` across its products. Null (nothing shown) when
+  there are none; nothing is seeded or faked.
+- **Ops** `GET /admin/parts/reviews`, `POST /admin/parts/reviews/:id/remove`
+  (a note; `admin_reviewer` with the `parts` queue; audited) for abuse.
+  Sellers can't hide or answer reviews (later, if wanted).
+- **Copy:** `/join/parts` now leads with listing stock (search by part
+  number or car, pay CRAL, deliver or pickup, the first 20 products
+  checked, new-only safety categories, CSV import) and keeps quote
+  requests as the second way in; onboarding's "Spare parts" reads "List
+  your stock; customers buy it from your shop".
+
 ## Customer screens
 
 Look and feel follow `/hire` and `/drivers` (results first, the search

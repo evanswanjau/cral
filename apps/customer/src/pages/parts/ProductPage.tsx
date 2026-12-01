@@ -8,6 +8,7 @@ import { useSeo } from "../../lib/use-seo.js";
 import { useIsAuthenticated } from "../../lib/auth.js";
 import { ApiClientError } from "../../lib/api.js";
 import { formatMoney, photoSrc } from "../../lib/catalog-api.js";
+import { ProductReviews, RatingLine } from "../../components/parts/Reviews.js";
 import { CONDITION_LABEL, addToCart, cartCount, getProduct, reportProduct, useCart, type Product } from "../../lib/parts-store-api.js";
 
 /**
@@ -182,6 +183,11 @@ export function ProductPage(): JSX.Element {
           <div style={{ font: `400 14px/1.5 ${font.sans}`, color: color.neutral[600] }}>
             {[p.brand, `Seller says: ${CONDITION_LABEL[p.condition].toLowerCase()}`].filter(Boolean).join(" · ")}
           </div>
+          {p.rating && (
+            <div style={{ marginTop: 8 }}>
+              <RatingLine rating={p.rating} />
+            </div>
+          )}
           <div style={{ margin: "16px 0 6px", font: `700 30px/1 ${font.display}`, fontVariationSettings: "'wdth' 106", color: color.ink, fontVariantNumeric: "tabular-nums" }}>
             {formatMoney(p.price)}
           </div>
@@ -244,6 +250,7 @@ export function ProductPage(): JSX.Element {
 
           <div style={{ padding: 16, border: `1px solid ${color.neutral[200]}`, borderRadius: 12, display: "grid", gap: 12, margin: "8px 0 16px" }}>
             <div style={{ font: `600 15px/1.3 ${font.display}`, color: color.ink }}>{p.shop.name}</div>
+            <RatingLine rating={p.shop.rating} label="across its parts" />
             <div style={{ font: `400 13px/1.5 ${font.sans}`, color: color.neutral[600] }}>
               {p.shop.county}
               {p.shop.visited_on ? ` · Premises visited by CRAL on ${visitedWords(p.shop.visited_on)}` : ""}
@@ -275,6 +282,7 @@ export function ProductPage(): JSX.Element {
           </div>
         </div>
       </div>
+      <ProductReviews productId={p.id} />
     </div>
   );
 }

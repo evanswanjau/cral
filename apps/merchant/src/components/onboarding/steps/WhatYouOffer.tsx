@@ -28,7 +28,7 @@ const OPTION_COPY: Record<Offer, { title: string; body: string }> = {
   machinery: { title: "Machinery", body: "Excavators, loaders, rollers and other plant" },
   drivers: { title: "Driving", body: "You, or drivers who work for you" },
   garage: { title: "Garage services", body: "Servicing and repairs at your own premises" },
-  parts: { title: "Spare parts", body: "Parts from your own shop, delivered or fitted" },
+  parts: { title: "Spare parts", body: "List your stock; customers buy it from your shop" },
   selling: { title: "Cars for sale", body: "List cars you are selling. Free to list" },
 };
 

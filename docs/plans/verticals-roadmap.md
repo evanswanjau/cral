@@ -28,7 +28,7 @@ each one look and feel like its own place.
 | 2 | Each service gets its own sub-site, on the website and the merchant portal | Built, in `develop`. Production pending (owner says ship phase 2) | 1 review + 3-5 builds |
 | 3 | Sales agents sign up owners in the field | Built, in `develop`. Production pending (owner says ship phase 3) | 3 |
 | 4 | Garage services: quote first, pay through CRAL | Built, in `develop`. Production pending | 4 |
-| 5 | Spare parts: a multi-seller parts store (cart, one M-Pesa payment), with dealer quotes as the fallback | Quote fallback built (PT1-PT2). Store PT3-PT10 designed 2026-12-01, not started | 2 done + 8 |
+| 5 | Spare parts: a multi-seller parts store (cart, one M-Pesa payment), with dealer quotes as the fallback | Built, in `develop` (PT1-PT10, store 2026-12-01 to 12-02). Production pending | 10 (done) |
 | 6 | Buy and sell cars: verified listings + enquiries | Not started | 4 |
 
 **Why this order.** Phase 0 cuts the cost of every phase after it. Phase 2
@@ -264,7 +264,7 @@ the quote flow stays as the fallback.
 | PT7 | Checkout and payment: `checkouts` (`chk_`), stock reservation (15 min) + expiry sweep, `payment_requests.checkout_id`, the checkout step in `applySettlement`, `orders.request_id`/`quote_id`/`car_id` made nullable with a shape CHECK (payout lines without a plate), split into one part order per seller with `order_items`, late-money refunds, M-Pesa limit cap, one open checkout per customer. Customer `/checkout` and order pages. **Built** ([`parts.md`](../decisions/parts.md), "Built in PT7") | Opus |
 | PT8 | Fulfilment and problems: dispatch / delivered and ready-for-collection / collected, 3-day no-dispatch cancel, per-item problems, seller accept-or-dispute (48 h), per-item refunds keyed on `order_item_id` (the garage refund index would collide on a shared checkout payment), Ops console shows items and refunds some or all, payout net of refunded items. **Built** ([`parts.md`](../decisions/parts.md), "Built in PT8") | Opus |
 | PT9 | Merchant overview stats, low-stock alerts, bulk CSV (template, validate + preview, create drafts / update price and stock by SKU). **Built** ([`parts.md`](../decisions/parts.md), "Built in PT9") | Opus |
-| PT10 | Reviews: rate an item from a completed order, product and seller averages with real counts, Ops removes abuse. Merchant `/join/parts` and onboarding copy say "list your stock". | Opus |
+| PT10 | Reviews: rate an item from a completed order, product and seller averages with real counts, Ops removes abuse. Merchant `/join/parts` and onboarding copy say "list your stock". **Built** ([`parts.md`](../decisions/parts.md), "Built in PT10") | Opus |
 
 Order matters: PT3 -> PT4 -> PT5 -> PT6 -> PT7 -> PT8; PT9 and PT10 after
 PT8 in either order. Who delivers was answered 2026-11-19 (decision 8

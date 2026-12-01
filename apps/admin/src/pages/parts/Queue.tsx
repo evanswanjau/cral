@@ -51,7 +51,10 @@ export function Queue(): JSX.Element {
             products go on sale at once, and customers' reports come to the reports screen.
           </p>
         </div>
-        <Link to="/parts/reports" style={S.link}>Reported products ›</Link>
+        <span style={{ display: "flex", gap: 16 }}>
+          <Link to="/parts/reviews" style={S.link}>Reviews ›</Link>
+          <Link to="/parts/reports" style={S.link}>Reported products ›</Link>
+        </span>
       </div>
 
       <div style={{ display: "flex", gap: 7, marginBottom: 16, flexWrap: "wrap" }}>

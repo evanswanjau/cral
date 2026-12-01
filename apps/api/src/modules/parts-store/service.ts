@@ -6,6 +6,7 @@ import { applyCursor, toPaginatedResult } from "../../lib/pagination.js";
 import { KENYA_COUNTIES } from "../../lib/counties.js";
 import { visitDateKey, type OutletRow } from "../outlets/service.js";
 import { PART_CONDITIONS } from "../parts-products/schemas.js";
+import { ratingsFor } from "./reviews.js";
 import {
   availableOf,
   categoryViews,
@@ -167,11 +168,12 @@ export async function searchProducts(query: StoreSearch) {
 
 async function summaries(rows: ProductRow[]) {
   const ids = rows.map((r) => r.id);
-  const [photos, fitments, cats, shopById] = await Promise.all([
+  const [photos, fitments, cats, shopById, ratings] = await Promise.all([
     productPhotos(ids),
     productFitments(ids),
     categoryViews(rows.map((r) => r.category_id)),
     shops(rows.map((r) => r.outlet_id)),
+    ratingsFor("product_id", ids),
   ]);
   return rows.map((p) => {
     const cover = photos.get(p.id)?.[0];
@@ -194,6 +196,8 @@ async function summaries(rows: ProductRow[]) {
           ? `${fits[0].make} ${fits[0].model} ${fits[0].year_from}-${fits[0].year_to}${fits.length > 1 ? ` +${fits.length - 1} more` : ""}`
           : null,
       shop: shop ? { name: shop.name, county: shop.county } : null,
+      // PT10: null until the part has a visible review.
+      rating: ratings.get(p.id) ?? null,
     };
   });
 }
@@ -201,11 +205,13 @@ async function summaries(rows: ProductRow[]) {
 export async function getProduct(productId: string) {
   const p = await liveProducts().where("parts_products.id", productId).first();
   if (!p) throw new ApiError({ status: 404, type: "not_found", code: "product_not_found", message: "That part isn't on sale." });
-  const [photos, fitments, cats, shopById] = await Promise.all([
+  const [photos, fitments, cats, shopById, ratings, shopRatings] = await Promise.all([
     productPhotos([p.id]),
     productFitments([p.id]),
     categoryViews([p.category_id]),
     shops([p.outlet_id]),
+    ratingsFor("product_id", [p.id]),
+    ratingsFor("merchant_id", [p.merchant_id]),
   ]);
   const c = cats.get(p.category_id);
   const shop = shopById.get(p.outlet_id)!;
@@ -232,7 +238,9 @@ export async function getProduct(productId: string) {
     photos: (photos.get(p.id) ?? []).map((ph) => ({ id: ph.id, url: photoUrl(p.id, ph.id) })),
     available: availableOf(p),
     max_per_order: Math.min(availableOf(p), 20),
-    shop,
+    shop: { ...shop, rating: shopRatings.get(p.merchant_id) ?? null },
+    // PT10: from visible reviews of real purchases; null when there are none.
+    rating: ratings.get(p.id) ?? null,
     live_at: p.live_at ? p.live_at.toISOString() : null,
   };
 }

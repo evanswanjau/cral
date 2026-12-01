@@ -241,6 +241,27 @@ paths:
         "200": { description: "The order, `completed` or `refunded`" }
         "409": { description: "`order_not_in_problem`" }
 
+  /admin/parts/reviews:
+    get:
+      summary: Parts reviews, newest first (PT10)
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [visible, removed], default: visible } }
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 25 } }
+      responses:
+        "200": { description: A page of reviews with each product }
+
+  /admin/parts/reviews/{reviewId}/remove:
+    parameters: [{ name: reviewId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Remove an abusive review, with a note (PT10)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [note], properties: { note: { type: string } } } } }
+      responses:
+        "200": { description: Removed }
+        "409": { description: "`review_not_visible`" }
+
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }

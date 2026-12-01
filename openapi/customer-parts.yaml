@@ -199,6 +199,38 @@ paths:
         "200": { description: "The order, `refunded`" }
         "409": { description: "`order_not_cancellable`, `too_soon_to_cancel`" }
 
+  /parts/products/{productId}/reviews:
+    parameters: [{ name: productId, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: Visible reviews of a part, newest first (PT10), public
+      parameters:
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 25 } }
+      responses:
+        "200": { description: "Reviews: rating 1-5, words, reviewer first name, date" }
+
+  /me/parts-orders/{orderId}/items/{itemId}/review:
+    parameters:
+      - { name: orderId, in: path, required: true, schema: { type: string } }
+      - { name: itemId, in: path, required: true, schema: { type: string } }
+    post:
+      summary: Review a part bought on a completed, unrefunded order, once (PT10)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [rating], properties: { rating: { type: integer, minimum: 1, maximum: 5 }, body: { type: string, nullable: true } } } } }
+      responses:
+        "201": { description: The review }
+        "409": { description: "`not_reviewable`, `already_reviewed`" }
+
+  /me/parts-orders/{orderId}/reviews:
+    parameters: [{ name: orderId, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: The customer's own reviews on one order (PT10)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: "`{ data: [{ order_item_id, rating, body }] }`" }
+
   /parts/products/{productId}/reports:
     parameters: [{ name: productId, in: path, required: true, schema: { type: string } }]
     post:
@@ -266,6 +298,7 @@ components:
         universal_fit: { type: boolean }
         fits_summary: { type: string, nullable: true, example: "Toyota Fielder 2007-2012 +2 more" }
         shop: { type: object, nullable: true, properties: { name: { type: string }, county: { type: string } } }
+        rating: { type: object, nullable: true, description: "PT10: from visible reviews; null when none", properties: { average: { type: number }, count: { type: integer } } }
     Product:
       type: object
       description: The seller's claims (condition, fitment) are shown as claims. Never the seller's phone, email or the commission.

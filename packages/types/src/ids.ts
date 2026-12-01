@@ -127,6 +127,8 @@ export const ID_PREFIXES = {
   checkoutShop: "cks",
   checkoutItem: "cki",
   orderItem: "oit",
+  // Phase 5 PT10: a customer's review of a part they bought.
+  partsReview: "prv",
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIXES;
