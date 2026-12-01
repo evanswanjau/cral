@@ -9,8 +9,8 @@ import { cartByShop, cartCount, setCartQty, useCart } from "../../lib/parts-stor
  * `/cart`: the parts cart (Phase 5 PT6), kept on this device. Grouped by
  * shop, because each shop delivers its own parts (or you collect them)
  * and each becomes its own order. Prices are what the customer saw when
- * adding; checkout re-reads price and stock. Not from a canvas; built from
- * tokens.ts.
+ * adding; checkout (PT7, `/checkout`) re-reads price and stock. Not from a
+ * canvas; built from tokens.ts.
  */
 export function Cart(): JSX.Element {
   useSeo({ title: "Your cart", description: "Spare parts in your cart.", path: "/cart" });
@@ -95,9 +95,12 @@ export function Cart(): JSX.Element {
           <div style={{ marginTop: 4, font: `700 24px/1 ${font.display}`, color: color.ink, fontVariantNumeric: "tabular-nums" }}>{formatMoney({ amount: total, currency: "KES" })}</div>
           <div style={{ marginTop: 4, font: `400 12.5px/1.4 ${font.sans}`, color: color.neutral[600] }}>Delivery, if you choose it, is added at checkout.</div>
         </div>
-        <span style={{ font: `400 13px/1.5 ${font.sans}`, color: color.neutral[600], maxWidth: 320 }}>
-          Checkout with one M-Pesa payment for every shop is on its way. Your cart stays on this device until then.
-        </span>
+        <Link
+          to="/checkout"
+          style={{ display: "inline-flex", alignItems: "center", height: 48, padding: "0 22px", borderRadius: 8, background: color.cruzBlue, color: "#FFFFFF", font: `600 15px/1 ${font.sans}`, textDecoration: "none" }}
+        >
+          Check out
+        </Link>
       </div>
     </div>
   );

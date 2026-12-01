@@ -253,3 +253,42 @@ export function useSetDeliveryFees(outletId: string) {
     },
   });
 }
+
+// ---------------------------------------------------------------------
+// Parts orders (PT7): what customers bought from this shop
+// ---------------------------------------------------------------------
+
+export type ShopOrderStatus = "paid" | "in_progress" | "ready" | "completed" | "problem" | "cancelled" | "refunded";
+
+export interface ShopOrder {
+  id: string;
+  ref: string;
+  status: ShopOrderStatus;
+  fulfilment: "delivery" | "pickup";
+  items_total: Money;
+  delivery_fee: Money;
+  total: Money;
+  /** What the shop keeps: items less CRAL's fee, plus the whole delivery fee. */
+  take_home: Money;
+  delivery_county: string | null;
+  items: { id: string; product_id: string; title: string; condition: string; unit_price: Money; qty: number; line: Money; take_home: Money; status: string }[];
+  shop: { id: string; name: string } | null;
+  /** Phone and address only on a delivery while it is open. */
+  customer: { first_name: string | null; phone: string | null; delivery_address: string | null };
+  paid_at: string | null;
+  ready_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+}
+
+export function useShopOrders(filter: "to_send" | "active" | "done" | "all", enabled = true) {
+  return useQuery({
+    queryKey: ["parts-orders", filter],
+    queryFn: () => apiGet<{ data: ShopOrder[]; next_cursor: string | null; has_more: boolean; counts: { to_send: number } }>(`/merchant/parts-orders?filter=${filter}&limit=50`),
+    enabled,
+  });
+}
+
+export function useShopOrder(id: string | undefined) {
+  return useQuery({ queryKey: ["parts-order", id], queryFn: () => apiGet<ShopOrder>(`/merchant/parts-orders/${id}`), enabled: !!id });
+}

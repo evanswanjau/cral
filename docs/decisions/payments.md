@@ -47,6 +47,10 @@ owner/Co-op blockers).
   to `modules/garage/order-settlement.ts`. Money that can't be applied
   there (a quote paid twice, an order already cancelled) is refunded, never
   kept.
+- **Parts checkouts pay through the same path** (Phase 5 PT7,
+  `parts.md`): `payment_requests.checkout_id`, and `applySettlement` hands
+  a checkout's settled row to `modules/parts-orders/settlement.ts`, which
+  splits it into one part order per shop or refunds what can't be applied.
 - **There is no "mark paid" endpoint.** The dev settler was removed once
   the real flow worked end to end. If a sandbox callback misbehaves, fix
   the callback path; don't bring a settler back.

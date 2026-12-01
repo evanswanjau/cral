@@ -206,3 +206,83 @@ export function cartByShop(lines: CartLine[]): { shop_id: string; shop_name: str
   }
   return groups;
 }
+
+// ---------------------------------------------------------------------
+// Checkout and orders (PT7)
+// ---------------------------------------------------------------------
+
+export type Fulfilment = "delivery" | "pickup";
+
+export interface CheckoutInput {
+  lines: { product_id: string; qty: number }[];
+  shops: { outlet_id: string; fulfilment: Fulfilment }[];
+  delivery: { address: string; county: string } | null;
+}
+
+export type CheckoutProblem =
+  | { code: "product_unavailable"; product_id: string }
+  | { code: "not_enough_stock"; product_id: string; available: number }
+  | { code: "delivery_unavailable"; outlet_id: string }
+  | { code: "delivery_address_required" }
+  | { code: "checkout_over_mpesa_limit"; limit: number };
+
+export interface CheckoutPreview {
+  shops: {
+    outlet_id: string;
+    name: string;
+    county: string;
+    fulfilment: Fulfilment;
+    delivery_fee: Money | null;
+    delivery_in_county: Money | null;
+    delivery_elsewhere: Money | null;
+    lines: { product_id: string; title: string; unit_price: Money; qty: number; line: Money; available: number }[];
+  }[];
+  items_total: Money;
+  delivery_total: Money;
+  total: Money;
+  problems: CheckoutProblem[];
+}
+
+export interface Checkout {
+  id: string;
+  status: "awaiting_payment" | "paid" | "expired" | "cancelled";
+  reserved_until: string;
+  items_total: Money;
+  delivery_total: Money;
+  total: Money;
+  delivery_address: string | null;
+  delivery_county: string | null;
+  shops: { outlet_id: string; name: string; county: string; fulfilment: Fulfilment; delivery_fee: Money; lines: { product_id: string; title: string; unit_price: Money; qty: number; line: Money }[] }[];
+  payment: { status: "pending" | "success" | "failed" | "cancelled" | "expired"; phone: string; receipt: string | null; failure_reason: string | null } | null;
+  orders: { id: string; ref: string; outlet_id: string }[];
+  paid_at: string | null;
+  created_at: string;
+}
+
+export interface StoreOrder {
+  id: string;
+  ref: string;
+  status: "paid" | "in_progress" | "ready" | "completed" | "problem" | "cancelled" | "refunded";
+  fulfilment: Fulfilment;
+  items_total: Money;
+  delivery_fee: Money;
+  total: Money;
+  delivery_county: string | null;
+  delivery_address: string | null;
+  items: { id: string; product_id: string; title: string; condition: string; unit_price: Money; qty: number; line: Money; status: string }[];
+  shop: { name: string; county: string; address: string; phone: string | null; opening_hours: string } | null;
+  paid_at: string | null;
+  ready_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+}
+
+const idem = () => ({ headers: { "Idempotency-Key": `cus-${crypto.randomUUID()}` } });
+
+export const previewCheckout = (input: CheckoutInput) => apiPost<CheckoutPreview>("/me/checkouts/preview", input);
+export const createCheckout = (input: CheckoutInput) => apiPost<Checkout>("/me/checkouts", input, idem());
+export const getCheckout = (id: string) => apiGet<Checkout>(`/me/checkouts/${id}`);
+export const payCheckout = (id: string, phone: string) => apiPost<{ payment_request_id: string; status: string }>(`/me/checkouts/${id}/pay`, { phone }, idem());
+export const cancelCheckout = (id: string) => apiPost<Checkout>(`/me/checkouts/${id}/cancel`, {}, idem());
+export const listStoreOrders = () => apiGet<{ data: StoreOrder[]; next_cursor: string | null; has_more: boolean }>("/me/parts-orders?limit=50");
+export const getStoreOrder = (id: string) => apiGet<StoreOrder>(`/me/parts-orders/${id}`);

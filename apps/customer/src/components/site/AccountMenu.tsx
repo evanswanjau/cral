@@ -144,6 +144,7 @@ export function AccountMenu(): JSX.Element {
     { label: "My cars", go: goTo("/my-cars"), tag: "" },
     // Phase 5 PT1: parts requests and orders (the `/parts` landing leads here too).
     { label: "My parts", go: goTo("/my-parts"), tag: "" },
+    { label: "Parts orders", go: goTo("/parts-orders"), tag: "" },
   ];
   return (
     <div ref={rootRef} style={{ position: "relative" }}>

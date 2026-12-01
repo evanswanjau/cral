@@ -17,6 +17,7 @@ import { SaleDetail } from "./pages/SaleDetail.js";
 import { ProductList } from "./pages/ProductList.js";
 import { AddProduct } from "./pages/AddProduct.js";
 import { ProductDetail } from "./pages/ProductDetail.js";
+import { PartsOrderDetail, PartsOrderList } from "./pages/PartsOrders.js";
 import { AddSaleListing } from "./pages/AddSaleListing.js";
 import { GarageRequestList } from "./pages/GarageRequestList.js";
 import { GarageRequestDetail } from "./pages/GarageRequestDetail.js";
@@ -89,6 +90,8 @@ const router = createBrowserRouter([
               { path: "products", element: <ProductList /> },
               { path: "products/new", element: <AddProduct /> },
               { path: "products/:productId", element: <ProductDetail /> },
+              { path: "parts-orders", element: <PartsOrderList /> },
+              { path: "parts-orders/:orderId", element: <PartsOrderDetail /> },
               { path: "garage/requests", element: <GarageRequestList /> },
               { path: "garage/requests/:requestId", element: <GarageRequestDetail /> },
               { path: "garage/orders", element: <GarageOrderList /> },

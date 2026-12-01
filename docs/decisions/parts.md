@@ -545,6 +545,68 @@ customer `pages/parts/{PartsShop,ProductPage,Cart}.tsx`,
 - Not from a canvas (none exists for the parts store): built from
   `tokens.ts` and the hire search page.
 
+## Built in PT7 (2026-12-01)
+
+Migration `20261205090000_parts_checkout`; module `modules/parts-orders/`
+(`checkout.ts`, `settlement.ts`, `stock.ts`, `orders.ts`), job
+`jobs/parts-checkout-expiry.ts`; contracts `openapi/customer-parts.yaml`,
+`openapi/merchant-parts.yaml`; customer `pages/parts/{Checkout,StoreOrderPage}.tsx`
+(`/checkout`, `/parts-orders`, account menu "Parts orders"); merchant
+`pages/PartsOrders.tsx` (nav "Parts orders" after Products, badge = to send).
+
+- **Tables:** `checkouts` (`chk_`), `checkout_shops` (`cks_`),
+  `checkout_items` (`cki_`), `order_items` (`oit_`); `orders` gains
+  `checkout_id`, `fulfilment`, `delivery_fee_*`, `delivery_address`,
+  `delivery_county`, and `request_id` / `quote_id` / `car_id` become
+  nullable under `orders_shape_check` (a quote order has request, quote
+  and car and no checkout; a store order has a checkout, no request or
+  quote, `kind = part`, a fulfilment and a fee). `payment_requests` and
+  `refunds` gain `checkout_id`; their one-subject CHECKs widen to three.
+- **Preview** (`POST /me/checkouts/preview`) re-prices the device cart and
+  lists every problem; **create** (`POST /me/checkouts`, Idempotency-Key)
+  refuses on the first. Delivery fee = the shop's in-county fee when the
+  address county is the shop's, else its elsewhere fee (null = refused).
+  Commission per line = line - `takeHome(line, commission.parts)` (one
+  rounding rule with the merchant's preview).
+- **Holds:** create holds every line (conditional update, products in id
+  order) or none; 15 minutes; paying pushes it to at least 10 minutes
+  ahead. One open checkout per customer (partial unique index): a new one
+  cancels the old and gives its stock back. `expireCheckouts` (BullMQ,
+  every 5 minutes) gives back stock of unpaid checkouts past the hold,
+  waiting while a prompt is still open.
+- **Limits:** 20 of a product per checkout; total at most
+  `platform_settings` `parts.checkout_max_total` (seeded KES 250,000;
+  **confirm the live Daraja / Co-op limit before go-live**).
+- **One prompt** (`POST /me/checkouts/:id/pay`) through `startStkPush`
+  (subject `checkoutId`, purpose `checkout`). `applySettlement` stays the
+  one copy of the settle rules and calls `settlement.ts#applyCheckoutPayment`
+  in its transaction: held stock becomes `sale` movements and the checkout
+  splits into one `orders` row per shop (`P-` ref, `paid`, gross = items +
+  fee, commission on items only, so the shop keeps the whole fee) with its
+  `order_items`. Each shop gets a feed line + SMS/email per its
+  preferences (`subject_type: parts_order`, CTA `/parts-orders/:id` in
+  both apps); the customer gets a feed line.
+- **Money that can't be applied is refunded, never kept**
+  (`refunds.checkout_id`, one per payment and reason): paid twice
+  (`checkout_duplicate`); paid after the hold with every line gone
+  (`checkout_closed`, whole payment); paid after the hold with some lines
+  gone (`checkout_short`: those lines, plus a shop's fee when nothing of
+  that shop is left), the rest placed. A wrong-amount callback changes
+  nothing (the shared rule).
+- **Reads:** the customer sees their orders with the shop's address,
+  phone and hours; the shop sees lines with take-home, the customer's
+  first name, and on a delivery while open (`paid`, `in_progress`,
+  `ready`, `problem`) the customer's phone and the address (owner's call,
+  2026-12-01; built here rather than PT8 because it is read-only). Never
+  the commission.
+- **The garage engine skips store orders** for now: its customer, merchant
+  and Ops lists, its detail lookups, the 72 h sweep and the merchant
+  service record filter `checkout_id IS NULL`. Store orders already count
+  in the merchant's money "clearing" (paid, not yet confirmed). PT8 brings
+  them into fulfilment, the 72 h sweep, Ops and payouts (the payout line
+  currently reads "NO PLATE" for an order with no car).
+- Not from a canvas: built from `tokens.ts`.
+
 ## Customer screens
 
 Look and feel follow `/hire` and `/drivers` (results first, the search
