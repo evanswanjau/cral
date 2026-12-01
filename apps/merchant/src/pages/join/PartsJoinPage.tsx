@@ -17,7 +17,9 @@ import { IMG } from "../../components/landing/landing-style.js";
  * per-day rate, so no estimator). The CTA is `/create-account?offer=parts`,
  * which pre-selects "Spare parts" in onboarding step 1.
  *
- * Copy holds to how parts work (docs/decisions/parts.md). Merchant
+ * Since PT10 the copy leads with the parts store (list your stock, customers
+ * buy and pay CRAL, you send or they collect) and keeps the quote requests
+ * as the second way in. Copy holds to how parts work (docs/decisions/parts.md). Merchant
  * surface: no em dashes, never CRAL's fee rate (take-home "after CRAL's
  * service fee" only).
  *
@@ -30,20 +32,20 @@ const SIGN_UP = "/create-account?offer=parts";
 
 const STEPS = [
   {
-    title: "A driver asks for a part",
-    body: "You see the part, the car (make, model, year, plate and chassis number), what the driver says and where it should go.",
+    title: "List your stock",
+    body: "Add each part with photos, its price, how many you have, its condition and the cars it fits. Import a whole list from a spreadsheet if you like. Each product shows what you keep after CRAL's service fee.",
   },
   {
-    title: "You quote the part you have",
-    body: "Say whether it is genuine, OEM or used, the price, and whether you deliver it or fit it at your premises. Delivery is its own priced line. Each quote shows what you keep after CRAL's service fee.",
+    title: "Drivers find it and pay CRAL",
+    body: "Drivers search by part name, part number or their car, and pay by M-Pesa. You get the order once the payment has landed, with your own delivery fee or free pickup at your shop.",
   },
   {
-    title: "The driver accepts and pays CRAL",
-    body: "Get the part ready only once the payment has landed. You see the order in Jobs and orders.",
+    title: "Send it, or they collect it",
+    body: "Deliver with your own rider, or have it ready at the counter. Mark it delivered or collected in Parts orders.",
   },
   {
-    title: "Mark it delivered or fitted, get paid",
-    body: "Once the driver confirms it's the right part, or 72 hours after you mark it delivered or fitted, your take-home joins your next payout run.",
+    title: "Get paid",
+    body: "Once the driver confirms the part is right, or 72 hours after hand-over, your take-home joins your next payout run. Drivers can also ask you to quote for a part you haven't listed.",
   },
 ];
 
@@ -58,23 +60,23 @@ const FAQ: SupplierFaq[] = [
   COST_FAQ,
   {
     q: "Why does CRAL visit my shop?",
-    a: "Drivers pay before the part reaches them, so someone from CRAL comes to your premises before you can quote. The visit is recorded with the date and who went.",
+    a: "Drivers pay before the part reaches them, so someone from CRAL comes to your premises before you can sell. The visit is recorded with the date and who went.",
   },
   {
-    q: "Which requests will I get?",
-    a: "Parts requests from drivers in your county. Each one goes to up to 5 dealers, so a clear, honest price wins it.",
+    q: "Are my products checked?",
+    a: "Your first 20 products are checked by CRAL before they go on sale: the photos, the category and the condition. After that, new products go on sale as soon as you add them. You also get quote requests from drivers in your county for parts nobody has listed.",
   },
   {
     q: "Do I have to deliver?",
-    a: "No. Quote it as fitted at your premises, or as delivered with your own delivery price on the quote. CRAL does not send riders.",
+    a: "No. Pickup at your shop is always offered and free. Set your own delivery fees, one for your county and one for the rest of Kenya, or say you don't deliver there. CRAL does not send riders; you keep the whole delivery fee.",
   },
   {
     q: "Can I sell used parts?",
-    a: "Yes. Say it is used on the quote. Genuine, OEM and used are all welcome, as long as the quote says which it is.",
+    a: "Yes, outside a few safety categories that are new-only, like brake pads and airbags. Every product says whether it is new genuine, new aftermarket, used or refurbished.",
   },
   {
     q: "What if the driver says it's the wrong part?",
-    a: "They report it on the order before confirming, and the payment stays with CRAL while CRAL support speaks to you both. Support then pays you or refunds the driver.",
+    a: "They report it within 72 hours of hand-over, and the money for that part stays with CRAL. You have 48 hours to take it back and refund it, or tell CRAL why not; CRAL support then decides.",
   },
   PAY_FAQ,
   {
@@ -100,10 +102,10 @@ export function PartsJoinPage(): JSX.Element {
         <div className="ml-hero-shade" />
         <div className="ml-wrap ml-hero-content">
           <Eyebrow>FOR PARTS DEALERS</Eyebrow>
-          <h1>Drivers send the chassis number. You send the price.</h1>
+          <h1>List your stock. Drivers buy it by M-Pesa.</h1>
           <p className="ml-hero-lede">
-            Get parts requests from drivers in your county, quote the part you have against their exact car, and get it
-            ready once the driver has paid CRAL. You are paid to M-Pesa or your bank after every order.
+            Put your parts in front of drivers searching by part number or their exact car. They pay CRAL first; you send
+            the part or they collect it, and you are paid to M-Pesa or your bank once it's the right one.
           </p>
           <div className="ml-cta-row">
             <Link className="ml-btn ml-btn-primary" to={SIGN_UP}>
@@ -118,7 +120,7 @@ export function PartsJoinPage(): JSX.Element {
             </span>
             <span className="ml-chip">
               <MapPin size={16} weight="bold" />
-              Requests from your county
+              Delivery or pickup, your fees
             </span>
             <span className="ml-chip">
               <DeviceMobile size={16} weight="bold" />
@@ -134,7 +136,7 @@ export function PartsJoinPage(): JSX.Element {
             <Kicker>WHAT YOU NEED</Kicker>
             <h2 className="ml-h2">Have these ready.</h2>
             <p className="ml-sub">
-              Sign up, then add your shop from the portal. Photos from your phone are fine. You can quote once your
+              Sign up, then add your shop from the portal. Photos from your phone are fine. You can sell once your
               account is approved and someone from CRAL has visited.
             </p>
           </div>

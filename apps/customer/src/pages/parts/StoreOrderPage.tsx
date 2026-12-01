@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { color, font } from "@cral/ui";
 import { useSeo } from "../../lib/use-seo.js";
+import { ReviewItems } from "../../components/parts/Reviews.js";
 import { ApiClientError } from "../../lib/api.js";
 import { formatMoney } from "../../lib/catalog-api.js";
 import {
@@ -162,6 +163,7 @@ export function StoreOrderPage(): JSX.Element {
       </section>
 
       <Actions o={o} />
+      {o.status === "completed" && <ReviewItems orderId={o.id} items={o.items} />}
     </div>
   );
 }

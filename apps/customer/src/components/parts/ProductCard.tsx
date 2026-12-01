@@ -1,3 +1,4 @@
+import { Star } from "@phosphor-icons/react/dist/ssr/Star";
 import { color, font } from "@cral/ui";
 import { photoSrc, formatMoney } from "../../lib/catalog-api.js";
 import { CONDITION_LABEL, type ProductSummary } from "../../lib/parts-store-api.js";
@@ -65,6 +66,12 @@ export function ProductCard({ p, tint, onOpen }: { p: ProductSummary; tint: stri
           {p.brand ? <span style={{ font: `400 13px/1.3 ${font.sans}`, color: color.neutral[600] }}> · {p.brand}</span> : null}
         </span>
         {fits && <span style={{ font: `400 12.5px/1.4 ${font.sans}`, color: color.neutral[600] }}>{fits}</span>}
+        {p.rating && (
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 4, font: `600 12px/1 ${font.sans}`, color: color.ink }}>
+            <Star size={13} weight="fill" color="#C77400" aria-hidden="true" />
+            {p.rating.average.toFixed(1)} <span style={{ fontWeight: 400, color: color.neutral[600] }}>({p.rating.count})</span>
+          </span>
+        )}
         {p.shop && (
           <span style={{ font: `400 12px/1.4 ${font.sans}`, color: color.neutral[500] }}>
             {p.shop.name} · {p.shop.county}

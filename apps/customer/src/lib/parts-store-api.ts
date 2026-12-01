@@ -34,6 +34,13 @@ export interface ProductSummary {
   universal_fit: boolean;
   fits_summary: string | null;
   shop: { name: string; county: string } | null;
+  /** PT10: null until the part has a review. */
+  rating: Rating | null;
+}
+
+export interface Rating {
+  average: number;
+  count: number;
 }
 
 export interface Shop {
@@ -43,6 +50,7 @@ export interface Shop {
   visited_on: string | null;
   delivery_in_county: Money | null;
   delivery_elsewhere: Money | null;
+  rating?: Rating | null;
 }
 
 export interface Product {
@@ -61,6 +69,7 @@ export interface Product {
   available: number;
   max_per_order: number;
   shop: Shop;
+  rating: Rating | null;
   live_at: string | null;
 }
 
@@ -298,3 +307,20 @@ export const confirmStoreOrder = (id: string) => apiPost<StoreOrder>(`/me/parts-
 export const cancelStoreOrder = (id: string) => apiPost<StoreOrder>(`/me/parts-orders/${id}/cancel`, {}, idem());
 export const reportStoreOrderProblem = (id: string, items: { item_id: string; reason: ProblemReason }[], note: string) =>
   apiPost<StoreOrder>(`/me/parts-orders/${id}/problem`, { items, note });
+
+// PT10: reviews
+export interface Review {
+  id: string;
+  rating: number;
+  body: string | null;
+  reviewer: string;
+  created_at: string;
+}
+export const listReviews = (productId: string, cursor?: string) =>
+  apiGet<{ data: Review[]; next_cursor: string | null; has_more: boolean }>(
+    `/parts/products/${productId}/reviews?limit=10${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+  );
+export const myReviewsOn = (orderId: string) =>
+  apiGet<{ data: { order_item_id: string; rating: number; body: string | null }[] }>(`/me/parts-orders/${orderId}/reviews`);
+export const leaveReview = (orderId: string, itemId: string, rating: number, body: string) =>
+  apiPost<{ id: string }>(`/me/parts-orders/${orderId}/items/${itemId}/review`, { rating, body: body.trim() || null });
