@@ -43,6 +43,10 @@ export interface MerchantRow {
   sells_only: boolean;
   /** Parts products Ops has approved (Phase 5 PT4/PT5); from 20 a product goes live on submit (20261202090000). */
   parts_approved_products: number;
+  /** Ops paused this seller's parts (PT5): no submit or resume while set (20261203090000). */
+  parts_paused_at: Date | null;
+  parts_paused_note: string | null;
+  parts_paused_by: string | null;
   /** Set by an admin's business-level "Request changes"; cleared on approve (20261109090000). */
   review_changes_requested_at: Date | null;
   /** What the merchant was told with that request. */

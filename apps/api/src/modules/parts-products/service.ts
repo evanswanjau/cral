@@ -64,6 +64,10 @@ export interface ProductRow {
   submitted_at: Date | null;
   decided_at: Date | null;
   live_at: Date | null;
+  /** PT5: first Ops approval; counts the product once toward the 20-rule. */
+  first_approved_at: Date | null;
+  /** PT5: paused by Ops pausing the seller's parts, not by the seller. */
+  ops_paused: boolean;
   created_at: Date;
   updated_at: Date;
 }
@@ -273,6 +277,8 @@ function serializeMerchant(
     },
     units_sold: extra.sold,
     status: p.status,
+    /** PT5: paused by CRAL pausing the seller's parts, not by the seller. */
+    paused_by_cral: p.ops_paused,
     reviewer_note: p.reviewer_note,
     photos: extra.photos.map((ph) => ({ id: ph.id, original_name: ph.original_name, created_at: ph.created_at.toISOString() })),
     submitted_at: p.submitted_at ? p.submitted_at.toISOString() : null,
@@ -366,6 +372,18 @@ async function replaceFitments(trx: Knex.Transaction, productId: string, rows: A
   if (rows.length) {
     await trx("parts_product_fitments").insert(rows.map((r) => ({ id: generateId("partsFitment"), product_id: productId, ...r })));
   }
+}
+
+/** Ops paused this seller's parts (PT5): nothing goes (back) on sale until Ops lifts it. */
+function partsPaused(merchant: MerchantRow): never {
+  throw new ApiError({
+    status: 409,
+    type: "conflict",
+    code: "parts_paused",
+    message: merchant.parts_paused_note
+      ? `CRAL has paused your parts listings: ${merchant.parts_paused_note}`
+      : "CRAL has paused your parts listings. Contact CRAL support.",
+  });
 }
 
 function rethrowSku(err: unknown): never {
@@ -683,6 +701,7 @@ export async function readOwnPhoto(userId: string, productId: string, photoId: s
 export async function submitProduct(userId: string, productId: string, ctx: RequestContext) {
   const { merchant, product } = await requireOwnProduct(userId, productId);
   if (!SUBMITTABLE.includes(product.status)) conflict("product_not_submittable", "This product is already with CRAL or listed.");
+  if (merchant.parts_paused_at) partsPaused(merchant);
   if (!merchant.approved_at) {
     conflict("merchant_not_approved", "CRAL is still checking your account. You can list products once it's approved.");
   }
@@ -736,7 +755,8 @@ export async function submitProduct(userId: string, productId: string, ctx: Requ
 }
 
 async function setPause(userId: string, productId: string, ctx: RequestContext, pausing: boolean) {
-  const { product } = await requireOwnProduct(userId, productId);
+  const { merchant, product } = await requireOwnProduct(userId, productId);
+  if (!pausing && merchant.parts_paused_at) partsPaused(merchant);
   const from: ProductStatus = pausing ? "live" : "paused";
   const to: ProductStatus = pausing ? "paused" : "live";
   if (product.status !== from) {

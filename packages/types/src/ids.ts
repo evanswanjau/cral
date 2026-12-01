@@ -119,6 +119,8 @@ export const ID_PREFIXES = {
   partsProductPhoto: "pph",
   partsFitment: "pft",
   stockMovement: "psm",
+  // Phase 5 PT5: a customer's report of a live parts product, for Ops.
+  partsProductReport: "ppr",
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIXES;
