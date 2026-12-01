@@ -41,6 +41,8 @@ export interface MerchantRow {
   garage_only: boolean;
   /** Someone with no vehicle who only sells cars - waives the same rule (20261124090000). */
   sells_only: boolean;
+  /** Parts products Ops has approved (Phase 5 PT4/PT5); from 20 a product goes live on submit (20261202090000). */
+  parts_approved_products: number;
   /** Set by an admin's business-level "Request changes"; cleared on approve (20261109090000). */
   review_changes_requested_at: Date | null;
   /** What the merchant was told with that request. */

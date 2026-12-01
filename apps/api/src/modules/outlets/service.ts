@@ -51,6 +51,9 @@ export interface OutletRow {
   visited_on: string | Date | null;
   visited_by: string | null;
   visit_recorded_by: string | null;
+  /** Parts outlets (PT4): the seller's own delivery fees; null = doesn't deliver there. */
+  delivery_in_county_amount: number | null;
+  delivery_elsewhere_amount: number | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -123,6 +126,14 @@ function serialize(outlet: OutletRow, photos: OutletPhotoRow[]) {
     visited: outlet.visited_on !== null && outlet.visited_by !== null,
     visited_on: visitDateKey(outlet.visited_on),
     photos: photos.map((p) => ({ id: p.id, original_name: p.original_name, created_at: p.created_at.toISOString() })),
+    // Parts outlets only (PT4): null means the shop doesn't deliver there; pickup is always free.
+    delivery_fees:
+      outlet.kind === "parts"
+        ? {
+            in_county: outlet.delivery_in_county_amount === null ? null : { amount: outlet.delivery_in_county_amount, currency: "KES" as const },
+            elsewhere: outlet.delivery_elsewhere_amount === null ? null : { amount: outlet.delivery_elsewhere_amount, currency: "KES" as const },
+          }
+        : null,
     submitted_at: outlet.submitted_at ? outlet.submitted_at.toISOString() : null,
     created_at: outlet.created_at.toISOString(),
   };
@@ -457,3 +468,43 @@ async function setPause(userId: string, outletId: string, ctx: RequestContext, p
 
 export const pauseOutlet = (userId: string, outletId: string, ctx: RequestContext) => setPause(userId, outletId, ctx, true);
 export const resumeOutlet = (userId: string, outletId: string, ctx: RequestContext) => setPause(userId, outletId, ctx, false);
+
+// ---------------------------------------------------------------------
+// Delivery fees (Phase 5 PT4, parts outlets only)
+// ---------------------------------------------------------------------
+
+/**
+ * A parts shop's own delivery fees: one within its county, one for the rest
+ * of Kenya, either null for "doesn't deliver there". Pickup is always free
+ * and always offered. Editable in any status; CRAL arranges no riders.
+ */
+export async function setDeliveryFees(
+  userId: string,
+  outletId: string,
+  input: { delivery_in_county: { amount: number } | null; delivery_elsewhere: { amount: number } | null },
+  ctx: RequestContext,
+) {
+  const { outlet } = await requireOwnOutlet(userId, outletId);
+  if (outlet.kind !== "parts") invalid("not_a_parts_outlet", "Delivery fees are for parts shops.");
+  const update = {
+    delivery_in_county_amount: input.delivery_in_county?.amount ?? null,
+    delivery_in_county_currency: input.delivery_in_county ? "KES" : null,
+    delivery_elsewhere_amount: input.delivery_elsewhere?.amount ?? null,
+    delivery_elsewhere_currency: input.delivery_elsewhere ? "KES" : null,
+  };
+  const updated = await db.transaction(async (trx) => {
+    const [row] = await trx<OutletRow>("outlets").where({ id: outlet.id }).update(update).returning("*");
+    if (!row) throw new Error("Failed to update delivery fees");
+    await audit(
+      trx,
+      userId,
+      "outlet.delivery_fees_set",
+      outlet.id,
+      ctx,
+      { in_county: outlet.delivery_in_county_amount, elsewhere: outlet.delivery_elsewhere_amount },
+      { in_county: update.delivery_in_county_amount, elsewhere: update.delivery_elsewhere_amount },
+    );
+    return row;
+  });
+  return serializeOne(updated);
+}

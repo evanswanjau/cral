@@ -1,0 +1,253 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiBlob, apiDelete, apiGet, apiPatch, apiPost, apiPut, apiUpload } from "./api.js";
+import type { Outlet } from "./outlets-api.js";
+
+/**
+ * A parts seller's products (Phase 5 PT4, openapi/merchant-parts.yaml) and
+ * CRAL's category and make/model lists (PT3, openapi/parts-catalog.yaml).
+ * The merchant sees take-home shillings, never the commission rate.
+ */
+
+export interface Money {
+  amount: number;
+  currency: "KES";
+}
+
+export type PartCondition = "new_genuine" | "new_aftermarket" | "used" | "refurbished";
+export type ProductStatus = "draft" | "pending" | "review" | "action" | "rejected" | "live" | "paused" | "removed";
+
+export const CONDITION_LABELS: Record<PartCondition, string> = {
+  new_genuine: "New, genuine (carmaker's brand)",
+  new_aftermarket: "New, aftermarket",
+  used: "Used",
+  refurbished: "Refurbished",
+};
+
+export const CONDITION_SHORT: Record<PartCondition, string> = {
+  new_genuine: "New, genuine",
+  new_aftermarket: "New, aftermarket",
+  used: "Used",
+  refurbished: "Refurbished",
+};
+
+export const MAX_PRODUCT_PHOTOS = 8;
+export const PARTS_TRUST_THRESHOLD = 20;
+
+export interface Fitment {
+  id: string;
+  make_id: string;
+  make: string;
+  model_id: string;
+  model: string;
+  year_from: number;
+  year_to: number;
+  engine: string | null;
+}
+
+export interface FitmentInput {
+  model_id: string;
+  year_from: number;
+  year_to: number;
+  engine: string | null;
+}
+
+export interface Product {
+  id: string;
+  title: string;
+  brand: string | null;
+  description: string;
+  condition: PartCondition;
+  price: Money;
+  take_home: Money;
+  sku: string | null;
+  oem_numbers: string[];
+  universal_fit: boolean;
+  fitments: Fitment[];
+  category: { id: string; name: string; slug: string; parent_name: string | null } | null;
+  outlet: { id: string; name: string; county: string; status: string } | null;
+  stock: { on_hand: number; reserved: number; available: number; low_stock_threshold: number; state: "ok" | "low" | "out" };
+  units_sold: number;
+  status: ProductStatus;
+  reviewer_note: string | null;
+  photos: { id: string; original_name: string; created_at: string }[];
+  submitted_at: string | null;
+  live_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProductInput {
+  outlet_id: string;
+  category_id: string;
+  title: string;
+  brand: string | null;
+  description: string;
+  condition: PartCondition;
+  price: Money;
+  sku: string | null;
+  oem_numbers: string[];
+  universal_fit: boolean;
+  fitments: FitmentInput[];
+  stock_on_hand?: number;
+  low_stock_threshold: number;
+}
+
+export interface ProductCounts {
+  all: number;
+  live: number;
+  needs_action: number;
+  with_cral: number;
+  low_stock: number;
+  out_of_stock: number;
+}
+
+export interface Movement {
+  id: string;
+  kind: "adjust" | "reserve" | "release" | "sale" | "return";
+  on_hand_change: number;
+  reserved_change: number;
+  on_hand_after: number;
+  reserved_after: number;
+  reason: string | null;
+  by: "you" | "cral" | "system";
+  created_at: string;
+}
+
+export interface PartCategory {
+  id: string;
+  name: string;
+  slug: string;
+  used_allowed: boolean;
+  children: { id: string; name: string; slug: string; used_allowed: boolean }[];
+}
+
+export interface VehicleMake {
+  id: string;
+  name: string;
+  models: { id: string; name: string }[];
+}
+
+export type ProductFilter = { status: string; stock: "any" | "low" | "out"; q: string };
+
+export const fmtKes = (m: Money): string => `KES ${Math.round(m.amount / 100).toLocaleString("en-KE")}`;
+
+function listUrl(f: ProductFilter, cursor?: string): string {
+  const p = new URLSearchParams({ limit: "50", status: f.status, stock: f.stock });
+  if (f.q.trim()) p.set("q", f.q.trim());
+  if (cursor) p.set("cursor", cursor);
+  return `/merchant/parts/products?${p.toString()}`;
+}
+
+export const listProducts = (f: ProductFilter, cursor?: string) =>
+  apiGet<{ data: Product[]; next_cursor: string | null; has_more: boolean; counts: ProductCounts }>(listUrl(f, cursor));
+export const createProduct = (input: ProductInput) => apiPost<Product>("/merchant/parts/products", input);
+export const pricePreview = (amount: number) =>
+  apiPost<{ price: Money; take_home: Money }>("/merchant/parts/price-preview", { price: { amount, currency: "KES" } });
+export const productPhotoBlob = (productId: string, photoId: string) => apiBlob(`/merchant/parts/products/${productId}/photos/${photoId}`);
+export const listMovements = (productId: string, cursor?: string) =>
+  apiGet<{ data: Movement[]; next_cursor: string | null; has_more: boolean }>(
+    `/merchant/parts/products/${productId}/stock-movements?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+  );
+
+export function usePartCategories() {
+  return useQuery({
+    queryKey: ["catalog", "part-categories"],
+    queryFn: () => apiGet<{ data: PartCategory[] }>("/catalog/part-categories"),
+    staleTime: 60 * 60 * 1000,
+  });
+}
+
+export function useVehicleMakes() {
+  return useQuery({
+    queryKey: ["catalog", "vehicle-makes"],
+    queryFn: () => apiGet<{ data: VehicleMake[] }>("/catalog/vehicle-makes"),
+    staleTime: 60 * 60 * 1000,
+  });
+}
+
+export function useProductList(f: ProductFilter, enabled = true) {
+  return useQuery({ queryKey: ["parts-products", f], queryFn: () => listProducts(f), enabled });
+}
+
+/** Just the counts, for the nav and the offering check. */
+export function useProductCounts(enabled = true) {
+  return useQuery({
+    queryKey: ["parts-products", { status: "all", stock: "any", q: "" }],
+    queryFn: () => listProducts({ status: "all", stock: "any", q: "" }),
+    enabled,
+  });
+}
+
+export function useProduct(id: string | undefined) {
+  return useQuery({ queryKey: ["parts-product", id], queryFn: () => apiGet<Product>(`/merchant/parts/products/${id}`), enabled: !!id });
+}
+
+export function useMovements(id: string | undefined) {
+  return useQuery({ queryKey: ["parts-product", id, "movements"], queryFn: () => listMovements(id!), enabled: !!id });
+}
+
+function useInvalidate(id?: string) {
+  const qc = useQueryClient();
+  return () => {
+    void qc.invalidateQueries({ queryKey: ["parts-products"] });
+    if (id) void qc.invalidateQueries({ queryKey: ["parts-product", id] });
+  };
+}
+
+export function useUpdateProduct(id: string) {
+  const invalidate = useInvalidate(id);
+  return useMutation({
+    mutationFn: (input: Partial<ProductInput>) => apiPatch<Product>(`/merchant/parts/products/${id}`, input),
+    onSuccess: invalidate,
+  });
+}
+
+export function useProductAction(id: string, action: "submit" | "pause" | "resume") {
+  const invalidate = useInvalidate(id);
+  return useMutation({ mutationFn: () => apiPost<Product>(`/merchant/parts/products/${id}/${action}`), onSuccess: invalidate });
+}
+
+export function useAdjustStock(id: string) {
+  const invalidate = useInvalidate(id);
+  return useMutation({
+    mutationFn: (v: { change: number; reason: string }) => apiPost<Product>(`/merchant/parts/products/${id}/stock`, v),
+    onSuccess: invalidate,
+  });
+}
+
+export function useUploadProductPhoto(id: string) {
+  const invalidate = useInvalidate(id);
+  return useMutation({
+    mutationFn: (file: File) => {
+      const form = new FormData();
+      form.append("file", file);
+      return apiUpload<Product>(`/merchant/parts/products/${id}/photos`, form);
+    },
+    onSuccess: invalidate,
+  });
+}
+
+export function useDeleteProductPhoto(id: string) {
+  const invalidate = useInvalidate(id);
+  return useMutation({
+    mutationFn: (photoId: string) => apiDelete<Product>(`/merchant/parts/products/${id}/photos/${photoId}`),
+    onSuccess: invalidate,
+  });
+}
+
+export function useDeleteProduct(id: string) {
+  const invalidate = useInvalidate();
+  return useMutation({ mutationFn: () => apiDelete<void>(`/merchant/parts/products/${id}`), onSuccess: invalidate });
+}
+
+export function useSetDeliveryFees(outletId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { delivery_in_county: Money | null; delivery_elsewhere: Money | null }) =>
+      apiPut<Outlet>(`/merchant/outlets/${outletId}/delivery-fees`, v),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["outlets"] });
+      void qc.invalidateQueries({ queryKey: ["outlet", outletId] });
+    },
+  });
+}

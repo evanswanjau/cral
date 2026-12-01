@@ -113,6 +113,12 @@ export const ID_PREFIXES = {
   partCategory: "pct",
   vehicleMake: "vmk",
   vehicleModel: "vmd",
+  // Phase 5 PT4: a merchant's product in the parts store, its photos, the
+  // cars it fits, and every change to its stock.
+  partsProduct: "prd",
+  partsProductPhoto: "pph",
+  partsFitment: "pft",
+  stockMovement: "psm",
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIXES;
