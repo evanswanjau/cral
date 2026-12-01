@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { P } from "../components/portal/styles.js";
 import { PRODUCT_STATUS } from "../components/portal/status.js";
-import { CONDITION_SHORT, fmtKes, useProductList, type Product, type ProductFilter } from "../lib/parts-products-api.js";
+import { CONDITION_SHORT, fmtKes, usePartsOverview, useProductList, type Product, type ProductFilter } from "../lib/parts-products-api.js";
 import { useOutletList } from "../lib/outlets-api.js";
 import { usePageTitle } from "../lib/use-page-title.js";
 
@@ -89,10 +89,19 @@ export function ProductList(): JSX.Element {
             arrived. Your first 20 products are checked by CRAL before they go on sale.
           </p>
         </div>
-        <button type="button" style={P.addButton} onClick={() => navigate(hasShop ? "/products/new" : "/premises/new?kind=parts")}>
-          {hasShop ? "Add a product" : "Add your shop first"}
-        </button>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {hasShop && (
+            <button type="button" style={{ ...P.actionBtn, minHeight: 44 }} onClick={() => navigate("/products/import")}>
+              Import from CSV
+            </button>
+          )}
+          <button type="button" style={P.addButton} onClick={() => navigate(hasShop ? "/products/new" : "/premises/new?kind=parts")}>
+            {hasShop ? "Add a product" : "Add your shop first"}
+          </button>
+        </div>
       </div>
+
+      {hasShop && <OverviewTiles />}
 
       <div style={{ ...P.filterRow, flexWrap: "wrap" }}>
         {FILTERS.map((f) => {
@@ -160,6 +169,45 @@ export function ProductList(): JSX.Element {
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * The seller's numbers (PT9), every one counted from real rows: take-home
+ * this month from confirmed orders, orders to send, open problems, stock
+ * states, and the best sellers of the last 30 days. Shillings only.
+ */
+function OverviewTiles(): JSX.Element | null {
+  const navigate = useNavigate();
+  const { data } = usePartsOverview();
+  if (!data) return null;
+  const tiles: { k: string; v: string; to?: string }[] = [
+    { k: "TAKE-HOME THIS MONTH", v: fmtKes(data.take_home_this_month) },
+    { k: "ORDERS TO SEND", v: String(data.orders_to_send), to: "/parts-orders" },
+    { k: "OPEN PROBLEMS", v: String(data.open_problems), to: "/parts-orders" },
+    { k: "LOW / OUT OF STOCK", v: `${data.low_stock} / ${data.out_of_stock}` },
+  ];
+  return (
+    <div style={{ marginBottom: 16 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,180px),1fr))", gap: 12 }}>
+        {tiles.map((t) => (
+          <button
+            key={t.k}
+            type="button"
+            onClick={() => t.to && navigate(t.to)}
+            style={{ ...P.card, padding: 16, textAlign: "left", cursor: t.to ? "pointer" : "default", border: "1px solid #E4E7EC" }}
+          >
+            <div style={{ font: "500 10.5px/1 'IBM Plex Mono',monospace", letterSpacing: ".08em", color: "#838C9B" }}>{t.k}</div>
+            <div style={{ marginTop: 8, font: "700 22px/1.1 Archivo,sans-serif", color: "#0B0F1A" }}>{t.v}</div>
+          </button>
+        ))}
+      </div>
+      {data.best_sellers_30d.length > 0 && (
+        <p style={{ ...P.lede, margin: "10px 0 0", fontSize: 13 }}>
+          Best sellers, last 30 days: {data.best_sellers_30d.map((b) => `${b.title} (${b.units})`).join(", ")}
+        </p>
+      )}
     </div>
   );
 }

@@ -93,6 +93,57 @@ paths:
             application/json:
               schema: { type: object, properties: { price: { $ref: "#/components/schemas/Money" }, take_home: { $ref: "#/components/schemas/Money" } } }
 
+  /merchant/parts/overview:
+    get:
+      summary: The seller's numbers (PT9), counted from real rows, shillings only
+      responses:
+        "200":
+          description: Overview
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  take_home_this_month: { $ref: "#/components/schemas/Money" }
+                  orders_to_send: { type: integer }
+                  open_problems: { type: integer }
+                  low_stock: { type: integer }
+                  out_of_stock: { type: integer }
+                  products_by_status: { type: object, additionalProperties: { type: integer } }
+                  best_sellers_30d: { type: array, items: { type: object, properties: { product_id: { type: string }, title: { type: string }, units: { type: integer } } } }
+
+  /merchant/parts/products/import:
+    post:
+      summary: Bulk CSV (PT9) - preview, then commit all or nothing
+      description: >
+        The CSV text in a JSON body (at most 1 MB, 2,000 rows). A row with a
+        SKU the seller has updates its price and sets its stock; any other
+        row creates a draft. `commit: false` returns every row's planned
+        action and errors; `commit: true` applies everything, or nothing
+        (422 `csv_has_errors`) while any row has an error.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [csv]
+              properties:
+                csv: { type: string }
+                commit: { type: boolean, default: false }
+      responses:
+        "200":
+          description: The plan, or what was saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  committed: { type: boolean }
+                  counts: { type: object, properties: { create: { type: integer }, update: { type: integer }, error: { type: integer } } }
+                  rows: { type: array, items: { type: object, properties: { row: { type: integer }, action: { type: string, enum: [create, update, error] }, sku: { type: string, nullable: true }, title: { type: string }, errors: { type: array, items: { type: string } } } } }
+        "422": { description: "`csv_header`, `csv_empty`, `csv_too_long`, `csv_has_errors`, `csv_stale`" }
+
   /merchant/parts/products/{productId}:
     parameters:
       - { name: productId, in: path, required: true, schema: { type: string } }

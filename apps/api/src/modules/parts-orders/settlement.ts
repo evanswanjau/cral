@@ -5,6 +5,7 @@ import { notify } from "../../lib/notifications.js";
 import { nextOrderRef } from "../garage/orders.js";
 import type { CheckoutItemRow, CheckoutRow, CheckoutShopRow } from "./checkout.js";
 import { reserveLine, sellAll } from "./stock.js";
+import { checkStockAlerts } from "../parts-products/stock-alerts.js";
 
 /**
  * What a settled payment does to a parts checkout (Phase 5 PT7). Called
@@ -124,6 +125,8 @@ export async function applyCheckoutPayment(
     }
   }
   await sellAll(trx, kept.map((i) => ({ product_id: i.product_id, qty: i.qty })), checkout.id);
+  // PT9: a sale can take a product into low or out of stock.
+  out.merchantNotices.push(...(await checkStockAlerts(trx, kept.map((i) => i.product_id))));
 
   const now = new Date();
   const orderIds: string[] = [];

@@ -9,6 +9,7 @@ import { notify } from "../../lib/notifications.js";
 import { enqueueNotificationDelivery } from "../../jobs/notification-delivery.js";
 import { createStorageAdapter } from "../../adapters/storage/index.js";
 import { isUniqueViolation } from "../../lib/pg-errors.js";
+import { checkStockAlerts } from "./stock-alerts.js";
 import { getOrCreateMerchant, type RequestContext } from "../merchant/service.js";
 import type { MerchantRow } from "../merchant/db-types.js";
 import type { OutletRow } from "../outlets/service.js";
@@ -789,6 +790,7 @@ export const resumeProduct = (userId: string, productId: string, ctx: RequestCon
 export async function adjustStock(userId: string, productId: string, input: AdjustStockInput, ctx: RequestContext) {
   const { merchant, product } = await requireOwnProduct(userId, productId);
   if (product.status === "removed") conflict("product_removed", "CRAL took this product down, so it can't be changed.");
+  const alerts: Array<{ merchantId: string; id: string }> = [];
   const row = await db.transaction(async (trx) => {
     const [updated] = await trx<ProductRow>("parts_products")
       .where({ id: product.id })
@@ -826,7 +828,9 @@ export async function adjustStock(userId: string, productId: string, input: Adju
       { stock_on_hand: product.stock_on_hand },
       { stock_on_hand: updated.stock_on_hand, change: input.change, reason: input.reason },
     );
+    alerts.push(...(await checkStockAlerts(trx, [product.id])));
     return updated;
   });
+  for (const a of alerts) await enqueueNotificationDelivery(a.merchantId, [a.id]);
   return serializeOne(row);
 }
