@@ -1,15 +1,405 @@
 # Spare parts (Phase 5)
 
-Read before touching parts outlets, parts requests, parts quotes or part
-orders. Queue and design notes:
-[`docs/plans/verticals-roadmap.md`](../plans/verticals-roadmap.md) (Phase 5,
-"Design notes"). Parts run on the garage engine, so read
+Read before touching the parts store (categories, products, stock, cart,
+checkout, part orders, reviews), parts outlets, parts requests or parts
+quotes. Queue: [`docs/plans/verticals-roadmap.md`](../plans/verticals-roadmap.md)
+(Phase 5). Part orders run on the garage order engine, so read
 [`garage.md`](./garage.md) first: everything there holds unless this file
-says otherwise. Contracts `openapi/customer-garage.yaml`,
+says otherwise. Contracts so far: `openapi/customer-garage.yaml`,
 `openapi/merchant-garage.yaml`, `openapi/admin-garage-orders.yaml`,
-`openapi/merchant-outlets.yaml` (each has a PT1 paragraph).
+`openapi/merchant-outlets.yaml` (each has a PT1 paragraph). The store PRs
+(PT3-PT10) add their own, contract first.
 
-## Owner decisions (2026-11-19)
+Parts has two ways in:
+
+1. **The store** (decided 2026-12-01, not built yet): a multi-seller
+   catalogue with search, filters, a cart and one M-Pesa payment. This is
+   the main path.
+2. **The quote fallback** (PT1-PT2, built 2026-11-19): "Can't find it? Ask
+   dealers." A customer describes a part for one of their cars and up to 5
+   dealers quote. It stays, for rare parts, and shares everything after
+   payment with the store.
+
+**What changed on 2026-12-01:** the 2026-11-19 line "no catalog in v1"
+is reversed. The store is now the front of `/parts`, and the request form
+moves behind a "Can't find it?" link. Delivery is still the seller's own
+(CRAL arranges no riders), but for the store it is priced up front from
+the seller's own delivery fees instead of on a quote. A problem is now
+raised **per item**, and the seller gets the first chance to accept it.
+The 72 h auto-confirm, the payment-held-by-CRAL rule, Ops resolution and
+payouts are unchanged.
+
+# The parts store (owner decisions, 2026-12-01)
+
+Agreed in the design session of 2026-12-01 and approved by the owner the
+same day, with every *(our call)* below accepted as proposed. Lines marked *(builder's
+call)* or *(our call)* were proposed in the session or settled while
+writing this down, not asked of the owner one by one; change them freely
+in the PR that builds them, and say so here.
+
+## The decisions
+
+- **Store first, quotes as a fallback.** The quote flow is not retired.
+- **Seller sets delivery, pickup always free.** Each parts outlet has a
+  delivery fee within its own county and a fee for the rest of Kenya,
+  either of which can be "doesn't deliver". Collecting at the outlet is
+  always offered and free. The customer picks delivery or pickup per
+  seller at checkout. CRAL arranges no riders.
+- **Problems only, no change-of-mind returns.** A customer can report an
+  item as wrong part (doesn't fit the car the listing names), damaged,
+  not as described (including "sold as genuine, isn't") or not received.
+- **A seller's first 20 products are reviewed by Ops before they go
+  live**; after that, new products go live at once and Ops moderates after
+  (customer reports, takedowns, pausing a seller).
+- **Structured fitment** on a CRAL-owned make and model list, with a
+  "fits your car" filter driven by My cars.
+- **Commission on parts only.** CRAL takes `commission.parts` (10%) of the
+  items; the seller keeps the whole delivery fee. The merchant sees
+  shillings only, never the rate (CLAUDE.md global rule).
+- **Build approach A:** a new **checkout** (one cart, one STK push) that
+  splits into one part order per seller on the existing order engine.
+  Rejected: a separate store module with its own orders, payouts and
+  disputes (a second copy of the settle, payout and Ops rules, which
+  CLAUDE.md forbids), and one STK prompt per seller (a PIN per seller and
+  half-paid carts).
+
+## Who can sell
+
+- A parts seller is a merchant with an approved account and at least one
+  **live parts outlet** (unchanged from PT1: account approved -> outlet
+  approved, with the visit recorded). Every product belongs to one parts
+  outlet, which is where it ships from and where pickup happens.
+- Onboarding's "Spare parts" offer and `/join/parts` stay as they are.
+  Their copy changes from "quote on requests" to "list your stock".
+
+## Categories (CRAL-owned)
+
+- `part_categories` (`pct_`): name, slug, `parent_id` (two levels: e.g.
+  Brakes -> Brake pads), sort order, `status` `active` / `hidden`, and
+  `used_allowed` (bool, default true) so Ops can stop used items in a
+  safety-critical category (e.g. airbags). Ops manages them in the
+  console (`admin_super`; audited). A category with products is hidden,
+  never deleted.
+- Products sit in a **leaf** category only.
+- **The starting tree is the owner's to approve.** Nothing is seeded
+  until told; the PT3 session proposes a tree for the owner to OK.
+
+## Makes and models (CRAL-owned)
+
+- `vehicle_makes` (`vmk_`) and `vehicle_models` (`vmd_`, make, name),
+  managed by Ops the same way as categories. *(our call)* They are
+  reference data, so the PT3 session proposes a starting list of makes
+  common in Kenya for the owner to OK before it lands in a migration.
+- **My cars links to them**: `customer_cars` gains nullable
+  `make_id`/`model_id`. New cars pick from the list. Existing free-text
+  cars are matched where the text matches one make and model exactly;
+  the rest are asked to pick once ("Which model is this?") before the
+  fits-your-car filter can use them. Free text stays for display.
+
+## Products
+
+- `parts_products` (`prd_`; `prt_` is taken by password reset tokens):
+  merchant, outlet, leaf category, title, brand, description,
+  **condition** (`new_genuine` / `new_aftermarket` / `used` /
+  `refurbished`), price (integer cents, `addMoneyColumn`), seller SKU
+  (unique per merchant, nullable), OEM part numbers (a list, stored
+  normalised: upper-case, no spaces or dashes, for exact search),
+  `universal_fit` (bool), stock (below), `low_stock_threshold`, status.
+- **"Genuine" is the seller's claim**, shown as "Seller says: genuine
+  Toyota part", never as a CRAL tick. Nothing CRAL checks backs it.
+- **Photos** `parts_product_photos` (`pph_`) through `createUpload()` (JPEG, PNG,
+  WebP), 1 to 8, the first is the cover. A product cannot go live with
+  none.
+- **Fitment** `parts_product_fitments` (`pft_`): make, model, `year_from`,
+  `year_to`, optional engine text (e.g. "1.5 1NZ"). Many per product. A
+  product is either `universal_fit` or has at least one fitment row before
+  it can go live. The customer sees "Seller says it fits: Toyota Fielder
+  2007-2012"; it is the seller's claim, and a part that doesn't fit is a
+  "wrong part" problem.
+- **Statuses** reuse the listing set: `draft / pending / review / action /
+  rejected / live / paused`, plus `removed` (Ops takedown; the seller
+  can't relist it). A new product of a seller with fewer than 20 approved
+  products goes `pending` on submit; after the 20th approval, submit goes
+  straight to `live`. *(builder's call)* how the 20 is counted (a column
+  set on the 20th approval is simplest; derived from audit is not).
+- **Editing a live product** changes it at once (price, stock,
+  description), except category, condition and fitment on a seller still
+  under the 20-rule, which send it back to `pending`.
+- **Price changes never touch an order**: order items snapshot title,
+  condition, price and commission when the checkout is created.
+- **Used parts are not allowed** in a category with `used_allowed =
+  false` (422).
+
+## Stock and reservation
+
+- Each product has `stock_on_hand` and `stock_reserved`; available =
+  on hand - reserved. Every change writes a row in `parts_stock_movements` (`psm_`)
+  (`adjust`, `reserve`, `release`, `sale`, `return`) with who and why,
+  so the merchant's inventory screen can show a history. Movements are
+  not audit_log rows (too many); seller adjustments also write audit_log.
+- **Reserve at checkout**, in the checkout's transaction, with a
+  conditional update (`stock_on_hand - stock_reserved >= qty`). If any
+  line can't be reserved the checkout is refused (409 with the lines that
+  are short) and nothing is reserved.
+- **Reservations hold 15 minutes** *(our call: long enough for an STK
+  prompt and one retry)*. A sweep (BullMQ, every minute) expires unpaid
+  checkouts and releases their stock. On payment the reserved quantity
+  becomes a `sale` (on hand and reserved both drop).
+- **Late money**: a payment that settles after its checkout expired is
+  applied if the stock can still be reserved; any line that can't be is
+  refunded through `executeRefund`, under the existing rule that money
+  that can't be applied is refunded, never kept.
+- An unpaid checkout can be cancelled by the customer (stock released).
+- **Against stock hoarding** *(our call)*: one open (unpaid) checkout per
+  customer (a new one cancels the old and releases its stock), checkouts
+  rate-limited like garage requests, and a per-line quantity cap
+  (default 20, a platform setting).
+- **The checkout total is capped at the M-Pesa per-transaction limit**
+  (a platform setting; check the live limit on Daraja and Co-op before
+  PT7 ships, it has been KES 150,000 and KES 250,000 at different
+  times). Over it: 422 `checkout_over_mpesa_limit`, "split your cart".
+  No split payments in v1.
+
+## Cart
+
+- *(our call)* **The cart lives in the browser** (localStorage, per
+  device) in v1. Anyone can browse and fill it without signing in.
+  Checkout needs sign-in (the existing flow, which returns to checkout).
+  There is no guest checkout: orders, problems and refunds need an account.
+  (Customer phones are not SMS-verified today; only the merchant payout
+  phone is. The M-Pesa number is typed at pay time, as for garage orders,
+  and refunds go back to the number that paid.) A server cart that follows the customer across
+  devices is a later PR if wanted.
+- The cart groups lines by seller and shows each seller's delivery or
+  pickup choice and fee. Prices and stock are re-read by the server at
+  checkout; a changed price is shown before the prompt, never charged
+  silently.
+
+## Checkout and payment
+
+- `checkouts` (`chk_`): customer, delivery address and county (when any
+  seller delivers), status `awaiting_payment -> paid`, `expired`,
+  `cancelled`; total = items + delivery fees; `reserved_until`.
+- `POST /me/checkouts` (Idempotency-Key) validates the cart, reserves
+  stock, snapshots every line and fee, and creates the checkout. `POST
+  /me/checkouts/:id/pay` (Idempotency-Key) runs `startStkPush` for the
+  checkout total.
+- `payment_requests` gains `checkout_id`; its CHECK becomes exactly one of
+  booking / order / checkout. **`applySettlement` stays the one copy** of
+  the settle rules; for a checkout it calls a new checkout-settlement
+  step (the sibling of `applyOrderPayment`) in the same transaction.
+- **Settling splits the checkout into one part order per seller**
+  (`orders kind='part'`, `P-` ref, `checkout_id`, `fulfilment`
+  `delivery` / `pickup`, status `paid`), with `order_items` (`oit_`) lines.
+  Money per order: gross = its items + its delivery fee; commission =
+  `commission.parts` x items only (snapshotted per item); net = gross -
+  commission (the existing CHECK holds). One payee per order, as ever.
+  *(builder's call)* commission is computed per item line in integer
+  cents and rounded down (in the seller's favour), never as a float.
+- **The `orders` table must loosen.** Today `request_id`, `quote_id` and
+  `car_id` are `NOT NULL` (migration `20261122090000_garage_orders`), the
+  order's money is "the sum of the paid quotes' snapshots", and the payout
+  run reads the car's plate for every order line
+  (`modules/payouts/service.ts`). A checkout order has no request or
+  quote, and its car is optional (set only when the customer shopped with
+  "fits my car"). PT7 makes the three nullable with a CHECK: either
+  (`request_id` and `quote_id` and `car_id`, no `checkout_id`) or
+  (`checkout_id`, no `request_id`/`quote_id`); its money is the sum of its
+  `order_items` snapshots plus the delivery fee; and the payout line shows
+  the order ref and item count where there is no plate. Every garage test
+  must still pass unchanged.
+- A store order on a car (via "fits my car") goes on that car's service
+  record once completed, like a quote-fallback part order.
+- The seller is notified of a new paid order (feed, and SMS/email per its
+  preferences). The customer gets an order page per seller and a
+  checkout summary.
+
+## Fulfilment
+
+```
+paid -> in_progress (packing, optional) -> ready -> completed
+                                             |
+                              problem (per item) -> Ops or seller
+```
+
+- **Delivery:** the seller marks it dispatched (optional, `in_progress`)
+  then delivered (`ready`). **Pickup:** the seller marks it ready for
+  collection (`in_progress`, the customer is notified with the outlet's
+  address and hours), then collected (`ready`). *(builder's call)* whether
+  collection uses a short code like the hire handover; v1 can trust the
+  seller's tap because the 72 h window lets the customer object.
+- **The 72 h clock starts at `ready`**, then the order auto-completes
+  (existing `autoConfirmReadyOrders`). The customer can confirm sooner
+  ("Got it, all good").
+- **A seller who hasn't dispatched or made it ready within 3 days of
+  payment** *(our call)*: the customer may cancel that seller's order for
+  a full refund (stock returns). Other sellers' orders are not touched.
+
+## Problems, refunds and Ops
+
+- **Per item.** Within the 72 h window the customer reports one or more
+  items: `wrong_part`, `damaged`, `not_as_described`, `not_received`
+  (not received covers the whole order). Photos optional through
+  `createUpload()`. The order moves to `problem`, stopping the clock.
+  **The whole seller order waits** until every reported item is settled;
+  other sellers' orders in the same checkout carry on and pay out as
+  normal.
+- **The seller has 48 h to accept or dispute.** Accept = the part comes
+  back (the seller collects it or the customer returns it to the outlet,
+  at the seller's cost), the seller marks it received back, and that
+  item's money (price; the delivery fee only if the whole order is
+  refunded) is refunded through `executeRefund`. Dispute, or no answer in
+  48 h, sends it to Ops.
+- **Ops** resolves on the existing "Garage jobs and parts" console, now
+  showing items: refund items (all or some) or release. Ops can refund
+  without the part coming back (e.g. not received). Audited, Idempotency-
+  Key, as GS3.
+- **Refunds per item need a new key.** The refunds table's partial
+  unique `refunds_order_payment_reason` is `(payment_request_id, reason)
+  WHERE order_id IS NOT NULL`. One checkout payment is shared by several
+  sellers' orders, so two sellers' refunds with the same reason would
+  collide, as would two items of one order. PT8 adds `order_item_id` to
+  refunds and keys store refunds on `(order_item_id, reason)` (plus one
+  row for a refunded delivery fee per order), leaving the garage index
+  as it is for orders without a checkout. *(builder's call)* the exact
+  shape; the rule is one refund per item, never two.
+- **Refunding a paid order** (the 3-day no-dispatch cancel, or Ops
+  refunding everything) ends it `refunded`; the existing `cancelled` stays
+  unpaid-only.
+- **Payout** of a completed order = its net less the net of refunded
+  items (and the delivery fee if refunded). The payout line carries the
+  adjusted take-home. Stock of a returned item goes back on hand as a
+  `return` movement only if the seller says it can be resold.
+
+## Moderation, reports and prohibited parts
+
+- **Ops product queue** (`admin_reviewer`, a new `parts_products` queue):
+  products in `pending` (a seller's first 20) and reported products.
+  Checklist-first on `lib/review-checklist.ts` like outlets: photos match
+  the title, category right, condition plausible, no prohibited item,
+  price plausible. Approve, send back (`action` with a note) or reject.
+- **Report a listing** (signed-in customer): reason (counterfeit,
+  wrong category, prohibited, misleading, other) and note. Reports land in
+  the queue; Ops can take the product down (`removed`, note to the
+  seller, audited, notified) or dismiss.
+- **Pausing a seller's shop**: there is no Ops merchant-pause today
+  (`/admin/merchants` has checklist, document decision, approve,
+  request-changes and reopen only). PT5 builds "pause this seller's
+  parts": every live product goes `paused`, the seller can't resume them,
+  audited, notified; Ops lifts it. *(our call)* No automatic strike count in v1; Ops
+  sees the seller's takedown history on the case.
+- **Prohibited items**: the merchant T&Cs carry the list, and categories
+  carry `used_allowed`. **The owner names the list** before PT5 ships.
+
+## Reviews
+
+- A customer can rate a product (1-5, optional text) once per item from a
+  **completed** order that wasn't refunded. Shown on the product with the
+  real count; no rating is shown with fewer than 1 review, and nothing is
+  ever seeded or faked.
+- The seller's rating on the product page is the average across its
+  products' reviews, with the count. *(our call)* Seller replies and
+  review moderation beyond Ops removing abuse are later.
+
+## Search and browse
+
+- Postgres full-text search on title, brand, category and description,
+  plus **exact match on normalised OEM numbers and SKUs** (a part number
+  typed in the search box finds the part). *(builder's call)* tsvector
+  column and index.
+- Filters: category, make / model / year (fitment, `universal_fit`
+  always matches), "fits my car" (a car from My cars), condition, price
+  range, county (of the outlet), delivers to my county, in stock only.
+- Sort: relevance (when there's a query), newest, price low-high,
+  price high-low. **Cursor pagination only** (`lib/pagination.ts`), keyset
+  on the sort key plus id.
+- Only `live` products of `live` outlets of approved, unpaused merchants
+  with available stock > 0 are shown (out-of-stock shown only when the
+  filter is off, labelled "Out of stock", can't be added).
+
+## The merchant's products dashboard
+
+- Portal nav "Products" (shown when the merchant has a parts outlet or
+  picked "Spare parts").
+- **Overview**: take-home this month (shillings), orders to dispatch,
+  open problems, low-stock count, products by status, best sellers by
+  units. Nothing is shown that isn't counted from real rows. *(our call)*
+  Product page views are not counted in v1, so no views stat.
+- **Products list**: search, filter by status / category / low stock /
+  out of stock, cursor-paged. Bulk actions: pause, resume.
+- **Product detail**: the listing as customers see it, stock with its
+  movement history and an "Adjust stock" form (reason required), units
+  sold, take-home earned, reviews, open problems, edit, pause, delete
+  (a draft only; anything once live is paused, never deleted, because
+  orders point at it).
+- **Price shown with take-home**: the form asks a preview endpoint for
+  "you keep KES X" per unit, as the quote form does. The rate is never
+  sent.
+- **Low-stock alert**: when available stock crosses down to or below the
+  threshold, one notification (feed, plus SMS/email per preferences),
+  again only after stock has gone back above it. Out of stock is its own
+  line.
+- **Delivery fees** are set on the parts outlet (premises detail).
+- **Orders** stay in "Jobs and orders" with item lines and the dispatch /
+  ready / collected buttons.
+- **Bulk CSV**: a downloadable template; upload goes through
+  `createUpload()` (CSV has no magic bytes, so *(builder's call)* the
+  type check for text: parse it, reject binary). Validate every row, show
+  a preview with row errors, then commit in one go. Rows create
+  **drafts** (photos are added per product) or update price and stock of
+  existing products **by SKU**. Fitment in the CSV as a simple
+  `Make|Model|from-to` list per row against the CRAL list; unknown makes
+  are row errors, never created.
+
+## Customer screens
+
+Look and feel follow `/hire` and `/drivers` (results first, the search
+box, the filter sheet, the listing card and detail layout), from the
+parts canvas if the owner shares one; otherwise built from `tokens.ts`
+and flagged "not from a canvas".
+
+- `/parts`: search box (part name or number, and "fits my car"), category
+  chips, results grid, filter sheet; the PT2 landing content (how it
+  works, FAQ, EarnBand) moves below the results, as `HireAbout` does.
+- `/parts/c/:slug` category, `/parts/p/:id` product: gallery, price,
+  condition, "seller says it fits", OEM numbers, stock, seller name with
+  its outlet's county and recorded visit date, delivery and pickup
+  fees, reviews, add to cart, report.
+- `/cart`, `/checkout` (sign-in, delivery/pickup per seller, address,
+  total, pay by M-Pesa, waiting for the prompt), and the order pages
+  under `/my-parts` alongside the quote requests.
+- "Can't find it? Ask dealers" on search results with no match and on the
+  landing, to the existing request form.
+- The customer never sees the commission. The merchant never sees the
+  rate or the customer's phone.
+
+## Found in review, 2026-12-01
+
+- **A delivering seller sees the customer's phone** (owner's call,
+  2026-12-01, "build with your suggestions"): on **delivery** orders only,
+  from paid until the order completes, refunds or is cancelled; never on
+  pickup orders, never on quote-fallback orders, and never afterwards.
+  This is the one exception to "a merchant never sees the customer's
+  phone". Built in PT8.
+- **Tax receipts.** Sellers may owe KRA eTIMS invoices on each sale, and
+  CRAL on its commission. Nothing in the design issues them; out of v1
+  unless the owner says otherwise.
+- The starting category tree and make/model list (PT3), the prohibited
+  list (PT5), the M-Pesa limit check (PT7).
+
+## Not in the store v1
+
+Server-side cart across devices; product views; seller replies to
+reviews; promotions, discounts and coupons; boosted products; CRAL-run
+delivery; change-of-mind returns; variants (one product per size / side:
+left and right are two products); a public seller storefront page.
+
+# The quote fallback (PT1-PT2, built 2026-11-19)
+
+Everything below is built and stays. Where it says "no catalog" or calls
+the request form the way in, the store sections above now say otherwise.
+
+### Owner decisions (2026-11-19)
 
 - **Paid through CRAL**, upfront when the customer accepts a quote; the
   dealer is paid out after the customer confirms it's the right part.
@@ -22,7 +412,7 @@ says otherwise. Contracts `openapi/customer-garage.yaml`,
   `20261123090000_parts_orders`). Never shown to a merchant: the API sends
   shilling take-home amounts only.
 
-## One engine, not a second copy (PT1, built 2026-11-19)
+### One engine, not a second copy (PT1, built 2026-11-19)
 
 Migration `20261123090000_parts_orders`; no new module and no new ID
 prefix. A parts request is a `quote_requests` row with `kind = 'part'`, a
@@ -92,7 +482,7 @@ unchanged except for wording and the rate they read
 - Not from a canvas (none exists for parts yet): the screens are the
   garage ones with parts wording, built from tokens.ts.
 
-## The parts sub-site (PT2, built 2026-11-19)
+### The parts sub-site (PT2, built 2026-11-19)
 
 No API change and no migration: PT1 already sent a new parts request to
 every asked dealer (one `notify()` per merchant in the request's
@@ -121,8 +511,8 @@ each dealer's channel preferences). PT2 adds a test that pins it.
 - Unsplash placeholder photo, credited in both `CREDITS.txt` files. Not
   from a canvas: built from tokens.ts.
 
-## Not built
+### Not built
 
-- Picking one named dealer; a stock catalog (no catalog in v1, owner call).
+- Picking one named dealer. (The stock catalog this line used to rule out is the store, decided 2026-12-01, above.)
 - Request photos; SMS to the customer (feed only, as with garage).
 - Unpaid part orders don't expire on their own (the customer can cancel).
