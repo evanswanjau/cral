@@ -650,6 +650,39 @@ merchant `PartsOrders.tsx` actions; console `pages/parts-orders/{Queue,Case}.tsx
   garage job shows the plate.
 - Not from a canvas: built from `tokens.ts`.
 
+## Built in PT9 (2026-12-02)
+
+Migration `20261207090000_parts_stock_alerts`; `modules/parts-products/{stock-alerts,tools}.ts`;
+merchant `pages/ImportProducts.tsx` and the overview tiles on `ProductList.tsx`.
+
+- **Low-stock alerts:** `parts_products.stock_alert` (`none` / `low` /
+  `out`) remembers the last alert. `checkStockAlerts` runs in the
+  transaction of every on-hand change (a seller's adjustment, a sale at
+  checkout, stock back from an unsent order, a CSV import) and tells the
+  seller once on crossing into low and once on running out; going back
+  above the threshold resets it. Reservations don't alert. Category
+  `booking` (the one orders use), so SMS/email follow those preferences.
+- **Overview** `GET /merchant/parts/overview`: take-home this month
+  (completed store orders since the start of the Nairobi month), orders to
+  send, open problems, low / out of stock, products by status, best sellers
+  by units in the last 30 days (sale and return movements). Shillings only.
+  Shown as tiles on Products.
+- **CSV import** `POST /merchant/parts/products/import` `{ csv, commit }`.
+  **Deviation from the design:** the browser reads the file and sends its
+  text in a JSON body (1 MB, 2,000 rows), instead of an upload through
+  `createUpload()` (which only accepts images and PDFs): nothing is stored,
+  so there is no file to type-check. Columns: `sku, title, category,
+  condition, price_kes, stock, brand, description, oem_numbers, fits, shop,
+  low_stock_threshold`. Category is a sub-category slug or
+  `Parent > Child`; condition `genuine` / `aftermarket` / `used` /
+  `refurbished` (or the full values); fits `Make|Model|2007-2012; ...` or
+  `universal`, against CRAL's list (an unknown make is a row error, never
+  created). `commit: false` previews every row; `commit: true` applies all
+  in one transaction, or nothing while any row has an error. A known SKU
+  updates price and sets stock (an `adjust` movement, never below what is
+  reserved); any other row becomes a draft. The template downloads from
+  the import page.
+
 ## Customer screens
 
 Look and feel follow `/hire` and `/drivers` (results first, the search

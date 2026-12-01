@@ -328,3 +328,35 @@ export function useShopOrderAction(id: string) {
     dispute: useMutation({ mutationFn: (note: string) => apiPost<ShopOrder>(`/merchant/parts-orders/${id}/dispute`, { note }), onSuccess: done }),
   };
 }
+
+// ---------------------------------------------------------------------
+// PT9: overview and CSV import
+// ---------------------------------------------------------------------
+
+export interface PartsOverview {
+  take_home_this_month: Money;
+  orders_to_send: number;
+  open_problems: number;
+  low_stock: number;
+  out_of_stock: number;
+  products_by_status: Record<string, number>;
+  best_sellers_30d: { product_id: string; title: string; units: number }[];
+}
+
+export function usePartsOverview() {
+  return useQuery({ queryKey: ["parts-overview"], queryFn: () => apiGet<PartsOverview>("/merchant/parts/overview") });
+}
+
+export interface ImportResult {
+  committed: boolean;
+  counts: { create: number; update: number; error: number };
+  rows: { row: number; action: "create" | "update" | "error"; sku: string | null; title: string; errors: string[] }[];
+}
+
+export const importProducts = (csv: string, commit: boolean) => apiPost<ImportResult>("/merchant/parts/products/import", { csv, commit });
+
+export const CSV_TEMPLATE = [
+  "sku,title,category,condition,price_kes,stock,brand,description,oem_numbers,fits,shop,low_stock_threshold",
+  'BP-001,Front brake pads,Brakes > Brake pads,aftermarket,4500,6,Bosch,"Front pads, set of 4",04465-12592,Toyota|Fielder|2007-2012; Toyota|Axio|2006-2012,,2',
+  "WB-24,Wiper blade 24 inch,Service parts > Wiper blades,aftermarket,900,20,,Universal hook-fit wiper blade,,universal,,5",
+].join("\n");

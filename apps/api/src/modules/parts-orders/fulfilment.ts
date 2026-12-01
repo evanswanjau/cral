@@ -8,6 +8,7 @@ import { executeRefund } from "../../lib/refunds.js";
 import { enqueueNotificationDelivery } from "../../jobs/notification-delivery.js";
 import { getOrCreateMerchant } from "../merchant/service.js";
 import type { OrderItemRow, StoreOrderRow } from "./orders.js";
+import { checkStockAlerts } from "../parts-products/stock-alerts.js";
 
 /**
  * Fulfilment, problems and refunds for parts store orders (Phase 5 PT8,
@@ -313,6 +314,8 @@ export async function cancelUnsent(userId: string, orderId: string, ctx: Ctx) {
         });
       }
     }
+    // PT9: stock coming back resets a low-stock alert.
+    notices.push(...(await checkStockAlerts(trx, items.map((i) => i.product_id))));
     const next = await move(trx, o, ["paid"], { status: "refunded", cancelled_at: now });
     await audit(trx, { id: userId, type: "user" }, "order.cancelled_not_sent", o.id, ctx, { status: "paid" }, { status: "refunded", refund: o.gross_amount });
     notices.push(await shopNotice(trx, next, "booking", `${o.ref} · cancelled`, "It wasn't sent or readied within 3 days of payment, so the customer cancelled and was refunded. The stock is back in your count."));

@@ -7,6 +7,7 @@ import { assertDeclaredTypeMatchesBytes, createUpload } from "../../lib/uploads.
 import { sendPhoto } from "../outlets/routes.js";
 import type { RequestContext } from "../merchant/service.js";
 import * as products from "./service.js";
+import * as tools from "./tools.js";
 import {
   AdjustStockSchema,
   CreateProductSchema,
@@ -150,5 +151,24 @@ partsProductsRouter.get(
   authenticate(),
   asyncHandler(async (req, res) => {
     res.status(200).json(await products.listMovements(req.auth!.sub, id(req), PaginationQuerySchema.parse(req.query)));
+  }),
+);
+
+// --- PT9: overview and bulk CSV ---------------------------------------------
+
+partsProductsRouter.get(
+  "/merchant/parts/overview",
+  authenticate(),
+  asyncHandler(async (req, res) => {
+    res.status(200).json(await tools.overview(req.auth!.sub));
+  }),
+);
+
+partsProductsRouter.post(
+  "/merchant/parts/products/import",
+  authenticate(),
+  validateBody(tools.ImportSchema),
+  asyncHandler(async (req, res) => {
+    res.status(200).json(await tools.importCsv(req.auth!.sub, req.body, ctxOf(req)));
   }),
 );
