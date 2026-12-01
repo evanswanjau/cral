@@ -607,6 +607,49 @@ Migration `20261205090000_parts_checkout`; module `modules/parts-orders/`
   currently reads "NO PLATE" for an order with no car).
 - Not from a canvas: built from `tokens.ts`.
 
+## Built in PT8 (2026-12-02)
+
+Migration `20261206090000_parts_fulfilment`; `modules/parts-orders/fulfilment.ts`
+(+ routes, Ops reads in `orders.ts`); customer `StoreOrderPage.tsx` actions;
+merchant `PartsOrders.tsx` actions; console `pages/parts-orders/{Queue,Case}.tsx`
+(nav "Parts orders", `admin_support` / `admin_finance`).
+
+- **The shop:** `POST /merchant/parts-orders/:id/sent` (paid -> in_progress:
+  "sent" for delivery, "ready to collect" for pickup), `.../handed-over`
+  (paid or in_progress -> ready: "delivered" / "collected"; the 72 h clock
+  starts). Collection trusts the shop's tap (no code): the 72 h lets the
+  customer object.
+- **The customer:** `POST /me/parts-orders/:id/confirm` (ready ->
+  completed), `.../problem` (ready only: items with `wrong_part` /
+  `damaged` / `not_as_described`, or `not_received`, which covers every
+  item; the order goes `problem`), `.../cancel` (paid, not sent, 3 days
+  after payment: the whole order refunded, the stock returned as `return`
+  movements).
+- **The shop answers a problem** within 48 h: `.../refund-items`
+  (Idempotency-Key; "the parts are back: refund them") or `.../dispute` (a
+  note to CRAL). The 48 h is not a lock: Ops can decide any time, and the
+  console shows "waiting for the shop" until it runs out or the shop
+  disputes.
+- **Ops** `GET /admin/parts-orders` (problems first), `GET .../:id` (with
+  the commission), `POST .../:id/resolve` (Idempotency-Key): refund the
+  ticked problem items, release the rest, a note both sides read.
+- **Settling:** once no item is in `problem`, a fully refunded order is
+  `refunded` and its delivery fee goes back too; otherwise it completes
+  (`confirmed_by` `customer` when the shop refunded, `ops` when Ops
+  decided) and its money columns drop by the refunded items, so the payout
+  is what is left. A fully refunded order keeps its numbers (it is never
+  payable), so `orders_money_check` holds.
+- **Refunds per item:** `refunds.scope_key` (an item id, `fee:<order>`,
+  `order:<order>`), unique per payment, reason and scope; the garage index
+  now applies only to rows without a scope. Reasons `item_refunded`,
+  `fee_refunded`, `order_not_sent`. Sent by `executeRefund` after commit.
+- **72 h sweep:** `autoConfirmStoreOrders` runs in the garage confirm job
+  (every 15 minutes).
+- **Payouts:** a completed store order is payable through the shared
+  `payableOrders` / `cutPayoutRun`; its line reads "PARTS ORDER" where a
+  garage job shows the plate.
+- Not from a canvas: built from `tokens.ts`.
+
 ## Customer screens
 
 Look and feel follow `/hire` and `/drivers` (results first, the search

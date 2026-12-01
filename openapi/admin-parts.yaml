@@ -204,6 +204,43 @@ paths:
               schema: { type: object, properties: { merchant_id: { type: string }, parts_paused: { type: boolean }, products_resumed: { type: integer } } }
         "409": { description: "`parts_not_paused`" }
 
+  /admin/parts-orders:
+    get:
+      summary: Parts store orders, problems first (PT8); admin_support or admin_finance
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [problem, paid, in_progress, ready, completed, refunded, all], default: problem } }
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 25 } }
+      responses:
+        "200": { description: "A page of orders with items, the commission, and `waiting_for_shop`" }
+
+  /admin/parts-orders/{orderId}:
+    parameters: [{ name: orderId, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: One parts store order (PT8)
+      responses:
+        "200": { description: The order }
+        "404": { description: "`order_not_found`" }
+
+  /admin/parts-orders/{orderId}/resolve:
+    parameters: [{ name: orderId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Settle a problem (PT8) - refund the chosen items, release the rest
+      parameters: [{ name: Idempotency-Key, in: header, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [note]
+              properties:
+                refund_item_ids: { type: array, items: { type: string } }
+                note: { type: string, description: Both sides read it. }
+      responses:
+        "200": { description: "The order, `completed` or `refunded`" }
+        "409": { description: "`order_not_in_problem`" }
+
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }

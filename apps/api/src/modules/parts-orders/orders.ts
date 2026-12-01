@@ -27,6 +27,8 @@ export interface StoreOrderRow extends Omit<OrderRow, "request_id" | "quote_id" 
   delivery_fee_amount: number;
   delivery_address: string | null;
   delivery_county: string | null;
+  seller_disputed_at: Date | null;
+  seller_dispute_note: string | null;
 }
 
 export interface OrderItemRow {
@@ -41,6 +43,10 @@ export interface OrderItemRow {
   commission_amount: number;
   merchant_net_amount: number;
   status: "ok" | "problem" | "refunded";
+  problem_reason: string | null;
+  problem_note: string | null;
+  problem_raised_at: Date | null;
+  resolved_at: Date | null;
 }
 
 /** Statuses during which a delivering shop may see the customer's phone. */
@@ -66,9 +72,19 @@ async function outletsById(ids: string[]): Promise<Map<string, OutletRow>> {
   return new Map(rows.map((o) => [o.id, o]));
 }
 
+const DAY = 24 * 60 * 60 * 1000;
+
 function base(o: StoreOrderRow, items: OrderItemRow[]) {
   const itemsTotal = items.reduce((n, i) => n + i.line_amount, 0);
   return {
+    // PT8: when the 72 h runs out, when an unsent order may be cancelled,
+    // and when the shop's 48 h to answer a problem ends.
+    auto_confirm_at: o.status === "ready" && o.ready_at ? new Date(o.ready_at.getTime() + 3 * DAY).toISOString() : null,
+    cancellable_from: o.status === "paid" && o.paid_at ? new Date(o.paid_at.getTime() + 3 * DAY).toISOString() : null,
+    seller_answer_by: o.status === "problem" && o.problem_raised_at ? new Date(o.problem_raised_at.getTime() + 2 * DAY).toISOString() : null,
+    seller_disputed: o.seller_disputed_at !== null,
+    problem_note: o.problem_note,
+    resolution_note: o.resolution_note,
     id: o.id,
     ref: o.ref,
     status: o.status,
@@ -97,6 +113,7 @@ function customerView(o: StoreOrderRow, items: OrderItemRow[], shop: OutletRow |
       qty: i.qty,
       line: money(i.line_amount),
       status: i.status,
+      problem_reason: i.problem_reason,
     })),
     shop: shop
       ? { name: shop.name, county: shop.county, address: shop.address, phone: shop.phone, opening_hours: shop.opening_hours }
@@ -120,6 +137,8 @@ function merchantView(o: StoreOrderRow, items: OrderItemRow[], shop: OutletRow |
       line: money(i.line_amount),
       take_home: money(i.merchant_net_amount),
       status: i.status,
+      problem_reason: i.problem_reason,
+      problem_note: i.problem_note,
     })),
     shop: shop ? { id: shop.id, name: shop.name } : null,
     customer: {
@@ -207,4 +226,60 @@ export async function getShopOrder(userId: string, orderId: string) {
   if (!o) notFound();
   const [items, shops, people] = await Promise.all([itemsByOrder([o.id]), outletsById([o.outlet_id]), customers([o.user_id])]);
   return merchantView(o, items.get(o.id) ?? [], shops.get(o.outlet_id), people.get(o.user_id));
+}
+
+// ---------------------------------------------------------------------
+// Ops (PT8)
+// ---------------------------------------------------------------------
+
+/**
+ * The Ops view of a store order: everything, the commission included.
+ * `waiting_for_shop` is true while the shop's 48 h to answer a problem
+ * runs and it hasn't disputed; Ops can still decide sooner.
+ */
+async function adminView(o: StoreOrderRow) {
+  const [items, shops, people] = await Promise.all([itemsByOrder([o.id]), outletsById([o.outlet_id]), db("users").where({ id: o.user_id }).first("full_name", "phone")]);
+  const its = items.get(o.id) ?? [];
+  const shop = shops.get(o.outlet_id);
+  const answerBy = o.problem_raised_at ? o.problem_raised_at.getTime() + 2 * DAY : null;
+  return {
+    ...base(o, its),
+    commission: money(o.commission_amount),
+    take_home: money(o.merchant_net_amount),
+    delivery_address: o.delivery_address,
+    seller_dispute_note: o.seller_dispute_note,
+    waiting_for_shop: o.status === "problem" && !o.seller_disputed_at && answerBy !== null && answerBy > Date.now(),
+    items: its.map((i) => ({
+      id: i.id,
+      title: i.title,
+      condition: i.condition,
+      qty: i.qty,
+      line: money(i.line_amount),
+      commission: money(i.commission_amount),
+      status: i.status,
+      problem_reason: i.problem_reason,
+      problem_note: i.problem_note,
+    })),
+    shop: shop ? { id: shop.id, name: shop.name, county: shop.county, merchant_id: o.merchant_id } : null,
+    customer: { name: (people as { full_name: string | null } | undefined)?.full_name ?? null, phone: (people as { phone: string | null } | undefined)?.phone ?? null },
+  };
+}
+
+export async function listAdminStoreOrders(query: { status: string; cursor?: string | undefined; limit: number }) {
+  const q = db<StoreOrderRow>("orders").whereNotNull("checkout_id");
+  if (query.status !== "all") q.where("status", query.status);
+  const rows = (await applyCursor(q.select("*"), {
+    sortColumn: "created_at",
+    direction: "desc",
+    limit: query.limit,
+    ...(query.cursor ? { cursor: query.cursor } : {}),
+  })) as StoreOrderRow[];
+  const paged = toPaginatedResult(rows, query.limit, "created_at");
+  return { data: await Promise.all(paged.data.map(adminView)), next_cursor: paged.next_cursor, has_more: paged.has_more };
+}
+
+export async function getAdminStoreOrder(orderId: string) {
+  const o = (await db<StoreOrderRow>("orders").where({ id: orderId }).whereNotNull("checkout_id").first()) as StoreOrderRow | undefined;
+  if (!o) notFound();
+  return adminView(o);
 }

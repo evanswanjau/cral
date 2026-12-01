@@ -7,6 +7,8 @@ import { rateLimit } from "../../middleware/rate-limit.js";
 import { asyncHandler } from "../../lib/async-handler.js";
 import * as checkout from "./checkout.js";
 import * as orders from "./orders.js";
+import * as fulfilment from "./fulfilment.js";
+import { requireAdmin } from "../../middleware/require-admin.js";
 
 /**
  * Parts checkout and orders (Phase 5 PT7) - openapi/customer-parts.yaml,
@@ -20,6 +22,18 @@ function ctxOf(req: Request): checkout.RequestContext {
   return { ip: req.ip ?? null, requestId: req.requestId ?? null };
 }
 const byUser = (req: Request) => req.auth?.sub ?? req.ip ?? "unknown";
+const ProblemSchema = z.object({
+  items: z.array(z.object({ item_id: z.string().min(1).max(40), reason: z.enum(fulfilment.PROBLEM_REASONS) })).min(1, "Pick which parts have the problem.").max(50),
+  note: z.string().trim().max(2000).default(""),
+});
+const RefundItemsSchema = z.object({ item_ids: z.array(z.string().min(1).max(40)).min(1).max(50) });
+const DisputeSchema = z.object({ note: z.string().trim().min(5, "Say why you disagree.").max(2000) });
+const ResolveSchema = z.object({ refund_item_ids: z.array(z.string().min(1).max(40)).max(50).default([]), note: z.string().trim().min(3).max(2000) });
+const AdminQuerySchema = PaginationQuerySchema.extend({
+  status: z.enum(["problem", "paid", "in_progress", "ready", "completed", "refunded", "all"]).default("problem"),
+});
+const ops = requireAdmin({ role: ["admin_support", "admin_finance"] });
+
 const ShopOrdersQuerySchema = PaginationQuerySchema.extend({ filter: z.enum(["to_send", "active", "done", "all"]).default("active") });
 
 // --- customer: checkout ---------------------------------------------------
@@ -108,5 +122,112 @@ partsOrdersRouter.get(
   authenticate(),
   asyncHandler(async (req, res) => {
     res.status(200).json(await orders.getShopOrder(req.auth!.sub, req.params.orderId as string));
+  }),
+);
+
+// --- PT8: fulfilment, problems, refunds ------------------------------------
+
+const oid = (req: Request) => req.params.orderId as string;
+
+partsOrdersRouter.post(
+  "/merchant/parts-orders/:orderId/sent",
+  authenticate(),
+  asyncHandler(async (req, res) => {
+    await fulfilment.markSent(req.auth!.sub, oid(req), ctxOf(req));
+    res.status(200).json(await orders.getShopOrder(req.auth!.sub, oid(req)));
+  }),
+);
+
+partsOrdersRouter.post(
+  "/merchant/parts-orders/:orderId/handed-over",
+  authenticate(),
+  asyncHandler(async (req, res) => {
+    await fulfilment.markHandedOver(req.auth!.sub, oid(req), ctxOf(req));
+    res.status(200).json(await orders.getShopOrder(req.auth!.sub, oid(req)));
+  }),
+);
+
+partsOrdersRouter.post(
+  "/merchant/parts-orders/:orderId/refund-items",
+  authenticate(),
+  requireIdempotencyKey(),
+  asyncHandler(async (req, res) => {
+    const body = RefundItemsSchema.parse(req.body);
+    await fulfilment.shopRefundItems(req.auth!.sub, oid(req), body.item_ids, ctxOf(req));
+    const result = await orders.getShopOrder(req.auth!.sub, oid(req));
+    await req.idempotency!.complete(200, result);
+    res.status(200).json(result);
+  }),
+);
+
+partsOrdersRouter.post(
+  "/merchant/parts-orders/:orderId/dispute",
+  authenticate(),
+  asyncHandler(async (req, res) => {
+    await fulfilment.shopDispute(req.auth!.sub, oid(req), DisputeSchema.parse(req.body).note, ctxOf(req));
+    res.status(200).json(await orders.getShopOrder(req.auth!.sub, oid(req)));
+  }),
+);
+
+partsOrdersRouter.post(
+  "/me/parts-orders/:orderId/confirm",
+  authenticate(),
+  requireIdempotencyKey(),
+  asyncHandler(async (req, res) => {
+    await fulfilment.confirmOrder(req.auth!.sub, oid(req), ctxOf(req));
+    const result = await orders.getMyStoreOrder(req.auth!.sub, oid(req));
+    await req.idempotency!.complete(200, result);
+    res.status(200).json(result);
+  }),
+);
+
+partsOrdersRouter.post(
+  "/me/parts-orders/:orderId/problem",
+  authenticate(),
+  asyncHandler(async (req, res) => {
+    await fulfilment.reportProblem(req.auth!.sub, oid(req), ProblemSchema.parse(req.body), ctxOf(req));
+    res.status(200).json(await orders.getMyStoreOrder(req.auth!.sub, oid(req)));
+  }),
+);
+
+partsOrdersRouter.post(
+  "/me/parts-orders/:orderId/cancel",
+  authenticate(),
+  requireIdempotencyKey(),
+  asyncHandler(async (req, res) => {
+    await fulfilment.cancelUnsent(req.auth!.sub, oid(req), ctxOf(req));
+    const result = await orders.getMyStoreOrder(req.auth!.sub, oid(req));
+    await req.idempotency!.complete(200, result);
+    res.status(200).json(result);
+  }),
+);
+
+partsOrdersRouter.get(
+  "/admin/parts-orders",
+  ops,
+  asyncHandler(async (req, res) => {
+    const q = AdminQuerySchema.parse(req.query);
+    res.status(200).json(await orders.listAdminStoreOrders({ status: q.status, cursor: q.cursor, limit: q.limit }));
+  }),
+);
+
+partsOrdersRouter.get(
+  "/admin/parts-orders/:orderId",
+  ops,
+  asyncHandler(async (req, res) => {
+    res.status(200).json(await orders.getAdminStoreOrder(oid(req)));
+  }),
+);
+
+partsOrdersRouter.post(
+  "/admin/parts-orders/:orderId/resolve",
+  ops,
+  requireIdempotencyKey(),
+  asyncHandler(async (req, res) => {
+    const body = ResolveSchema.parse(req.body);
+    await fulfilment.opsResolve(oid(req), body, { adminId: req.admin!.id, ip: req.ip ?? null, requestId: req.requestId ?? null });
+    const result = await orders.getAdminStoreOrder(oid(req));
+    await req.idempotency!.complete(200, result);
+    res.status(200).json(result);
   }),
 );

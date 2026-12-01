@@ -269,8 +269,14 @@ export interface StoreOrder {
   total: Money;
   delivery_county: string | null;
   delivery_address: string | null;
-  items: { id: string; product_id: string; title: string; condition: string; unit_price: Money; qty: number; line: Money; status: string }[];
+  items: { id: string; product_id: string; title: string; condition: string; unit_price: Money; qty: number; line: Money; status: "ok" | "problem" | "refunded"; problem_reason: string | null }[];
   shop: { name: string; county: string; address: string; phone: string | null; opening_hours: string } | null;
+  auto_confirm_at: string | null;
+  cancellable_from: string | null;
+  seller_answer_by: string | null;
+  seller_disputed: boolean;
+  problem_note: string | null;
+  resolution_note: string | null;
   paid_at: string | null;
   ready_at: string | null;
   completed_at: string | null;
@@ -286,3 +292,9 @@ export const payCheckout = (id: string, phone: string) => apiPost<{ payment_requ
 export const cancelCheckout = (id: string) => apiPost<Checkout>(`/me/checkouts/${id}/cancel`, {}, idem());
 export const listStoreOrders = () => apiGet<{ data: StoreOrder[]; next_cursor: string | null; has_more: boolean }>("/me/parts-orders?limit=50");
 export const getStoreOrder = (id: string) => apiGet<StoreOrder>(`/me/parts-orders/${id}`);
+
+export type ProblemReason = "wrong_part" | "damaged" | "not_as_described" | "not_received";
+export const confirmStoreOrder = (id: string) => apiPost<StoreOrder>(`/me/parts-orders/${id}/confirm`, {}, idem());
+export const cancelStoreOrder = (id: string) => apiPost<StoreOrder>(`/me/parts-orders/${id}/cancel`, {}, idem());
+export const reportStoreOrderProblem = (id: string, items: { item_id: string; reason: ProblemReason }[], note: string) =>
+  apiPost<StoreOrder>(`/me/parts-orders/${id}/problem`, { items, note });
