@@ -22,6 +22,7 @@
     "seed:hire": "tsx src/scripts/seed-hire.ts",
     "seed:drivers": "tsx src/scripts/seed-drivers.ts",
     "seed:parts": "tsx src/scripts/seed-parts.ts",
+    "seed:sales": "tsx src/scripts/seed-sales.ts",
     "approve:merchant": "tsx src/scripts/approve-merchant.ts",
     "admin:create": "tsx src/scripts/create-admin.ts",
     "review:profile-change": "tsx src/scripts/review-profile-change.ts",

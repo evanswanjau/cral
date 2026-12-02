@@ -591,6 +591,10 @@ async function clear(): Promise<void> {
   // documents in storage: `seed:drivers --clear` removes them properly.
   const drivers = merchantIds.length ? await db("drivers").whereIn("merchant_id", merchantIds).first("id") : null;
   if (drivers) refuse("seeded merchants have drivers; run seed:drivers --clear first (and remove any added by hand).");
+  // `seed:sales` sellers share the email domain; their listings' files would
+  // be left in storage by the cascade. `seed:sales --clear` removes them.
+  const saleListings = merchantIds.length ? await db("sale_listings").whereIn("merchant_id", merchantIds).first("id") : null;
+  if (saleListings) refuse("seeded merchants have sale listings; run seed:sales --clear first (and remove any added by hand).");
 
   const bookings = userIds.length
     ? await db("bookings")

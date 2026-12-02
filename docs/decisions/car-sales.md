@@ -112,6 +112,42 @@ buyer's report). Console `/sales`, `/sales/:listingId`, `/sales/reports`.
 - The public merchant landing still lists "Car sellers" as coming; their
   join page is for CS3.
 
+## Seed data (CS3a, built 2026-12-03)
+
+`npm run seed:sales -w apps/api [-- --dry-run | --clear | --server]`,
+`apps/api/src/scripts/seed-sales.ts` with its data in `seed-sales-data.ts`.
+
+- **What it makes:** 10 approved `sells_only` sellers (5 dealers, 5
+  private), `sales.<key>@cral-seed.test`, no phone; 100 `live` listings
+  across 10 counties plus 10 others (3 draft, 3 `pending`, 2 `action` with
+  an Ops note, 2 `sold`). No `review` listing: that state needs a real
+  admin as assignee. Plates `KZX 001S`-`KZX 110S`; refs from
+  `nextSaleRef`, so they carry the day the seed ran. Prices about KES
+  500,000 to 8.9M; only 2019 or newer can be foreign used (the 8-year
+  import rule); 6 live listings are `encumbered`.
+- **Built from a fixed-seed generator**, so every run makes the same cars;
+  a re-run updates them in place (and resets any state change made by
+  hand on a seeded listing).
+- **Photos:** 4 per listing from the hire seed's free-licence pool
+  (`seed-assets/vehicles/`, Wikimedia Commons, plates blurred, credits in
+  its `CREDITS.md`): the model's folder plus its older flat photo. The
+  pool holds 4-7 photos per model, so listings of the same model **share
+  photos**, each starting from a different one, and the same photos also
+  appear on `seed:hire` listings. A photo of its own per listing (as
+  `seed:hire` has since PR #132) needs about 400 more photos and is not
+  done. Each listing has a placeholder logbook PDF reading "not a real
+  document"; one draft has 2 photos and no logbook, as a half-done draft.
+- **Safety:** refuses `NODE_ENV=production`, any database but
+  `cral_dev`/`cral_test`, `/srv/cral/`, a non-local host without
+  `--server` (which also needs `SEED_HIRE_PASSWORD`), and any `SMS_ADAPTER`
+  but `console`. `--clear` removes only its sellers and `KZX` listings
+  (files from storage after the commit) and refuses while a seller holds
+  anything else or a seeded listing has a buyer report. `seed:hire
+  --clear` now refuses while seed merchants hold sale listings, since the
+  sellers share its email domain.
+- **Not seeded:** viewing requests (CS3c adds their table and should
+  extend this seed), Ops review-check answers on the live listings.
+
 ## Rules that carry on
 
 - No commission percentage on any merchant surface (none applies here).
