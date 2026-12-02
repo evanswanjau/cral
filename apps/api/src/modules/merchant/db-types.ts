@@ -35,6 +35,8 @@ export interface MerchantRow {
   onboarding_submitted: boolean;
   /** Set only once an admin approves the account — nothing does that yet in Phase 1 (no admin portal). */
   approved_at: Date | null;
+  /** A demo merchant from a `--sample` seed run: its listings show tagged and can't be booked or bought (20261209090000). */
+  is_sample: boolean;
   /** Someone with no car who only lists drivers - waives onboarding's "at least one vehicle" (20261018090000). */
   drivers_only: boolean;
   /** Someone with no vehicle who offers garage services only - waives the same rule (20261120090000). */

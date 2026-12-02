@@ -1,5 +1,5 @@
 import "../lib/load-env.js";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,7 +24,7 @@ import {
 import { fixturePdf } from "./seed-fixture-pdf.js";
 
 /**
- * `npm run seed:hire -w apps/api [-- --dry-run | --clear [--with-bookings] | --server]`
+ * `npm run seed:hire -w apps/api [-- --dry-run | --clear [--with-bookings] | --server | --sample]`
  *
  * 100 live hire listings (60 cars, 25 trucks, 15 machines) from 12
  * approved merchants across 11 counties, each with one real photo of its
@@ -45,8 +45,14 @@ import { fixturePdf } from "./seed-fixture-pdf.js";
  *
  * Photos are free-licence (see `seed-assets/vehicles/CREDITS.md`) and
  * shipped in the repo, so the server never fetches from a random host.
- * Seeded listings carry no "sample" label (owner's decision 5); the
- * production refusal is what keeps them off cral.co.ke.
+ * Without `--sample`, seeded listings carry no "sample" label and are
+ * bookable (owner's decision 5) - for local and dev, where people test the
+ * flows. `--sample` (owner's call, 2026-12-03, `docs/decisions/admin-ops.md`
+ * "Sample listings on production") is the one way onto production: the
+ * merchants get `is_sample`, so every listing shows tagged and the API
+ * refuses to book it (`lib/sample-listings.ts`); no renters are made, and
+ * the merchant password is random and never printed, so nobody can sign
+ * in as one. A `--sample` run may target any database and checkout.
  */
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -65,6 +71,7 @@ const DRY_RUN = args.has("--dry-run");
 const CLEAR = args.has("--clear");
 const WITH_BOOKINGS = args.has("--with-bookings");
 const SERVER = args.has("--server");
+const SAMPLE = args.has("--sample");
 
 // eslint-disable-next-line no-console
 const say = (line = ""): void => console.log(line);
@@ -79,10 +86,10 @@ function refuse(reason: string): never {
 }
 
 function assertSafeTarget(): void {
-  const known = new Set(["--dry-run", "--clear", "--with-bookings", "--server"]);
+  const known = new Set(["--dry-run", "--clear", "--with-bookings", "--server", "--sample"]);
   for (const a of args) if (!known.has(a)) refuse(`unknown option ${a}.`);
   if (WITH_BOOKINGS && !CLEAR) refuse("--with-bookings only goes with --clear.");
-  if (process.env.NODE_ENV === "production") refuse("NODE_ENV is production.");
+  if (process.env.NODE_ENV === "production" && !SAMPLE) refuse("NODE_ENV is production. Production takes --sample runs only.");
 
   const raw = process.env.DATABASE_URL;
   if (!raw) refuse("DATABASE_URL is not set.");
@@ -93,7 +100,7 @@ function assertSafeTarget(): void {
     refuse("DATABASE_URL is not a URL.");
   }
   const database = decodeURIComponent(url.pathname.replace(/^\//, ""));
-  if (!ALLOWED_DATABASES.includes(database)) {
+  if (!SAMPLE && !ALLOWED_DATABASES.includes(database)) {
     refuse(`database "${database}" is not one of ${ALLOWED_DATABASES.join(", ")}.`);
   }
   const host = url.hostname.replace(/^\[|\]$/g, "");
@@ -101,12 +108,12 @@ function assertSafeTarget(): void {
     refuse(`database host "${host}" is not local. Pass --server for the dev VPS run.`);
   }
 
-  for (const path of [process.cwd(), __dirname]) {
+  for (const path of SAMPLE ? [] : [process.cwd(), __dirname]) {
     const p = resolve(path).replace(/\\/g, "/");
     if (p === "/srv/cral" || p.startsWith("/srv/cral/")) refuse(`running from the production checkout (${p}).`);
   }
 
-  if (SERVER && !DRY_RUN && !CLEAR && !process.env.SEED_HIRE_PASSWORD) {
+  if (SERVER && !SAMPLE && !DRY_RUN && !CLEAR && !process.env.SEED_HIRE_PASSWORD) {
     refuse("set SEED_HIRE_PASSWORD for a --server run, so the dev accounts don't share a password from the repo.");
   }
 }
@@ -260,7 +267,8 @@ interface RunCounts {
 
 async function seed(): Promise<void> {
   const photos = loadPhotos();
-  const password = process.env.SEED_HIRE_PASSWORD ?? "CralSeed2026!";
+  // A sample merchant's password is thrown away: nobody signs in as one.
+  const password = SAMPLE ? randomBytes(24).toString("base64url") : (process.env.SEED_HIRE_PASSWORD ?? "CralSeed2026!");
   const passwordHash = await hashPassword(password);
   const counts: RunCounts = { usersCreated: 0, vehiclesCreated: 0, vehiclesUpdated: 0, photosUploaded: 0, docsUploaded: 0 };
   const staleKeys: string[] = [];
@@ -304,6 +312,7 @@ async function seed(): Promise<void> {
         merchant_terms_accepted_version: "2026-06-01",
         merchant_terms_accepted_at: daysAgo(60),
         sms_opt_out: true,
+        is_sample: SAMPLE,
       };
       const existing = await trx("merchants").where({ user_id: user.id }).first("id", "approved_at");
       let merchantId: string;
@@ -324,7 +333,7 @@ async function seed(): Promise<void> {
       }
     }
 
-    for (const r of RENTERS) {
+    for (const r of SAMPLE ? [] : RENTERS) {
       const user = await ensureUser(trx, { email: emailFor(r.key), fullName: r.fullName, role: "customer", passwordHash });
       if (user.created) counts.usersCreated++;
       for (const kind of RENTER_DOCS) {
@@ -475,6 +484,10 @@ async function seed(): Promise<void> {
   );
   await printDatabaseCounts();
   say();
+  if (SAMPLE) {
+    say("Sample merchants (is_sample; random password, not kept - nobody signs in as them). No renters made.");
+    return;
+  }
   say(`Merchants (password ${process.env.SEED_HIRE_PASSWORD ? "from SEED_HIRE_PASSWORD" : "CralSeed2026!"}):`);
   for (const m of MERCHANTS) say(`  ${emailFor(m.key)}`);
   say("Renters (ID and licence accepted):");
@@ -532,7 +545,11 @@ function printPlan(): void {
   say("seed:hire --dry-run: nothing written.");
   say(`Database: ${new URL(process.env.DATABASE_URL!).pathname.slice(1)} on ${new URL(process.env.DATABASE_URL!).hostname}`);
   say(`Storage:  ${storageLine()} (photos would go under ${KEY_PREFIX})`);
-  say(`Would seed ${FLEET.length} vehicles, ${MERCHANTS.length} merchants, ${RENTERS.length} renters, ${FLEET.length} photos (one each).`);
+  say(
+    SAMPLE
+      ? `Would seed ${FLEET.length} SAMPLE vehicles (tagged, never bookable), ${MERCHANTS.length} sample merchants, no renters, ${FLEET.length} photos.`
+      : `Would seed ${FLEET.length} vehicles, ${MERCHANTS.length} merchants, ${RENTERS.length} renters, ${FLEET.length} photos (one each).`,
+  );
   say(`By group:  ${tally(groupOf)}`);
   say(`By type:   ${tally((v) => MODELS[v.model].type)}`);
   say(`By unit:   ${tally((v) => (v.price.unit === "day" && v.price.quote ? "day (quote first)" : v.price.unit))}`);

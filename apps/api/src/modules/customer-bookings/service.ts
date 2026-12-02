@@ -25,6 +25,7 @@ import { bookingPapers, papersNeeded } from "../../lib/renter-papers.js";
 import type { BookingRow, BookingStatus, HandoverRow } from "../bookings/db-types.js";
 import type { CancelBookingInput, CreateBookingInput, EnterDriverCodeInput, ListMyBookingsQuery } from "./schemas.js";
 import { hashCode } from "../../lib/otp.js";
+import { assertNotSample } from "../../lib/sample-listings.js";
 import { OTP_MAX_ATTEMPTS } from "../../lib/handover-codes.js";
 
 /**
@@ -692,6 +693,11 @@ export async function createBooking(
           carDetails: vehicle ? null : carDetails,
         },
       ];
+
+  // A sample listing is never bookable, whatever the screen shows
+  // (`lib/sample-listings.ts`). Checked before the renter's own papers so
+  // nobody is asked to verify a phone for a car they can't have.
+  await assertNotSample(parts.map((p) => p.merchantId));
 
   // A reachable, proven phone before the request goes out (owner's call,
   // 2026-09-19). This is the same "verify where the reason is

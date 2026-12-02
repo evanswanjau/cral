@@ -238,6 +238,26 @@ describe("refusals", () => {
     expect(over.body.error.code).toBe("checkout_over_mpesa_limit");
     expect(await stockOf(p)).toEqual({ stock_on_hand: 2, stock_reserved: 0 });
   });
+
+  it("shows a sample shop's product tagged and never sells it", async () => {
+    const s = await shop();
+    await db("merchants").where({ id: s.merchantId }).update({ is_sample: true });
+    const p = await product(s, 100_000, 5);
+    const token = await buyer();
+
+    const page = await request(app).get(`/parts/products/${p}`);
+    expect(page.status).toBe(200);
+    expect(page.body.sample).toBe(true);
+
+    const preview = await request(app).post("/me/checkouts/preview").set(bearer(token)).send({ lines: [{ product_id: p, qty: 1 }] });
+    expect(preview.status).toBe(200);
+    expect(preview.body.problems).toContainEqual({ code: "sample_listing", product_id: p });
+
+    const create = await request(app).post("/me/checkouts").set(bearer(token)).set(idem()).send({ lines: [{ product_id: p, qty: 1 }] });
+    expect(create.status).toBe(409);
+    expect(create.body.error.code).toBe("sample_listing");
+    expect(await stockOf(p)).toEqual({ stock_on_hand: 5, stock_reserved: 0 });
+  });
 });
 
 describe("holds and late money", () => {

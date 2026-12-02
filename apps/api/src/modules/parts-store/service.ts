@@ -15,6 +15,7 @@ import {
   readProductPhoto,
   type ProductRow,
 } from "../parts-products/service.js";
+import { sampleMerchantIds } from "../../lib/sample-listings.js";
 
 /**
  * The parts store, customer side (Phase 5 PT6, docs/decisions/parts.md,
@@ -88,12 +89,15 @@ interface ShopView {
   visited_on: string | null;
   delivery_in_county: { amount: number; currency: "KES" } | null;
   delivery_elsewhere: { amount: number; currency: "KES" } | null;
+  /** A sample merchant's shop: its products are tagged and never sold (`lib/sample-listings.ts`). */
+  sample: boolean;
 }
 
 async function shops(outletIds: string[]): Promise<Map<string, ShopView>> {
   const out = new Map<string, ShopView>();
   if (!outletIds.length) return out;
   const rows = await db<OutletRow>("outlets").whereIn("id", [...new Set(outletIds)]);
+  const samples = await sampleMerchantIds(rows.map((o) => o.merchant_id));
   for (const o of rows) {
     out.set(o.id, {
       id: o.id,
@@ -103,6 +107,7 @@ async function shops(outletIds: string[]): Promise<Map<string, ShopView>> {
       visited_on: o.visited_on !== null && o.visited_by !== null ? visitDateKey(o.visited_on) : null,
       delivery_in_county: o.delivery_in_county_amount === null ? null : { amount: o.delivery_in_county_amount, currency: "KES" },
       delivery_elsewhere: o.delivery_elsewhere_amount === null ? null : { amount: o.delivery_elsewhere_amount, currency: "KES" },
+      sample: samples.has(o.merchant_id),
     });
   }
   return out;
@@ -188,6 +193,7 @@ async function summaries(rows: ProductRow[]) {
       price: { amount: p.price_amount, currency: "KES" as const },
       primary_photo_url: cover ? photoUrl(p.id, cover.id) : null,
       available: availableOf(p),
+      sample: shop?.sample ?? false,
       category: c ? { name: c.name, slug: c.slug } : null,
       universal_fit: p.universal_fit,
       fits_summary: p.universal_fit
@@ -237,6 +243,7 @@ export async function getProduct(productId: string) {
     category: c ? { name: c.name, slug: c.slug, parent_name: c.parent_name } : null,
     photos: (photos.get(p.id) ?? []).map((ph) => ({ id: ph.id, url: photoUrl(p.id, ph.id) })),
     available: availableOf(p),
+    sample: shop.sample,
     max_per_order: Math.min(availableOf(p), 20),
     shop: { ...shop, rating: shopRatings.get(p.merchant_id) ?? null },
     // PT10: from visible reviews of real purchases; null when there are none.

@@ -20,7 +20,7 @@ import {
 } from "./seed-drivers-data.js";
 
 /**
- * `npm run seed:drivers -w apps/api [-- --dry-run | --clear | --server]`
+ * `npm run seed:drivers -w apps/api [-- --dry-run | --clear | --server | --sample]`
  *
  * 40 live, bookable drivers for the 12 `seed:hire` merchants, across their
  * counties: day, hour and trip rates, licences in date, the licence, ID and
@@ -45,6 +45,13 @@ import {
  * Photos are free-licence (see `seed-assets/drivers/CREDITS.md`) and kept
  * in the repo, so the server never fetches from a random host. Like a
  * merchant's own upload, a photo is a picture, not a check (DR2).
+ *
+ * `--sample` (owner's call, 2026-12-03, `docs/decisions/admin-ops.md`
+ * "Sample listings on production") is for production: it needs the
+ * merchants a `seed:hire --sample` run made (`is_sample`), whose drivers
+ * show tagged and can never be booked (`lib/sample-listings.ts`). It may
+ * target any database and checkout, and any SMS adapter: a driver is only
+ * ever texted about a booking, which a sample can't have.
  */
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -59,6 +66,7 @@ const args = new Set(process.argv.slice(2));
 const DRY_RUN = args.has("--dry-run");
 const CLEAR = args.has("--clear");
 const SERVER = args.has("--server");
+const SAMPLE = args.has("--sample");
 
 // eslint-disable-next-line no-console
 const say = (line = ""): void => console.log(line);
@@ -73,13 +81,13 @@ function refuse(reason: string): never {
 }
 
 function assertSafeTarget(): void {
-  const known = new Set(["--dry-run", "--clear", "--server"]);
+  const known = new Set(["--dry-run", "--clear", "--server", "--sample"]);
   for (const a of args) if (!known.has(a)) refuse(`unknown option ${a}.`);
   if (DRY_RUN && CLEAR) refuse("pick one of --dry-run and --clear.");
-  if (process.env.NODE_ENV === "production") refuse("NODE_ENV is production.");
+  if (process.env.NODE_ENV === "production" && !SAMPLE) refuse("NODE_ENV is production. Production takes --sample runs only.");
 
   const sms = process.env.SMS_ADAPTER ?? "console";
-  if (sms !== "console") {
+  if (sms !== "console" && !SAMPLE) {
     refuse(`SMS_ADAPTER is "${sms}". Seeded drivers have phones, so run with SMS_ADAPTER=console.`);
   }
 
@@ -92,7 +100,7 @@ function assertSafeTarget(): void {
     refuse("DATABASE_URL is not a URL.");
   }
   const database = decodeURIComponent(url.pathname.replace(/^\//, ""));
-  if (!ALLOWED_DATABASES.includes(database)) {
+  if (!SAMPLE && !ALLOWED_DATABASES.includes(database)) {
     refuse(`database "${database}" is not one of ${ALLOWED_DATABASES.join(", ")}.`);
   }
   const host = url.hostname.replace(/^\[|\]$/g, "");
@@ -100,7 +108,7 @@ function assertSafeTarget(): void {
     refuse(`database host "${host}" is not local. Pass --server for the dev VPS run.`);
   }
 
-  for (const path of [process.cwd(), __dirname]) {
+  for (const path of SAMPLE ? [] : [process.cwd(), __dirname]) {
     const p = resolve(path).replace(/\\/g, "/");
     if (p === "/srv/cral" || p.startsWith("/srv/cral/")) refuse(`running from the production checkout (${p}).`);
   }
@@ -186,7 +194,17 @@ async function seed(): Promise<void> {
         .join("users as u", "u.id", "m.user_id")
         .whereIn("u.email", MERCHANTS.map((m) => `${m.key}${SEED_EMAIL_DOMAIN}`))
         .whereNotNull("m.approved_at")
-        .select("m.id", "u.email");
+        .select("m.id", "u.email", "m.is_sample");
+      // A sample run only adds to sample merchants, and a normal run only to
+      // bookable ones: the two never mix on one database.
+      const mismatched = merchantRows.filter((r) => Boolean(r.is_sample) !== SAMPLE);
+      if (mismatched.length) {
+        throw new Error(
+          SAMPLE
+            ? "the seed merchants here are not samples - run seed:hire --sample first; nothing written."
+            : "the seed merchants here are samples - pass --sample; nothing written.",
+        );
+      }
       const merchantIds = new Map(merchantRows.map((r) => [String(r.email).replace(SEED_EMAIL_DOMAIN, ""), r.id as string]));
       const missing = MERCHANTS.filter((m) => !merchantIds.has(m.key)).map((m) => m.key);
       if (missing.length) {

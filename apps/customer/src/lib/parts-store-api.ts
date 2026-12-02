@@ -30,6 +30,8 @@ export interface ProductSummary {
   price: Money;
   primary_photo_url: string | null;
   available: number;
+  /** A sample shop's product: shown tagged, never sold (checkout problem `sample_listing`). */
+  sample: boolean;
   category: { name: string; slug: string } | null;
   universal_fit: boolean;
   fits_summary: string | null;
@@ -67,6 +69,8 @@ export interface Product {
   category: { name: string; slug: string; parent_name: string | null } | null;
   photos: { id: string; url: string }[];
   available: number;
+  /** A sample shop's product: shown tagged, never sold (checkout problem `sample_listing`). */
+  sample: boolean;
   max_per_order: number;
   shop: Shop;
   rating: Rating | null;
@@ -230,6 +234,7 @@ export interface CheckoutInput {
 
 export type CheckoutProblem =
   | { code: "product_unavailable"; product_id: string }
+  | { code: "sample_listing"; product_id: string }
   | { code: "not_enough_stock"; product_id: string; available: number }
   | { code: "delivery_unavailable"; outlet_id: string }
   | { code: "delivery_address_required" }

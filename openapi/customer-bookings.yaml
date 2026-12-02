@@ -156,7 +156,9 @@ paths:
         "409":
           description: >
             `dates_unavailable` - a confirmed or active hire overlaps the
-            requested window.
+            requested window. `sample_listing` - the car or driver belongs to
+            a sample merchant (`merchants.is_sample`); sample listings are
+            shown but never bookable.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }

@@ -2,6 +2,7 @@ import { Star } from "@phosphor-icons/react/dist/ssr/Star";
 import { color, font } from "@cral/ui";
 import { photoSrc, formatMoney } from "../../lib/catalog-api.js";
 import { CONDITION_LABEL, type ProductSummary } from "../../lib/parts-store-api.js";
+import { SampleTag } from "../site/SampleTag.js";
 
 /**
  * A parts store tile (Phase 5 PT6), the listing card's shape (VehicleCard):
@@ -44,6 +45,7 @@ export function ProductCard({ p, tint, onOpen }: { p: ProductSummary; tint: stri
             PHOTO · {p.title}
           </span>
         )}
+        {p.sample && <SampleTag style={{ position: "absolute", top: 10, right: 10 }} />}
         <span
           style={{
             position: "absolute",

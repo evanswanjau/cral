@@ -12,6 +12,7 @@ import { useIsAuthenticated } from "../lib/auth.js";
 import { clearSessionDraft, readSessionDraft, writeSessionDraft } from "../lib/session-draft.js";
 import { PhoneVerify } from "../components/subsite/PhoneVerify.js";
 import { DriverPhoto } from "../components/drivers/DriverPhoto.js";
+import { SampleNotice } from "../components/site/SampleTag.js";
 
 /**
  * Book a driver for your own car (docs/plans/drivers.md). Same footing as
@@ -232,8 +233,17 @@ export function DriverBook(): JSX.Element {
                 How hiring a driver works
               </div>
               <p style={{ margin: 0, font: "400 14px/1.6 'Instrument Sans',sans-serif", color: "#5A6373" }}>
-                {d.display_name} drives your own car. CRAL checked their licence, ID and KRA PIN before they could take bookings.
-                Pick your dates and tell them about the car; you pay nothing until {d.merchant_name} accepts.
+                {d.sample ? (
+                  <>
+                    This is a sample listing: it shows how hiring a driver on CRAL works, and can't be booked. Drivers you can
+                    book have had their licence, ID and KRA PIN checked by CRAL.
+                  </>
+                ) : (
+                  <>
+                    {d.display_name} drives your own car. CRAL checked their licence, ID and KRA PIN before they could take
+                    bookings. Pick your dates and tell them about the car; you pay nothing until {d.merchant_name} accepts.
+                  </>
+                )}
               </p>
             </div>
           </div>
@@ -262,6 +272,9 @@ export function DriverBook(): JSX.Element {
                 <span style={{ font: "400 15px/1.4 'Instrument Sans',sans-serif", color: "#5A6373" }}>per {UNIT_WORD[lead]}</span>
               </div>
             )}
+              {d.sample ? (
+                <SampleNotice what="driver" />
+              ) : (
               <form onSubmit={onSubmit}>
                 {offered.length > 1 && (
                   <div style={{ display: "flex", gap: 10, marginBottom: 16, flexWrap: "wrap" }}>
@@ -360,6 +373,7 @@ export function DriverBook(): JSX.Element {
                   {d.merchant_name} has 12 hours to accept. You pay by M-Pesa once they do. Your own insurance needs to cover another driver.
                 </p>
               </form>
+              )}
           </div>
         </div>
       </div>

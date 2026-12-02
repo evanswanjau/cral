@@ -10,6 +10,7 @@ import { ApiClientError } from "../../lib/api.js";
 import { formatMoney, photoSrc } from "../../lib/catalog-api.js";
 import { ProductReviews, RatingLine } from "../../components/parts/Reviews.js";
 import { CONDITION_LABEL, addToCart, cartCount, getProduct, reportProduct, useCart, type Product } from "../../lib/parts-store-api.js";
+import { SampleNotice } from "../../components/site/SampleTag.js";
 
 /**
  * `/parts/p/:id`: one part (Phase 5 PT6). Photos, price, the seller's
@@ -195,7 +196,8 @@ export function ProductPage(): JSX.Element {
             {p.available <= 0 ? "Out of stock" : p.available <= 3 ? `Only ${p.available} left` : "In stock"}
           </div>
 
-          {p.available > 0 && (
+          {p.sample && <SampleNotice what="part" />}
+          {p.available > 0 && !p.sample && (
             <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 10 }}>
               <label style={{ display: "inline-flex", alignItems: "center", gap: 8, font: `600 13px/1 ${font.sans}`, color: color.ink }}>
                 Qty

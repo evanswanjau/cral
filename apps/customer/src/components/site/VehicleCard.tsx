@@ -3,6 +3,7 @@ import { color, font } from "@cral/ui";
 import { photoSrc, formatMoney, type CatalogVehicleSummary } from "../../lib/catalog-api.js";
 import { HIRING_UNIT_LABEL, unitRate } from "../../lib/hiring-units.js";
 import { crewNote, specLine } from "../../lib/vehicle-categories.js";
+import { SampleTag } from "./SampleTag.js";
 
 /**
  * A listing card, reproduced from the design's card markup (used on the
@@ -140,6 +141,7 @@ export function VehicleCard({
             PHOTO · {name}
           </span>
         )}
+        {car.sample && <SampleTag style={{ position: "absolute", top: 10, right: 10 }} />}
         {car.verified && (
           <span
             style={{

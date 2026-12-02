@@ -26,7 +26,8 @@ export function basePublicDriverQuery(): Knex.QueryBuilder {
     .where("d.licence_expiry", ">=", nairobiDayKey(new Date()));
 }
 
-type PublicRow = DriverRow & Pick<MerchantRow, "owner_type" | "company_name" | "trading_name" | "first_name" | "surname">;
+type PublicRow = DriverRow &
+  Pick<MerchantRow, "owner_type" | "company_name" | "trading_name" | "first_name" | "surname" | "is_sample">;
 
 const SELECT = [
   "d.*",
@@ -35,6 +36,7 @@ const SELECT = [
   "m.trading_name",
   "m.first_name",
   "m.surname",
+  "m.is_sample",
 ];
 
 /** The name a renter sees - the driver's full name (owner's call, 2026-10-19). */
@@ -48,6 +50,8 @@ export interface PublicDriver {
   county: string;
   rates: { day: Money | null; hour: Money | null; trip: Money | null };
   merchant_id: string;
+  /** A sample merchant's driver: tagged, never bookable (`lib/sample-listings.ts`). */
+  sample: boolean;
   merchant_name: string;
   /** API path of the one photo, or null (DR2). A picture, not a check. */
   photo_url: string | null;
@@ -60,6 +64,7 @@ function serialize(row: PublicRow): PublicDriver {
     county: row.county,
     rates: driverRates(row),
     merchant_id: row.merchant_id,
+    sample: row.is_sample,
     // Same public owner name the vehicle catalog shows: the trading or
     // company name for a company, the first name only for a person.
     merchant_name:
@@ -198,7 +203,12 @@ export async function driversForCar(car: {
   if (own.length) return { source: "owner", data: own.map(serialize) };
 
   const others = () =>
-    basePublicDriverQuery().whereNot("d.merchant_id", car.merchant_id).select(SELECT).orderBy("d.created_at", "asc").limit(50);
+    // Another owner's sample driver can't be booked, so it is never offered
+    // for a real car (`lib/sample-listings.ts`).
+    basePublicDriverQuery()
+      .whereNot("d.merchant_id", car.merchant_id)
+      .where("m.is_sample", false)
+      .select(SELECT).orderBy("d.created_at", "asc").limit(50);
   let rows = car.county ? ((await others().where("d.county", car.county)) as PublicRow[]) : [];
   if (!rows.length) rows = (await others()) as PublicRow[];
   return { source: "other_owners", data: rows.map(serialize) };

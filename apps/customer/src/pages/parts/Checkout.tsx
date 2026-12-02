@@ -37,6 +37,8 @@ function problemText(p: CheckoutProblem, titleOf: (id: string) => string, shopOf
   switch (p.code) {
     case "product_unavailable":
       return `${titleOf(p.product_id)} isn't on sale any more. Remove it from your cart.`;
+    case "sample_listing":
+      return `${titleOf(p.product_id)} is a sample listing and can't be bought. Remove it from your cart.`;
     case "not_enough_stock":
       return p.available > 0
         ? `Only ${p.available} of ${titleOf(p.product_id)} left. Lower the quantity in your cart.`

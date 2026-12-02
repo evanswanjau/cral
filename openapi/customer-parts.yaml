@@ -71,7 +71,7 @@ paths:
       summary: Price a cart without holding anything (PT7)
       description: >
         Re-reads every price and stock level and each shop's delivery fees.
-        Lists every problem (`product_unavailable`, `not_enough_stock`,
+        Lists every problem (`product_unavailable`, `sample_listing`, `not_enough_stock`,
         `delivery_unavailable`, `delivery_address_required`,
         `checkout_over_mpesa_limit`); writes nothing.
       security: [{ bearerAuth: [] }]
@@ -99,7 +99,7 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/CheckoutInput" } } }
       responses:
         "201": { description: The checkout, `awaiting_payment` }
-        "409": { description: "`product_unavailable`, `not_enough_stock`" }
+        "409": { description: "`product_unavailable`, `sample_listing`, `not_enough_stock`" }
         "422": { description: "`delivery_unavailable`, `delivery_address_required`, `checkout_over_mpesa_limit`" }
 
   /me/checkouts/{checkoutId}:
@@ -294,6 +294,7 @@ components:
         price: { $ref: "#/components/schemas/Money" }
         primary_photo_url: { type: string, nullable: true, description: Relative to the API. }
         available: { type: integer }
+        sample: { type: boolean, description: "A sample shop's product (merchants.is_sample): shown with a Sample listing tag, never sold (checkout problem `sample_listing`)." }
         category: { type: object, nullable: true, properties: { name: { type: string }, slug: { type: string } } }
         universal_fit: { type: boolean }
         fits_summary: { type: string, nullable: true, example: "Toyota Fielder 2007-2012 +2 more" }
@@ -327,6 +328,7 @@ components:
         category: { type: object, nullable: true, properties: { name: { type: string }, slug: { type: string }, parent_name: { type: string, nullable: true } } }
         photos: { type: array, items: { type: object, properties: { id: { type: string }, url: { type: string } } } }
         available: { type: integer }
+        sample: { type: boolean, description: "A sample shop's product (merchants.is_sample): shown with a Sample listing tag, never sold (checkout problem `sample_listing`)." }
         max_per_order: { type: integer, description: The most one checkout can take (stock, capped at 20). }
         shop:
           type: object

@@ -9,6 +9,7 @@ import { crewNote, formatPayload, isCarCategory, listingBase, specLine, truckTyp
 import { HIRING_UNIT_LABEL, unitRate } from "../lib/hiring-units.js";
 import { CarRequestPanel } from "../components/cars/CarRequestPanel.js";
 import { TruckRequestPanel } from "../components/subsite/TruckRequestPanel.js";
+import { SampleNotice } from "../components/site/SampleTag.js";
 
 /**
  * `/cars/:id`, reproduced from the design's "detail" screen. Two things
@@ -597,7 +598,13 @@ export function CarDetail(): JSX.Element {
             </div>
           </div>
 
-          {isTruck ? <TruckRequestPanel car={car} /> : <CarRequestPanel car={car} />}
+          {car.sample ? (
+            <SampleNotice what="car" />
+          ) : isTruck ? (
+            <TruckRequestPanel car={car} />
+          ) : (
+            <CarRequestPanel car={car} />
+          )}
         </div>
       </div>
     </div>
