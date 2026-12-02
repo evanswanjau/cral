@@ -12,6 +12,7 @@ import { liveProducts } from "../parts-store/service.js";
 import { availableOf, type ProductRow } from "../parts-products/service.js";
 import type { OutletRow } from "../outlets/service.js";
 import { releaseAll, reserveAll } from "./stock.js";
+import { SAMPLE_LISTING_MESSAGE, sampleMerchantIds } from "../../lib/sample-listings.js";
 
 /**
  * Checkout for the parts store (Phase 5 PT7, docs/decisions/parts.md,
@@ -117,6 +118,7 @@ export async function maxCheckoutTotal(trx: Knex | Knex.Transaction = db): Promi
 
 export type Problem =
   | { code: "product_unavailable"; product_id: string }
+  | { code: "sample_listing"; product_id: string }
   | { code: "not_enough_stock"; product_id: string; available: number }
   | { code: "delivery_unavailable"; outlet_id: string }
   | { code: "delivery_address_required" }
@@ -137,9 +139,13 @@ async function priceCart(trx: Knex | Knex.Transaction, input: CheckoutInput) {
   const outlets = products.length ? await trx<OutletRow>("outlets").whereIn("id", [...new Set(products.map((p) => p.outlet_id))]) : [];
   const rate = await commissionRateFor("parts");
   const problems: Problem[] = [];
+  // A sample shop's products are shown but never sold (`lib/sample-listings.ts`).
+  const sampleOwners = await sampleMerchantIds(outlets.map((o) => o.merchant_id), trx);
+  const sampleOutlets = new Set(outlets.filter((o) => sampleOwners.has(o.merchant_id)).map((o) => o.id));
   for (const id of ids) {
     const p = products.find((x) => x.id === id);
     if (!p) problems.push({ code: "product_unavailable", product_id: id });
+    else if (sampleOutlets.has(p.outlet_id)) problems.push({ code: "sample_listing", product_id: id });
     else if (availableOf(p) < qtyOf.get(id)!) problems.push({ code: "not_enough_stock", product_id: id, available: availableOf(p) });
   }
 
@@ -249,13 +255,17 @@ export async function createCheckout(userId: string, input: CheckoutInput, ctx: 
     const priced = await priceCart(trx, input);
     if (priced.problems.length) {
       const first = priced.problems[0]!;
-      const status = first.code === "product_unavailable" || first.code === "not_enough_stock" ? 409 : 422;
+      const status = first.code === "product_unavailable" || first.code === "not_enough_stock" || first.code === "sample_listing"
+          ? 409
+           : 422;
       throw new ApiError({
         status,
         type: status === 409 ? "conflict" : "validation_error",
         code: first.code,
         message:
-          first.code === "checkout_over_mpesa_limit"
+          first.code === "sample_listing"
+            ? SAMPLE_LISTING_MESSAGE
+            : first.code === "checkout_over_mpesa_limit"
             ? "That's more than one M-Pesa payment can take. Split your cart into two orders."
             : first.code === "delivery_unavailable"
               ? "A shop in your cart doesn't deliver there. Choose pickup for it, or change the address."

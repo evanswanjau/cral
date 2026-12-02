@@ -4,6 +4,7 @@ import { formatMoney } from "../../lib/catalog-api.js";
 import { UNIT_WORD, type DriverUnit, type PublicDriver } from "../../lib/drivers-api.js";
 import { CARD_TINTS } from "../site/VehicleCard.js";
 import { DriverPhoto } from "./DriverPhoto.js";
+import { SampleTag } from "../site/SampleTag.js";
 
 /**
  * The driver cards on the `/drivers` search (DR1), each opening the
@@ -61,6 +62,7 @@ export function DriverList({
           >
             <div style={{ position: "relative", height: 150, background: CARD_TINTS[i % CARD_TINTS.length] }}>
               <DriverPhoto name={d.display_name} photoUrl={d.photo_url} fill />
+              {d.sample && <SampleTag style={{ position: "absolute", top: 10, right: 10 }} />}
               <span
                 style={{
                   position: "absolute",

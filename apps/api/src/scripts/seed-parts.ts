@@ -12,7 +12,7 @@ import { MERCHANTS, SEED_EMAIL_DOMAIN } from "./seed-hire-fleet.js";
 import { PRODUCTS, SEED_SKU_PREFIX, SHOPS, type SeedProduct } from "./seed-parts-data.js";
 
 /**
- * `npm run seed:parts -w apps/api [-- --dry-run | --clear | --server]`
+ * `npm run seed:parts -w apps/api [-- --dry-run | --clear | --server | --sample]`
  *
  * A browsable parts store for local dev: 4 live parts shops on `seed:hire`
  * merchants (Nairobi, Kiambu, Mombasa, Uasin Gishu) and 33 live products
@@ -37,6 +37,12 @@ import { PRODUCTS, SEED_SKU_PREFIX, SHOPS, type SeedProduct } from "./seed-parts
  *   by their `SEED-` SKU, so it is re-runnable; `--clear` removes exactly
  *   the shops and products this made, and refuses while any of them is in
  *   a checkout or an order.
+ *
+ * `--sample` (owner's call, 2026-12-03, `docs/decisions/admin-ops.md`
+ * "Sample listings on production") is for production: it needs the
+ * merchants a `seed:hire --sample` run made (`is_sample`), whose products
+ * show tagged and are never sold - checkout lists `sample_listing`
+ * (`lib/sample-listings.ts`). It may target any database and checkout.
  */
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -50,6 +56,7 @@ const args = new Set(process.argv.slice(2));
 const DRY_RUN = args.has("--dry-run");
 const CLEAR = args.has("--clear");
 const SERVER = args.has("--server");
+const SAMPLE = args.has("--sample");
 
 // eslint-disable-next-line no-console
 const say = (line = ""): void => console.log(line);
@@ -64,10 +71,10 @@ function refuse(reason: string): never {
 }
 
 function assertSafeTarget(): void {
-  const known = new Set(["--dry-run", "--clear", "--server"]);
+  const known = new Set(["--dry-run", "--clear", "--server", "--sample"]);
   for (const a of args) if (!known.has(a)) refuse(`unknown option ${a}.`);
   if (DRY_RUN && CLEAR) refuse("pick one of --dry-run and --clear.");
-  if (process.env.NODE_ENV === "production") refuse("NODE_ENV is production.");
+  if (process.env.NODE_ENV === "production" && !SAMPLE) refuse("NODE_ENV is production. Production takes --sample runs only.");
 
   const raw = process.env.DATABASE_URL;
   if (!raw) refuse("DATABASE_URL is not set.");
@@ -78,7 +85,7 @@ function assertSafeTarget(): void {
     refuse("DATABASE_URL is not a URL.");
   }
   const database = decodeURIComponent(url.pathname.replace(/^\//, ""));
-  if (!ALLOWED_DATABASES.includes(database)) {
+  if (!SAMPLE && !ALLOWED_DATABASES.includes(database)) {
     refuse(`database "${database}" is not one of ${ALLOWED_DATABASES.join(", ")}.`);
   }
   const host = url.hostname.replace(/^\[|\]$/g, "");
@@ -86,7 +93,7 @@ function assertSafeTarget(): void {
     refuse(`database host "${host}" is not local. Pass --server for the dev VPS run.`);
   }
 
-  for (const path of [process.cwd(), __dirname]) {
+  for (const path of SAMPLE ? [] : [process.cwd(), __dirname]) {
     const p = resolve(path).replace(/\\/g, "/");
     if (p === "/srv/cral" || p.startsWith("/srv/cral/")) refuse(`running from the production checkout (${p}).`);
   }
@@ -188,7 +195,16 @@ async function seed(): Promise<void> {
         SHOPS.map((s) => `${s.merchant}${SEED_EMAIL_DOMAIN}`),
       )
       .whereNotNull("m.approved_at")
-      .select("m.id", "u.email");
+      .select("m.id", "u.email", "m.is_sample");
+    // A sample run only adds to sample merchants, and a normal run only to
+    // sellable ones: the two never mix on one database.
+    if (merchantRows.some((r) => Boolean(r.is_sample) !== SAMPLE)) {
+      throw new Error(
+        SAMPLE
+          ? "the seed merchants here are not samples - run seed:hire --sample first; nothing written."
+          : "the seed merchants here are samples - pass --sample; nothing written.",
+      );
+    }
     const merchantIds = new Map(merchantRows.map((r) => [String(r.email).replace(SEED_EMAIL_DOMAIN, ""), r.id as string]));
     const missing = SHOPS.filter((s) => !merchantIds.has(s.merchant)).map((s) => s.merchant);
     if (missing.length) throw new Error(`run seed:hire first - no approved seed merchant for ${missing.join(", ")}; nothing written.`);

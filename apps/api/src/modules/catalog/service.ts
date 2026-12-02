@@ -68,6 +68,7 @@ interface CatalogRow {
   m_first_name: string | null;
   m_created_at: Date;
   m_user_id: string;
+  m_is_sample: boolean;
 }
 
 const CATALOG_COLUMNS = [
@@ -107,6 +108,7 @@ const CATALOG_COLUMNS = [
   "m.first_name as m_first_name",
   "m.created_at as m_created_at",
   "m.user_id as m_user_id",
+  "m.is_sample as m_is_sample",
 ] as const;
 
 /**
@@ -219,6 +221,8 @@ function serializeSummary(
     tonne_rate: row.tonne_rate_amount ? (kes(row.tonne_rate_amount) as Money) : null,
     minimum_charge: row.minimum_charge_amount ? (kes(row.minimum_charge_amount) as Money) : null,
     quoted: needsQuote(row),
+    // A sample merchant's listing: tagged, never bookable (`lib/sample-listings.ts`).
+    sample: row.m_is_sample,
     verified: row.verification_badge === "active",
     primary_photo_url: photoIds[0] ? photoPath(row.id, photoIds[0]) : null,
     owner: {
@@ -450,7 +454,9 @@ export async function getCatalogVehicle(id: string) {
     ...serializeSummary(row, aux),
     minimum_hire_days: row.minimum_hire_days,
     photo_urls: photoIds.map((pid) => photoPath(row.id, pid)),
-    documents_cleared: documentsCleared,
+    // A sample's papers are demo fixtures nobody at CRAL checked, so its
+    // page never claims they were (`lib/sample-listings.ts`).
+    documents_cleared: row.m_is_sample ? documentsCleared.map((d) => ({ ...d, cleared: false })) : documentsCleared,
     owner_rating: ownerRating,
     rating: hires.rating,
     reviews: hires.reviews,
@@ -703,7 +709,10 @@ function listingPrice(row: {
  * something the card claims, it only says what the cheapest one costs.
  */
 export async function getHireSummary(): Promise<Record<HireGroup, HireGroupSummary>> {
+  // Sample listings are left out: "N available, from KSh X" is a claim
+  // about what can be hired, and a sample can't be (`lib/sample-listings.ts`).
   const rows = (await baseCatalogQuery()
+    .where("m.is_sample", false)
     .whereNot("v.quote_required", true)
     .whereNotIn("v.hiring_unit", QUOTE_ONLY_UNITS as readonly string[])
     .groupBy("v.type", "v.hiring_unit")
@@ -721,6 +730,7 @@ export async function getHireSummary(): Promise<Record<HireGroup, HireGroupSumma
     min_hour: number | string | null;
   }>;
   const counts = (await baseCatalogQuery()
+    .where("m.is_sample", false)
     .groupBy("v.type")
     .select("v.type")
     .count<{ type: string; count: string }[]>({ count: "*" })) as unknown as Array<{

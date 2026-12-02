@@ -15,6 +15,8 @@ export interface PublicDriver {
   county: string;
   rates: { day: Money | null; hour: Money | null; trip: Money | null };
   merchant_id: string;
+  /** A sample merchant's driver: shown tagged, never bookable (409 `sample_listing`). */
+  sample: boolean;
   merchant_name: string;
   /** API path of the driver's photo (DR2), or null - load it with `photoSrc`. */
   photo_url: string | null;

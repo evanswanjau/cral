@@ -61,6 +61,8 @@ export interface CatalogVehicleSummary {
   minimum_charge: Money | null;
   /** True when a request here gets a price from the owner rather than an instant total. */
   quoted: boolean;
+  /** A sample merchant's listing: shown tagged, never bookable (409 `sample_listing`). */
+  sample: boolean;
   verified: boolean;
   primary_photo_url: string | null;
   owner: CatalogOwner;

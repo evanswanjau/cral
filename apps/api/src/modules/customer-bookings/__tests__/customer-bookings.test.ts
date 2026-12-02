@@ -109,6 +109,8 @@ async function listing(
     tripRate?: number;
     /** A truck listing (PR T1/T2), carrying this many kg. */
     truckPayloadKg?: number;
+    /** A sample merchant's listing (`merchants.is_sample`). */
+    sample?: boolean;
   } = {},
 ) {
   const owner = await createVerifiedTestUser();
@@ -129,6 +131,7 @@ async function listing(
     onboarding_screen: "done",
     onboarding_submitted: true,
     ...(opts.approved === false ? {} : { approved_at: new Date() }),
+    is_sample: opts.sample ?? false,
   });
   merchantIds.push(merchantId);
 
@@ -183,6 +186,33 @@ function dates(startInDays: number, nights: number) {
     dropoff_at: new Date(Date.parse(`${day(startInDays + nights)}T17:00:00.000Z`) - NAIROBI_OFFSET).toISOString(),
   };
 }
+
+describe("sample listings", () => {
+  it("shows a sample car tagged, claims no checked papers, and refuses to book it", async () => {
+    const hirer = await renter();
+    const { vehicleId } = await listing({ sample: true });
+
+    const page = await request(app).get(`/catalog/vehicles/${vehicleId}`);
+    expect(page.status).toBe(200);
+    expect(page.body.sample).toBe(true);
+    expect(page.body.documents_cleared.every((d: { cleared: boolean }) => !d.cleared)).toBe(true);
+
+    const res = await request(app)
+      .post("/bookings")
+      .set(bearer(hirer.accessToken))
+      .set(idem())
+      .send({ ...dates(3, 1), vehicle_id: vehicleId });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe("sample_listing");
+    expect(await db("bookings").where({ vehicle_id: vehicleId }).first()).toBeUndefined();
+  });
+
+  it("marks a real car as not a sample", async () => {
+    const { vehicleId } = await listing();
+    const page = await request(app).get(`/catalog/vehicles/${vehicleId}`);
+    expect(page.body.sample).toBe(false);
+  });
+});
 
 describe("requesting a car", () => {
   it("creates the booking, computes the money, and notifies the merchant", async () => {
