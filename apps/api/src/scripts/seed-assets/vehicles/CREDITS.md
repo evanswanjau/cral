@@ -1,7 +1,8 @@
 # Vehicle photo credits
 
 Photos in the `<model>/` folders here are used by `npm run seed:hire -w apps/api`
-(PR H2, `docs/plans/hire-that-works.md`). All come from Wikimedia Commons under
+(PR H2, `docs/plans/hire-that-works.md`), and the car folders with their flat
+photo by `npm run seed:sales -w apps/api` (PR CS3a). All come from Wikimedia Commons under
 the licence named beside each one, downloaded once on 2026-11-26, resized to
 1280 px on the long side and recompressed to 150 KB or less. Any number plate
 a photo showed was blurred (or was already blanked by the photographer); the
