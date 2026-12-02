@@ -15,7 +15,7 @@ export const SEED_EMAIL_DOMAIN = "@cral-seed.test";
 
 /** One model: what every vehicle of it shares, and the photo folder it uses. */
 export interface SeedModel {
-  /** Folder under `seed-assets/vehicles/` holding `1.jpg`, `2.jpg`, `3.jpg`. */
+  /** Folder under `seed-assets/vehicles/` holding `1.jpg`, `2.jpg`... - one per vehicle of this folder, never shared. */
   photos: string;
   type: VehicleCategory;
   make: string;

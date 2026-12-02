@@ -1,4 +1,5 @@
 import "../lib/load-env.js";
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -126,25 +127,38 @@ const licenceExpiry = (n: number): string => dateOnly(new Date(Date.now() + (400
 let storage: StorageAdapter | null = null;
 const getStorage = (): StorageAdapter => (storage ??= createStorageAdapter());
 
-/** Every photo, by gender, checked before any write. */
+/**
+ * Every photo, by gender, checked before any write: enough for one each
+ * and no two the same image, so no two drivers share a face (owner's call
+ * 2026-12-02).
+ */
 function loadPhotos(): Record<SeedGender, { name: string; body: Buffer }[]> {
   const out = {} as Record<SeedGender, { name: string; body: Buffer }[]>;
+  const seen = new Map<string, string>();
   for (const gender of ["female", "male"] as const) {
     const dir = join(PHOTOS_DIR, gender);
     if (!existsSync(dir)) refuse(`missing photo folder ${dir}.`);
     const names = readdirSync(dir).filter((f) => f.endsWith(".jpg")).sort();
-    if (!names.length) refuse(`no .jpg photos in ${dir}.`);
-    out[gender] = names.map((name) => ({ name, body: readFileSync(join(dir, name)) }));
+    const needed = DRIVERS.filter((d) => d.gender === gender).length;
+    if (names.length < needed) refuse(`${dir} has ${names.length} photos; ${needed} ${gender} drivers need one each.`);
+    out[gender] = names.map((name) => {
+      const body = readFileSync(join(dir, name));
+      const hash = createHash("sha256").update(body).digest("hex");
+      const twin = seen.get(hash);
+      if (twin) refuse(`${gender}/${name} is the same image as ${twin}.`);
+      seen.set(hash, `${gender}/${name}`);
+      return { name, body };
+    });
   }
   return out;
 }
 
-/** Driver `n`'s photo: the genders take turns through their own folder. */
+/** Driver `index`'s photo: the `k`th of its gender's folder, never shared. */
 function photoFor(photos: ReturnType<typeof loadPhotos>, index: number) {
   const gender = DRIVERS[index]!.gender;
   const k = DRIVERS.slice(0, index).filter((d) => d.gender === gender).length;
-  const list = photos[gender];
-  return list[k % list.length]!;
+  const photo = photos[gender][k]!;
+  return { ...photo, tag: `${gender}-${photo.name.replace(/\.jpg$/, "")}` };
 }
 
 /** The seed's own drivers: a `SEED-DL-` licence on a `@cral-seed.test` merchant. */
@@ -164,6 +178,7 @@ async function seed(): Promise<void> {
   const photos = loadPhotos();
   const counts = { driversCreated: 0, driversUpdated: 0, photosUploaded: 0, docsUploaded: 0 };
   const uploaded: string[] = [];
+  const staleKeys: string[] = [];
 
   try {
     await db.transaction(async (trx) => {
@@ -217,12 +232,17 @@ async function seed(): Promise<void> {
           reviewer_note: null,
         };
 
-        const existing = await trx("drivers").where({ licence_number: licence }).first("id", "photo_id");
+        const photo = photoFor(photos, index);
+        const existing = await trx("drivers").where({ licence_number: licence }).first("id", "photo_id", "photo_storage_key");
         let driverId: string;
         let hasPhoto = false;
         if (existing) {
           driverId = existing.id as string;
-          hasPhoto = existing.photo_id !== null;
+          // Kept only when it is this driver's own file; an older seed's
+          // shared photo (or one without the file tag) is replaced.
+          const key = existing.photo_storage_key as string | null;
+          hasPhoto = existing.photo_id !== null && key !== null && key.includes(`/photo/${photo.tag}-`);
+          if (!hasPhoto && key?.startsWith(KEY_PREFIX)) staleKeys.push(key);
           await trx("drivers").where({ id: driverId }).update(fields);
           counts.driversUpdated++;
         } else {
@@ -270,9 +290,8 @@ async function seed(): Promise<void> {
         // Set the way DR2's `setDriverPhoto` sets one: a fresh `fil_` id
         // in the key and on the row. A photo already there is kept.
         if (!hasPhoto) {
-          const photo = photoFor(photos, index);
           const photoId = generateId("file");
-          const key = `${keyBase}/photo/${photoId}`;
+          const key = `${keyBase}/photo/${photo.tag}-${photoId}`;
           await getStorage().putObject({ key, body: photo.body, contentType: "image/jpeg" });
           uploaded.push(key);
           await trx("drivers")
@@ -295,6 +314,12 @@ async function seed(): Promise<void> {
     // The rows rolled back; take the files this run stored with them.
     for (const key of uploaded) await getStorage().deleteObject(key).catch(() => undefined);
     throw error;
+  }
+  // Replaced photos go after the commit, so no row points at a missing file.
+  for (const key of staleKeys) {
+    await getStorage()
+      .deleteObject(key)
+      .catch((error: Error) => console.error(`  could not delete ${key}: ${error.message}`));
   }
 
   say(`seed:drivers done. Storage: ${storageLine()}.`);

@@ -874,3 +874,11 @@ each dealer's channel preferences). PT2 adds a test that pins it.
 - Picking one named dealer. (The stock catalog this line used to rule out is the store, decided 2026-12-01, above.)
 - Request photos; SMS to the customer (feed only, as with garage).
 - Unpaid part orders don't expire on their own (the customer can cancel).
+
+### Demo seed (dev only)
+
+- `npm run seed:parts -w apps/api [-- --dry-run | --clear | --server]`
+  (2026-12-02): 4 live parts shops on `seed:hire` merchants and 33 live
+  products with fitments, stock and one free-licence photo each
+  (`seed-assets/parts/NNN.jpg`, credits in `CREDITS.md`; no two the same).
+  Same database guards as `seed:hire`; refuses production. SKUs `SEED-NNN`.

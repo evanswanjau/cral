@@ -1,4 +1,5 @@
 import "../lib/load-env.js";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,7 +27,9 @@ import { fixturePdf } from "./seed-fixture-pdf.js";
  * `npm run seed:hire -w apps/api [-- --dry-run | --clear [--with-bookings] | --server]`
  *
  * 100 live hire listings (60 cars, 25 trucks, 15 machines) from 12
- * approved merchants across 11 counties, each with three real photos,
+ * approved merchants across 11 counties, each with one real photo of its
+ * own (no two listings share a photo; owner's call 2026-12-02, so a seeded
+ * listing has fewer than the 3 a merchant must upload),
  * plus two renters whose ID and licence are already accepted. PR H2 of
  * `docs/plans/hire-that-works.md`; the rules are its Part 3.
  *
@@ -51,7 +54,6 @@ const ASSETS_DIR = join(__dirname, "seed-assets", "vehicles");
 const KEY_PREFIX = "seed-hire/";
 const ALLOWED_DATABASES = ["cral_dev", "cral_test"];
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "::1"];
-const PHOTOS_PER_VEHICLE = 3;
 const VEHICLE_DOCS = ["logbook", "comprehensive_insurance", "tracker_certificate"] as const;
 const OWNER_DOCS = ["national_id", "kra_pin"] as const;
 const COMPANY_DOCS = ["certificate_of_incorporation", "company_kra_pin", "cr12"] as const;
@@ -141,18 +143,31 @@ function insuranceExpiry(index: number): string {
 let storage: StorageAdapter | null = null;
 const getStorage = (): StorageAdapter => (storage ??= createStorageAdapter());
 
-/** Every photo the fleet needs, checked before any write. */
-function loadPhotos(): Map<string, Buffer[]> {
-  const out = new Map<string, Buffer[]>();
-  for (const m of Object.values(MODELS)) {
-    if (out.has(m.photos)) continue;
-    const files: Buffer[] = [];
-    for (let n = 1; n <= PHOTOS_PER_VEHICLE; n++) {
-      const path = join(ASSETS_DIR, m.photos, `${n}.jpg`);
-      if (!existsSync(path)) refuse(`missing photo ${path}.`);
-      files.push(readFileSync(path));
-    }
-    out.set(m.photos, files);
+/**
+ * Vehicle `index`'s photo: the `k`th file of its model's folder, where `k`
+ * counts the earlier vehicles that use the same folder. Each vehicle gets
+ * a different file, so no two listings show the same photo.
+ */
+function photoFor(index: number): { folder: string; n: number } {
+  const folder = MODELS[FLEET[index]!.model].photos;
+  const k = FLEET.slice(0, index).filter((v) => MODELS[v.model].photos === folder).length;
+  return { folder, n: k + 1 };
+}
+
+/** Every photo the fleet needs, checked (present and distinct) before any write. */
+function loadPhotos(): Map<string, Buffer> {
+  const out = new Map<string, Buffer>();
+  const seen = new Map<string, string>();
+  for (const index of FLEET.keys()) {
+    const { folder, n } = photoFor(index);
+    const path = join(ASSETS_DIR, folder, `${n}.jpg`);
+    if (!existsSync(path)) refuse(`missing photo ${path}.`);
+    const body = readFileSync(path);
+    const hash = createHash("sha256").update(body).digest("hex");
+    const twin = seen.get(hash);
+    if (twin) refuse(`${path} is the same image as ${twin}; every listing needs its own photo.`);
+    seen.set(hash, path);
+    out.set(`${folder}/${n}`, body);
   }
   return out;
 }
@@ -248,6 +263,7 @@ async function seed(): Promise<void> {
   const password = process.env.SEED_HIRE_PASSWORD ?? "CralSeed2026!";
   const passwordHash = await hashPassword(password);
   const counts: RunCounts = { usersCreated: 0, vehiclesCreated: 0, vehiclesUpdated: 0, photosUploaded: 0, docsUploaded: 0 };
+  const staleKeys: string[] = [];
 
   await db.transaction(async (trx) => {
     // A KZZ...S plate on someone else's merchant means the series isn't
@@ -411,17 +427,27 @@ async function seed(): Promise<void> {
         const expiresAt = kind === "comprehensive_insurance" ? expiry : undefined;
         if (await ensureFixtureDoc(trx, { merchantId, vehicleId }, keyBase, kind, expiresAt)) counts.docsUploaded++;
       }
-      const files = photos.get(model.photos)!;
-      for (const [n, body] of files.entries()) {
-        const added = await ensureDocument(trx, { merchantId, vehicleId }, {
-          kind: "vehicle_photo",
-          key: `${KEY_PREFIX}${keyBase}/photo-${n + 1}.jpg`,
-          body,
-          contentType: "image/jpeg",
-          name: `${model.photos}-${n + 1}.jpg`,
-        });
-        if (added) counts.photosUploaded++;
+      // One photo of its own. The key names the file, so a re-run over an
+      // older seed (three shared photos per vehicle) drops the rest.
+      const { folder, n } = photoFor(index);
+      const photoKey = `${KEY_PREFIX}${keyBase}/photo-${folder}-${n}.jpg`;
+      const stale = (await trx("documents")
+        .where({ vehicle_id: vehicleId, kind: "vehicle_photo" })
+        .where("storage_key", "like", `${KEY_PREFIX}%`)
+        .whereNot("storage_key", photoKey)
+        .select("id", "storage_key")) as { id: string; storage_key: string }[];
+      if (stale.length) {
+        await trx("documents").whereIn("id", stale.map((d) => d.id)).delete();
+        staleKeys.push(...stale.map((d) => d.storage_key));
       }
+      const added = await ensureDocument(trx, { merchantId, vehicleId }, {
+        kind: "vehicle_photo",
+        key: photoKey,
+        body: photos.get(`${folder}/${n}`)!,
+        contentType: "image/jpeg",
+        name: `${folder}-${n}.jpg`,
+      });
+      if (added) counts.photosUploaded++;
     }
 
     await writeAuditEntry(trx, {
@@ -430,11 +456,19 @@ async function seed(): Promise<void> {
       action: "seed.hire.run",
       entityType: "seed",
       entityId: "seed-hire",
-      after: { ...counts, vehicles: FLEET.length, merchants: MERCHANTS.length, renters: RENTERS.length },
+      after: { ...counts, photosRemoved: staleKeys.length, vehicles: FLEET.length, merchants: MERCHANTS.length, renters: RENTERS.length },
     });
   });
 
+  // Storage after the commit, so the database never points at a missing file.
+  for (const key of staleKeys) {
+    await getStorage()
+      .deleteObject(key)
+      .catch((error: Error) => console.error(`  could not delete ${key}: ${error.message}`));
+  }
+
   say(`seed:hire done. Storage: ${storageLine()}.`);
+  if (staleKeys.length) say(`Removed ${staleKeys.length} older shared photos.`);
   say(
     `Added ${counts.vehiclesCreated} vehicles, updated ${counts.vehiclesUpdated}; ` +
       `${counts.usersCreated} new users; ${counts.photosUploaded} photos and ${counts.docsUploaded} documents uploaded.`,
@@ -498,7 +532,7 @@ function printPlan(): void {
   say("seed:hire --dry-run: nothing written.");
   say(`Database: ${new URL(process.env.DATABASE_URL!).pathname.slice(1)} on ${new URL(process.env.DATABASE_URL!).hostname}`);
   say(`Storage:  ${storageLine()} (photos would go under ${KEY_PREFIX})`);
-  say(`Would seed ${FLEET.length} vehicles, ${MERCHANTS.length} merchants, ${RENTERS.length} renters, ${FLEET.length * PHOTOS_PER_VEHICLE} photos.`);
+  say(`Would seed ${FLEET.length} vehicles, ${MERCHANTS.length} merchants, ${RENTERS.length} renters, ${FLEET.length} photos (one each).`);
   say(`By group:  ${tally(groupOf)}`);
   say(`By type:   ${tally((v) => MODELS[v.model].type)}`);
   say(`By unit:   ${tally((v) => (v.price.unit === "day" && v.price.quote ? "day (quote first)" : v.price.unit))}`);

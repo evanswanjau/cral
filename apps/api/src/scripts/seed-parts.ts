@@ -1,10 +1,13 @@
 import "../lib/load-env.js";
-import { dirname, resolve } from "node:path";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Knex } from "knex";
 import { db } from "../db/client.js";
 import { generateId } from "../lib/ids.js";
 import { writeAuditEntry } from "../lib/audit.js";
+import { createStorageAdapter, type StorageAdapter } from "../adapters/storage/index.js";
 import { MERCHANTS, SEED_EMAIL_DOMAIN } from "./seed-hire-fleet.js";
 import { PRODUCTS, SEED_SKU_PREFIX, SHOPS, type SeedProduct } from "./seed-parts-data.js";
 
@@ -18,10 +21,12 @@ import { PRODUCTS, SEED_SKU_PREFIX, SHOPS, type SeedProduct } from "./seed-parts
  * something to show. Run `seed:hire` first; this adds no accounts of its
  * own, and it needs the PT3 category and make/model lists (migrations).
  *
- * The products have NO photos. A real listing needs one before review
- * (`photos_required`), and no free-licence part photos are kept in the
- * repo, so the store shows its no-photo tile for these. They are demo
- * rows; nothing here fakes a check or a count.
+ * Each product has one photo of its own, `seed-assets/parts/NNN.jpg` for
+ * `SEED-NNN`: free-licence (see `seed-assets/parts/CREDITS.md`), shipped in
+ * the repo so the server never fetches from a random host, and checked to
+ * be distinct so no two products share an image (owner's call 2026-12-02).
+ * They show the kind of part, not the seller's actual item; these are demo
+ * rows and nothing here fakes a check or a count.
  *
  * Safety, enforced before anything is read or written (the same as
  * `seed:drivers`):
@@ -35,6 +40,8 @@ import { PRODUCTS, SEED_SKU_PREFIX, SHOPS, type SeedProduct } from "./seed-parts
  */
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
+const PHOTOS_DIR = join(__dirname, "seed-assets", "parts");
+const KEY_PREFIX = "seed-parts/";
 const ALLOWED_DATABASES = ["cral_dev", "cral_test"];
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "::1"];
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -100,6 +107,34 @@ function stockAlert(p: SeedProduct): "none" | "low" | "out" {
   return p.stock <= 0 ? "out" : p.stock <= threshold ? "low" : "none";
 }
 
+let storage: StorageAdapter | null = null;
+const getStorage = (): StorageAdapter => (storage ??= createStorageAdapter());
+
+function storageLine(): string {
+  const kind = process.env.STORAGE_ADAPTER ?? "local";
+  if (kind === "b2") return `b2, bucket "${process.env.B2_BUCKET ?? "(unset)"}"`;
+  return `local, ${resolve(process.env.STORAGE_LOCAL_DIR ?? "./.local-storage")}`;
+}
+
+/** Product `n`'s photo file, `001.jpg` for `SEED-001`. */
+const photoName = (n: number): string => `${pad(n, 3)}.jpg`;
+
+/** One photo per product, present and no two the same image, checked before any write. */
+function loadPhotos(): Buffer[] {
+  const seen = new Map<string, string>();
+  return PRODUCTS.map((_, i) => {
+    const name = photoName(i + 1);
+    const path = join(PHOTOS_DIR, name);
+    if (!existsSync(path)) refuse(`missing photo ${path}.`);
+    const body = readFileSync(path);
+    const hash = createHash("sha256").update(body).digest("hex");
+    const twin = seen.get(hash);
+    if (twin) refuse(`${name} is the same image as ${twin}; every product needs its own photo.`);
+    seen.set(hash, name);
+    return body;
+  });
+}
+
 /** The seed's own products: a `SEED-` SKU on a `@cral-seed.test` merchant. */
 function seededProductQuery(): Knex.QueryBuilder {
   return db("parts_products as p")
@@ -140,8 +175,11 @@ function checkData(): void {
 // ---------------------------------------------------------------------
 
 async function seed(): Promise<void> {
-  const counts = { shopsCreated: 0, shopsUpdated: 0, productsCreated: 0, productsUpdated: 0, fitments: 0 };
+  const photos = loadPhotos();
+  const counts = { shopsCreated: 0, shopsUpdated: 0, productsCreated: 0, productsUpdated: 0, fitments: 0, photosUploaded: 0 };
+  const uploaded: string[] = [];
 
+  try {
   await db.transaction(async (trx) => {
     const merchantRows = await trx("merchants as m")
       .join("users as u", "u.id", "m.user_id")
@@ -304,6 +342,25 @@ async function seed(): Promise<void> {
         counts.productsCreated++;
       }
 
+      // One photo of its own; a re-run finds it by its fixed key.
+      const photoKey = `${KEY_PREFIX}${sku.toLowerCase()}/${photoName(n)}`;
+      if (!(await trx("parts_product_photos").where({ product_id: productId, storage_key: photoKey }).first("id"))) {
+        const body = photos[index]!;
+        await getStorage().putObject({ key: photoKey, body, contentType: "image/jpeg" });
+        uploaded.push(photoKey);
+        await trx("parts_product_photos").insert({
+          id: generateId("partsProductPhoto"),
+          product_id: productId,
+          merchant_id: merchantId,
+          storage_key: photoKey,
+          original_name: photoName(n),
+          content_type: "image/jpeg",
+          size_bytes: body.length,
+          position: 0,
+        });
+        counts.photosUploaded++;
+      }
+
       for (const f of fits) {
         await trx("parts_product_fitments").insert({
           id: generateId("partsFitment"),
@@ -332,11 +389,16 @@ async function seed(): Promise<void> {
       after: { ...counts, shops: SHOPS.length, products: PRODUCTS.length },
     });
   });
+  } catch (error) {
+    // The rows rolled back; take the files this run stored with them.
+    for (const key of uploaded) await getStorage().deleteObject(key).catch(() => undefined);
+    throw error;
+  }
 
-  say("seed:parts done.");
+  say(`seed:parts done. Storage: ${storageLine()}.`);
   say(
     `Shops: ${counts.shopsCreated} added, ${counts.shopsUpdated} updated. ` +
-      `Products: ${counts.productsCreated} added, ${counts.productsUpdated} updated; ${counts.fitments} fitments.`,
+      `Products: ${counts.productsCreated} added, ${counts.productsUpdated} updated; ${counts.fitments} fitments, ${counts.photosUploaded} photos uploaded.`,
   );
   await printDatabaseCounts();
 }
@@ -358,7 +420,12 @@ async function printDatabaseCounts(): Promise<void> {
   say(`In the database: ${shops[0]?.count ?? 0} live seeded shops, ${live[0]?.count ?? 0} live seeded products.`);
   say(`Stock alerts: ${alerts.map((a) => `${a.stock_alert} ${a.count}`).join(", ")}`);
   for (const r of byShop) say(`  ${r.name.padEnd(24)} ${r.county.padEnd(12)} ${r.count}`);
-  say("Products have no photos; the store shows its no-photo tile.");
+  const withPhoto = await seededProductQuery()
+    .whereExists(function () {
+      this.select(db.raw("1")).from("parts_product_photos as ph").whereRaw("ph.product_id = p.id");
+    })
+    .count<{ count: string }[]>("* as count");
+  say(`With a photo: ${withPhoto[0]?.count ?? 0}.`);
 }
 
 function printPlan(): void {
@@ -396,6 +463,7 @@ async function clear(): Promise<void> {
     return;
   }
   const productIds = products.map((p) => p.id);
+  const photoKeys = (await db("parts_product_photos").whereIn("product_id", productIds).select("storage_key")).map((r) => r.storage_key as string);
   const shopIds = shops.map((s) => s.id);
 
   const inCheckouts = await db("checkout_items").whereIn("product_id", productIds).orWhereIn("outlet_id", shopIds).count<{ count: string }[]>("* as count");
@@ -425,7 +493,17 @@ async function clear(): Promise<void> {
       before: { shops: shopIds.length, products: productIds.length },
     });
   });
-  say(`seed:parts --clear: removed ${productIds.length} products and ${shopIds.length} shops.`);
+  // Storage after the commit, so the database never points at a missing file.
+  let removed = 0;
+  for (const key of photoKeys) {
+    try {
+      await getStorage().deleteObject(key);
+      removed++;
+    } catch (error) {
+      console.error(`  could not delete ${key}: ${(error as Error).message}`);
+    }
+  }
+  say(`seed:parts --clear: removed ${productIds.length} products, ${shopIds.length} shops, ${removed}/${photoKeys.length} photos.`);
 }
 
 // ---------------------------------------------------------------------
@@ -434,6 +512,7 @@ async function main(): Promise<void> {
   assertSafeTarget();
   checkData();
   if (DRY_RUN) {
+    loadPhotos();
     printPlan();
     const existing = await seededProductQuery().count<{ count: string }[]>("* as count");
     say(`Already in the database: ${existing[0]?.count ?? 0} seeded products.`);
