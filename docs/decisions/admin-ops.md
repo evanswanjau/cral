@@ -171,8 +171,9 @@ screens `pages/vehicles/{Queue,Case}.tsx`.
   shows the "file no longer stored" state).
 - `npm run seed:hire -w apps/api` (PR H2, 2026-11-26) fills `cral_dev`
   with 100 live hire listings (60 cars, 25 trucks, 15 machines) from 12
-  approved merchants in 11 counties, 3 free-licence photos each
-  (`seed-assets/vehicles/<model>/`, credits in `CREDITS.md`), plus 2
+  approved merchants in 11 counties, one free-licence photo each, no two
+  listings sharing one (owner's call 2026-12-02; `seed-assets/vehicles/<model>/`,
+  credits in `CREDITS.md`), plus 2
   renters with ID and licence accepted. Refuses production, any database
   but `cral_dev`/`cral_test`, `/srv/cral/` and a non-local host without
   `--server`. Accounts are `@cral-seed.test` with no phone; plates `KZZ

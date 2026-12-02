@@ -43,3 +43,14 @@ people in them are not CRAL drivers. Seeded data never reaches production
 | `female/09.jpg` | Moaabuu | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Mama mboga.jpg](https://commons.wikimedia.org/wiki/File:Mama_mboga.jpg) |
 | `female/10.jpg` | Maina Pat Mbae | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [A tailor at her workshop.jpg](https://commons.wikimedia.org/wiki/File:A_tailor_at_her_workshop.jpg) |
 | `female/11.jpg` | Alengastephen | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Female chef.jpg](https://commons.wikimedia.org/wiki/File:Female_chef.jpg) |
+| `female/12.jpg` | CIAT | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0) | [2DU Kenya 91 (5366713485).jpg](https://commons.wikimedia.org/wiki/File:2DU_Kenya_91_(5366713485).jpg) |
+| `male/19.jpg` | PrinceMuraguri | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [African Classic Man.jpg](https://commons.wikimedia.org/wiki/File:African_Classic_Man.jpg) |
+| `male/20.jpg` | Francesca augustin | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [A moran.JPG](https://commons.wikimedia.org/wiki/File:A_moran.JPG) |
+| `male/21.jpg` | Chakama707 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [AN HAPPY MAN.jpg](https://commons.wikimedia.org/wiki/File:AN_HAPPY_MAN.jpg) |
+| `male/22.jpg` | Roy Roland Kweyu ( Lixel Rols) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Afro Sub-Sahara Premier Photoshoot 03.png](https://commons.wikimedia.org/wiki/File:Afro_Sub-Sahara_Premier_Photoshoot_03.png) |
+| `male/23.jpg` | Rod Waddington | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0) | [Maasai Man, Kenya (23661389564).jpg](https://commons.wikimedia.org/wiki/File:Maasai_Man,_Kenya_(23661389564).jpg) |
+| `male/24.jpg` | Kandukuru Nagarjun from Bangalore, India | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0) | [Portrait of a Masai man (48061160658).jpg](https://commons.wikimedia.org/wiki/File:Portrait_of_a_Masai_man_(48061160658).jpg) |
+| `male/25.jpg` | Kandukuru Nagarjun from Bangalore, India | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0) | [Portrait of a Masai man in blue (48061160898).jpg](https://commons.wikimedia.org/wiki/File:Portrait_of_a_Masai_man_in_blue_(48061160898).jpg) |
+| `male/26.jpg` | Emmanuel Chekumbe | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [African Young Men.jpg](https://commons.wikimedia.org/wiki/File:African_Young_Men.jpg) |
+| `male/27.jpg` | Mwaoch | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [A young entreprenuer and engineer.jpg](https://commons.wikimedia.org/wiki/File:A_young_entreprenuer_and_engineer.jpg) |
+| `male/28.jpg` | Queen Asali | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [African Man and woman.jpg](https://commons.wikimedia.org/wiki/File:African_Man_and_woman.jpg) |

@@ -115,6 +115,8 @@ Plan: [`docs/plans/drivers-that-work.md`](../plans/drivers-that-work.md)
   Licences 1-4 years ahead; licence, ID and KRA PIN accepted (fixture
   PDFs that say "not a real document"). Data in
   `apps/api/src/scripts/seed-drivers-data.ts`; append, never reorder.
+  One photo each and no two drivers share one (owner's call 2026-12-02):
+  the seed refuses when a gender's folder has fewer photos than drivers.
 - **Same safety as `seed:hire`** (refuses production, any database but
   `cral_dev`/`cral_test`, the `/srv/cral` checkout, and a non-local host
   without `--server`), and **refuses unless `SMS_ADAPTER` is `console`**.
