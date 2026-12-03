@@ -23,6 +23,11 @@ function Row({ l, onOpen }: { l: SaleListing; onOpen: () => void }): JSX.Element
         <div style={P.rowTitleLine}>
           <span style={P.rowTitle}>{l.year} {l.make} {l.model}</span>
         </div>
+        {l.viewings_waiting > 0 && (
+          <div style={{ ...P.rowMeta, color: "#8A5200", fontWeight: 600 }}>
+            {l.viewings_waiting} viewing {l.viewings_waiting === 1 ? "request" : "requests"} waiting
+          </div>
+        )}
         <div style={P.rowMeta}>{l.county} · {l.mileage_km.toLocaleString("en-KE")} km</div>
       </div>
       <span style={{ ...P.statusTag, background: meta.tint, border: `1px solid ${meta.border}`, color: meta.text }}>

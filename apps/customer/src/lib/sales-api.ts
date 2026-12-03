@@ -139,3 +139,51 @@ export const ACCIDENT_LABELS: Record<SaleListingDetail["accident_history"], stri
 export const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 export const km = (n: number): string => `${n.toLocaleString("en-KE")} km`;
+
+// --- Viewings (CS3c) ------------------------------------------------------
+
+export type ViewingSlot = "morning" | "afternoon" | "evening";
+export type ViewingStatus = "requested" | "confirmed" | "declined" | "cancelled" | "lapsed" | "done";
+
+/** A viewing request as the buyer sees it. `seller.phone` is set only while confirmed. */
+export interface MySaleViewing {
+  id: string;
+  status: ViewingStatus;
+  listing: { id: string; ref: string; title: string; county: string };
+  preferred_day: string;
+  preferred_slot: ViewingSlot;
+  message: string | null;
+  scheduled_at: string | null;
+  place: string | null;
+  decline_reason: string | null;
+  cancelled_by: "buyer" | "seller" | "system" | null;
+  cancel_reason: string | null;
+  lapses_at: string | null;
+  created_at: string;
+  responded_at: string | null;
+  seller: { name: string; phone: string | null };
+}
+
+export interface MySaleViewingPage {
+  data: MySaleViewing[];
+  next_cursor: string | null;
+  has_more: boolean;
+}
+
+export const SLOT_LABELS: Record<ViewingSlot, string> = {
+  morning: "Morning (8am to 12pm)",
+  afternoon: "Afternoon (12pm to 4pm)",
+  evening: "Evening (4pm to 7pm)",
+};
+
+export function requestSaleViewing(listingId: string, body: { preferred_day: string; preferred_slot: ViewingSlot; message?: string | null }) {
+  return apiPost<MySaleViewing>(`/sale-listings/${encodeURIComponent(listingId)}/viewings`, body);
+}
+
+export function listMySaleViewings(cursor?: string): Promise<MySaleViewingPage> {
+  return apiGet<MySaleViewingPage>(`/me/sale-viewings${qs({ limit: 50, cursor })}`);
+}
+
+export function cancelMySaleViewing(id: string, reason?: string | null) {
+  return apiPost<MySaleViewing>(`/me/sale-viewings/${encodeURIComponent(id)}/cancel`, { reason: reason ?? null });
+}

@@ -4,6 +4,7 @@ import { writeAuditEntry } from "../../lib/audit.js";
 import { applyCursor, toPaginatedResult } from "../../lib/pagination.js";
 import { notify } from "../../lib/notifications.js";
 import { enqueueNotificationDelivery } from "../../jobs/notification-delivery.js";
+import { closeOpenViewingsForListing, enqueueClosedViewingEmails } from "../sale-viewings/service.js";
 import { merchantDisplayName } from "../../lib/merchant-display.js";
 import {
   checklistSnapshot,
@@ -422,6 +423,7 @@ export async function resolveSaleReport(reportId: string, action: ReportAction, 
 
   const now = new Date();
   const notificationIds: string[] = [];
+  let closedViewingEmails: string[] = [];
   await db.transaction(async (trx) => {
     if (action === "dismiss") {
       const n = await trx("sale_listing_reports")
@@ -466,6 +468,8 @@ export async function resolveSaleReport(reportId: string, action: ReportAction, 
       requestId: admin.requestId,
       ip: admin.ip,
     });
+    // Paused by Ops or taken down: open viewing requests close (CS3c).
+    closedViewingEmails = await closeOpenViewingsForListing(trx, listing.id, "taken_down");
     const title = titleOf(row);
     notificationIds.push(
       await notify(trx, {
@@ -480,6 +484,7 @@ export async function resolveSaleReport(reportId: string, action: ReportAction, 
     );
   });
   if (notificationIds.length) await enqueueNotificationDelivery(listing.merchant_id, notificationIds);
+  await enqueueClosedViewingEmails(closedViewingEmails);
   const fresh = await db<SaleReportRow>("sale_listing_reports").where({ id: report.id }).first();
   return (await serializeReports([fresh!]))[0]!;
 }
