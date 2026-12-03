@@ -1,5 +1,5 @@
 import "../lib/load-env.js";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,7 +28,7 @@ import {
 } from "./seed-sales-data.js";
 
 /**
- * `npm run seed:sales -w apps/api [-- --dry-run | --clear | --server]`
+ * `npm run seed:sales -w apps/api [-- --dry-run | --clear | --server | --sample]`
  *
  * Cars for sale for local dev (PR CS3a of `docs/plans/buy-and-sell-cars.md`):
  * 100 live sale listings and 10 in other states (3 draft, 3 waiting for
@@ -63,6 +63,17 @@ import {
  * - re-runnable: users upsert by email, listings by plate, files by a fixed
  *   key; `--clear` removes exactly the sellers and listings this made, and
  *   refuses while a seller holds anything else or a listing has a report.
+ *
+ * `--sample` (owner's call, 2026-12-03, `docs/decisions/admin-ops.md`
+ * "Sample listings on production") is the one run allowed on production:
+ * only the 100 live listings (no draft, review, changes-asked or sold
+ * ones, so the Ops queue gets nothing fake), no seed buyers and no viewing
+ * requests. The sellers get `is_sample` and a random password that is
+ * never printed or kept, so every car shows tagged and the API refuses a
+ * viewing request on it. It skips the database allowlist, the `/srv/cral`
+ * checkout check and the SMS adapter check (nothing here sends a message).
+ * A sample run refuses sellers that already exist as real ones, and the
+ * other way round.
  */
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -82,6 +93,7 @@ const args = new Set(process.argv.slice(2));
 const DRY_RUN = args.has("--dry-run");
 const CLEAR = args.has("--clear");
 const SERVER = args.has("--server");
+const SAMPLE = args.has("--sample");
 
 // eslint-disable-next-line no-console
 const say = (line = ""): void => console.log(line);
@@ -96,13 +108,13 @@ function refuse(reason: string): never {
 }
 
 function assertSafeTarget(): void {
-  const known = new Set(["--dry-run", "--clear", "--server"]);
+  const known = new Set(["--dry-run", "--clear", "--server", "--sample"]);
   for (const a of args) if (!known.has(a)) refuse(`unknown option ${a}.`);
   if (DRY_RUN && CLEAR) refuse("pick one of --dry-run and --clear.");
-  if (process.env.NODE_ENV === "production") refuse("NODE_ENV is production.");
+  if (process.env.NODE_ENV === "production" && !SAMPLE) refuse("NODE_ENV is production. Production takes --sample runs only.");
 
   const sms = process.env.SMS_ADAPTER ?? "console";
-  if (sms !== "console") refuse(`SMS_ADAPTER is "${sms}". Run with SMS_ADAPTER=console.`);
+  if (!SAMPLE && sms !== "console") refuse(`SMS_ADAPTER is "${sms}". Run with SMS_ADAPTER=console.`);
 
   const raw = process.env.DATABASE_URL;
   if (!raw) refuse("DATABASE_URL is not set.");
@@ -113,20 +125,20 @@ function assertSafeTarget(): void {
     refuse("DATABASE_URL is not a URL.");
   }
   const database = decodeURIComponent(url.pathname.replace(/^\//, ""));
-  if (!ALLOWED_DATABASES.includes(database)) {
+  if (!SAMPLE && !ALLOWED_DATABASES.includes(database)) {
     refuse(`database "${database}" is not one of ${ALLOWED_DATABASES.join(", ")}.`);
   }
   const host = url.hostname.replace(/^\[|\]$/g, "");
-  if (!LOCAL_HOSTS.includes(host) && !SERVER) {
+  if (!SAMPLE && !LOCAL_HOSTS.includes(host) && !SERVER) {
     refuse(`database host "${host}" is not local. Pass --server for the dev VPS run.`);
   }
 
-  for (const path of [process.cwd(), __dirname]) {
+  for (const path of SAMPLE ? [] : [process.cwd(), __dirname]) {
     const p = resolve(path).replace(/\\/g, "/");
     if (p === "/srv/cral" || p.startsWith("/srv/cral/")) refuse(`running from the production checkout (${p}).`);
   }
 
-  if (SERVER && !DRY_RUN && !CLEAR && !process.env.SEED_HIRE_PASSWORD) {
+  if (SERVER && !SAMPLE && !DRY_RUN && !CLEAR && !process.env.SEED_HIRE_PASSWORD) {
     refuse("set SEED_HIRE_PASSWORD for a --server run, so the dev accounts don't share a password from the repo.");
   }
 }
@@ -283,7 +295,8 @@ export function buildListings(): SaleSpec[] {
     refuse(`MODEL_MIX gives ${models.length} and SLOTS ${places.length} live listings; both must be ${LIVE_COUNT}.`);
   }
   const out = models.map((model, i) => buildSpec(i, model, places[i]![0], places[i]![1], "live", {}));
-  EXTRAS.forEach((e, i) => out.push(buildSpec(LIVE_COUNT + i, e.model, e.seller, e.county, e.status, e)));
+  // A sample run seeds only live cars: a fake draft or review would land in the Ops queue.
+  if (!SAMPLE) EXTRAS.forEach((e, i) => out.push(buildSpec(LIVE_COUNT + i, e.model, e.seller, e.county, e.status, e)));
   return out;
 }
 
@@ -482,7 +495,8 @@ async function seed(): Promise<void> {
   const { nextSaleRef } = await import("../modules/sale-listings/service.js");
   const specs = buildListings();
   const pools = loadPools();
-  const password = process.env.SEED_HIRE_PASSWORD ?? "CralSeed2026!";
+  // A sample seller's password is random and never printed: nobody signs in as one.
+  const password = SAMPLE ? randomBytes(24).toString("base64url") : (process.env.SEED_HIRE_PASSWORD ?? "CralSeed2026!");
   const passwordHash = await hashPassword(password);
   const counts = { viewings: 0, usersCreated: 0, listingsCreated: 0, listingsUpdated: 0, filesUploaded: 0, filesRemoved: 0, docsUploaded: 0 };
   const uploaded: string[] = [];
@@ -531,9 +545,16 @@ async function seed(): Promise<void> {
           merchant_terms_accepted_at: daysAgo(90),
           sms_opt_out: true,
           sells_only: true,
+          is_sample: SAMPLE,
         };
-        const existing = await trx("merchants").where({ user_id: user.id }).first("id", "approved_at");
+        const existing = await trx("merchants").where({ user_id: user.id }).first("id", "approved_at", "is_sample");
         let merchantId: string;
+        if (existing && Boolean(existing.is_sample) !== SAMPLE) {
+          throw new Error(
+            `seller ${emailFor(s.key)} is ${existing.is_sample ? "a sample" : "a real"} merchant; ` +
+              `${SAMPLE ? "a --sample run" : "a run without --sample"} never mixes the two. Nothing written.`,
+          );
+        }
         if (existing) {
           merchantId = existing.id as string;
           await trx("merchants")
@@ -651,7 +672,7 @@ async function seed(): Promise<void> {
         }
       }
 
-      counts.viewings = await seedViewings(trx, passwordHash);
+      if (!SAMPLE) counts.viewings = await seedViewings(trx, passwordHash);
 
       await writeAuditEntry(trx, {
         actorId: null,
@@ -682,6 +703,10 @@ async function seed(): Promise<void> {
   );
   await printDatabaseCounts();
   say();
+  if (SAMPLE) {
+    say("Sample sellers (is_sample; random password, not kept - nobody signs in as them). No buyers or viewing requests made.");
+    return;
+  }
   say(`Sellers (password ${process.env.SEED_HIRE_PASSWORD ? "from SEED_HIRE_PASSWORD" : "CralSeed2026!"}):`);
   for (const s of SELLERS) say(`  ${emailFor(s.key)}${s.companyName ? `  (${s.companyName})` : ""}`);
   say(`Buyers (same password), ${counts.viewings} viewing requests:`);
@@ -819,7 +844,11 @@ function printPlan(): void {
   const url = new URL(process.env.DATABASE_URL!);
   say("seed:sales --dry-run: nothing written.");
   say(`Database: ${url.pathname.slice(1)} on ${url.hostname}`);
-  say(`Would seed ${SELLERS.length} sellers and ${specs.length} listings (${salePlate(0)} to ${salePlate(specs.length - 1)}).`);
+  say(
+    SAMPLE
+      ? `Would seed ${SELLERS.length} SAMPLE sellers and ${specs.length} SAMPLE listings, live only (tagged, never viewable), no buyers (${salePlate(0)} to ${salePlate(specs.length - 1)}).`
+      : `Would seed ${SELLERS.length} sellers and ${specs.length} listings (${salePlate(0)} to ${salePlate(specs.length - 1)}).`,
+  );
   say(`By state:     ${tally(specs, (s) => s.status)}`);
   say(`Live, county: ${tally(live, (s) => s.county)}`);
   say(`Live, price:  ${BANDS.map(([label, lo, hi]) => `${label} ${live.filter((s) => s.priceKes >= lo && s.priceKes < hi).length}`).join(", ")}`);
