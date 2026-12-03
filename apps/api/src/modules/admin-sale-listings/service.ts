@@ -35,10 +35,11 @@ const DECIDABLE: SaleStatus[] = ["pending", "review"];
 const OPEN: SaleStatus[] = ["live", "paused"];
 
 const FILTER_STATUSES: Record<string, SaleStatus[]> = {
-  all: ["pending", "review", "action", "rejected", "live", "paused", "sold", "withdrawn"],
+  all: ["pending", "review", "action", "rejected", "live", "paused", "held", "sold", "withdrawn"],
   open: ["pending", "review"],
   changes_sent: ["action"],
-  live: ["live", "paused"],
+  // `held` (CS3d): a disputed sale, hidden from buyers until Ops decides.
+  live: ["live", "paused", "held"],
   rejected: ["rejected"],
   closed: ["sold", "withdrawn"],
 };

@@ -69,18 +69,25 @@ export interface SaleViewingRow {
   cancel_reason: string | null;
   responded_at: Date | null;
   closed_at: Date | null;
+  // CS3d: the after-viewing questions.
+  asked_at: Date | null;
+  buyer_answer: "bought" | "deciding" | "not_bought" | null;
+  buyer_answered_at: Date | null;
+  buyer_reasked_at: Date | null;
+  seller_answer: "sold" | "available" | null;
+  seller_answered_at: Date | null;
   created_at: Date;
   updated_at: Date;
 }
 
-interface Party {
+export interface Party {
   listing: { id: string; ref: string; make: string; model: string; year: number; county: string; status: string };
   merchant: { id: string; user_id: string; owner_type: string; first_name: string | null; surname: string | null; company_name: string | null; trading_name: string | null };
   sellerPhone: string | null;
   buyer: { full_name: string; phone: string | null };
 }
 
-function fail(status: number, code: string, message: string, field?: string): never {
+export function fail(status: number, code: string, message: string, field?: string): never {
   throw new ApiError({ status, type: status === 404 ? "not_found" : status === 409 ? "conflict" : "validation_error", code, message, ...(field ? { field } : {}) });
 }
 
@@ -89,17 +96,17 @@ function fail(status: number, code: string, message: string, field?: string): ne
 const pad = (n: number) => String(n).padStart(2, "0");
 const dayKey = (d: Date | string) =>
   typeof d === "string" ? d.slice(0, 10) : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const firstName = (full: string) => full.trim().split(/\s+/)[0] || "A buyer";
-const carName = (l: Party["listing"]) => `${l.make} ${l.model} ${l.year}`;
+export const firstName = (full: string) => full.trim().split(/\s+/)[0] || "A buyer";
+export const carName = (l: Party["listing"]) => `${l.make} ${l.model} ${l.year}`;
 
 /** The seller as a buyer sees them once confirmed: "Jane W." or a trading name. */
-function sellerName(m: Party["merchant"]): string {
+export function sellerName(m: Party["merchant"]): string {
   if (m.owner_type === "company") return m.trading_name || m.company_name || "The dealer";
   const initial = m.surname?.trim()[0];
   return [m.first_name, initial ? `${initial}.` : null].filter(Boolean).join(" ") || "The seller";
 }
 
-async function partiesFor(rows: SaleViewingRow[], trx: Knex | Knex.Transaction = db): Promise<Map<string, Party>> {
+export async function partiesFor(rows: SaleViewingRow[], trx: Knex | Knex.Transaction = db): Promise<Map<string, Party>> {
   const out = new Map<string, Party>();
   if (!rows.length) return out;
   const listings = await trx("sale_listings as l")
@@ -150,6 +157,10 @@ export function serializeFor(viewer: "buyer" | "seller" | "ops", r: SaleViewingR
     lapses_at: r.status === "requested" ? new Date(r.created_at.getTime() + LAPSE_DAYS * DAY_MS).toISOString() : null,
     created_at: r.created_at.toISOString(),
     responded_at: r.responded_at ? r.responded_at.toISOString() : null,
+    // CS3d: the after-viewing answers. Each side sees both; that is what a dispute is about.
+    asked_at: r.asked_at ? r.asked_at.toISOString() : null,
+    buyer_answer: r.buyer_answer,
+    seller_answer: r.seller_answer,
     ...(viewer !== "seller"
       ? { seller: { name: confirmed || viewer === "ops" ? sellerName(p.merchant) : firstOrTrading(p.merchant), phone: confirmed && viewer === "buyer" ? p.sellerPhone : null } }
       : {}),
@@ -163,7 +174,7 @@ function firstOrTrading(m: Party["merchant"]): string {
   return m.owner_type === "company" ? m.trading_name || m.company_name || "The dealer" : m.first_name || "The seller";
 }
 
-async function serializeMany(viewer: "buyer" | "seller" | "ops", rows: SaleViewingRow[]) {
+export async function serializeMany(viewer: "buyer" | "seller" | "ops", rows: SaleViewingRow[]) {
   const parties = await partiesFor(rows);
   return rows.flatMap((r) => {
     const p = parties.get(r.id);
@@ -171,7 +182,7 @@ async function serializeMany(viewer: "buyer" | "seller" | "ops", rows: SaleViewi
   });
 }
 
-async function audit(trx: Knex.Transaction, actorId: string | null, actorType: "user" | "system", action: string, v: { id: string; sale_listing_id: string }, ctx: RequestContext | null, after: object) {
+export async function audit(trx: Knex.Transaction, actorId: string | null, actorType: "user" | "system", action: string, v: { id: string; sale_listing_id: string }, ctx: RequestContext | null, after: object) {
   await writeAuditEntry(trx, {
     actorId,
     actorType,
@@ -184,25 +195,25 @@ async function audit(trx: Knex.Transaction, actorId: string | null, actorType: "
   });
 }
 
-interface Outbox {
+export interface Outbox {
   merchant: Array<{ merchantId: string; ids: string[] }>;
   buyerFull: string[];
   buyerEmail: string[];
 }
-const newOutbox = (): Outbox => ({ merchant: [], buyerFull: [], buyerEmail: [] });
+export const newOutbox = (): Outbox => ({ merchant: [], buyerFull: [], buyerEmail: [] });
 
-async function flush(o: Outbox): Promise<void> {
+export async function flush(o: Outbox): Promise<void> {
   for (const m of o.merchant) await enqueueNotificationDelivery(m.merchantId, m.ids);
   await enqueueRenterNotificationDelivery(o.buyerFull);
   await enqueueRenterNotificationDelivery(o.buyerEmail, { emailOnly: true });
 }
 
-async function tellBuyer(trx: Knex.Transaction, o: Outbox, r: SaleViewingRow, p: Party, title: string, body: string, sms = false) {
+export async function tellBuyer(trx: Knex.Transaction, o: Outbox, r: SaleViewingRow, p: Party, title: string, body: string, sms = false) {
   const id = await notify(trx, { userId: r.buyer_user_id, category: "booking", title, body, ref: p.listing.ref, subjectType: "sale_viewing", subjectId: r.id });
   (sms ? o.buyerFull : o.buyerEmail).push(id);
 }
 
-async function tellSeller(trx: Knex.Transaction, o: Outbox, r: SaleViewingRow, p: Party, title: string, body: string) {
+export async function tellSeller(trx: Knex.Transaction, o: Outbox, r: SaleViewingRow, p: Party, title: string, body: string) {
   const id = await notify(trx, { merchantId: r.merchant_id, category: "booking", title, body, ref: p.listing.ref, subjectType: "sale_listing", subjectId: r.sale_listing_id });
   o.merchant.push({ merchantId: r.merchant_id, ids: [id] });
 }
@@ -275,7 +286,7 @@ const ListQuerySchema = z.object({
 });
 export { ListQuerySchema as ViewingListQuerySchema };
 
-async function page(q: Knex.QueryBuilder, limit: number, cursor?: string) {
+export async function page(q: Knex.QueryBuilder, limit: number, cursor?: string) {
   if (cursor) {
     const c = decodeCursor(cursor);
     if (c) q.whereRaw("(v.created_at < ?::timestamptz or (v.created_at = ?::timestamptz and v.id < ?))", [c.v, c.v, c.id]);

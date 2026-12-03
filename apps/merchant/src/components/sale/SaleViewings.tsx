@@ -2,7 +2,7 @@ import { useState } from "react";
 import { P } from "../portal/styles.js";
 import { O } from "../onboarding/styles.js";
 import { Modal } from "../portal/Modal.js";
-import { SLOT_LABELS, useAnswerViewing, useSaleViewings, type SaleViewing } from "../../lib/sales-api.js";
+import { SLOT_LABELS, useAnswerViewing, useListingSale, useSaleViewings, useSellerAnswer, type SaleViewing } from "../../lib/sales-api.js";
 
 /**
  * Viewing requests on one car for sale (Phase 6 CS3c,
@@ -11,6 +11,12 @@ import { SLOT_LABELS, useAnswerViewing, useSaleViewings, type SaleViewing } from
  * reason. Only once confirmed do both get each other's number, so a
  * waiting request shows the buyer's first name and no phone. A request
  * nobody answers closes by itself after 7 days.
+ *
+ * CS3d: once a viewing day has passed CRAL asks "Did you sell it to them?"
+ * (either answer is one tap), and the sale CRAL has recorded shows at the
+ * top. A buyer's "I bought it" records the sale too; answering "Still
+ * available" against it puts the listing on hold until CRAL has called
+ * you both.
  * Not from a canvas; built from tokens.ts and the portal's card idiom.
  */
 
@@ -33,8 +39,11 @@ function pastLine(v: SaleViewing): string {
       return `You declined${v.decline_reason ? `: ${v.decline_reason}` : "."}`;
     case "lapsed":
       return "Not answered within 7 days; it closed.";
-    case "done":
-      return v.scheduled_at ? `Viewed ${when(v.scheduled_at)}.` : "Viewing day passed.";
+    case "done": {
+      const seen = v.scheduled_at ? `Viewed ${when(v.scheduled_at)}.` : "Viewing day passed.";
+      const said = v.seller_answer === "sold" ? " You said you sold it to them." : v.seller_answer === "available" ? " You said it's still available." : "";
+      return seen + said;
+    }
     case "cancelled":
       if (v.cancelled_by === "buyer") return "The buyer cancelled.";
       if (v.cancelled_by === "seller") return "You cancelled.";
@@ -50,16 +59,22 @@ export function SaleViewings({
   listingId,
   viewingArea,
   canAnswer,
+  sellable,
   flash,
 }: {
   listingId: string;
   viewingArea: string;
   /** Only a live listing takes new confirmations. */
   canAnswer: boolean;
+  /** Live, paused or withdrawn: a sale can still be recorded (CS3d). */
+  sellable: boolean;
   flash: (message: string, dot?: string) => void;
 }): JSX.Element | null {
   const { data } = useSaleViewings(listingId);
   const answer = useAnswerViewing(listingId);
+  const { data: saleData } = useListingSale(listingId);
+  const sellerAnswer = useSellerAnswer(listingId);
+  const sale = saleData?.sale ?? null;
   const [dialog, setDialog] = useState<Dialog>(null);
   const [at, setAt] = useState("");
   const [place, setPlace] = useState("");
@@ -70,7 +85,23 @@ export function SaleViewings({
   if (!data) return null;
   const waiting = rows.filter((v) => v.status === "requested");
   const confirmed = rows.filter((v) => v.status === "confirmed");
-  const past = rows.filter((v) => v.status !== "requested" && v.status !== "confirmed");
+  // CS3d: a passed viewing the seller hasn't answered yet.
+  const toAnswer = rows.filter((v) => v.status === "done" && !v.seller_answer && (sellable || v.buyer_answer === "bought"));
+  const past = rows.filter((v) => v.status !== "requested" && v.status !== "confirmed" && !toAnswer.includes(v));
+
+  function say(v: SaleViewing, a: "sold" | "available"): void {
+    sellerAnswer.mutate(
+      { id: v.id, answer: a },
+      {
+        onSuccess: () =>
+          flash(
+            a === "sold" ? "Sale recorded. Congratulations." : v.buyer_answer === "bought" ? "Thanks. CRAL will call you both." : "Thanks. It stays for sale.",
+            a === "sold" ? "#57D69E" : "#8C97A8",
+          ),
+        onError: (err) => flash(err instanceof Error ? err.message : "Something went wrong. Try again.", "#FF8A8A"),
+      },
+    );
+  }
 
   function open(kind: "confirm" | "decline" | "cancel", v: SaleViewing): void {
     setError(null);
@@ -111,6 +142,21 @@ export function SaleViewings({
           <span style={{ ...P.cardHeadTag, color: "#8A5200" }}>{waiting.length} WAITING FOR YOU</span>
         )}
       </div>
+
+      {sale && (
+        <div style={{ padding: "14px 18px", borderBottom: "1px solid #F1F3F6", background: sale.status === "disputed" ? "#FFF3DB" : "#DDF3E9" }}>
+          <p style={{ ...text, color: "#0B0F1A", fontWeight: 600 }}>
+            {sale.status === "disputed"
+              ? "On hold: you and the buyer answered differently"
+              : `Sold${sale.buyer_name ? ` to ${sale.buyer_name}` : " to someone outside CRAL"}`}
+          </p>
+          <p style={muted}>
+            {sale.status === "disputed"
+              ? "Buyers can't see the listing for now. CRAL's team will call you both and decide."
+              : `Recorded ${dateOnly(sale.created_at)}${sale.source === "buyer_answered" ? ", from the buyer's answer" : ""}.`}
+          </p>
+        </div>
+      )}
 
       {rows.length === 0 ? (
         <div style={{ padding: 18 }}>
@@ -164,6 +210,25 @@ export function SaleViewings({
                     Cancel viewing
                   </button>
                 )}
+              </div>
+            </div>
+          ))}
+          {toAnswer.map((v) => (
+            <div key={v.id} style={{ padding: "14px 18px", borderTop: "1px solid #F1F3F6", display: "grid", gap: 8 }}>
+              <span style={{ font: "600 14px/1.3 'Instrument Sans',sans-serif", color: "#0B0F1A" }}>Did you sell it to {v.buyer.name}?</span>
+              <p style={text}>
+                {v.scheduled_at ? `You met ${when(v.scheduled_at)}.` : "The viewing day has passed."}
+                {v.buyer_answer === "bought" && " They say they bought it."}
+                {v.buyer_answer === "deciding" && " They're still deciding."}
+                {v.buyer_answer === "not_bought" && " They say they didn't buy it."}
+              </p>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button type="button" disabled={sellerAnswer.isPending} style={{ ...P.actionBtn, background: "#0B0F1A", color: "#FFFFFF", border: "none" }} onClick={() => say(v, "sold")}>
+                  Yes, sold to them
+                </button>
+                <button type="button" disabled={sellerAnswer.isPending} style={P.actionBtn} onClick={() => say(v, "available")}>
+                  Still available
+                </button>
               </div>
             </div>
           ))}
