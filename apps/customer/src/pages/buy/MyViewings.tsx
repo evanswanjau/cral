@@ -6,7 +6,15 @@ import { MapPin } from "@phosphor-icons/react/dist/ssr/MapPin";
 import { color, font, StatusBadge, type StatusTone } from "@cral/ui";
 import { usePageTitle } from "../../lib/use-page-title.js";
 import { ApiClientError } from "../../lib/api.js";
-import { SLOT_LABELS, cancelMySaleViewing, listMySaleViewings, type MySaleViewing, type ViewingStatus } from "../../lib/sales-api.js";
+import {
+  SLOT_LABELS,
+  answerMySaleViewing,
+  cancelMySaleViewing,
+  listMySaleViewings,
+  type BuyerAnswer,
+  type MySaleViewing,
+  type ViewingStatus,
+} from "../../lib/sales-api.js";
 import { Skeleton } from "../../components/site/Skeleton.js";
 import { ListError } from "../../components/hire/ListStates.js";
 
@@ -18,6 +26,10 @@ import { ListError } from "../../components/hire/ListStates.js";
  * The seller's number shows only while a viewing is confirmed, as the API
  * sends it; a request still waiting shows the day it lapses. The buyer can
  * cancel a request or a confirmed viewing. Nothing here is paid or held.
+ *
+ * CS3d: once the viewing day has passed the card asks "Did you buy it?"
+ * (bought / still deciding / no). The answer records the sale, or, when
+ * it disagrees with the seller's, CRAL's team calls you both.
  * Not from a canvas; built from tokens.ts.
  */
 
@@ -49,9 +61,18 @@ function closedLine(v: MySaleViewing): string | null {
     if (v.cancel_reason === "listing_sold") return "The car was sold.";
     return "The listing is no longer up.";
   }
-  if (v.status === "done") return "The viewing day has passed.";
+  if (v.status === "done") {
+    if (v.buyer_answer === "bought") return v.seller_answer === "available" ? "You said you bought it; the seller says it's still for sale. CRAL will call you." : "You bought it. Remember the logbook transfer on the NTSA portal.";
+    if (v.buyer_answer === "not_bought") return "You said you didn't buy it.";
+    if (v.seller_answer === "sold") return "The seller says they sold it to you.";
+    return "The viewing day has passed.";
+  }
   return null;
 }
+
+/** A passed viewing still waiting for "Did you buy it?" (CS3d). */
+const needsAnswer = (v: MySaleViewing): boolean =>
+  v.status === "done" && (v.buyer_answer === null || v.buyer_answer === "deciding" || (v.seller_answer === "sold" && v.buyer_answer !== "not_bought" && v.buyer_answer !== "bought"));
 
 function ViewingCard({ v }: { v: MySaleViewing }): JSX.Element {
   const queryClient = useQueryClient();
@@ -63,6 +84,11 @@ function ViewingCard({ v }: { v: MySaleViewing }): JSX.Element {
   const s = STATUS[v.status];
   const open = v.status === "requested" || v.status === "confirmed";
   const closed = closedLine(v);
+  const answer = useMutation({
+    mutationFn: (a: BuyerAnswer) => answerMySaleViewing(v.id, a),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["my-sale-viewings"] }),
+  });
+  const ask = needsAnswer(v);
 
   return (
     <li style={{ ...card, listStyle: "none", display: "grid", gap: 10 }}>
@@ -101,6 +127,48 @@ function ViewingCard({ v }: { v: MySaleViewing }): JSX.Element {
         </p>
       )}
       {closed && <p style={{ ...line, color: color.neutral[600] }}>{closed}</p>}
+
+      {ask && (
+        <div style={{ display: "grid", gap: 8, padding: 14, borderRadius: 8, background: color.neutral[50] }}>
+          <p style={{ ...line, color: color.ink, fontWeight: 600 }}>
+            {v.seller_answer === "sold" ? "Did you buy it from them?" : "Did you buy it?"}
+            {v.buyer_answer === "deciding" && <span style={{ fontWeight: 400, color: color.neutral[600] }}> You said you're still deciding.</span>}
+          </p>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {(
+              [
+                ["bought", "Yes, I bought it"],
+                ...(v.seller_answer === "sold" ? [] : [["deciding", "Still deciding"]]),
+                ["not_bought", "No"],
+              ] as Array<[BuyerAnswer, string]>
+            ).map(([a, label]) => (
+              <button
+                key={a}
+                type="button"
+                disabled={answer.isPending}
+                onClick={() => answer.mutate(a)}
+                style={{
+                  minHeight: 44,
+                  padding: "0 16px",
+                  borderRadius: 8,
+                  border: a === "bought" ? "none" : `1px solid ${color.neutral[300]}`,
+                  background: a === "bought" ? color.ink : "#FFFFFF",
+                  color: a === "bought" ? "#FFFFFF" : color.ink,
+                  font: `600 14px/1 ${font.sans}`,
+                  cursor: "pointer",
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {answer.error && (
+            <p role="alert" style={{ ...line, color: "#8A1020" }}>
+              {answer.error instanceof ApiClientError ? answer.error.message : "Couldn't save that. Try again."}
+            </p>
+          )}
+        </div>
+      )}
 
       {open &&
         (asking ? (
@@ -148,8 +216,9 @@ export function MyViewings(): JSX.Element {
   usePageTitle("My viewings");
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["my-sale-viewings"], queryFn: () => listMySaleViewings() });
   const rows = data?.data ?? [];
-  const open = rows.filter((v) => v.status === "requested" || v.status === "confirmed");
-  const past = rows.filter((v) => v.status !== "requested" && v.status !== "confirmed");
+  const isOpen = (v: MySaleViewing) => v.status === "requested" || v.status === "confirmed" || needsAnswer(v);
+  const open = rows.filter(isOpen);
+  const past = rows.filter((v) => !isOpen(v));
 
   return (
     <div style={{ padding: "clamp(16px,2.4vw,26px) clamp(14px,3vw,32px) clamp(40px,6vw,72px)" }}>
