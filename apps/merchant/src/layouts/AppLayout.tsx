@@ -17,6 +17,7 @@ import { useNotificationUnread } from "../lib/notifications-api.js";
 import { useProfile } from "../lib/settings-api.js";
 import { useGarageRequests } from "../lib/garage-api.js";
 import { useGarageOrders } from "../lib/garage-orders-api.js";
+import { useShopOrders } from "../lib/parts-products-api.js";
 
 export function AppLayout(): ReactNode {
   // Shares the ["onboarding"] cache key with RequireOnboarding/Onboarding - 
@@ -36,6 +37,7 @@ export function AppLayout(): ReactNode {
   const offering = useOffering();
   const { data: garageRequests } = useGarageRequests("to_quote", offering.showPremises);
   const { data: garageJobs } = useGarageOrders("active", offering.showPremises);
+  const { data: partsOrders } = useShopOrders("to_send", Boolean(offering.showProducts));
 
   const name = [draft?.firstName, draft?.surname].filter(Boolean).join(" ");
   const company = draft?.ownerType === "company" ? draft.companyName || null : null;
@@ -59,6 +61,8 @@ export function AppLayout(): ReactNode {
                 notificationUnread: notificationUnread ?? 0,
                 premisesActionCount: offering.premisesActionCount,
                 saleActionCount: offering.saleActionCount,
+                productActionCount: offering.productActionCount,
+                partsOrderCount: partsOrders?.counts.to_send ?? 0,
                 quoteRequestCount: garageRequests?.counts.to_quote ?? 0,
                 garageJobCount: garageJobs?.counts.to_start ?? 0,
               })}

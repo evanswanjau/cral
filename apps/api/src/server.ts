@@ -11,6 +11,7 @@ import { scheduleRepeatable, startMerchantReminderWorker } from "./jobs/merchant
 import { scheduleBookingExpirySweep, startBookingExpiryWorker } from "./jobs/booking-expiry.js";
 import { schedulePaymentStatusSweep, startPaymentStatusWorker } from "./jobs/payment-status.js";
 import { scheduleGarageOrderConfirmSweep, startGarageOrderConfirmWorker } from "./jobs/garage-order-confirm.js";
+import { schedulePartsCheckoutExpiry, startPartsCheckoutExpiryWorker } from "./jobs/parts-checkout-expiry.js";
 import { schedulePayoutCut, startPayoutCutWorker } from "./jobs/payout-cut.js";
 import { startNotificationDeliveryWorker } from "./jobs/notification-delivery.js";
 import { startCommsBulkSendWorker } from "./jobs/comms-bulk-send.js";
@@ -40,6 +41,8 @@ if (process.env.NODE_ENV !== "test" && workersEnabled()) {
   workers.push(startPaymentStatusWorker());
   void scheduleGarageOrderConfirmSweep();
   workers.push(startGarageOrderConfirmWorker());
+  void schedulePartsCheckoutExpiry();
+  workers.push(startPartsCheckoutExpiryWorker());
   void schedulePayoutCut();
   workers.push(startPayoutCutWorker());
   workers.push(startNotificationDeliveryWorker());

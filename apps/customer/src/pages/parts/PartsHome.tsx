@@ -1,35 +1,19 @@
 import { Link } from "react-router-dom";
-import { useSeo } from "../../lib/use-seo.js";
-import { getService, type LiveService } from "../../lib/services.js";
-import { SubsiteHero } from "../../components/subsite/SubsiteHero.js";
 import { HowItWorksSteps, type Step } from "../../components/subsite/HowItWorksSteps.js";
 import { PriceExplainer, type PriceRow } from "../../components/subsite/PriceExplainer.js";
 import { FaqList, type Faq } from "../../components/subsite/FaqList.js";
 import { EarnBand } from "../../components/subsite/EarnBand.js";
 
 /**
- * `/parts`: the spare parts sub-site (Phase 5 PT2). PT1 built the request
- * form (`/my-parts`, signed in), the dealer's quote and the paid part
- * order on the garage engine; PT2 made parts a live service in the
- * registry (masthead tab, front-door door, footer link, sitemap) and wrote
- * this landing. It replaces the old redirect to `/#coming`.
+ * The parts sub-site's explainer, under the store's results on `/parts`
+ * (Phase 5 PT6; PT2 wrote it as the whole landing). Since PT6 the store is
+ * the main way to buy a part; this explains the other way in, still built:
+ * ask up to 5 dealers in the county to quote against your chassis number
+ * (`/my-parts`, signed in). Then the FAQ and the merchant band.
  *
- * Public. The hero's card sends the visitor to `/my-parts`, where the
- * request form lives; `RequireAuth` there brings a signed-out visitor
- * back to it after sign-in. The hero reads the registry's parts entry
- * (the canvas `vertDefs` copy).
- *
- * Copy holds to how parts work today (docs/decisions/parts.md): the car
- * must carry its chassis number, up to 5 checked parts dealers in the
- * county get the request, each quote names genuine / OEM / used and fitted
- * or delivered, delivery is the dealer's own and priced on the quote, pay
- * CRAL upfront by M-Pesa, confirm "right part" or it confirms itself 72 h
- * after delivery, a wrong part goes to CRAL support who release or refund.
- * No catalog, no picking one named dealer, no count of dealers: none of
- * that is built, so none of it is promised.
- *
- * Not from a canvas; built from tokens.ts and docs/plans/ui-services-proposal.md
- * section 4.3. Hero photo is an Unsplash placeholder (public/images/services/CREDITS.txt).
+ * Copy holds to how the quote flow works today (docs/decisions/parts.md,
+ * "The quote fallback"). Not from a canvas; built from tokens.ts and
+ * docs/plans/ui-services-proposal.md section 4.3.
  */
 
 const STEPS: Step[] = [
@@ -105,63 +89,37 @@ const FAQS: Faq[] = [
   },
   {
     q: "Can I browse parts and prices?",
-    a: "Not yet. There is no catalogue: you ask for the part you need and dealers quote for your car. The part then stays on the car's service record under My cars.",
+    a: "Yes: search the parts above by name or part number and see which cars each one fits. For a part nobody lists, ask dealers to quote for your car instead.",
   },
 ];
 
-function AskCard(): JSX.Element {
-  return (
-    <div style={{ background: "#FFFFFF", borderRadius: 12, padding: "18px 18px 16px", boxShadow: "0 12px 32px rgba(11,15,26,.28)" }}>
-      <div style={{ font: "500 10px/1 'IBM Plex Mono',monospace", letterSpacing: ".11em", color: "#5A6373", marginBottom: 10 }}>
-        ASK FOR A PART
-      </div>
-      <p style={{ margin: "0 0 14px", font: "400 15px/1.55 'Instrument Sans',sans-serif", color: "#0B0F1A" }}>
-        Name the part, pick your car and your county, and say where it should go. Dealers send their prices to your
-        account.
-      </p>
-      <Link
-        to="/my-parts"
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          height: 48,
-          borderRadius: 8,
-          background: "#0F23A8",
-          color: "#FFFFFF",
-          font: "600 15px/1 'Instrument Sans',sans-serif",
-          textDecoration: "none",
-        }}
-      >
-        Ask dealers for a price
-      </Link>
-      <p style={{ margin: "10px 0 0", font: "400 12px/1.5 'Instrument Sans',sans-serif", color: "#5A6373" }}>
-        Free to ask. You'll need an account and your car's chassis number from the logbook.
-      </p>
-    </div>
-  );
-}
-
-export function PartsHome(): JSX.Element {
-  useSeo({
-    title: "Spare parts quoted against your car in Kenya",
-    description:
-      "Ask for a part and get prices from parts dealers CRAL has checked, quoted against your chassis number: genuine, OEM or used, delivered or fitted. Pay CRAL by M-Pesa.",
-    path: "/parts",
-  });
-  const service = getService("parts") as LiveService;
-
+export function PartsAbout(): JSX.Element {
   return (
     <div>
-      <SubsiteHero service={service}>
-        <AskCard />
-      </SubsiteHero>
-      <HowItWorksSteps heading="From the part you need to the part in your hand." steps={STEPS} />
+      <HowItWorksSteps heading="Can't find it listed? Dealers quote for your exact car." steps={STEPS} />
+      <div style={{ display: "flex", justifyContent: "center", margin: "-8px 0 24px" }}>
+        <Link
+          to="/my-parts"
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            height: 48,
+            padding: "0 22px",
+            borderRadius: 8,
+            background: "#0F23A8",
+            color: "#FFFFFF",
+            font: "600 15px/1 'Instrument Sans',sans-serif",
+            textDecoration: "none",
+          }}
+        >
+          Ask dealers for a price
+        </Link>
+      </div>
       <PriceExplainer heading="You know what you're buying before you pay." rows={PRICES} />
       <FaqList heading="Spare parts with CRAL" items={FAQS} />
       <EarnBand
         heading="Sell spare parts?"
-        body="Get requests from drivers in your county with the chassis number attached, quote the part you have, and be paid to M-Pesa or your bank once the driver confirms it."
+        body="List your stock with the cars each part fits, answer drivers' requests in your county, and be paid to M-Pesa or your bank once the driver confirms the part."
         cta="Join as a parts dealer"
         joinPath="/join/parts"
       />

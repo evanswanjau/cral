@@ -151,12 +151,12 @@ export async function recordOrderRefund(
   if (!payment) return null;
 
   const id = generateId("refund");
-  // Raw for the partial index's arbiter (`WHERE order_id IS NOT NULL`).
+  // Raw for the partial index's arbiter (`WHERE order_id IS NOT NULL AND scope_key IS NULL`, PT8).
   const inserted = await trx.raw<{ rows: Array<{ id: string }> }>(
     `INSERT INTO refunds
        (id, booking_id, order_id, payment_request_id, amount_amount, amount_currency, phone, reason, status, provider, created_at, updated_at)
      VALUES (?, NULL, ?, ?, ?, ?, ?, ?, 'pending', ?, now(), now())
-     ON CONFLICT (payment_request_id, reason) WHERE order_id IS NOT NULL DO NOTHING
+     ON CONFLICT (payment_request_id, reason) WHERE order_id IS NOT NULL AND scope_key IS NULL DO NOTHING
      RETURNING id`,
     [id, input.orderId, payment.id, payment.amount_amount, payment.amount_currency, payment.phone, input.reason, payment.provider],
   );

@@ -1,4 +1,5 @@
 import "../lib/load-env.js";
+import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,10 +24,12 @@ import {
 import { fixturePdf } from "./seed-fixture-pdf.js";
 
 /**
- * `npm run seed:hire -w apps/api [-- --dry-run | --clear [--with-bookings] | --server]`
+ * `npm run seed:hire -w apps/api [-- --dry-run | --clear [--with-bookings] | --server | --sample]`
  *
  * 100 live hire listings (60 cars, 25 trucks, 15 machines) from 12
- * approved merchants across 11 counties, each with three real photos,
+ * approved merchants across 11 counties, each with one real photo of its
+ * own (no two listings share a photo; owner's call 2026-12-02, so a seeded
+ * listing has fewer than the 3 a merchant must upload),
  * plus two renters whose ID and licence are already accepted. PR H2 of
  * `docs/plans/hire-that-works.md`; the rules are its Part 3.
  *
@@ -42,8 +45,14 @@ import { fixturePdf } from "./seed-fixture-pdf.js";
  *
  * Photos are free-licence (see `seed-assets/vehicles/CREDITS.md`) and
  * shipped in the repo, so the server never fetches from a random host.
- * Seeded listings carry no "sample" label (owner's decision 5); the
- * production refusal is what keeps them off cral.co.ke.
+ * Without `--sample`, seeded listings carry no "sample" label and are
+ * bookable (owner's decision 5) - for local and dev, where people test the
+ * flows. `--sample` (owner's call, 2026-12-03, `docs/decisions/admin-ops.md`
+ * "Sample listings on production") is the one way onto production: the
+ * merchants get `is_sample`, so every listing shows tagged and the API
+ * refuses to book it (`lib/sample-listings.ts`); no renters are made, and
+ * the merchant password is random and never printed, so nobody can sign
+ * in as one. A `--sample` run may target any database and checkout.
  */
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -51,7 +60,6 @@ const ASSETS_DIR = join(__dirname, "seed-assets", "vehicles");
 const KEY_PREFIX = "seed-hire/";
 const ALLOWED_DATABASES = ["cral_dev", "cral_test"];
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "::1"];
-const PHOTOS_PER_VEHICLE = 3;
 const VEHICLE_DOCS = ["logbook", "comprehensive_insurance", "tracker_certificate"] as const;
 const OWNER_DOCS = ["national_id", "kra_pin"] as const;
 const COMPANY_DOCS = ["certificate_of_incorporation", "company_kra_pin", "cr12"] as const;
@@ -63,6 +71,7 @@ const DRY_RUN = args.has("--dry-run");
 const CLEAR = args.has("--clear");
 const WITH_BOOKINGS = args.has("--with-bookings");
 const SERVER = args.has("--server");
+const SAMPLE = args.has("--sample");
 
 // eslint-disable-next-line no-console
 const say = (line = ""): void => console.log(line);
@@ -77,10 +86,10 @@ function refuse(reason: string): never {
 }
 
 function assertSafeTarget(): void {
-  const known = new Set(["--dry-run", "--clear", "--with-bookings", "--server"]);
+  const known = new Set(["--dry-run", "--clear", "--with-bookings", "--server", "--sample"]);
   for (const a of args) if (!known.has(a)) refuse(`unknown option ${a}.`);
   if (WITH_BOOKINGS && !CLEAR) refuse("--with-bookings only goes with --clear.");
-  if (process.env.NODE_ENV === "production") refuse("NODE_ENV is production.");
+  if (process.env.NODE_ENV === "production" && !SAMPLE) refuse("NODE_ENV is production. Production takes --sample runs only.");
 
   const raw = process.env.DATABASE_URL;
   if (!raw) refuse("DATABASE_URL is not set.");
@@ -91,7 +100,7 @@ function assertSafeTarget(): void {
     refuse("DATABASE_URL is not a URL.");
   }
   const database = decodeURIComponent(url.pathname.replace(/^\//, ""));
-  if (!ALLOWED_DATABASES.includes(database)) {
+  if (!SAMPLE && !ALLOWED_DATABASES.includes(database)) {
     refuse(`database "${database}" is not one of ${ALLOWED_DATABASES.join(", ")}.`);
   }
   const host = url.hostname.replace(/^\[|\]$/g, "");
@@ -99,12 +108,12 @@ function assertSafeTarget(): void {
     refuse(`database host "${host}" is not local. Pass --server for the dev VPS run.`);
   }
 
-  for (const path of [process.cwd(), __dirname]) {
+  for (const path of SAMPLE ? [] : [process.cwd(), __dirname]) {
     const p = resolve(path).replace(/\\/g, "/");
     if (p === "/srv/cral" || p.startsWith("/srv/cral/")) refuse(`running from the production checkout (${p}).`);
   }
 
-  if (SERVER && !DRY_RUN && !CLEAR && !process.env.SEED_HIRE_PASSWORD) {
+  if (SERVER && !SAMPLE && !DRY_RUN && !CLEAR && !process.env.SEED_HIRE_PASSWORD) {
     refuse("set SEED_HIRE_PASSWORD for a --server run, so the dev accounts don't share a password from the repo.");
   }
 }
@@ -141,18 +150,31 @@ function insuranceExpiry(index: number): string {
 let storage: StorageAdapter | null = null;
 const getStorage = (): StorageAdapter => (storage ??= createStorageAdapter());
 
-/** Every photo the fleet needs, checked before any write. */
-function loadPhotos(): Map<string, Buffer[]> {
-  const out = new Map<string, Buffer[]>();
-  for (const m of Object.values(MODELS)) {
-    if (out.has(m.photos)) continue;
-    const files: Buffer[] = [];
-    for (let n = 1; n <= PHOTOS_PER_VEHICLE; n++) {
-      const path = join(ASSETS_DIR, m.photos, `${n}.jpg`);
-      if (!existsSync(path)) refuse(`missing photo ${path}.`);
-      files.push(readFileSync(path));
-    }
-    out.set(m.photos, files);
+/**
+ * Vehicle `index`'s photo: the `k`th file of its model's folder, where `k`
+ * counts the earlier vehicles that use the same folder. Each vehicle gets
+ * a different file, so no two listings show the same photo.
+ */
+function photoFor(index: number): { folder: string; n: number } {
+  const folder = MODELS[FLEET[index]!.model].photos;
+  const k = FLEET.slice(0, index).filter((v) => MODELS[v.model].photos === folder).length;
+  return { folder, n: k + 1 };
+}
+
+/** Every photo the fleet needs, checked (present and distinct) before any write. */
+function loadPhotos(): Map<string, Buffer> {
+  const out = new Map<string, Buffer>();
+  const seen = new Map<string, string>();
+  for (const index of FLEET.keys()) {
+    const { folder, n } = photoFor(index);
+    const path = join(ASSETS_DIR, folder, `${n}.jpg`);
+    if (!existsSync(path)) refuse(`missing photo ${path}.`);
+    const body = readFileSync(path);
+    const hash = createHash("sha256").update(body).digest("hex");
+    const twin = seen.get(hash);
+    if (twin) refuse(`${path} is the same image as ${twin}; every listing needs its own photo.`);
+    seen.set(hash, path);
+    out.set(`${folder}/${n}`, body);
   }
   return out;
 }
@@ -245,9 +267,11 @@ interface RunCounts {
 
 async function seed(): Promise<void> {
   const photos = loadPhotos();
-  const password = process.env.SEED_HIRE_PASSWORD ?? "CralSeed2026!";
+  // A sample merchant's password is thrown away: nobody signs in as one.
+  const password = SAMPLE ? randomBytes(24).toString("base64url") : (process.env.SEED_HIRE_PASSWORD ?? "CralSeed2026!");
   const passwordHash = await hashPassword(password);
   const counts: RunCounts = { usersCreated: 0, vehiclesCreated: 0, vehiclesUpdated: 0, photosUploaded: 0, docsUploaded: 0 };
+  const staleKeys: string[] = [];
 
   await db.transaction(async (trx) => {
     // A KZZ...S plate on someone else's merchant means the series isn't
@@ -288,6 +312,7 @@ async function seed(): Promise<void> {
         merchant_terms_accepted_version: "2026-06-01",
         merchant_terms_accepted_at: daysAgo(60),
         sms_opt_out: true,
+        is_sample: SAMPLE,
       };
       const existing = await trx("merchants").where({ user_id: user.id }).first("id", "approved_at");
       let merchantId: string;
@@ -308,7 +333,7 @@ async function seed(): Promise<void> {
       }
     }
 
-    for (const r of RENTERS) {
+    for (const r of SAMPLE ? [] : RENTERS) {
       const user = await ensureUser(trx, { email: emailFor(r.key), fullName: r.fullName, role: "customer", passwordHash });
       if (user.created) counts.usersCreated++;
       for (const kind of RENTER_DOCS) {
@@ -411,17 +436,27 @@ async function seed(): Promise<void> {
         const expiresAt = kind === "comprehensive_insurance" ? expiry : undefined;
         if (await ensureFixtureDoc(trx, { merchantId, vehicleId }, keyBase, kind, expiresAt)) counts.docsUploaded++;
       }
-      const files = photos.get(model.photos)!;
-      for (const [n, body] of files.entries()) {
-        const added = await ensureDocument(trx, { merchantId, vehicleId }, {
-          kind: "vehicle_photo",
-          key: `${KEY_PREFIX}${keyBase}/photo-${n + 1}.jpg`,
-          body,
-          contentType: "image/jpeg",
-          name: `${model.photos}-${n + 1}.jpg`,
-        });
-        if (added) counts.photosUploaded++;
+      // One photo of its own. The key names the file, so a re-run over an
+      // older seed (three shared photos per vehicle) drops the rest.
+      const { folder, n } = photoFor(index);
+      const photoKey = `${KEY_PREFIX}${keyBase}/photo-${folder}-${n}.jpg`;
+      const stale = (await trx("documents")
+        .where({ vehicle_id: vehicleId, kind: "vehicle_photo" })
+        .where("storage_key", "like", `${KEY_PREFIX}%`)
+        .whereNot("storage_key", photoKey)
+        .select("id", "storage_key")) as { id: string; storage_key: string }[];
+      if (stale.length) {
+        await trx("documents").whereIn("id", stale.map((d) => d.id)).delete();
+        staleKeys.push(...stale.map((d) => d.storage_key));
       }
+      const added = await ensureDocument(trx, { merchantId, vehicleId }, {
+        kind: "vehicle_photo",
+        key: photoKey,
+        body: photos.get(`${folder}/${n}`)!,
+        contentType: "image/jpeg",
+        name: `${folder}-${n}.jpg`,
+      });
+      if (added) counts.photosUploaded++;
     }
 
     await writeAuditEntry(trx, {
@@ -430,17 +465,29 @@ async function seed(): Promise<void> {
       action: "seed.hire.run",
       entityType: "seed",
       entityId: "seed-hire",
-      after: { ...counts, vehicles: FLEET.length, merchants: MERCHANTS.length, renters: RENTERS.length },
+      after: { ...counts, photosRemoved: staleKeys.length, vehicles: FLEET.length, merchants: MERCHANTS.length, renters: RENTERS.length },
     });
   });
 
+  // Storage after the commit, so the database never points at a missing file.
+  for (const key of staleKeys) {
+    await getStorage()
+      .deleteObject(key)
+      .catch((error: Error) => console.error(`  could not delete ${key}: ${error.message}`));
+  }
+
   say(`seed:hire done. Storage: ${storageLine()}.`);
+  if (staleKeys.length) say(`Removed ${staleKeys.length} older shared photos.`);
   say(
     `Added ${counts.vehiclesCreated} vehicles, updated ${counts.vehiclesUpdated}; ` +
       `${counts.usersCreated} new users; ${counts.photosUploaded} photos and ${counts.docsUploaded} documents uploaded.`,
   );
   await printDatabaseCounts();
   say();
+  if (SAMPLE) {
+    say("Sample merchants (is_sample; random password, not kept - nobody signs in as them). No renters made.");
+    return;
+  }
   say(`Merchants (password ${process.env.SEED_HIRE_PASSWORD ? "from SEED_HIRE_PASSWORD" : "CralSeed2026!"}):`);
   for (const m of MERCHANTS) say(`  ${emailFor(m.key)}`);
   say("Renters (ID and licence accepted):");
@@ -498,7 +545,11 @@ function printPlan(): void {
   say("seed:hire --dry-run: nothing written.");
   say(`Database: ${new URL(process.env.DATABASE_URL!).pathname.slice(1)} on ${new URL(process.env.DATABASE_URL!).hostname}`);
   say(`Storage:  ${storageLine()} (photos would go under ${KEY_PREFIX})`);
-  say(`Would seed ${FLEET.length} vehicles, ${MERCHANTS.length} merchants, ${RENTERS.length} renters, ${FLEET.length * PHOTOS_PER_VEHICLE} photos.`);
+  say(
+    SAMPLE
+      ? `Would seed ${FLEET.length} SAMPLE vehicles (tagged, never bookable), ${MERCHANTS.length} sample merchants, no renters, ${FLEET.length} photos.`
+      : `Would seed ${FLEET.length} vehicles, ${MERCHANTS.length} merchants, ${RENTERS.length} renters, ${FLEET.length} photos (one each).`,
+  );
   say(`By group:  ${tally(groupOf)}`);
   say(`By type:   ${tally((v) => MODELS[v.model].type)}`);
   say(`By unit:   ${tally((v) => (v.price.unit === "day" && v.price.quote ? "day (quote first)" : v.price.unit))}`);
@@ -540,6 +591,10 @@ async function clear(): Promise<void> {
   // documents in storage: `seed:drivers --clear` removes them properly.
   const drivers = merchantIds.length ? await db("drivers").whereIn("merchant_id", merchantIds).first("id") : null;
   if (drivers) refuse("seeded merchants have drivers; run seed:drivers --clear first (and remove any added by hand).");
+  // `seed:sales` sellers share the email domain; their listings' files would
+  // be left in storage by the cascade. `seed:sales --clear` removes them.
+  const saleListings = merchantIds.length ? await db("sale_listings").whereIn("merchant_id", merchantIds).first("id") : null;
+  if (saleListings) refuse("seeded merchants have sale listings; run seed:sales --clear first (and remove any added by hand).");
 
   const bookings = userIds.length
     ? await db("bookings")

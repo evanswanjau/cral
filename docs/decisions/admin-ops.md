@@ -171,8 +171,9 @@ screens `pages/vehicles/{Queue,Case}.tsx`.
   shows the "file no longer stored" state).
 - `npm run seed:hire -w apps/api` (PR H2, 2026-11-26) fills `cral_dev`
   with 100 live hire listings (60 cars, 25 trucks, 15 machines) from 12
-  approved merchants in 11 counties, 3 free-licence photos each
-  (`seed-assets/vehicles/<model>/`, credits in `CREDITS.md`), plus 2
+  approved merchants in 11 counties, one free-licence photo each, no two
+  listings sharing one (owner's call 2026-12-02; `seed-assets/vehicles/<model>/`,
+  credits in `CREDITS.md`), plus 2
   renters with ID and licence accepted. Refuses production, any database
   but `cral_dev`/`cral_test`, `/srv/cral/` and a non-local host without
   `--server`. Accounts are `@cral-seed.test` with no phone; plates `KZZ
@@ -181,8 +182,40 @@ screens `pages/vehicles/{Queue,Case}.tsx`.
   made and refuses while seeded bookings exist (`--clear --with-bookings`
   deletes them, never one on a payout run). Seeded documents are one-page
   PDFs reading "not a real document", marked accepted so listings go live;
-  no "sample" label (owner's decision 5), so production refusal is the
-  safeguard. A `--server` run needs `SEED_HIRE_PASSWORD`.
+  no "sample" label on local/dev (owner's decision 5), where they must be
+  bookable to test. A `--server` run needs `SEED_HIRE_PASSWORD`.
+
+### Sample listings on production (owner's call, 2026-12-03)
+
+The owner wanted production to look stocked before real merchants list,
+with items that "look real but can't be sold". Asked to pick between
+marking demo items "Fully booked" / "Out of stock" and an honest "Sample
+listing" tag, the owner chose the tag: a fake "booked" car would signal
+demand that doesn't exist, which the no-fabricated-trust-signal rule
+forbids.
+
+- `merchants.is_sample` (migration `20261209090000`). Only a `--sample`
+  seed run sets it; nothing in the product does.
+- `seed:hire --sample`, then `seed:drivers --sample` and
+  `seed:parts --sample`, are the only seed runs allowed on production
+  (`NODE_ENV=production`, any database, `/srv/cral/`). A sample run makes
+  no renters, and the merchants get a random password that is never
+  printed or kept, so nobody signs in as one. Drivers and parts refuse to
+  mix: a sample run needs sample merchants, a normal run needs real ones.
+- Every public car, driver and part carries `sample: true|false`. The
+  customer app shows a dark "Sample listing" pill on cards, and in place of
+  the request/book/add-to-cart controls a note saying it can't be booked
+  or bought. Not from a design canvas; neutral greys from `tokens.ts`.
+- The server refuses, whatever the screen does (`lib/sample-listings.ts`):
+  `POST /bookings` -> 409 `sample_listing` (checked before phone and
+  papers); parts checkout lists the problem `sample_listing`, and create
+  is 409. Another owner's sample driver is never offered for a real car.
+- No sample claims a check: a sample car's `documents_cleared` is all
+  false (its papers are fixtures nobody read), the driver page drops "CRAL
+  checked their licence", and no visit, badge or rating is seeded. The
+  hire summary's "N available, from KSh X" counts real listings only.
+- To remove them: `--clear --sample` on each seed, parts and drivers
+  first.
 
 ## Merchants lens
 

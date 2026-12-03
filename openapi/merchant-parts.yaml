@@ -1,0 +1,458 @@
+openapi: 3.0.3
+info:
+  title: Cruz Ride Auto - Merchant parts products
+  version: "1.0.0"
+  description: >
+    Phase 5 PT4 (`docs/decisions/parts.md`, "Products", "Stock and
+    reservation", "The merchant's products dashboard"). A parts seller's
+    products: create, edit, photos, the cars each fits, stock, submit,
+    pause and resume; and the delivery fees of its parts shops.
+
+    **Who can sell.** A product belongs to one of the merchant's parts
+    outlets (`kind = parts`), which is where it ships from and where pickup
+    happens. It can be drafted against any of them; it can only be sent
+    once the account is approved and that outlet is live.
+
+    **The 20-product rule.** A seller's first 20 products wait for Ops
+    (`pending`) on submit; once Ops has approved 20, a submit goes straight
+    to `live`. While under the rule, changing a live product's category,
+    condition or fitment sends it back to `pending`.
+
+    **Claims, not checks.** Condition, "genuine" and fitment are the
+    seller's own claims; the store shows them as such.
+
+    **Money.** Price is `{ amount: integer cents, currency: "KES" }`. Each
+    product carries `take_home`: what the seller keeps per unit, in
+    shillings. The commission rate is never sent.
+
+    **Stock** changes only through `POST .../stock` (or checkouts, PT7), and
+    every change writes a movement row (`GET .../stock-movements`). Stock on
+    hand never drops below what is reserved for customers paying now.
+
+    Statuses: `draft / pending / review / action / rejected / live /
+    paused / removed` (`removed` is an Ops takedown, PT5; nothing changes
+    after it). Only a draft can be deleted.
+servers:
+  - url: https://api.cral.co.ke/v1
+
+security: [{ bearerAuth: [] }]
+
+paths:
+  /merchant/parts/products:
+    get:
+      summary: The merchant's products, newest first
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [all, needs_action, draft, pending, review, action, rejected, live, paused, removed], default: all } }
+        - { name: stock, in: query, schema: { type: string, enum: [any, low, out], default: any } }
+        - { name: category_id, in: query, schema: { type: string } }
+        - { name: q, in: query, schema: { type: string }, description: Title, brand or SKU contains; or an exact OEM part number. }
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 25, maximum: 100 } }
+      responses:
+        "200":
+          description: A page of products, with counts over all of them
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/Product" } }
+                  next_cursor: { type: string, nullable: true }
+                  has_more: { type: boolean }
+                  counts:
+                    type: object
+                    properties:
+                      all: { type: integer }
+                      live: { type: integer }
+                      needs_action: { type: integer }
+                      with_cral: { type: integer }
+                      low_stock: { type: integer }
+                      out_of_stock: { type: integer }
+    post:
+      summary: Create a draft product
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ProductInput" } } }
+      responses:
+        "201": { description: The draft, content: { application/json: { schema: { $ref: "#/components/schemas/Product" } } } }
+        "409": { description: "`sku_taken`" }
+        "422": { description: "`outlet_not_parts`, `category_not_found`, `category_not_leaf`, `used_not_allowed`, `model_not_found`, or a field error" }
+
+  /merchant/parts/price-preview:
+    post:
+      summary: What the seller keeps per unit at a price
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [price], properties: { price: { $ref: "#/components/schemas/Money" } } }
+      responses:
+        "200":
+          description: Shillings only, never the rate
+          content:
+            application/json:
+              schema: { type: object, properties: { price: { $ref: "#/components/schemas/Money" }, take_home: { $ref: "#/components/schemas/Money" } } }
+
+  /merchant/parts/overview:
+    get:
+      summary: The seller's numbers (PT9), counted from real rows, shillings only
+      responses:
+        "200":
+          description: Overview
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  take_home_this_month: { $ref: "#/components/schemas/Money" }
+                  orders_to_send: { type: integer }
+                  open_problems: { type: integer }
+                  low_stock: { type: integer }
+                  out_of_stock: { type: integer }
+                  products_by_status: { type: object, additionalProperties: { type: integer } }
+                  best_sellers_30d: { type: array, items: { type: object, properties: { product_id: { type: string }, title: { type: string }, units: { type: integer } } } }
+
+  /merchant/parts/products/import:
+    post:
+      summary: Bulk CSV (PT9) - preview, then commit all or nothing
+      description: >
+        The CSV text in a JSON body (at most 1 MB, 2,000 rows). A row with a
+        SKU the seller has updates its price and sets its stock; any other
+        row creates a draft. `commit: false` returns every row's planned
+        action and errors; `commit: true` applies everything, or nothing
+        (422 `csv_has_errors`) while any row has an error.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [csv]
+              properties:
+                csv: { type: string }
+                commit: { type: boolean, default: false }
+      responses:
+        "200":
+          description: The plan, or what was saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  committed: { type: boolean }
+                  counts: { type: object, properties: { create: { type: integer }, update: { type: integer }, error: { type: integer } } }
+                  rows: { type: array, items: { type: object, properties: { row: { type: integer }, action: { type: string, enum: [create, update, error] }, sku: { type: string, nullable: true }, title: { type: string }, errors: { type: array, items: { type: string } } } } }
+        "422": { description: "`csv_header`, `csv_empty`, `csv_too_long`, `csv_has_errors`, `csv_stale`" }
+
+  /merchant/parts/products/{productId}:
+    parameters:
+      - { name: productId, in: path, required: true, schema: { type: string } }
+    get:
+      summary: One product
+      responses:
+        "200": { description: The product, content: { application/json: { schema: { $ref: "#/components/schemas/Product" } } } }
+        "404": { description: "`product_not_found` (another merchant's too)" }
+    patch:
+      summary: Edit a product (not stock)
+      description: >
+        Any field of `ProductInput` except `stock_on_hand`. `fitments`, when
+        sent, replaces the list. Refused while Ops has it (409
+        `product_locked`) and after a takedown (409 `product_removed`).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ProductInput" } } }
+      responses:
+        "200": { description: The product, content: { application/json: { schema: { $ref: "#/components/schemas/Product" } } } }
+        "409": { description: "`product_locked`, `product_removed`, `product_changed`, `sku_taken`" }
+    delete:
+      summary: Delete a draft
+      responses:
+        "204": { description: Deleted with its photos }
+        "409": { description: "`product_not_draft`" }
+
+  /merchant/parts/products/{productId}/photos:
+    parameters:
+      - { name: productId, in: path, required: true, schema: { type: string } }
+    post:
+      summary: Add a photo (1 to 8; JPEG, PNG or WebP, checked on the bytes)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { type: object, required: [file], properties: { file: { type: string, format: binary } } }
+      responses:
+        "200": { description: The product, content: { application/json: { schema: { $ref: "#/components/schemas/Product" } } } }
+        "422": { description: "`photo_must_be_image`, `too_many_photos`, `file_content_mismatch`" }
+
+  /merchant/parts/products/{productId}/photos/{photoId}:
+    parameters:
+      - { name: productId, in: path, required: true, schema: { type: string } }
+      - { name: photoId, in: path, required: true, schema: { type: string } }
+    get:
+      summary: The photo's bytes
+      responses:
+        "200": { description: The image }
+    delete:
+      summary: Remove a photo (a sent product keeps at least one)
+      responses:
+        "200": { description: The product, content: { application/json: { schema: { $ref: "#/components/schemas/Product" } } } }
+        "422": { description: "`photos_required`" }
+
+  /merchant/parts/products/{productId}/submit:
+    parameters:
+      - { name: productId, in: path, required: true, schema: { type: string } }
+    post:
+      summary: Send to CRAL, or list at once for a seller past the 20-product rule
+      description: >
+        Needs the account approved (409 `merchant_not_approved`), the outlet
+        live (422 `outlet_not_live`), a photo (422 `photos_required`), and
+        fitment or `universal_fit` (422 `fitment_required`).
+      responses:
+        "200": { description: "The product: `pending` (or `review`) or `live`", content: { application/json: { schema: { $ref: "#/components/schemas/Product" } } } }
+        "409": { description: "`product_not_submittable`, `merchant_not_approved`" }
+
+  /merchant/parts/products/{productId}/pause:
+    parameters:
+      - { name: productId, in: path, required: true, schema: { type: string } }
+    post:
+      summary: Take a live product off sale
+      responses:
+        "200": { description: The product, content: { application/json: { schema: { $ref: "#/components/schemas/Product" } } } }
+        "409": { description: "`not_live`" }
+
+  /merchant/parts/products/{productId}/resume:
+    parameters:
+      - { name: productId, in: path, required: true, schema: { type: string } }
+    post:
+      summary: Put a paused product back on sale
+      responses:
+        "200": { description: The product, content: { application/json: { schema: { $ref: "#/components/schemas/Product" } } } }
+        "409": { description: "`not_paused`" }
+
+  /merchant/parts/products/{productId}/stock:
+    parameters:
+      - { name: productId, in: path, required: true, schema: { type: string } }
+    post:
+      summary: Add or take away stock, with a reason
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [change, reason]
+              properties:
+                change: { type: integer, description: Positive adds, negative takes away. Not zero. }
+                reason: { type: string, example: Delivery from supplier }
+      responses:
+        "200": { description: The product, content: { application/json: { schema: { $ref: "#/components/schemas/Product" } } } }
+        "422": { description: "`stock_below_reserved`" }
+
+  /merchant/parts/products/{productId}/stock-movements:
+    parameters:
+      - { name: productId, in: path, required: true, schema: { type: string } }
+    get:
+      summary: Every stock change, newest first
+      parameters:
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 25 } }
+      responses:
+        "200":
+          description: A page of movements
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        kind: { type: string, enum: [adjust, reserve, release, sale, return] }
+                        on_hand_change: { type: integer }
+                        reserved_change: { type: integer }
+                        on_hand_after: { type: integer }
+                        reserved_after: { type: integer }
+                        reason: { type: string, nullable: true }
+                        by: { type: string, enum: [you, cral, system] }
+                        created_at: { type: string, format: date-time }
+                  next_cursor: { type: string, nullable: true }
+                  has_more: { type: boolean }
+
+  /merchant/parts-orders:
+    get:
+      summary: Parts store orders from this merchant's shops (PT7)
+      description: >
+        One order per checkout per shop. The shop sees each line and what it
+        keeps (`take_home`, shillings), the customer's first name and, on a
+        delivery only while the order is open, the customer's phone and the
+        delivery address. Never the commission.
+      parameters:
+        - { name: filter, in: query, schema: { type: string, enum: [active, to_send, done, all], default: active } }
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 25 } }
+      responses:
+        "200": { description: "A page of orders, with `counts.to_send`" }
+
+  /merchant/parts-orders/{orderId}:
+    parameters: [{ name: orderId, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: One parts store order
+      responses:
+        "200": { description: The order }
+        "404": { description: "`order_not_found` (another merchant's too)" }
+
+  /merchant/parts-orders/{orderId}/sent:
+    parameters: [{ name: orderId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Sent (delivery) or ready to collect (pickup) (PT8)
+      responses:
+        "200": { description: "The order, `in_progress`" }
+        "409": { description: "`order_not_paid`" }
+
+  /merchant/parts-orders/{orderId}/handed-over:
+    parameters: [{ name: orderId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Delivered or collected; the customer's 72 h starts (PT8)
+      responses:
+        "200": { description: "The order, `ready`" }
+        "409": { description: "`order_not_open`" }
+
+  /merchant/parts-orders/{orderId}/refund-items:
+    parameters: [{ name: orderId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Refund reported items once they are back (PT8)
+      parameters: [{ name: Idempotency-Key, in: header, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [item_ids], properties: { item_ids: { type: array, items: { type: string } } } } } }
+      responses:
+        "200": { description: The order }
+        "409": { description: "`order_not_in_problem`" }
+
+  /merchant/parts-orders/{orderId}/dispute:
+    parameters: [{ name: orderId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Tell CRAL why the reported problem is not right (PT8)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [note], properties: { note: { type: string } } } } }
+      responses:
+        "200": { description: The order }
+        "409": { description: "`order_not_in_problem`, `already_disputed`" }
+
+  /merchant/outlets/{outletId}/delivery-fees:
+    parameters:
+      - { name: outletId, in: path, required: true, schema: { type: string } }
+    put:
+      summary: A parts shop's own delivery fees
+      description: >
+        One fee within the shop's county and one for the rest of Kenya;
+        null means it doesn't deliver there. Pickup at the shop is always
+        offered and free. CRAL arranges no riders. The outlet's
+        `delivery_fees` (in `openapi/merchant-outlets.yaml` responses) echoes
+        them back; it is null on a garage.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [delivery_in_county, delivery_elsewhere]
+              properties:
+                delivery_in_county: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+                delivery_elsewhere: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+      responses:
+        "200": { description: The outlet }
+        "422": { description: "`not_a_parts_outlet`" }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    Money:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount: { type: integer, description: Cents }
+        currency: { type: string, enum: [KES] }
+
+    Fitment:
+      type: object
+      required: [model_id, year_from, year_to]
+      properties:
+        model_id: { type: string, example: vmd_01JD0000000000000000000000 }
+        year_from: { type: integer, example: 2007 }
+        year_to: { type: integer, example: 2012 }
+        engine: { type: string, nullable: true, example: 1.5 1NZ }
+
+    ProductInput:
+      type: object
+      required: [outlet_id, category_id, title, description, condition, price]
+      properties:
+        outlet_id: { type: string }
+        category_id: { type: string, description: A sub-category (leaf) from `/catalog/part-categories`. }
+        title: { type: string }
+        brand: { type: string, nullable: true }
+        description: { type: string }
+        condition: { type: string, enum: [new_genuine, new_aftermarket, used, refurbished] }
+        price: { $ref: "#/components/schemas/Money" }
+        sku: { type: string, nullable: true, description: The seller's own code, unique per seller. }
+        oem_numbers: { type: array, items: { type: string }, description: Stored upper case, letters and digits only. }
+        universal_fit: { type: boolean, default: false }
+        fitments: { type: array, items: { $ref: "#/components/schemas/Fitment" } }
+        stock_on_hand: { type: integer, description: Create only. }
+        low_stock_threshold: { type: integer, default: 2 }
+
+    Product:
+      type: object
+      properties:
+        id: { type: string, example: prd_01JD0000000000000000000000 }
+        title: { type: string }
+        brand: { type: string, nullable: true }
+        description: { type: string }
+        condition: { type: string }
+        price: { $ref: "#/components/schemas/Money" }
+        take_home: { $ref: "#/components/schemas/Money" }
+        sku: { type: string, nullable: true }
+        oem_numbers: { type: array, items: { type: string } }
+        universal_fit: { type: boolean }
+        fitments:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              make_id: { type: string }
+              make: { type: string }
+              model_id: { type: string }
+              model: { type: string }
+              year_from: { type: integer }
+              year_to: { type: integer }
+              engine: { type: string, nullable: true }
+        category:
+          type: object
+          nullable: true
+          properties: { id: { type: string }, name: { type: string }, slug: { type: string }, parent_name: { type: string, nullable: true } }
+        outlet:
+          type: object
+          nullable: true
+          properties: { id: { type: string }, name: { type: string }, county: { type: string }, status: { type: string } }
+        stock:
+          type: object
+          properties:
+            on_hand: { type: integer }
+            reserved: { type: integer }
+            available: { type: integer }
+            low_stock_threshold: { type: integer }
+            state: { type: string, enum: [ok, low, out] }
+        units_sold: { type: integer, description: Counted from sale and return stock movements. }
+        status: { type: string }
+        reviewer_note: { type: string, nullable: true }
+        photos: { type: array, items: { type: object, properties: { id: { type: string }, original_name: { type: string }, created_at: { type: string } } } }
+        submitted_at: { type: string, nullable: true }
+        live_at: { type: string, nullable: true }
+        created_at: { type: string }
+        updated_at: { type: string }

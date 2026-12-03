@@ -31,7 +31,11 @@ import { GarageHome } from "./pages/garage/GarageHome.js";
 import { GarageRequestPage } from "./pages/garage/GarageRequestPage.js";
 import { GarageOrderPage } from "./pages/garage/GarageOrderPage.js";
 import { MyParts } from "./pages/parts/MyParts.js";
-import { PartsHome } from "./pages/parts/PartsHome.js";
+import { PartsShop } from "./pages/parts/PartsShop.js";
+import { ProductPage } from "./pages/parts/ProductPage.js";
+import { Cart } from "./pages/parts/Cart.js";
+import { Checkout } from "./pages/parts/Checkout.js";
+import { StoreOrderPage, StoreOrders } from "./pages/parts/StoreOrderPage.js";
 import { CarServiceRecord } from "./pages/CarServiceRecord.js";
 import { MyCars } from "./pages/MyCars.js";
 
@@ -86,8 +90,13 @@ export const routes: RouteObject[] = [
       { path: "/machinery/:id", element: <CarDetail /> },
       { path: "/machinery/:id/book", element: <Booking /> },
       // `/services` meant garage services; it goes to `/garage` now that
-      // garage is live (GS4). `/parts` is the parts sub-site (PT2).
-      { path: "/parts", element: <PartsHome /> },
+      // garage is live (GS4). `/parts` is the parts store since PT6 (the
+      // PT2 landing follows its results), with category and product pages
+      // and the cart, all public; checkout signs in.
+      { path: "/parts", element: <PartsShop /> },
+      { path: "/parts/c/:slug", element: <PartsShop /> },
+      { path: "/parts/p/:id", element: <ProductPage /> },
+      { path: "/cart", element: <Cart /> },
       { path: "/services", element: <Navigate to="/garage" replace /> },
       { path: "/cars/:id", element: <CarDetail /> },
       // Not behind RequireAuth: see the note on the booking route below.
@@ -130,6 +139,10 @@ export const routes: RouteObject[] = [
           // Spare parts (PT1): the request form and list, behind sign-in.
           // The public `/parts` landing (PT2) leads here.
           { path: "/my-parts", element: <MyParts /> },
+          // The parts store (PT7): checkout and the orders it creates.
+          { path: "/checkout", element: <Checkout /> },
+          { path: "/parts-orders", element: <StoreOrders /> },
+          { path: "/parts-orders/:id", element: <StoreOrderPage /> },
         ],
       },
     ],

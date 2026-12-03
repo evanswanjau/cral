@@ -506,6 +506,7 @@ components:
             hour: { $ref: "#/components/schemas/Money", nullable: true }
             trip: { $ref: "#/components/schemas/Money", nullable: true }
         merchant_id: { type: string }
+        sample: { type: boolean, description: "A sample merchant's driver (merchants.is_sample): shown with a Sample listing tag, never bookable (409 `sample_listing`)." }
         merchant_name: { type: string }
         photo_url:
           type: string
@@ -672,6 +673,12 @@ components:
             (per km / per tonne, or the owner's "Always quote me first")
             and the owner sends the price. No pre-submit total is honest
             for these.
+        sample:
+          type: boolean
+          description: >
+            True for a sample merchant's listing (`merchants.is_sample`).
+            Shown with a "Sample listing" tag and never bookable - a booking
+            request is refused with 409 `sample_listing`.
         verified:
           type: boolean
           description: >

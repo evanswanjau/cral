@@ -107,6 +107,28 @@ export const ID_PREFIXES = {
   saleListingFile: "slf",
   // Phase 6 CS2: a buyer's report of a live listing, for Ops.
   saleListingReport: "slr",
+  // Phase 5 PT3: CRAL-owned reference lists for the parts store - the part
+  // categories merchants file products under, and the makes and models
+  // that fitment and "fits my car" use.
+  partCategory: "pct",
+  vehicleMake: "vmk",
+  vehicleModel: "vmd",
+  // Phase 5 PT4: a merchant's product in the parts store, its photos, the
+  // cars it fits, and every change to its stock.
+  partsProduct: "prd",
+  partsProductPhoto: "pph",
+  partsFitment: "pft",
+  stockMovement: "psm",
+  // Phase 5 PT5: a customer's report of a live parts product, for Ops.
+  partsProductReport: "ppr",
+  // Phase 5 PT7: a parts checkout (one cart, one M-Pesa payment), its
+  // shops and lines, and the lines of the part orders it splits into.
+  checkout: "chk",
+  checkoutShop: "cks",
+  checkoutItem: "cki",
+  orderItem: "oit",
+  // Phase 5 PT10: a customer's review of a part they bought.
+  partsReview: "prv",
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIXES;

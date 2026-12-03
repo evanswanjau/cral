@@ -1,7 +1,8 @@
 # Vehicle photo credits
 
 Photos in the `<model>/` folders here are used by `npm run seed:hire -w apps/api`
-(PR H2, `docs/plans/hire-that-works.md`). All come from Wikimedia Commons under
+(PR H2, `docs/plans/hire-that-works.md`), and the car folders with their flat
+photo by `npm run seed:sales -w apps/api` (PR CS3a). All come from Wikimedia Commons under
 the licence named beside each one, downloaded once on 2026-11-26, resized to
 1280 px on the long side and recompressed to 150 KB or less. Any number plate
 a photo showed was blurred (or was already blanked by the photographer); the
@@ -148,3 +149,10 @@ are the older entries in `_manifest.json`.
 | `xtrail/1.jpg` | TTTNIS | [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en) | [2017-2020 Nissan X-Trail 20X.jpg](https://commons.wikimedia.org/wiki/File:2017-2020_Nissan_X-Trail_20X.jpg) |
 | `xtrail/2.jpg` | Cars in Taiwan | [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en) | [A Nissan X-Trail (T32) in Taiwan.png](https://commons.wikimedia.org/wiki/File:A_Nissan_X-Trail_(T32)_in_Taiwan.png) |
 | `xtrail/3.jpg` | Dinkun Chen | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [NISSAN X-TRAIL (T32) China (37).jpg](https://commons.wikimedia.org/wiki/File:NISSAN_X-TRAIL_(T32)_China_(37).jpg) |
+| `axio/4.jpg` | Tokumeigakarinoaoshima | [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en) | [Toyota Corolla Axio Hybrid (NKE165).jpg](https://commons.wikimedia.org/wiki/File:Toyota_Corolla_Axio_Hybrid_(NKE165).jpg) |
+| `axio/5.jpg` | Mytho88 | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) | [2013 Toyota Corolla-Axio-Hybrid 01.jpg](https://commons.wikimedia.org/wiki/File:2013_Toyota_Corolla-Axio-Hybrid_01.jpg) |
+| `axio/6.jpg` | Mytho88 | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) | [2006 Toyota Corolla-Axio 02.jpg](https://commons.wikimedia.org/wiki/File:2006_Toyota_Corolla-Axio_02.jpg) |
+| `hiace/4.jpg` | Tokumeigakarinoaoshima | [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en) | [Toyota HIACE (H200) left.JPG](https://commons.wikimedia.org/wiki/File:Toyota_HIACE_(H200)_left.JPG) |
+| `hiace/5.jpg` | VulcanSphere | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0) | [Tunas Rent Toyota HiAce Commuter (H200) minibus 20210117.jpg](https://commons.wikimedia.org/wiki/File:Tunas_Rent_Toyota_HiAce_Commuter_(H200)_minibus_20210117.jpg) |
+| `noah/4.jpg` | Benespit | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Toyota Noah (R80).jpg](https://commons.wikimedia.org/wiki/File:Toyota_Noah_(R80).jpg) |
+| `noah/5.jpg` | TTTNIS | [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en) | [2017-2021 Toyota Noah Si.jpg](https://commons.wikimedia.org/wiki/File:2017-2021_Toyota_Noah_Si.jpg) |

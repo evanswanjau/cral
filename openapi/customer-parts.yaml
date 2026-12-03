@@ -1,0 +1,342 @@
+openapi: 3.0.3
+info:
+  title: Cruz Ride Auto - Customer parts store
+  version: "1.0.0"
+  description: >
+    The customer side of the parts store (Phase 5, `docs/decisions/parts.md`).
+    PT5 adds reporting a product; PT6 adds browsing and search; PT7 adds
+    checkout.
+servers:
+  - url: https://api.cral.co.ke/v1
+
+paths:
+  /parts/products:
+    get:
+      summary: Search and browse the store (PT6), public
+      description: >
+        Only live products of live shops of approved, unpaused sellers. `q`
+        matches title, brand and description (full text) or, exactly, an
+        OEM part number or SKU (ignoring spaces and dashes). Fits: with
+        `model_id` (and `year`) or `make_id`, universal parts always match.
+        `category` is a slug; a top-level one covers its sub-categories.
+        `in_stock` (default true) hides products with nothing available.
+        Prices in cents. Cursor paging only. There is no relevance sort:
+        matches come in the chosen order (newest by default).
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: category, in: query, schema: { type: string } }
+        - { name: make_id, in: query, schema: { type: string } }
+        - { name: model_id, in: query, schema: { type: string } }
+        - { name: year, in: query, schema: { type: integer } }
+        - { name: condition, in: query, schema: { type: string, enum: [new_genuine, new_aftermarket, used, refurbished] } }
+        - { name: county, in: query, schema: { type: string }, description: The shop's county. }
+        - { name: min_price, in: query, schema: { type: integer } }
+        - { name: max_price, in: query, schema: { type: integer } }
+        - { name: in_stock, in: query, schema: { type: string, enum: ["true", "false"], default: "true" } }
+        - { name: sort, in: query, schema: { type: string, enum: [newest, price_asc, price_desc], default: newest } }
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 25, maximum: 100 } }
+      responses:
+        "200":
+          description: A page of products
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/ProductSummary" } }
+                  next_cursor: { type: string, nullable: true }
+                  has_more: { type: boolean }
+
+  /parts/products/{productId}:
+    parameters: [{ name: productId, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: One product on sale (PT6), public
+      responses:
+        "200": { description: The product, content: { application/json: { schema: { $ref: "#/components/schemas/Product" } } } }
+        "404": { description: "`product_not_found` (not on sale)" }
+
+  /parts/products/{productId}/photos/{photoId}:
+    parameters:
+      - { name: productId, in: path, required: true, schema: { type: string } }
+      - { name: photoId, in: path, required: true, schema: { type: string } }
+    get:
+      summary: A photo of a product on sale, public
+      responses:
+        "200": { description: The image }
+        "404": { description: "`photo_not_found`" }
+
+  /me/checkouts/preview:
+    post:
+      summary: Price a cart without holding anything (PT7)
+      description: >
+        Re-reads every price and stock level and each shop's delivery fees.
+        Lists every problem (`product_unavailable`, `sample_listing`, `not_enough_stock`,
+        `delivery_unavailable`, `delivery_address_required`,
+        `checkout_over_mpesa_limit`); writes nothing.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CheckoutInput" } } }
+      responses:
+        "200": { description: Shops with lines, fees and totals, and the problems }
+
+  /me/checkouts:
+    post:
+      summary: Freeze the cart and hold its stock for 15 minutes (PT7)
+      description: >
+        Snapshots prices, conditions, each shop's delivery or pickup and fee,
+        and the commission per line (never sent to a merchant). Holds the
+        stock (a conditional update per product). One open checkout per
+        customer: a new one cancels the old and gives its stock back. Refused
+        with the first problem the preview would list (409 for stock, 422
+        otherwise). The total may not pass the M-Pesa per-transaction limit
+        (`platform_settings` `parts.checkout_max_total`).
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: Idempotency-Key, in: header, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CheckoutInput" } } }
+      responses:
+        "201": { description: The checkout, `awaiting_payment` }
+        "409": { description: "`product_unavailable`, `sample_listing`, `not_enough_stock`" }
+        "422": { description: "`delivery_unavailable`, `delivery_address_required`, `checkout_over_mpesa_limit`" }
+
+  /me/checkouts/{checkoutId}:
+    parameters: [{ name: checkoutId, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: A checkout, its payment and the orders it became
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: "Status `awaiting_payment` / `paid` / `expired` / `cancelled`, the shops and lines, the payment state, and `orders` once paid" }
+        "404": { description: "`checkout_not_found`" }
+
+  /me/checkouts/{checkoutId}/pay:
+    parameters: [{ name: checkoutId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: One M-Pesa prompt for every shop in the checkout
+      description: >
+        Through the shared `startStkPush`; `applySettlement` settles it and
+        splits the checkout into one part order per shop. An open prompt is
+        returned rather than a second one sent. Paying pushes the hold out to
+        at least 10 minutes from now.
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: Idempotency-Key, in: header, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [phone], properties: { phone: { type: string } } } } }
+      responses:
+        "200": { description: "`{ payment_request_id, status }`" }
+        "409": { description: "`already_paid`, `checkout_expired`" }
+
+  /me/checkouts/{checkoutId}/cancel:
+    parameters: [{ name: checkoutId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Give an unpaid checkout's stock back
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: Idempotency-Key, in: header, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: The checkout, `cancelled` }
+        "409": { description: "`checkout_not_open`" }
+
+  /me/parts-orders:
+    get:
+      summary: The customer's parts store orders, newest first (PT7)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 25 } }
+      responses:
+        "200": { description: A page of orders }
+
+  /me/parts-orders/{orderId}:
+    parameters: [{ name: orderId, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: One parts store order - items, what was paid, delivery or the shop's address and hours to collect
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: The order }
+        "404": { description: "`order_not_found`" }
+  /me/parts-orders/{orderId}/confirm:
+    parameters: [{ name: orderId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: The customer confirms a handed-over order (PT8)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: Idempotency-Key, in: header, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: "The order, `completed`" }
+        "409": { description: "`order_not_ready`" }
+
+  /me/parts-orders/{orderId}/problem:
+    parameters: [{ name: orderId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Report a problem with some items (PT8), within the 72 h after hand-over
+      description: "`not_received` covers every item. The order waits; the shop has 48 h to refund or dispute, then Ops decides."
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  items: { type: object, properties: { item_id: { type: string }, reason: { type: string, enum: [wrong_part, damaged, not_as_described, not_received] } } }
+                note: { type: string }
+      responses:
+        "200": { description: "The order, `problem`" }
+        "409": { description: "`order_not_ready`" }
+
+  /me/parts-orders/{orderId}/cancel:
+    parameters: [{ name: orderId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Cancel an order the shop has not sent 3 days after payment (PT8); all of it refunded
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: Idempotency-Key, in: header, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: "The order, `refunded`" }
+        "409": { description: "`order_not_cancellable`, `too_soon_to_cancel`" }
+
+  /parts/products/{productId}/reviews:
+    parameters: [{ name: productId, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: Visible reviews of a part, newest first (PT10), public
+      parameters:
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 25 } }
+      responses:
+        "200": { description: "Reviews: rating 1-5, words, reviewer first name, date" }
+
+  /me/parts-orders/{orderId}/items/{itemId}/review:
+    parameters:
+      - { name: orderId, in: path, required: true, schema: { type: string } }
+      - { name: itemId, in: path, required: true, schema: { type: string } }
+    post:
+      summary: Review a part bought on a completed, unrefunded order, once (PT10)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [rating], properties: { rating: { type: integer, minimum: 1, maximum: 5 }, body: { type: string, nullable: true } } } } }
+      responses:
+        "201": { description: The review }
+        "409": { description: "`not_reviewable`, `already_reviewed`" }
+
+  /me/parts-orders/{orderId}/reviews:
+    parameters: [{ name: orderId, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: The customer's own reviews on one order (PT10)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: "`{ data: [{ order_item_id, rating, body }] }`" }
+
+  /parts/products/{productId}/reports:
+    parameters: [{ name: productId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Report a live product to CRAL (PT5)
+      description: >
+        Signed in. The seller never learns who reported. One open report per
+        customer per product (409 `already_reported`); 5 an hour per
+        customer.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, enum: [counterfeit, wrong_category, prohibited, misleading, other] }
+                details: { type: string, nullable: true, maxLength: 1000 }
+      responses:
+        "201":
+          description: Filed
+          content:
+            application/json:
+              schema: { type: object, properties: { id: { type: string }, status: { type: string, enum: [open] }, created_at: { type: string } } }
+        "404": { description: "`product_not_found` (not live)" }
+        "409": { description: "`already_reported`" }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    CheckoutInput:
+      type: object
+      required: [lines]
+      properties:
+        lines:
+          type: array
+          items: { type: object, required: [product_id, qty], properties: { product_id: { type: string }, qty: { type: integer, minimum: 1, maximum: 20 } } }
+        shops:
+          type: array
+          description: Per shop, `delivery` or `pickup` (the default).
+          items: { type: object, properties: { outlet_id: { type: string }, fulfilment: { type: string, enum: [delivery, pickup] } } }
+        delivery:
+          type: object
+          nullable: true
+          description: Needed when any shop delivers. The shop's fee is its in-county fee when the county matches, else its elsewhere fee.
+          properties: { address: { type: string }, county: { type: string } }
+    Money:
+      type: object
+      properties:
+        amount: { type: integer, description: Cents }
+        currency: { type: string, enum: [KES] }
+    ProductSummary:
+      type: object
+      properties:
+        id: { type: string }
+        title: { type: string }
+        brand: { type: string, nullable: true }
+        condition: { type: string }
+        price: { $ref: "#/components/schemas/Money" }
+        primary_photo_url: { type: string, nullable: true, description: Relative to the API. }
+        available: { type: integer }
+        sample: { type: boolean, description: "A sample shop's product (merchants.is_sample): shown with a Sample listing tag, never sold (checkout problem `sample_listing`)." }
+        category: { type: object, nullable: true, properties: { name: { type: string }, slug: { type: string } } }
+        universal_fit: { type: boolean }
+        fits_summary: { type: string, nullable: true, example: "Toyota Fielder 2007-2012 +2 more" }
+        shop: { type: object, nullable: true, properties: { name: { type: string }, county: { type: string } } }
+        rating: { type: object, nullable: true, description: "PT10: from visible reviews; null when none", properties: { average: { type: number }, count: { type: integer } } }
+    Product:
+      type: object
+      description: The seller's claims (condition, fitment) are shown as claims. Never the seller's phone, email or the commission.
+      properties:
+        id: { type: string }
+        title: { type: string }
+        brand: { type: string, nullable: true }
+        description: { type: string }
+        condition: { type: string }
+        price: { $ref: "#/components/schemas/Money" }
+        sku: { type: string, nullable: true }
+        oem_numbers: { type: array, items: { type: string } }
+        universal_fit: { type: boolean }
+        fitments:
+          type: array
+          items:
+            type: object
+            properties:
+              make_id: { type: string }
+              make: { type: string }
+              model_id: { type: string }
+              model: { type: string }
+              year_from: { type: integer }
+              year_to: { type: integer }
+              engine: { type: string, nullable: true }
+        category: { type: object, nullable: true, properties: { name: { type: string }, slug: { type: string }, parent_name: { type: string, nullable: true } } }
+        photos: { type: array, items: { type: object, properties: { id: { type: string }, url: { type: string } } } }
+        available: { type: integer }
+        sample: { type: boolean, description: "A sample shop's product (merchants.is_sample): shown with a Sample listing tag, never sold (checkout problem `sample_listing`)." }
+        max_per_order: { type: integer, description: The most one checkout can take (stock, capped at 20). }
+        shop:
+          type: object
+          properties:
+            id: { type: string }
+            name: { type: string }
+            county: { type: string }
+            visited_on: { type: string, nullable: true, description: From CRAL's recorded visit only. }
+            delivery_in_county: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+            delivery_elsewhere: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+        live_at: { type: string, nullable: true }

@@ -1,0 +1,273 @@
+openapi: 3.0.3
+info:
+  title: Cruz Ride Auto - Ops parts moderation
+  version: "1.0.0"
+  description: >
+    Phase 5 PT5 (`docs/decisions/parts.md`, "Moderation, reports and
+    prohibited parts"). `admin_reviewer` with the `parts` queue;
+    `admin_super` bypasses both.
+
+    **The review queue** holds a seller's first 20 products (`pending`, then
+    `review` once someone works it). Checklist-first on the shared engine
+    (`platform_settings` `parts_review.checklist`): every item answered
+    before any decision, no flags to approve, the account approved, the
+    seller's parts not paused, a photo. Approving a product the first time
+    adds one to `merchants.parts_approved_products`; from 20 the seller's
+    products go live on submit without this queue.
+
+    **Takedown** (`removed`) is final: the seller can't edit or relist it.
+    It closes every open report on the product.
+
+    **Pausing a seller's parts** pauses every live product (marked
+    `ops_paused`) and stops the seller submitting or resuming until Ops
+    lifts it; lifting puts exactly those products back on sale.
+
+    The case shows the commission at today's parts rate (Ops only). Every
+    write is audited in its own transaction and tells the seller why.
+    Decisions, takedowns, report resolutions and pauses need an
+    `Idempotency-Key`.
+servers:
+  - url: https://api.cral.co.ke/v1
+security: [{ bearerAuth: [] }]
+
+paths:
+  /admin/parts/products:
+    get:
+      summary: The product queue, oldest submission first
+      parameters:
+        - { name: filter, in: query, schema: { type: string, enum: [open, changes_sent, live, rejected, removed, all], default: open } }
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 25 } }
+      responses:
+        "200":
+          description: A page of products, with the total for the filter
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        title: { type: string }
+                        category: { type: string }
+                        condition: { type: string }
+                        price: { $ref: "#/components/schemas/Money" }
+                        status: { type: string }
+                        merchant_id: { type: string }
+                        merchant_name: { type: string }
+                        merchant_approved_products: { type: integer }
+                        assignee_name: { type: string, nullable: true }
+                        open_reports: { type: integer }
+                        submitted_at: { type: string, nullable: true }
+                  next_cursor: { type: string, nullable: true }
+                  has_more: { type: boolean }
+                  total: { type: integer }
+
+  /admin/parts/products/{productId}:
+    parameters: [{ name: productId, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: The case - product, photos, fitment, shop, seller, checklist, commission
+      responses:
+        "200": { description: The case }
+        "404": { description: "`review_case_not_found` (drafts have none)" }
+
+  /admin/parts/products/{productId}/photos/{photoId}:
+    parameters:
+      - { name: productId, in: path, required: true, schema: { type: string } }
+      - { name: photoId, in: path, required: true, schema: { type: string } }
+    get:
+      summary: A photo's bytes
+      responses:
+        "200": { description: The image }
+
+  /admin/parts/products/{productId}/assign:
+    parameters: [{ name: productId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Assign the case to me
+      responses:
+        "200": { description: The case }
+        "409": { description: "`product_not_in_review`" }
+
+  /admin/parts/products/{productId}/checklist:
+    parameters: [{ name: productId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Answer one checklist item (claims an unassigned case)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [item_id, result]
+              properties:
+                item_id: { type: string }
+                result: { type: string, enum: [pending, pass, flag] }
+                note: { type: string, nullable: true }
+      responses:
+        "200": { description: The case }
+
+  /admin/parts/products/{productId}/decision:
+    parameters: [{ name: productId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Approve, request changes or reject
+      parameters: [{ name: Idempotency-Key, in: header, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [approve, request_changes, reject] }
+                note: { type: string, description: Required unless approving; the seller reads it. }
+      responses:
+        "200": { description: The case }
+        "409": { description: "`product_not_in_review`" }
+        "422": { description: "`checklist_incomplete`, `checklist_flagged`, `merchant_not_approved`, `parts_paused`, `photos_required`, `reason_required`" }
+
+  /admin/parts/products/{productId}/take-down:
+    parameters: [{ name: productId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Take the product down for good
+      parameters: [{ name: Idempotency-Key, in: header, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [note], properties: { note: { type: string } } }
+      responses:
+        "200": { description: The case, now `removed` }
+        "409": { description: "`product_not_removable`" }
+
+  /admin/parts/reports:
+    get:
+      summary: Customer reports, oldest first
+      parameters:
+        - { name: filter, in: query, schema: { type: string, enum: [open, handled, all], default: open } }
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 25 } }
+      responses:
+        "200": { description: A page of reports with each product and seller }
+
+  /admin/parts/reports/{reportId}/resolve:
+    parameters: [{ name: reportId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Dismiss the report, or take the product down
+      parameters: [{ name: Idempotency-Key, in: header, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [dismiss, take_down] }
+                note: { type: string, description: Required to take down. }
+      responses:
+        "200": { description: The report }
+        "409": { description: "`report_already_handled`" }
+
+  /admin/merchants/{merchantId}/parts-pause:
+    parameters: [{ name: merchantId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Pause this seller's parts
+      parameters: [{ name: Idempotency-Key, in: header, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [note], properties: { note: { type: string } } }
+      responses:
+        "200":
+          description: Paused
+          content:
+            application/json:
+              schema: { type: object, properties: { merchant_id: { type: string }, parts_paused: { type: boolean }, products_paused: { type: integer } } }
+        "409": { description: "`parts_already_paused`" }
+
+  /admin/merchants/{merchantId}/parts-resume:
+    parameters: [{ name: merchantId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Lift the pause on this seller's parts
+      parameters: [{ name: Idempotency-Key, in: header, required: true, schema: { type: string } }]
+      responses:
+        "200":
+          description: Lifted
+          content:
+            application/json:
+              schema: { type: object, properties: { merchant_id: { type: string }, parts_paused: { type: boolean }, products_resumed: { type: integer } } }
+        "409": { description: "`parts_not_paused`" }
+
+  /admin/parts-orders:
+    get:
+      summary: Parts store orders, problems first (PT8); admin_support or admin_finance
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [problem, paid, in_progress, ready, completed, refunded, all], default: problem } }
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 25 } }
+      responses:
+        "200": { description: "A page of orders with items, the commission, and `waiting_for_shop`" }
+
+  /admin/parts-orders/{orderId}:
+    parameters: [{ name: orderId, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: One parts store order (PT8)
+      responses:
+        "200": { description: The order }
+        "404": { description: "`order_not_found`" }
+
+  /admin/parts-orders/{orderId}/resolve:
+    parameters: [{ name: orderId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Settle a problem (PT8) - refund the chosen items, release the rest
+      parameters: [{ name: Idempotency-Key, in: header, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [note]
+              properties:
+                refund_item_ids: { type: array, items: { type: string } }
+                note: { type: string, description: Both sides read it. }
+      responses:
+        "200": { description: "The order, `completed` or `refunded`" }
+        "409": { description: "`order_not_in_problem`" }
+
+  /admin/parts/reviews:
+    get:
+      summary: Parts reviews, newest first (PT10)
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [visible, removed], default: visible } }
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 25 } }
+      responses:
+        "200": { description: A page of reviews with each product }
+
+  /admin/parts/reviews/{reviewId}/remove:
+    parameters: [{ name: reviewId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Remove an abusive review, with a note (PT10)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [note], properties: { note: { type: string } } } } }
+      responses:
+        "200": { description: Removed }
+        "409": { description: "`review_not_visible`" }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    Money:
+      type: object
+      properties:
+        amount: { type: integer }
+        currency: { type: string, enum: [KES] }

@@ -351,7 +351,8 @@ export async function cutPayoutRun(
       order_id: o.id,
       booking_ref: o.ref,
       hirer_name: hirerName.get(o.user_id) ?? "Customer",
-      vehicle_registration: plate.get(o.car_id) ?? "NO PLATE",
+      // A parts store order has no car (Phase 5 PT8): the line says so.
+      vehicle_registration: plate.get(o.car_id) ?? ((o as { checkout_id?: string | null }).checkout_id ? "PARTS ORDER" : "NO PLATE"),
       pickup_at: o.paid_at ?? o.created_at,
       dropoff_at: o.completed_at ?? o.updated_at,
       gross_amount: o.gross_amount,

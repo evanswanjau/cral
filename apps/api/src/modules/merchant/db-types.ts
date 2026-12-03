@@ -35,12 +35,20 @@ export interface MerchantRow {
   onboarding_submitted: boolean;
   /** Set only once an admin approves the account — nothing does that yet in Phase 1 (no admin portal). */
   approved_at: Date | null;
+  /** A demo merchant from a `--sample` seed run: its listings show tagged and can't be booked or bought (20261209090000). */
+  is_sample: boolean;
   /** Someone with no car who only lists drivers - waives onboarding's "at least one vehicle" (20261018090000). */
   drivers_only: boolean;
   /** Someone with no vehicle who offers garage services only - waives the same rule (20261120090000). */
   garage_only: boolean;
   /** Someone with no vehicle who only sells cars - waives the same rule (20261124090000). */
   sells_only: boolean;
+  /** Parts products Ops has approved (Phase 5 PT4/PT5); from 20 a product goes live on submit (20261202090000). */
+  parts_approved_products: number;
+  /** Ops paused this seller's parts (PT5): no submit or resume while set (20261203090000). */
+  parts_paused_at: Date | null;
+  parts_paused_note: string | null;
+  parts_paused_by: string | null;
   /** Set by an admin's business-level "Request changes"; cleared on approve (20261109090000). */
   review_changes_requested_at: Date | null;
   /** What the merchant was told with that request. */

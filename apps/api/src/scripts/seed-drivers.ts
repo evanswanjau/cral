@@ -1,4 +1,5 @@
 import "../lib/load-env.js";
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,7 +20,7 @@ import {
 } from "./seed-drivers-data.js";
 
 /**
- * `npm run seed:drivers -w apps/api [-- --dry-run | --clear | --server]`
+ * `npm run seed:drivers -w apps/api [-- --dry-run | --clear | --server | --sample]`
  *
  * 40 live, bookable drivers for the 12 `seed:hire` merchants, across their
  * counties: day, hour and trip rates, licences in date, the licence, ID and
@@ -44,6 +45,13 @@ import {
  * Photos are free-licence (see `seed-assets/drivers/CREDITS.md`) and kept
  * in the repo, so the server never fetches from a random host. Like a
  * merchant's own upload, a photo is a picture, not a check (DR2).
+ *
+ * `--sample` (owner's call, 2026-12-03, `docs/decisions/admin-ops.md`
+ * "Sample listings on production") is for production: it needs the
+ * merchants a `seed:hire --sample` run made (`is_sample`), whose drivers
+ * show tagged and can never be booked (`lib/sample-listings.ts`). It may
+ * target any database and checkout, and any SMS adapter: a driver is only
+ * ever texted about a booking, which a sample can't have.
  */
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -58,6 +66,7 @@ const args = new Set(process.argv.slice(2));
 const DRY_RUN = args.has("--dry-run");
 const CLEAR = args.has("--clear");
 const SERVER = args.has("--server");
+const SAMPLE = args.has("--sample");
 
 // eslint-disable-next-line no-console
 const say = (line = ""): void => console.log(line);
@@ -72,13 +81,13 @@ function refuse(reason: string): never {
 }
 
 function assertSafeTarget(): void {
-  const known = new Set(["--dry-run", "--clear", "--server"]);
+  const known = new Set(["--dry-run", "--clear", "--server", "--sample"]);
   for (const a of args) if (!known.has(a)) refuse(`unknown option ${a}.`);
   if (DRY_RUN && CLEAR) refuse("pick one of --dry-run and --clear.");
-  if (process.env.NODE_ENV === "production") refuse("NODE_ENV is production.");
+  if (process.env.NODE_ENV === "production" && !SAMPLE) refuse("NODE_ENV is production. Production takes --sample runs only.");
 
   const sms = process.env.SMS_ADAPTER ?? "console";
-  if (sms !== "console") {
+  if (sms !== "console" && !SAMPLE) {
     refuse(`SMS_ADAPTER is "${sms}". Seeded drivers have phones, so run with SMS_ADAPTER=console.`);
   }
 
@@ -91,7 +100,7 @@ function assertSafeTarget(): void {
     refuse("DATABASE_URL is not a URL.");
   }
   const database = decodeURIComponent(url.pathname.replace(/^\//, ""));
-  if (!ALLOWED_DATABASES.includes(database)) {
+  if (!SAMPLE && !ALLOWED_DATABASES.includes(database)) {
     refuse(`database "${database}" is not one of ${ALLOWED_DATABASES.join(", ")}.`);
   }
   const host = url.hostname.replace(/^\[|\]$/g, "");
@@ -99,7 +108,7 @@ function assertSafeTarget(): void {
     refuse(`database host "${host}" is not local. Pass --server for the dev VPS run.`);
   }
 
-  for (const path of [process.cwd(), __dirname]) {
+  for (const path of SAMPLE ? [] : [process.cwd(), __dirname]) {
     const p = resolve(path).replace(/\\/g, "/");
     if (p === "/srv/cral" || p.startsWith("/srv/cral/")) refuse(`running from the production checkout (${p}).`);
   }
@@ -126,25 +135,38 @@ const licenceExpiry = (n: number): string => dateOnly(new Date(Date.now() + (400
 let storage: StorageAdapter | null = null;
 const getStorage = (): StorageAdapter => (storage ??= createStorageAdapter());
 
-/** Every photo, by gender, checked before any write. */
+/**
+ * Every photo, by gender, checked before any write: enough for one each
+ * and no two the same image, so no two drivers share a face (owner's call
+ * 2026-12-02).
+ */
 function loadPhotos(): Record<SeedGender, { name: string; body: Buffer }[]> {
   const out = {} as Record<SeedGender, { name: string; body: Buffer }[]>;
+  const seen = new Map<string, string>();
   for (const gender of ["female", "male"] as const) {
     const dir = join(PHOTOS_DIR, gender);
     if (!existsSync(dir)) refuse(`missing photo folder ${dir}.`);
     const names = readdirSync(dir).filter((f) => f.endsWith(".jpg")).sort();
-    if (!names.length) refuse(`no .jpg photos in ${dir}.`);
-    out[gender] = names.map((name) => ({ name, body: readFileSync(join(dir, name)) }));
+    const needed = DRIVERS.filter((d) => d.gender === gender).length;
+    if (names.length < needed) refuse(`${dir} has ${names.length} photos; ${needed} ${gender} drivers need one each.`);
+    out[gender] = names.map((name) => {
+      const body = readFileSync(join(dir, name));
+      const hash = createHash("sha256").update(body).digest("hex");
+      const twin = seen.get(hash);
+      if (twin) refuse(`${gender}/${name} is the same image as ${twin}.`);
+      seen.set(hash, `${gender}/${name}`);
+      return { name, body };
+    });
   }
   return out;
 }
 
-/** Driver `n`'s photo: the genders take turns through their own folder. */
+/** Driver `index`'s photo: the `k`th of its gender's folder, never shared. */
 function photoFor(photos: ReturnType<typeof loadPhotos>, index: number) {
   const gender = DRIVERS[index]!.gender;
   const k = DRIVERS.slice(0, index).filter((d) => d.gender === gender).length;
-  const list = photos[gender];
-  return list[k % list.length]!;
+  const photo = photos[gender][k]!;
+  return { ...photo, tag: `${gender}-${photo.name.replace(/\.jpg$/, "")}` };
 }
 
 /** The seed's own drivers: a `SEED-DL-` licence on a `@cral-seed.test` merchant. */
@@ -164,6 +186,7 @@ async function seed(): Promise<void> {
   const photos = loadPhotos();
   const counts = { driversCreated: 0, driversUpdated: 0, photosUploaded: 0, docsUploaded: 0 };
   const uploaded: string[] = [];
+  const staleKeys: string[] = [];
 
   try {
     await db.transaction(async (trx) => {
@@ -171,7 +194,17 @@ async function seed(): Promise<void> {
         .join("users as u", "u.id", "m.user_id")
         .whereIn("u.email", MERCHANTS.map((m) => `${m.key}${SEED_EMAIL_DOMAIN}`))
         .whereNotNull("m.approved_at")
-        .select("m.id", "u.email");
+        .select("m.id", "u.email", "m.is_sample");
+      // A sample run only adds to sample merchants, and a normal run only to
+      // bookable ones: the two never mix on one database.
+      const mismatched = merchantRows.filter((r) => Boolean(r.is_sample) !== SAMPLE);
+      if (mismatched.length) {
+        throw new Error(
+          SAMPLE
+            ? "the seed merchants here are not samples - run seed:hire --sample first; nothing written."
+            : "the seed merchants here are samples - pass --sample; nothing written.",
+        );
+      }
       const merchantIds = new Map(merchantRows.map((r) => [String(r.email).replace(SEED_EMAIL_DOMAIN, ""), r.id as string]));
       const missing = MERCHANTS.filter((m) => !merchantIds.has(m.key)).map((m) => m.key);
       if (missing.length) {
@@ -217,12 +250,17 @@ async function seed(): Promise<void> {
           reviewer_note: null,
         };
 
-        const existing = await trx("drivers").where({ licence_number: licence }).first("id", "photo_id");
+        const photo = photoFor(photos, index);
+        const existing = await trx("drivers").where({ licence_number: licence }).first("id", "photo_id", "photo_storage_key");
         let driverId: string;
         let hasPhoto = false;
         if (existing) {
           driverId = existing.id as string;
-          hasPhoto = existing.photo_id !== null;
+          // Kept only when it is this driver's own file; an older seed's
+          // shared photo (or one without the file tag) is replaced.
+          const key = existing.photo_storage_key as string | null;
+          hasPhoto = existing.photo_id !== null && key !== null && key.includes(`/photo/${photo.tag}-`);
+          if (!hasPhoto && key?.startsWith(KEY_PREFIX)) staleKeys.push(key);
           await trx("drivers").where({ id: driverId }).update(fields);
           counts.driversUpdated++;
         } else {
@@ -270,9 +308,8 @@ async function seed(): Promise<void> {
         // Set the way DR2's `setDriverPhoto` sets one: a fresh `fil_` id
         // in the key and on the row. A photo already there is kept.
         if (!hasPhoto) {
-          const photo = photoFor(photos, index);
           const photoId = generateId("file");
-          const key = `${keyBase}/photo/${photoId}`;
+          const key = `${keyBase}/photo/${photo.tag}-${photoId}`;
           await getStorage().putObject({ key, body: photo.body, contentType: "image/jpeg" });
           uploaded.push(key);
           await trx("drivers")
@@ -295,6 +332,12 @@ async function seed(): Promise<void> {
     // The rows rolled back; take the files this run stored with them.
     for (const key of uploaded) await getStorage().deleteObject(key).catch(() => undefined);
     throw error;
+  }
+  // Replaced photos go after the commit, so no row points at a missing file.
+  for (const key of staleKeys) {
+    await getStorage()
+      .deleteObject(key)
+      .catch((error: Error) => console.error(`  could not delete ${key}: ${error.message}`));
   }
 
   say(`seed:drivers done. Storage: ${storageLine()}.`);

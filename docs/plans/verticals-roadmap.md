@@ -28,7 +28,7 @@ each one look and feel like its own place.
 | 2 | Each service gets its own sub-site, on the website and the merchant portal | Built, in `develop`. Production pending (owner says ship phase 2) | 1 review + 3-5 builds |
 | 3 | Sales agents sign up owners in the field | Built, in `develop`. Production pending (owner says ship phase 3) | 3 |
 | 4 | Garage services: quote first, pay through CRAL | Built, in `develop`. Production pending | 4 |
-| 5 | Spare parts: quoted against your chassis | Built, in `develop`. Production pending | 2 |
+| 5 | Spare parts: a multi-seller parts store (cart, one M-Pesa payment), with dealer quotes as the fallback | Built, in `develop` (PT1-PT10, store 2026-12-01 to 12-02). Production pending | 10 (done) |
 | 6 | Buy and sell cars: verified listings + enquiries | Not started | 4 |
 
 **Why this order.** Phase 0 cuts the cost of every phase after it. Phase 2
@@ -242,19 +242,45 @@ line, including a second quote.
 
 ## Phase 5 - Spare parts
 
-**Client sees:** ask for a part for your exact car; checked dealers quote
-(genuine, OEM or used; delivered or fitted); pay CRAL; the dealer is paid
-once you confirm it's the right part.
+**Client sees:** a parts shop like any online store. Search by part name or
+number, filter by "fits my car", category, condition and price, add parts
+from several checked sellers to one cart, and pay once by M-Pesa. Each
+seller delivers or the customer collects. CRAL holds the money until the
+parts arrive, and a wrong part is refunded. Rare parts: "Can't find it? Ask
+dealers" (the quote flow). Sellers get a products dashboard with stock.
+
+Design: [`parts.md`](../decisions/parts.md) ("The parts store", owner
+decisions 2026-12-01). The 2026-11-19 "no catalog in v1" call is reversed;
+the quote flow stays as the fallback.
 
 | PR | What | Model |
 |----|------|-------|
 | PT1 | Parts outlets, condition + fitted/delivered, delivery address, "right part" confirm, wrong-part dispute. **Built**, in `develop` ([`parts.md`](../decisions/parts.md)) | Opus |
 | PT2 | Parts sub-site made real, request sent to dealers in the county. **Built**, in `develop` ([`parts.md`](../decisions/parts.md)) | Opus |
+| PT3 | Catalogue reference data: `part_categories`, `vehicle_makes` / `vehicle_models`, Ops console screens to manage them, My cars picks make and model (existing cars matched or asked once). Proposes the starting category tree and make list to the owner **before** they land in a migration. **Built** ([`parts.md`](../decisions/parts.md), "Built in PT3") | Opus |
+| PT4 | Merchant products: `parts_products` + photos + fitment + stock and the movement ledger, delivery fees on the parts outlet, take-home preview, the 20-product review rule on submit. Portal "Products": list, detail, create/edit, adjust stock, pause. **Built** ([`parts.md`](../decisions/parts.md), "Built in PT4") | Opus |
+| PT5 | Ops product moderation: `parts_products` review queue (checklist), report-a-listing API, takedown (`removed`), "pause this seller's parts" (new: Ops has no merchant pause today), `used_allowed` enforced. Needs the owner's prohibited-items list. **Built** with a default list for the owner to confirm ([`parts.md`](../decisions/parts.md), "Built in PT5") | Opus |
+| PT6 | Customer shop, browse only: `/parts` results-first search (full text + exact part number), filters incl. "fits my car", cursor-paged; category and product pages; the browser cart; "Can't find it? Ask dealers". No checkout yet (the cart's button says so). **Built** ([`parts.md`](../decisions/parts.md), "Built in PT6") | Opus |
+| PT7 | Checkout and payment: `checkouts` (`chk_`), stock reservation (15 min) + expiry sweep, `payment_requests.checkout_id`, the checkout step in `applySettlement`, `orders.request_id`/`quote_id`/`car_id` made nullable with a shape CHECK (payout lines without a plate), split into one part order per seller with `order_items`, late-money refunds, M-Pesa limit cap, one open checkout per customer. Customer `/checkout` and order pages. **Built** ([`parts.md`](../decisions/parts.md), "Built in PT7") | Opus |
+| PT8 | Fulfilment and problems: dispatch / delivered and ready-for-collection / collected, 3-day no-dispatch cancel, per-item problems, seller accept-or-dispute (48 h), per-item refunds keyed on `order_item_id` (the garage refund index would collide on a shared checkout payment), Ops console shows items and refunds some or all, payout net of refunded items. **Built** ([`parts.md`](../decisions/parts.md), "Built in PT8") | Opus |
+| PT9 | Merchant overview stats, low-stock alerts, bulk CSV (template, validate + preview, create drafts / update price and stock by SKU). **Built** ([`parts.md`](../decisions/parts.md), "Built in PT9") | Opus |
+| PT10 | Reviews: rate an item from a completed order, product and seller averages with real counts, Ops removes abuse. Merchant `/join/parts` and onboarding copy say "list your stock". **Built** ([`parts.md`](../decisions/parts.md), "Built in PT10") | Opus |
 
-Who delivers was answered 2026-11-19 (decision 8 below).
+Order matters: PT3 -> PT4 -> PT5 -> PT6 -> PT7 -> PT8; PT9 and PT10 after
+PT8 in either order. Who delivers was answered 2026-11-19 (decision 8
+below) and refined 2026-12-01: still the seller's own, priced from its
+delivery fees, pickup always free.
 
-**Done when:** one part order runs end to end on dev, including a wrong-part
-dispute reaching Ops.
+**Owner inputs needed:** the starting category tree and make/model list
+(PT3), the prohibited-items list (PT5), a parts canvas if one exists
+(PT6; otherwise screens are built from `tokens.ts`, flagged). Settled
+2026-12-01: a delivering seller sees the customer's phone on delivery
+orders while they are open (PT8).
+
+**Done when:** on dev, a cart with parts from two sellers is paid with one
+STK push, both orders are fulfilled (one delivered, one collected), one
+item is reported as a wrong part and refunded, and the payout run pays each
+seller its take-home less the refunded item.
 
 ---
 
@@ -277,7 +303,7 @@ buyer and seller pay each other directly.
 |----|------|-------|
 | CS1 | Sale listings, merchant side (`sal_`, `S-YYMMDD-NNN` ref), "Cars for sale" in onboarding and the portal. **Built**, in `develop` ([`car-sales.md`](../decisions/car-sales.md)) | Opus |
 | CS2 | Ops sale-listing review + report-a-listing (API, contracts, Ops screens; the buyer's button ships with CS3). **Built**, in `develop` ([`car-sales.md`](../decisions/car-sales.md)) | Opus |
-| CS3 | Buy sub-site + enquiries | Opus |
+| CS3 | Buy sub-site + viewing requests, split CS3a-CS3e in [`buy-and-sell-cars.md`](./buy-and-sell-cars.md). **CS3a built** (`seed:sales`: 100 live sale listings + 10 in other states, local only so far); CS3b-CS3e to build | Opus |
 | CS4 | Listing fees and paid boosts by M-Pesa | Opus |
 
 Free listings or a fee was answered 2026-11-19 (decision 9 below).
@@ -432,10 +458,19 @@ Parts reuses GS1-GS3. Only the differences are new work.
 |----|------|------|
 | PT1 | Parts outlets, condition + fitted/delivered on quotes, delivery address on the request, "Right part" confirm, wrong-part dispute to Ops | M |
 | PT2 | `/parts` page made real, broadcast to dealers in the county | S |
+| PT3 | Categories, makes and models (Ops-managed), My cars linked to them | M |
+| PT4 | Merchant products, photos, fitment, stock ledger, delivery fees, "Products" screens | L |
+| PT5 | Ops product queue, reports, takedown, prohibited parts | M |
+| PT6 | Customer shop browse: search, filters, fits-my-car, product page, browser cart | L |
+| PT7 | Checkout: reservation, one STK push, split into per-seller part orders | L |
+| PT8 | Fulfilment, per-item problems, seller accept, per-item refunds, payout net | L |
+| PT9 | Merchant stats, low-stock alerts, bulk CSV | M |
+| PT10 | Reviews, onboarding copy | S |
 
-There is **no stock catalog** in v1. Dealers quote against the chassis on
-request, which is what the canvas promises. A browsable catalog can come
-later as its own owner call.
+The "no stock catalog in v1" call that stood here was **reversed on
+2026-12-01**: the store (PT3-PT10) is the main way to buy a part, and the
+PT1-PT2 quote flow is its fallback. Detail in
+[`parts.md`](../decisions/parts.md).
 
 ## Car sales - updates to `car-sales.md`
 
