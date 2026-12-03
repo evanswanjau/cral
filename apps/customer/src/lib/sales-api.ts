@@ -161,7 +161,18 @@ export interface MySaleViewing {
   lapses_at: string | null;
   created_at: string;
   responded_at: string | null;
+  // CS3d: the after-viewing answers.
+  asked_at: string | null;
+  buyer_answer: BuyerAnswer | null;
+  seller_answer: "sold" | "available" | null;
   seller: { name: string; phone: string | null };
+}
+
+export type BuyerAnswer = "bought" | "deciding" | "not_bought";
+
+/** "Did you buy it?" once the viewing day has passed (CS3d). */
+export function answerMySaleViewing(id: string, answer: BuyerAnswer) {
+  return apiPost<MySaleViewing>(`/me/sale-viewings/${encodeURIComponent(id)}/answer`, { answer });
 }
 
 export interface MySaleViewingPage {

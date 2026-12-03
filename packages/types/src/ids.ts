@@ -109,6 +109,8 @@ export const ID_PREFIXES = {
   saleListingReport: "slr",
   // Phase 6 CS3c: a buyer's request to view a car for sale.
   saleViewing: "svw",
+  // Phase 6 CS3d: a recorded sale of a car for sale (who bought it).
+  saleRecord: "sar",
   // Phase 5 PT3: CRAL-owned reference lists for the parts store - the part
   // categories merchants file products under, and the makes and models
   // that fitment and "fits my car" use.

@@ -22,6 +22,7 @@ export const SALE_STATUS: Record<SaleStatus, { label: string; bg: string; border
   paused: { label: "PAUSED", bg: "#F1F3F6", border: "#CDD2DA", fg: "#5A6373" },
   sold: { label: "SOLD", bg: "#F1F3F6", border: "#CDD2DA", fg: "#5A6373" },
   withdrawn: { label: "WITHDRAWN", bg: "#F1F3F6", border: "#CDD2DA", fg: "#5A6373" },
+  held: { label: "SALE DISPUTED", bg: "#FFF3DB", border: "#F5D9A3", fg: "#8A5200" },
 };
 
 const FILTERS: Array<{ key: SaleQueueFilter; label: string }> = [
@@ -53,6 +54,7 @@ export function Queue(): JSX.Element {
           </p>
         </div>
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+          <Link to="/sales/disputes" style={S.link}>Sales and disputes ›</Link>
           <Link to="/sales/viewings" style={S.link}>Viewing requests ›</Link>
           <Link to="/sales/reports" style={S.link}>Reported listings ›</Link>
         </div>

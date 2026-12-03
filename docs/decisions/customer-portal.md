@@ -94,7 +94,8 @@ portals.
   price on `/buy/:id` (sign in, then day, time of day and a note; the
   SMS phone step in place when needed), and `/viewings` ("My viewings"
   in the account menu) with the seller's number only once confirmed and
-  a cancel. `car-sales.md` "Viewings".
+  a cancel. `car-sales.md` "Viewings". Once a viewing day has passed
+  its card asks "Did you buy it?" (CS3d, `car-sales.md` "Sales").
 - **`/drivers` is a search like `/hire`** (DR1, 2026-11-27,
   `docs/plans/drivers-that-work.md`): "Drivers for hire", one bar
   (County, Rate, dates, or a date and two times for hour or trip, Sort

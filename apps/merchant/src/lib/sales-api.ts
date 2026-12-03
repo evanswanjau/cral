@@ -145,9 +145,16 @@ export function useSubmitSaleListing(id: string) {
 
 export function useSetSaleStatus(id: string) {
   const invalidate = useInvalidate(id);
+  const qc = useQueryClient();
   return useMutation({
-    mutationFn: (to: "paused" | "live" | "sold" | "withdrawn") => apiPost<SaleListing>(`/merchant/sale-listings/${id}/status`, { to }),
-    onSuccess: invalidate,
+    // CS3d: on "sold", `buyer_viewing_id` names who bought it (null = someone else).
+    mutationFn: (to: "paused" | "live" | "sold" | "withdrawn" | { to: "sold"; buyer_viewing_id: string | null }) =>
+      apiPost<SaleListing>(`/merchant/sale-listings/${id}/status`, typeof to === "string" ? { to } : to),
+    onSuccess: () => {
+      invalidate();
+      void qc.invalidateQueries({ queryKey: ["sale-viewings", id] });
+      void qc.invalidateQueries({ queryKey: ["sale-record", id] });
+    },
   });
 }
 
@@ -177,7 +184,42 @@ export interface SaleViewing {
   lapses_at: string | null;
   created_at: string;
   responded_at: string | null;
+  // CS3d: the after-viewing answers.
+  asked_at: string | null;
+  buyer_answer: "bought" | "deciding" | "not_bought" | null;
+  seller_answer: "sold" | "available" | null;
   buyer: { name: string; phone: string | null };
+}
+
+/** The sale recorded on a listing (CS3d). */
+export interface ListingSale {
+  id: string;
+  status: "recorded" | "disputed";
+  source: "seller_marked" | "seller_answered" | "buyer_answered";
+  buyer_name: string | null;
+  disputed_by: "buyer" | "seller" | null;
+  created_at: string;
+}
+
+export function useListingSale(listingId: string | undefined) {
+  return useQuery({
+    queryKey: ["sale-record", listingId],
+    queryFn: () => apiGet<{ sale: ListingSale | null }>(`/merchant/sale-listings/${listingId}/sale`),
+    enabled: !!listingId,
+  });
+}
+
+export function useSellerAnswer(listingId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, answer }: { id: string; answer: "sold" | "available" }) => apiPost<SaleViewing>(`/merchant/sale-viewings/${id}/answer`, { answer }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["sale-viewings", listingId] });
+      void qc.invalidateQueries({ queryKey: ["sale-record", listingId] });
+      void qc.invalidateQueries({ queryKey: ["sale-listing", listingId] });
+      void qc.invalidateQueries({ queryKey: ["sale-listings"] });
+    },
+  });
 }
 
 export const SLOT_LABELS: Record<ViewingSlot, string> = {

@@ -2,6 +2,7 @@ import { Queue, Worker } from "bullmq";
 import { redis } from "../lib/redis.js";
 import { sharedWorkerOptions } from "./queue.js";
 import { sweepSaleViewings } from "../modules/sale-viewings/service.js";
+import { askAfterViewings } from "../modules/sale-records/service.js";
 
 const QUEUE_NAME = "sale-viewing-sweep";
 const JOB_NAME = "sweep-sale-viewings";
@@ -23,6 +24,8 @@ export function startSaleViewingSweepWorker(): Worker {
     QUEUE_NAME,
     async () => {
       await sweepSaleViewings();
+      // CS3d: the day after a viewing, ask both sides who bought it.
+      await askAfterViewings();
     },
     { connection: redis, ...sharedWorkerOptions },
   );

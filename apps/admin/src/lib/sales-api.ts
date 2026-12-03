@@ -3,7 +3,7 @@ import type { ChecklistItem } from "./vehicles-api.js";
 
 /** Sale-listing review and reports - openapi/admin-sales.yaml (Phase 6 CS2). */
 
-export type SaleStatus = "pending" | "review" | "action" | "rejected" | "live" | "paused" | "sold" | "withdrawn";
+export type SaleStatus = "pending" | "review" | "action" | "rejected" | "live" | "paused" | "held" | "sold" | "withdrawn";
 export type SaleQueueFilter = "open" | "changes_sent" | "live" | "rejected" | "closed" | "all";
 export type ReportFilter = "open" | "handled" | "all";
 type Money = { amount: number; currency: "KES" };
@@ -164,3 +164,32 @@ export function fetchSaleViewings(filter: ViewingFilter) {
   const q = filter === "waiting_24h" ? "waiting_over_hours=24" : filter === "all" ? "" : `status=${filter}`;
   return apiGet<AdminSaleViewingPage>(`/admin/sale-viewings?limit=100${q ? `&${q}` : ""}`);
 }
+
+// --- Sales and disputes (CS3d) -------------------------------------------------
+
+export type SaleRecordFilter = "disputed" | "recorded" | "dismissed" | "all";
+
+/** A recorded sale. Phones are present only while it is disputed (Ops calls both). */
+export interface AdminSaleRecord {
+  id: string;
+  status: "recorded" | "disputed" | "dismissed";
+  source: "seller_marked" | "seller_answered" | "buyer_answered";
+  disputed_by: "buyer" | "seller" | null;
+  listing: { id: string; ref: string; title: string; status: SaleStatus; county: string };
+  asking_price: { amount: number; currency: string };
+  seller: { name: string; phone: string | null };
+  buyer: { name: string; phone: string | null } | null;
+  viewing: { id: string; scheduled_at: string | null; buyer_answer: string | null; seller_answer: string | null } | null;
+  created_at: string;
+  disputed_at: string | null;
+  decided_at: string | null;
+  decision_note: string | null;
+}
+
+export const fetchSaleRecords = (status: SaleRecordFilter) =>
+  apiGet<{ data: AdminSaleRecord[]; has_more: boolean; next_cursor: string | null; counts: { disputed: number; recorded: number } }>(
+    `/admin/sale-records?status=${status}&limit=100`,
+  );
+
+export const decideSaleRecord = (id: string, action: "record" | "dismiss", note: string) =>
+  apiPost<AdminSaleRecord>(`/admin/sale-records/${id}/decide`, { action, note });
