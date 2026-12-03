@@ -196,12 +196,18 @@ forbids.
 
 - `merchants.is_sample` (migration `20261209090000`). Only a `--sample`
   seed run sets it; nothing in the product does.
-- `seed:hire --sample`, then `seed:drivers --sample` and
-  `seed:parts --sample`, are the only seed runs allowed on production
+- `seed:hire --sample`, then `seed:drivers --sample`,
+  `seed:parts --sample` and `seed:sales --sample`, are the only seed runs
+  allowed on production
   (`NODE_ENV=production`, any database, `/srv/cral/`). A sample run makes
   no renters, and the merchants get a random password that is never
   printed or kept, so nobody signs in as one. Drivers and parts refuse to
   mix: a sample run needs sample merchants, a normal run needs real ones.
+  `seed:sales --sample` seeds only the 100 live cars for sale (no draft,
+  review or sold ones for the Ops queue), no buyers and no viewing
+  requests, and refuses a seller that exists as a real merchant. A sample
+  car for sale carries `is_sample`, shows the tag, and `POST
+  /sale-listings/:id/viewings` refuses it.
 - Every public car, driver and part carries `sample: true|false`. The
   customer app shows a dark "Sample listing" pill on cards, and in place of
   the request/book/add-to-cart controls a note saying it can't be booked

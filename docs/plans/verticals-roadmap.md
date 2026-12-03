@@ -303,7 +303,7 @@ buyer and seller pay each other directly.
 |----|------|-------|
 | CS1 | Sale listings, merchant side (`sal_`, `S-YYMMDD-NNN` ref), "Cars for sale" in onboarding and the portal. **Built**, in `develop` ([`car-sales.md`](../decisions/car-sales.md)) | Opus |
 | CS2 | Ops sale-listing review + report-a-listing (API, contracts, Ops screens; the buyer's button ships with CS3). **Built**, in `develop` ([`car-sales.md`](../decisions/car-sales.md)) | Opus |
-| CS3 | Buy sub-site + viewing requests, split CS3a-CS3e in [`buy-and-sell-cars.md`](./buy-and-sell-cars.md). **CS3a built** (`seed:sales`: 100 live sale listings + 10 in other states, local only so far); **CS3b built** (`/buy`, `/buy/:id`, home section, menu, sitemap); **CS3c built** (viewing requests, all three portals); **CS3d built** (who bought it, disputes); CS3e to build | Opus |
+| CS3 | Buy sub-site + viewing requests, split CS3a-CS3e in [`buy-and-sell-cars.md`](./buy-and-sell-cars.md). **CS3a built** (`seed:sales`: 100 live sale listings + 10 in other states, local and dev; `--sample` seeds the 100 live ones on production, tagged); **CS3b built** (`/buy`, `/buy/:id`, home section, menu, sitemap); **CS3c built** (viewing requests, all three portals); **CS3d built** (who bought it, disputes); CS3e to build | Opus |
 | CS4 | Listing fees and paid boosts by M-Pesa | Opus |
 
 Free listings or a fee was answered 2026-11-19 (decision 9 below).
