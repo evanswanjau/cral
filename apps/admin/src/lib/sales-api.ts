@@ -129,3 +129,38 @@ export async function saleFileObjectUrl(listingId: string, fileId: string): Prom
 }
 
 export const kes = (m: Money) => `KES ${(m.amount / 100).toLocaleString("en-KE", { maximumFractionDigits: 0 })}`;
+
+// --- Viewing requests (CS3c): Ops reads, never acts ---------------------------
+
+export type ViewingStatus = "requested" | "confirmed" | "declined" | "cancelled" | "lapsed" | "done";
+export type ViewingFilter = "waiting_24h" | ViewingStatus | "all";
+
+/** A viewing request as Ops reads it: names, never a phone. */
+export interface AdminSaleViewing {
+  id: string;
+  status: ViewingStatus;
+  listing: { id: string; ref: string; title: string; county: string };
+  preferred_day: string;
+  preferred_slot: "morning" | "afternoon" | "evening";
+  scheduled_at: string | null;
+  place: string | null;
+  decline_reason: string | null;
+  cancelled_by: "buyer" | "seller" | "system" | null;
+  cancel_reason: string | null;
+  created_at: string;
+  responded_at: string | null;
+  seller: { name: string; phone: null };
+  buyer: { name: string; phone: null };
+}
+
+export interface AdminSaleViewingPage {
+  data: AdminSaleViewing[];
+  has_more: boolean;
+  next_cursor: string | null;
+  counts: { requested: number; waiting_over_24h: number; confirmed: number };
+}
+
+export function fetchSaleViewings(filter: ViewingFilter) {
+  const q = filter === "waiting_24h" ? "waiting_over_hours=24" : filter === "all" ? "" : `status=${filter}`;
+  return apiGet<AdminSaleViewingPage>(`/admin/sale-viewings?limit=100${q ? `&${q}` : ""}`);
+}

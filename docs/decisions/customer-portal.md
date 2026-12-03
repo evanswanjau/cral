@@ -90,6 +90,11 @@ portals.
   the transparent masthead still reads; it is not also a door below.
   "Sell your car" goes to the merchant app's
   `/create-account?offer=selling`, which pre-picks "Cars for sale".
+  **Viewings** (CS3c, 2026-12-03): "Ask to view this car" under the
+  price on `/buy/:id` (sign in, then day, time of day and a note; the
+  SMS phone step in place when needed), and `/viewings` ("My viewings"
+  in the account menu) with the seller's number only once confirmed and
+  a cancel. `car-sales.md` "Viewings".
 - **`/drivers` is a search like `/hire`** (DR1, 2026-11-27,
   `docs/plans/drivers-that-work.md`): "Drivers for hire", one bar
   (County, Rate, dates, or a date and two times for hour or trip, Sort

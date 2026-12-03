@@ -12,6 +12,7 @@ import { Case as OutletCase } from "./pages/outlets/Case.js";
 import { Queue as SalesQueue } from "./pages/sales/Queue.js";
 import { Case as SaleCase } from "./pages/sales/Case.js";
 import { Reports as SaleReports } from "./pages/sales/Reports.js";
+import { Viewings as SaleViewings } from "./pages/sales/Viewings.js";
 import { Queue as PartsQueue } from "./pages/parts/Queue.js";
 import { Case as PartsCase } from "./pages/parts/Case.js";
 import { Reports as PartsReports } from "./pages/parts/Reports.js";
@@ -64,6 +65,7 @@ const router = createBrowserRouter([
           { path: "outlets/:outletId", element: <OutletCase /> },
           { path: "sales", element: <SalesQueue /> },
           { path: "sales/reports", element: <SaleReports /> },
+          { path: "sales/viewings", element: <SaleViewings /> },
           { path: "sales/:listingId", element: <SaleCase /> },
           { path: "parts", element: <PartsQueue /> },
           { path: "parts/reports", element: <PartsReports /> },

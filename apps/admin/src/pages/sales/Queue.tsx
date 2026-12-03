@@ -52,7 +52,10 @@ export function Queue(): JSX.Element {
             are of this car, before it goes live.
           </p>
         </div>
-        <Link to="/sales/reports" style={S.link}>Reported listings ›</Link>
+        <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+          <Link to="/sales/viewings" style={S.link}>Viewing requests ›</Link>
+          <Link to="/sales/reports" style={S.link}>Reported listings ›</Link>
+        </div>
       </div>
 
       <div style={{ display: "flex", gap: 7, marginBottom: 16, flexWrap: "wrap" }}>

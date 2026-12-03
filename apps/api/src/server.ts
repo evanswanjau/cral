@@ -14,6 +14,7 @@ import { scheduleGarageOrderConfirmSweep, startGarageOrderConfirmWorker } from "
 import { schedulePartsCheckoutExpiry, startPartsCheckoutExpiryWorker } from "./jobs/parts-checkout-expiry.js";
 import { schedulePayoutCut, startPayoutCutWorker } from "./jobs/payout-cut.js";
 import { startNotificationDeliveryWorker } from "./jobs/notification-delivery.js";
+import { scheduleSaleViewingSweep, startSaleViewingSweepWorker } from "./jobs/sale-viewing-sweep.js";
 import { startCommsBulkSendWorker } from "./jobs/comms-bulk-send.js";
 import { workersEnabled } from "./jobs/queue.js";
 
@@ -45,6 +46,8 @@ if (process.env.NODE_ENV !== "test" && workersEnabled()) {
   workers.push(startPartsCheckoutExpiryWorker());
   void schedulePayoutCut();
   workers.push(startPayoutCutWorker());
+  void scheduleSaleViewingSweep();
+  workers.push(startSaleViewingSweepWorker());
   workers.push(startNotificationDeliveryWorker());
   workers.push(startCommsBulkSendWorker());
 } else if (process.env.NODE_ENV !== "test") {

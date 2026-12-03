@@ -31,6 +31,7 @@ import { GarageHome } from "./pages/garage/GarageHome.js";
 import { GarageRequestPage } from "./pages/garage/GarageRequestPage.js";
 import { GarageOrderPage } from "./pages/garage/GarageOrderPage.js";
 import { MyParts } from "./pages/parts/MyParts.js";
+import { MyViewings } from "./pages/buy/MyViewings.js";
 import { PartsShop } from "./pages/parts/PartsShop.js";
 import { ProductPage } from "./pages/parts/ProductPage.js";
 import { Cart } from "./pages/parts/Cart.js";
@@ -148,6 +149,8 @@ export const routes: RouteObject[] = [
           { path: "/checkout", element: <Checkout /> },
           { path: "/parts-orders", element: <StoreOrders /> },
           { path: "/parts-orders/:id", element: <StoreOrderPage /> },
+          // Cars for sale (CS3c): the buyer's viewing requests.
+          { path: "/viewings", element: <MyViewings /> },
         ],
       },
     ],

@@ -82,7 +82,7 @@ export interface NavCounts {
   quoteRequestCount?: number;
   /** Paid garage jobs waiting to be started (GS3). */
   garageJobCount?: number;
-  /** Sale listings sent back or turned down (CS1). */
+  /** Sale listings sent back or turned down (CS1), plus viewing requests waiting for an answer (CS3c). */
   saleActionCount?: number;
   /** Products sent back, turned down, or out of stock (PT4). */
   productActionCount?: number;

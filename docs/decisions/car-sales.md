@@ -145,8 +145,14 @@ buyer's report). Console `/sales`, `/sales/:listingId`, `/sales/reports`.
   anything else or a seeded listing has a buyer report. `seed:hire
   --clear` now refuses while seed merchants hold sale listings, since the
   sellers share its email domain.
-- **Not seeded:** viewing requests (CS3c adds their table and should
-  extend this seed), Ops review-check answers on the live listings.
+- **Viewing requests (CS3c):** 15 from 5 seed buyers
+  (`sales.buyer1-5@cral-seed.test`, role customer, no phone) on the first
+  8 live listings by plate: 6 waiting (2 over a day), 4 confirmed, 2
+  declined, 1 cancelled by the buyer, 1 lapsed, 1 done. Each run deletes
+  the seed buyers' requests and writes them again dated from now.
+  `--clear` removes the buyers too, and refuses while one has asked to
+  view a non-seed car.
+- **Not seeded:** Ops review-check answers on the live listings.
 
 ## Buy pages (CS3b, built 2026-12-03)
 
@@ -179,11 +185,55 @@ Public reads in `apps/api/src/modules/sale-listings/public.ts`, contract
   logbook before it went live." and nothing stronger; "Before you buy"
   (NTSA search, bring a mechanic, never pay to hold a car, transfer on
   the NTSA portal). No "no commission" line anywhere (the success fee is
-  CS3e's). Until CS3c the viewing panel says asking to view "opens soon",
-  with no button.
+  CS3e's). The viewing panel is CS3c's "Ask to view this car" (below).
 - "Report this listing" is on the car page; signed out it links to
   sign-in and back.
 - The sitemap lists `/buy` and every public `/buy/:id`.
+
+## Viewings (CS3c, built 2026-12-03)
+
+Table `sale_viewings` (`svw_`), module
+`apps/api/src/modules/sale-viewings/`, sweep
+`jobs/sale-viewing-sweep.ts` (hourly). Contracts: buyer in
+`customer-sales.yaml`, seller in `merchant-sales.yaml`, Ops in
+`admin-sales.yaml`. Screens: customer `components/buy/AskToView.tsx` on
+`/buy/:id` and `pages/buy/MyViewings.tsx` (`/viewings`, account menu "My
+viewings"); merchant `components/sale/SaleViewings.tsx` on `/sales/:id`;
+admin `pages/sales/Viewings.tsx` (`/sales/viewings`).
+
+- **Asking:** signed in with a verified phone (`phone_required` /
+  `phone_verification_required` run the SMS step in place, as a driver
+  request does). A day from today to 30 days ahead (the form offers 14),
+  morning / afternoon / evening, an optional note. Live, non-sample,
+  not the buyer's own listing. Rate bucket `sale_viewing`, 5 an hour.
+- **One open request per buyer per car** (`requested` or `confirmed`),
+  a partial unique index; a second is 409 `viewing_already_requested`.
+  Several buyers can ask for the same car. Nothing is reserved or paid.
+- **States:** `requested -> confirmed | declined | cancelled | lapsed`,
+  `confirmed -> cancelled | done`. The seller confirms with a date-time
+  and a place (any time up to 30 days ahead) or declines with a reason
+  the buyer reads. The buyer can cancel either open state; the seller can
+  cancel a confirmed one. `lapsed` after 7 days unanswered, `done` once
+  the confirmed day has passed (Nairobi), both by the sweep.
+- **Phones only once confirmed, both ways.** Before that the seller sees
+  the buyer's first name and the buyer sees the seller's first name (or a
+  dealer's trading name); after it, "Jane W." / the buyer's full name and
+  each other's phone. A cancelled or closed request shows no phone
+  again. Ops sees full names and never a phone.
+- **A listing coming down closes its open requests** as `cancelled` by
+  `system`: marked sold (`listing_sold`), withdrawn (`listing_withdrawn`), or paused or taken
+  down by Ops from a report (`listing_taken_down`). Each buyer is told.
+- **Notifications:** the seller's (new request, buyer cancelled) are
+  category `booking`, subject `sale_listing`, so they follow the
+  merchant's "New booking request" preferences. The buyer's are subject
+  `sale_viewing` (CTA "Open my viewings", `/viewings`) and go by email
+  only, except a confirmation, which also goes by SMS
+  (`enqueueRenterNotificationDelivery(ids, { emailOnly })`).
+- **Ops reads, never acts:** `GET /admin/sale-viewings` (sales queue
+  role) with counts (waiting, waiting over 24h, confirmed) and a
+  `waiting_over_hours` filter. The merchant's "Cars for sale" nav count
+  and list rows add the requests waiting for them.
+- Every change writes `audit_log` (`sale_viewing.*`) in its transaction.
 
 ## Rules that carry on
 

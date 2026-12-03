@@ -23,6 +23,7 @@ import { SampleTag } from "../../components/site/SampleTag.js";
 import { ListError } from "../../components/hire/ListStates.js";
 import { SaleGallery } from "../../components/buy/SaleGallery.js";
 import { ReportListing } from "../../components/buy/ReportListing.js";
+import { AskToView } from "../../components/buy/AskToView.js";
 import { BEFORE_YOU_BUY, CHECKED_LINE, SellYourCarButton } from "../../components/buy/buy-copy.js";
 
 /**
@@ -32,8 +33,8 @@ import { BEFORE_YOU_BUY, CHECKED_LINE, SellYourCarButton } from "../../component
  * one), the one sentence about CRAL's check, "Report this listing", and
  * "Before you buy".
  *
- * Asking to view the car is CS3c's: until it ships the panel says so and
- * offers no button that does nothing. There is no seller phone, plate or
+ * "Ask to view this car" (CS3c) sits under the price: `AskToView`. There
+ * is no seller phone, plate or
  * surname here (the API never sends them), and nothing to reserve a car.
  * Not from a canvas; built from tokens.ts.
  */
@@ -194,13 +195,15 @@ export function BuyCar(): JSX.Element {
                   {car.negotiable ? "Asking price, negotiable" : "Asking price, not negotiable"}
                 </div>
 
-                <div style={{ marginTop: 16, padding: 14, borderRadius: 8, background: color.neutral[50], display: "flex", gap: 10 }}>
-                  <Eye size={20} aria-hidden="true" color={color.neutral[600]} style={{ flex: "none", marginTop: 1 }} />
-                  <p style={{ ...body, fontSize: 13.5 }}>
-                    {car.is_sample
-                      ? "This is a sample listing. It shows what CRAL offers and can't be bought."
-                      : "Asking to view this car through CRAL opens soon. The seller confirms a time and place, and only then do you both get each other's number."}
-                  </p>
+                <div style={{ marginTop: 16, padding: 14, borderRadius: 8, background: color.neutral[50] }}>
+                  {car.is_sample ? (
+                    <p style={{ ...body, fontSize: 13.5, display: "flex", gap: 10 }}>
+                      <Eye size={20} aria-hidden="true" color={color.neutral[600]} style={{ flex: "none", marginTop: 1 }} />
+                      This is a sample listing. It shows what CRAL offers and can't be bought.
+                    </p>
+                  ) : (
+                    <AskToView listingId={car.id} sellerName={car.seller.name} />
+                  )}
                 </div>
 
                 <p style={{ ...body, display: "flex", gap: 8, marginTop: 14, fontSize: 13.5 }}>

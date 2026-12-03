@@ -78,6 +78,8 @@ export interface SaleListing extends SaleListingInput {
   live_at: string | null;
   sold_at: string | null;
   created_at: string;
+  /** Viewing requests waiting for an answer (CS3c). */
+  viewings_waiting: number;
 }
 
 /** Every field can change only here; on live/paused only price, negotiable, viewing area and description. */
@@ -87,7 +89,7 @@ export const OPEN_EDITABLE: SaleStatus[] = ["live", "paused"];
 export const fmtKes = (m: Money): string => `KES ${Math.round(m.amount / 100).toLocaleString("en-KE")}`;
 
 export const listSaleListings = () =>
-  apiGet<{ data: SaleListing[]; counts: { all: number; needs_action: number; live: number } }>("/merchant/sale-listings?limit=100");
+  apiGet<{ data: SaleListing[]; counts: { all: number; needs_action: number; live: number; viewings_waiting: number } }>("/merchant/sale-listings?limit=100");
 export const createSaleListing = (input: SaleListingInput) => apiPost<SaleListing>("/merchant/sale-listings", input);
 export const saleFileBlob = (listingId: string, fileId: string) => apiBlob(`/merchant/sale-listings/${listingId}/files/${fileId}`);
 
@@ -152,4 +154,61 @@ export function useSetSaleStatus(id: string) {
 export function useDeleteSaleListing(id: string) {
   const invalidate = useInvalidate();
   return useMutation({ mutationFn: () => apiDelete<void>(`/merchant/sale-listings/${id}`), onSuccess: invalidate });
+}
+
+// --- Viewing requests (CS3c) ------------------------------------------------
+
+export type ViewingSlot = "morning" | "afternoon" | "evening";
+export type ViewingStatus = "requested" | "confirmed" | "declined" | "cancelled" | "lapsed" | "done";
+
+/** A viewing request as the seller sees it. `buyer.phone` is set only while confirmed. */
+export interface SaleViewing {
+  id: string;
+  status: ViewingStatus;
+  listing: { id: string; ref: string; title: string; county: string };
+  preferred_day: string;
+  preferred_slot: ViewingSlot;
+  message: string | null;
+  scheduled_at: string | null;
+  place: string | null;
+  decline_reason: string | null;
+  cancelled_by: "buyer" | "seller" | "system" | null;
+  cancel_reason: string | null;
+  lapses_at: string | null;
+  created_at: string;
+  responded_at: string | null;
+  buyer: { name: string; phone: string | null };
+}
+
+export const SLOT_LABELS: Record<ViewingSlot, string> = {
+  morning: "morning (8am to 12pm)",
+  afternoon: "afternoon (12pm to 4pm)",
+  evening: "evening (4pm to 7pm)",
+};
+
+export function useSaleViewings(listingId: string | undefined) {
+  return useQuery({
+    queryKey: ["sale-viewings", listingId],
+    queryFn: () => apiGet<{ data: SaleViewing[] }>(`/merchant/sale-listings/${listingId}/viewings`),
+    enabled: !!listingId,
+  });
+}
+
+export function useAnswerViewing(listingId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (
+      a:
+        | { id: string; action: "confirm"; scheduled_at: string; place: string }
+        | { id: string; action: "decline"; reason: string }
+        | { id: string; action: "cancel"; reason: string | null },
+    ) => {
+      const { id, action, ...body } = a;
+      return apiPost<SaleViewing>(`/merchant/sale-viewings/${id}/${action}`, body);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["sale-viewings", listingId] });
+      void qc.invalidateQueries({ queryKey: ["sale-listings"] });
+    },
+  });
 }
