@@ -38,6 +38,8 @@ import { Checkout } from "./pages/parts/Checkout.js";
 import { StoreOrderPage, StoreOrders } from "./pages/parts/StoreOrderPage.js";
 import { CarServiceRecord } from "./pages/CarServiceRecord.js";
 import { MyCars } from "./pages/MyCars.js";
+import { BuySearch } from "./pages/buy/BuySearch.js";
+import { BuyCar } from "./pages/buy/BuyCar.js";
 
 /**
  * The customer route table, moved out of App.tsx unchanged (UI1a) so
@@ -70,6 +72,9 @@ export const routes: RouteObject[] = [
     children: [
       { path: "/", element: <Home /> },
       { path: "/browse", element: <LegacyBrowseRedirect /> },
+      // Cars for sale (Phase 6 CS3b): public, live listings only.
+      { path: "/buy", element: <BuySearch /> },
+      { path: "/buy/:id", element: <BuyCar /> },
       // One hire search (PR H4): `/hire` and `?type=cars|trucks|machinery`.
       // The old landing and search addresses redirect, query kept;
       // detail and booking paths below did not move.

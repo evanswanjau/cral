@@ -701,3 +701,34 @@ input::placeholder {
     padding-bottom: calc(16px + env(safe-area-inset-bottom));
   }
 }
+
+/* The car-for-sale page (pages/buy/BuyCar.tsx, CS3b): on a phone the
+   photos, then name and price, then the details; from 960px the price
+   panel sits beside the photos and details. */
+.cral-buy-grid {
+  display: grid;
+  gap: 16px;
+}
+.cral-buy-p {
+  order: 1;
+}
+.cral-buy-d {
+  order: 2;
+}
+@media (min-width: 960px) {
+  .cral-buy-grid {
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+    grid-template-areas: "g p" "d p";
+    grid-template-rows: auto 1fr;
+    gap: 24px;
+  }
+  .cral-buy-g { grid-area: g; }
+  .cral-buy-p { grid-area: p; }
+  .cral-buy-d { grid-area: d; }
+}
+/* Home's "Buy and sell cars" (CS3b): two cars on a phone, four wider. */
+@media (max-width: 640px) {
+  .cral-buy-home-grid > :nth-child(n + 3) {
+    display: none;
+  }
+}
