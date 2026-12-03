@@ -4,6 +4,7 @@ import { ServiceDoors } from "../components/subsite/ServiceDoors.js";
 import { TrustStrip } from "../components/subsite/TrustStrip.js";
 import { Section } from "../components/subsite/Section.js";
 import { HireSearchBox } from "../components/hire/HireSearchBox.js";
+import { BuyHomeSection } from "../components/buy/BuyHomeSection.js";
 
 /**
  * The front door. Since PR H4 (docs/plans/hire-search-first.md, owner's
@@ -13,9 +14,10 @@ import { HireSearchBox } from "../components/hire/HireSearchBox.js";
  * only the trust strip and the other live services as doors. "How CRAL
  * works", "Coming to CRAL" and the earn band were cut.
  *
- * "Buy and sell" goes above the hire search once its pages exist
- * (docs/plans/buy-and-sell-cars.md, CS3b). Until then it is not on this
- * page at all: no door to a page that does not exist.
+ * "Buy and sell cars" sits above the hire search (CS3b, owner's call in
+ * docs/plans/buy-and-sell-cars.md), on the same ink so the transparent
+ * masthead reads over it; the hero's top padding moved to it. It is not
+ * also a door below.
  *
  * Not from a canvas; built from tokens.ts. The doors and the trust points
  * follow the Website canvas's `doors` and `trustCols` (see ServiceDoors.tsx
@@ -33,13 +35,13 @@ const ORG_JSON_LD = {
   address: { "@type": "PostalAddress", addressLocality: "Nairobi", addressCountry: "KE" },
 };
 
-const OTHER_SERVICES = LIVE_SERVICES.filter((s) => !s.menu);
+const OTHER_SERVICES = LIVE_SERVICES.filter((s) => !s.menu && s.key !== "selling");
 
 export function Home(): JSX.Element {
   useSeo({
     title: null,
     description:
-      "Hire a car, a truck or machinery in Kenya from owners CRAL has checked. Also hire a driver, get a car fixed, buy a part or call a tow. Every price is agreed before you pay.",
+      "Buy and sell cars, and hire a car, a truck or machinery in Kenya from owners CRAL has checked. Also hire a driver, get a car fixed, buy a part or call a tow.",
     path: "/",
     jsonLd: ORG_JSON_LD,
   });
@@ -58,7 +60,8 @@ export function Home(): JSX.Element {
           paddingBottom: "clamp(32px,5vw,64px)",
         }}
       >
-        <div style={{ maxWidth: 1040, margin: "0 auto", minWidth: 0 }}>
+        <BuyHomeSection />
+        <div style={{ maxWidth: 1040, margin: "clamp(28px,4vw,44px) auto 0", minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16 }}>
             <span
               aria-hidden="true"

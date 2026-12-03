@@ -148,6 +148,43 @@ buyer's report). Console `/sales`, `/sales/:listingId`, `/sales/reports`.
 - **Not seeded:** viewing requests (CS3c adds their table and should
   extend this seed), Ops review-check answers on the live listings.
 
+## Buy pages (CS3b, built 2026-12-03)
+
+Public reads in `apps/api/src/modules/sale-listings/public.ts`, contract
+`openapi/customer-sales.yaml`; customer pages `pages/buy/BuySearch.tsx`
+(`/buy`) and `pages/buy/BuyCar.tsx` (`/buy/:id`), pieces in
+`components/buy/`.
+
+- **One public gate**, `basePublicSaleQuery`: `live` and the merchant
+  approved, like `baseCatalogQuery`. The list, the detail, the photo
+  route, the facets and the sitemap all read it. A paused, sold or
+  pending listing is a 404.
+- **Allowlisted columns.** Never the registration plate (the buyer gets it
+  from the seller at the viewing and runs the NTSA search then), the
+  logbook, the seller's surname, phone or email, the reviewer's note or
+  reports. The seller is a first name ("private seller") or a company's
+  trading name ("dealer"). `is_sample` carries the sample tag; a sample
+  car's page says it can't be bought.
+- `GET /sale-listings` filters make, county (case-insensitive), body,
+  gearbox, `price_min`/`price_max` (cents), `year_min`; sorts `newest`
+  (`live_at`), `price_asc`, `price_desc`; cursor paged, 20 default.
+  `GET /sale-listings/facets` gives the total, the lowest asking price
+  and counts by make and county. Photos at
+  `/sale-listings/:id/photos/:fileId`, kind `photo` only, publicly cached
+  an hour. The hire catalog's per-IP `catalog` rate bucket.
+- **Price bands** for the filter are fixed in the client
+  (`lib/sales-api.ts#PRICE_BANDS`): under 1M, 1-2M, 2-4M, 4-7M, over 7M.
+  They are not CS3e's fee bands.
+- **Copy:** the car page says "CRAL checked this listing against the
+  logbook before it went live." and nothing stronger; "Before you buy"
+  (NTSA search, bring a mechanic, never pay to hold a car, transfer on
+  the NTSA portal). No "no commission" line anywhere (the success fee is
+  CS3e's). Until CS3c the viewing panel says asking to view "opens soon",
+  with no button.
+- "Report this listing" is on the car page; signed out it links to
+  sign-in and back.
+- The sitemap lists `/buy` and every public `/buy/:id`.
+
 ## Rules that carry on
 
 - No commission percentage on any merchant surface (none applies here).

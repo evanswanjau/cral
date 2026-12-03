@@ -64,6 +64,24 @@ export type Service = LiveService | ComingService;
 
 export const SERVICES: Service[] = [
   {
+    // Phase 6 CS3b: live, and first in the menu (owner, 2026-11-26,
+    // docs/plans/buy-and-sell-cars.md). A plain tab straight to `/buy`.
+    // No "verified" or "no cut of your sale" line: Ops compares the
+    // listing with the logbook by eye, and a success fee comes with CS3e.
+    status: "live",
+    key: "selling",
+    tab: "Buy and sell",
+    label: "Buy and sell cars",
+    note: "Listings CRAL checked against the logbook",
+    kicker: "BUY AND SELL CARS",
+    h1: "Cars for sale",
+    lede: "From owners and dealers on CRAL. Each listing was checked against its logbook before it went live. See the car with a mechanic, and pay the seller directly once you're sure.",
+    icon: Handshake,
+    photo: "/images/services/cars.jpg",
+    href: "/buy",
+    match: ["/buy"],
+  },
+  {
     // PR H4: Cars, Trucks and Machinery are one "Hire" entry, a dropdown
     // in the masthead (`menu`) leading straight to `/hire` results
     // (docs/plans/hire-search-first.md). The old landing paths redirect
@@ -90,7 +108,7 @@ export const SERVICES: Service[] = [
   {
     // Its own top item right after Hire, one click to results (DR1,
     // docs/plans/drivers-that-work.md). The order reads Buy and sell, Hire,
-    // Drivers once "selling" goes live; until then it is not in the menu.
+    // Drivers since CS3b.
     status: "live",
     key: "drivers",
     tab: "Drivers",
@@ -149,16 +167,6 @@ export const SERVICES: Service[] = [
     photo: "/images/services/parts.jpg",
     href: "/parts",
     match: ["/parts", "/my-parts"],
-  },
-  {
-    status: "coming",
-    key: "selling",
-    label: "Buy and sell",
-    kicker: "BUY AND SELL",
-    pill: "NEXT",
-    title: "Nobody should buy a logbook that does not match the car.",
-    sub: "Free listings for individuals and dealers alike, and CRAL reads the logbook against the car before the advert goes live. No deposits held, no cut of your sale.",
-    icon: Handshake,
   },
 ];
 

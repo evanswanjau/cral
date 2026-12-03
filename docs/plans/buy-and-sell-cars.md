@@ -1,7 +1,7 @@
 # Buy and sell cars - the buyer side (design)
 
-Status: **design approved by the owner, 2026-11-26.** CS3a (the seed) is
-built; CS3b-CS3e are not. Build prompt: [`docs/prompts/buy-and-sell-cars.md`](../prompts/buy-and-sell-cars.md). This is roadmap Phase 6, PR
+Status: **design approved by the owner, 2026-11-26.** CS3a (the seed) and
+CS3b (the buy pages) are built; CS3c-CS3e are not. Build prompt: [`docs/prompts/buy-and-sell-cars.md`](../prompts/buy-and-sell-cars.md). This is roadmap Phase 6, PR
 CS3, split into three. Current rules for what already exists are in
 [`docs/decisions/car-sales.md`](../decisions/car-sales.md); that file wins
 on anything about listings and the Ops review.
@@ -201,7 +201,7 @@ home page and the top menu.
 | PR | What | Size |
 |----|------|------|
 | CS3a | Seed script and 100 cars, run locally. **Built** 2026-12-03 (`seed:sales`; viewing requests left to CS3c; see `car-sales.md`) | M |
-| CS3b | Home section, `/buy`, `/buy/:id`, report button, "Sell your car", sitemap and SEO | M |
+| CS3b | Home section, `/buy`, `/buy/:id`, report button, "Sell your car", sitemap and SEO. **Built** 2026-12-03 (no plate on public pages; the viewing panel says "opens soon" until CS3c; see `car-sales.md`) | M |
 | CS3c | Viewing requests: API, buyer screens, merchant screens, Ops list, notifications | L |
 | CS3d | After-viewing questions, sale record, "who bought it?", Ops disputes | M |
 | CS3e | Success fee: price bands in settings, invoice, M-Pesa payment, reminders, the unpaid lock, Ops money view, fee shown on the listing form and in the merchant terms | L |
