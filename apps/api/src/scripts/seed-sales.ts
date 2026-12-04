@@ -1,5 +1,5 @@
 import "../lib/load-env.js";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +8,7 @@ import { db } from "../db/client.js";
 import { generateId } from "../lib/ids.js";
 import { hashPassword } from "../lib/password.js";
 import { writeAuditEntry } from "../lib/audit.js";
+import { nairobiDayKey } from "../lib/dates.js";
 import { createStorageAdapter, type StorageAdapter } from "../adapters/storage/index.js";
 import { SEED_EMAIL_DOMAIN } from "./seed-hire-fleet.js";
 import { fixturePdf } from "./seed-fixture-pdf.js";
@@ -27,7 +28,7 @@ import {
 } from "./seed-sales-data.js";
 
 /**
- * `npm run seed:sales -w apps/api [-- --dry-run | --clear | --server]`
+ * `npm run seed:sales -w apps/api [-- --dry-run | --clear | --server | --sample]`
  *
  * Cars for sale for local dev (PR CS3a of `docs/plans/buy-and-sell-cars.md`):
  * 100 live sale listings and 10 in other states (3 draft, 3 waiting for
@@ -43,8 +44,13 @@ import {
  * pool has 4 to 7 photos per model, so listings of the same model share
  * photos (each starts from a different one); there is no set of photos of
  * its own per listing, as `seed:hire` has. Each listing has a placeholder
- * logbook PDF that reads "not a real document". Viewing requests are not
- * seeded: their table arrives with CS3c.
+ * logbook PDF that reads "not a real document".
+ *
+ * Viewing requests (CS3c): 15 from 5 seed buyers
+ * (`sales.buyer<N>@cral-seed.test`, no phone) on the first 8 live listings,
+ * in every state: 6 waiting (2 of them over a day), 4 confirmed, 2
+ * declined, 1 cancelled by the buyer, 1 lapsed, 1 done. Each run replaces
+ * the seed buyers' requests, so the dates stay relative to today.
  *
  * Safety, enforced before anything is read or written:
  * - refuses `NODE_ENV=production`, any database but `cral_dev`/`cral_test`,
@@ -57,6 +63,17 @@ import {
  * - re-runnable: users upsert by email, listings by plate, files by a fixed
  *   key; `--clear` removes exactly the sellers and listings this made, and
  *   refuses while a seller holds anything else or a listing has a report.
+ *
+ * `--sample` (owner's call, 2026-12-03, `docs/decisions/admin-ops.md`
+ * "Sample listings on production") is the one run allowed on production:
+ * only the 100 live listings (no draft, review, changes-asked or sold
+ * ones, so the Ops queue gets nothing fake), no seed buyers and no viewing
+ * requests. The sellers get `is_sample` and a random password that is
+ * never printed or kept, so every car shows tagged and the API refuses a
+ * viewing request on it. It skips the database allowlist, the `/srv/cral`
+ * checkout check and the SMS adapter check (nothing here sends a message).
+ * A sample run refuses sellers that already exist as real ones, and the
+ * other way round.
  */
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -76,6 +93,7 @@ const args = new Set(process.argv.slice(2));
 const DRY_RUN = args.has("--dry-run");
 const CLEAR = args.has("--clear");
 const SERVER = args.has("--server");
+const SAMPLE = args.has("--sample");
 
 // eslint-disable-next-line no-console
 const say = (line = ""): void => console.log(line);
@@ -90,13 +108,13 @@ function refuse(reason: string): never {
 }
 
 function assertSafeTarget(): void {
-  const known = new Set(["--dry-run", "--clear", "--server"]);
+  const known = new Set(["--dry-run", "--clear", "--server", "--sample"]);
   for (const a of args) if (!known.has(a)) refuse(`unknown option ${a}.`);
   if (DRY_RUN && CLEAR) refuse("pick one of --dry-run and --clear.");
-  if (process.env.NODE_ENV === "production") refuse("NODE_ENV is production.");
+  if (process.env.NODE_ENV === "production" && !SAMPLE) refuse("NODE_ENV is production. Production takes --sample runs only.");
 
   const sms = process.env.SMS_ADAPTER ?? "console";
-  if (sms !== "console") refuse(`SMS_ADAPTER is "${sms}". Run with SMS_ADAPTER=console.`);
+  if (!SAMPLE && sms !== "console") refuse(`SMS_ADAPTER is "${sms}". Run with SMS_ADAPTER=console.`);
 
   const raw = process.env.DATABASE_URL;
   if (!raw) refuse("DATABASE_URL is not set.");
@@ -107,20 +125,20 @@ function assertSafeTarget(): void {
     refuse("DATABASE_URL is not a URL.");
   }
   const database = decodeURIComponent(url.pathname.replace(/^\//, ""));
-  if (!ALLOWED_DATABASES.includes(database)) {
+  if (!SAMPLE && !ALLOWED_DATABASES.includes(database)) {
     refuse(`database "${database}" is not one of ${ALLOWED_DATABASES.join(", ")}.`);
   }
   const host = url.hostname.replace(/^\[|\]$/g, "");
-  if (!LOCAL_HOSTS.includes(host) && !SERVER) {
+  if (!SAMPLE && !LOCAL_HOSTS.includes(host) && !SERVER) {
     refuse(`database host "${host}" is not local. Pass --server for the dev VPS run.`);
   }
 
-  for (const path of [process.cwd(), __dirname]) {
+  for (const path of SAMPLE ? [] : [process.cwd(), __dirname]) {
     const p = resolve(path).replace(/\\/g, "/");
     if (p === "/srv/cral" || p.startsWith("/srv/cral/")) refuse(`running from the production checkout (${p}).`);
   }
 
-  if (SERVER && !DRY_RUN && !CLEAR && !process.env.SEED_HIRE_PASSWORD) {
+  if (SERVER && !SAMPLE && !DRY_RUN && !CLEAR && !process.env.SEED_HIRE_PASSWORD) {
     refuse("set SEED_HIRE_PASSWORD for a --server run, so the dev accounts don't share a password from the repo.");
   }
 }
@@ -277,7 +295,8 @@ export function buildListings(): SaleSpec[] {
     refuse(`MODEL_MIX gives ${models.length} and SLOTS ${places.length} live listings; both must be ${LIVE_COUNT}.`);
   }
   const out = models.map((model, i) => buildSpec(i, model, places[i]![0], places[i]![1], "live", {}));
-  EXTRAS.forEach((e, i) => out.push(buildSpec(LIVE_COUNT + i, e.model, e.seller, e.county, e.status, e)));
+  // A sample run seeds only live cars: a fake draft or review would land in the Ops queue.
+  if (!SAMPLE) EXTRAS.forEach((e, i) => out.push(buildSpec(LIVE_COUNT + i, e.model, e.seller, e.county, e.status, e)));
   return out;
 }
 
@@ -333,10 +352,46 @@ const plateSlug = (plate: string): string => plate.toLowerCase().replace(/\s+/g,
 const daysAgo = (n: number): Date => new Date(Date.now() - n * DAY_MS);
 const seq = (i: number, width = 3): string => String(i + 1).padStart(width, "0");
 
+/** Seed buyers for viewing requests. No phone: a seeded request skips the phone check the API makes. */
+const BUYERS = [
+  { key: "buyer1", fullName: "Achieng Otieno" },
+  { key: "buyer2", fullName: "Brian Kiprotich" },
+  { key: "buyer3", fullName: "Mercy Njeri" },
+  { key: "buyer4", fullName: "Hassan Abdi" },
+  { key: "buyer5", fullName: "Faith Mwende" },
+] as const;
+
+type ViewingState = "requested" | "confirmed" | "declined" | "cancelled" | "lapsed" | "done";
+/** [buyer index, live listing index, state, created hours ago, day offset of the preferred day]. */
+const VIEWINGS: [number, number, ViewingState, number, number][] = [
+  [0, 0, "requested", 3, 1],
+  [1, 0, "requested", 30, 2],
+  [2, 1, "requested", 5, 0],
+  [3, 2, "requested", 40, 3],
+  [4, 3, "requested", 1, 4],
+  [0, 4, "requested", 8, 2],
+  [1, 1, "confirmed", 26, 1],
+  [2, 2, "confirmed", 50, 2],
+  [3, 5, "confirmed", 20, 3],
+  [4, 6, "confirmed", 12, 1],
+  [0, 7, "declined", 72, 2],
+  [3, 0, "declined", 60, 1],
+  [4, 4, "cancelled", 48, 2],
+  [2, 6, "lapsed", 9 * 24, -2],
+  [1, 3, "done", 5 * 24, -3],
+];
+const VIEWING_MESSAGES = [
+  "Can I bring my mechanic along?",
+  "Is the price open to discussion?",
+  "I can come after work if that suits you.",
+  null,
+  "Has the car had its service recently?",
+];
+
 /** Upsert a seed user by email. Never a phone number, never a verified phone. */
 async function ensureUser(
   trx: Knex.Transaction,
-  input: { email: string; fullName: string; passwordHash: string },
+  input: { email: string; fullName: string; passwordHash: string; role?: "merchant" | "customer" },
 ): Promise<{ id: string; created: boolean }> {
   const existing = await trx("users").where({ email: input.email }).first("id");
   const fields = {
@@ -346,7 +401,7 @@ async function ensureUser(
     two_factor_enabled: false,
     two_factor_phone: null,
     email_verified: true,
-    roles: ["merchant"],
+    roles: [input.role ?? "merchant"],
     status: "active",
     terms_accepted_version: "2026-06-01",
     terms_accepted_at: daysAgo(90),
@@ -440,9 +495,10 @@ async function seed(): Promise<void> {
   const { nextSaleRef } = await import("../modules/sale-listings/service.js");
   const specs = buildListings();
   const pools = loadPools();
-  const password = process.env.SEED_HIRE_PASSWORD ?? "CralSeed2026!";
+  // A sample seller's password is random and never printed: nobody signs in as one.
+  const password = SAMPLE ? randomBytes(24).toString("base64url") : (process.env.SEED_HIRE_PASSWORD ?? "CralSeed2026!");
   const passwordHash = await hashPassword(password);
-  const counts = { usersCreated: 0, listingsCreated: 0, listingsUpdated: 0, filesUploaded: 0, filesRemoved: 0, docsUploaded: 0 };
+  const counts = { viewings: 0, usersCreated: 0, listingsCreated: 0, listingsUpdated: 0, filesUploaded: 0, filesRemoved: 0, docsUploaded: 0 };
   const uploaded: string[] = [];
   const staleKeys: string[] = [];
 
@@ -489,9 +545,16 @@ async function seed(): Promise<void> {
           merchant_terms_accepted_at: daysAgo(90),
           sms_opt_out: true,
           sells_only: true,
+          is_sample: SAMPLE,
         };
-        const existing = await trx("merchants").where({ user_id: user.id }).first("id", "approved_at");
+        const existing = await trx("merchants").where({ user_id: user.id }).first("id", "approved_at", "is_sample");
         let merchantId: string;
+        if (existing && Boolean(existing.is_sample) !== SAMPLE) {
+          throw new Error(
+            `seller ${emailFor(s.key)} is ${existing.is_sample ? "a sample" : "a real"} merchant; ` +
+              `${SAMPLE ? "a --sample run" : "a run without --sample"} never mixes the two. Nothing written.`,
+          );
+        }
         if (existing) {
           merchantId = existing.id as string;
           await trx("merchants")
@@ -609,6 +672,8 @@ async function seed(): Promise<void> {
         }
       }
 
+      if (!SAMPLE) counts.viewings = await seedViewings(trx, passwordHash);
+
       await writeAuditEntry(trx, {
         actorId: null,
         actorType: "system",
@@ -638,9 +703,71 @@ async function seed(): Promise<void> {
   );
   await printDatabaseCounts();
   say();
+  if (SAMPLE) {
+    say("Sample sellers (is_sample; random password, not kept - nobody signs in as them). No buyers or viewing requests made.");
+    return;
+  }
   say(`Sellers (password ${process.env.SEED_HIRE_PASSWORD ? "from SEED_HIRE_PASSWORD" : "CralSeed2026!"}):`);
   for (const s of SELLERS) say(`  ${emailFor(s.key)}${s.companyName ? `  (${s.companyName})` : ""}`);
-  say("Viewing requests: not seeded; their table arrives with CS3c.");
+  say(`Buyers (same password), ${counts.viewings} viewing requests:`);
+  for (const b of BUYERS) say(`  ${emailFor(b.key)}  (${b.fullName})`);
+}
+
+/**
+ * Replace the seed buyers' viewing requests with the VIEWINGS set, dated
+ * from now. Only seed buyers on seed listings; nobody else's rows.
+ */
+async function seedViewings(trx: Knex.Transaction, passwordHash: string): Promise<number> {
+  const buyerIds: string[] = [];
+  for (const b of BUYERS) {
+    buyerIds.push((await ensureUser(trx, { email: emailFor(b.key), fullName: b.fullName, passwordHash, role: "customer" })).id);
+  }
+  const live = (await trx("sale_listings as l")
+    .join("merchants as m", "m.id", "l.merchant_id")
+    .join("users as u", "u.id", "m.user_id")
+    .whereRaw("l.registration ~ ?", [SEED_SALES_PLATE_SQL_PATTERN])
+    .whereIn(
+      "u.email",
+      SELLERS.map((s) => emailFor(s.key)),
+    )
+    .where("l.status", "live")
+    .orderBy("l.registration")
+    .limit(8)
+    .select("l.id", "l.merchant_id", "l.viewing_area")) as { id: string; merchant_id: string; viewing_area: string }[];
+  await trx("sale_viewings").whereIn("buyer_user_id", buyerIds).delete();
+  if (live.length < 8) return 0;
+
+  const now = Date.now();
+  const slots = ["morning", "afternoon", "evening"] as const;
+  for (const [i, [b, l, state, hoursAgo, dayOffset]] of VIEWINGS.entries()) {
+    const listing = live[l]!;
+    const created = new Date(now - hoursAgo * HOUR_MS);
+    const preferred = new Date(now + dayOffset * DAY_MS);
+    const slot = slots[i % 3]!;
+    // The confirmed hour follows the slot: 10:00, 14:00 or 17:00 Nairobi (UTC+3).
+    const at = new Date(`${nairobiDayKey(preferred)}T${slot === "morning" ? "07" : slot === "afternoon" ? "11" : "14"}:00:00.000Z`);
+    const answered = new Date(created.getTime() + 2 * HOUR_MS);
+    await trx("sale_viewings").insert({
+      id: generateId("saleViewing"),
+      sale_listing_id: listing.id,
+      merchant_id: listing.merchant_id,
+      buyer_user_id: buyerIds[b]!,
+      status: state,
+      preferred_day: nairobiDayKey(preferred),
+      preferred_slot: slot,
+      message: VIEWING_MESSAGES[i % VIEWING_MESSAGES.length],
+      scheduled_at: state === "confirmed" || state === "done" ? at : null,
+      place: state === "confirmed" || state === "done" ? `${listing.viewing_area}, by the main gate` : null,
+      decline_reason: state === "declined" ? "Another buyer is ahead of you; I will call if it falls through." : null,
+      cancelled_by: state === "cancelled" ? "buyer" : null,
+      cancel_reason: state === "cancelled" ? "Bought another car" : null,
+      responded_at: ["confirmed", "declined", "done"].includes(state) ? answered : null,
+      closed_at: ["declined", "cancelled", "lapsed", "done"].includes(state) ? answered : null,
+      created_at: created,
+      updated_at: answered.getTime() < now ? answered : created,
+    });
+  }
+  return VIEWINGS.length;
 }
 
 const BANDS: [string, number, number][] = [
@@ -717,7 +844,11 @@ function printPlan(): void {
   const url = new URL(process.env.DATABASE_URL!);
   say("seed:sales --dry-run: nothing written.");
   say(`Database: ${url.pathname.slice(1)} on ${url.hostname}`);
-  say(`Would seed ${SELLERS.length} sellers and ${specs.length} listings (${salePlate(0)} to ${salePlate(specs.length - 1)}).`);
+  say(
+    SAMPLE
+      ? `Would seed ${SELLERS.length} SAMPLE sellers and ${specs.length} SAMPLE listings, live only (tagged, never viewable), no buyers (${salePlate(0)} to ${salePlate(specs.length - 1)}).`
+      : `Would seed ${SELLERS.length} sellers and ${specs.length} listings (${salePlate(0)} to ${salePlate(specs.length - 1)}).`,
+  );
   say(`By state:     ${tally(specs, (s) => s.status)}`);
   say(`Live, county: ${tally(live, (s) => s.county)}`);
   say(`Live, price:  ${BANDS.map(([label, lo, hi]) => `${label} ${live.filter((s) => s.priceKes >= lo && s.priceKes < hi).length}`).join(", ")}`);
@@ -731,12 +862,20 @@ function printPlan(): void {
 
 async function clear(): Promise<void> {
   const users = (await db("users")
-    .whereIn(
-      "email",
-      SELLERS.map((s) => emailFor(s.key)),
-    )
-    .select("id")) as { id: string }[];
+    .whereIn("email", [...SELLERS.map((s) => emailFor(s.key)), ...BUYERS.map((b) => emailFor(b.key))])
+    .select("id", "email")) as { id: string; email: string }[];
   const userIds = users.map((u) => u.id);
+  const buyerEmails = new Set(BUYERS.map((b) => emailFor(b.key)));
+  const buyerIds = users.filter((u) => buyerEmails.has(u.email)).map((u) => u.id);
+  if (buyerIds.length) {
+    // A seed buyer's viewing on someone else's car would go with the user.
+    const elsewhere = await db("sale_viewings as v")
+      .join("sale_listings as l", "l.id", "v.sale_listing_id")
+      .whereIn("v.buyer_user_id", buyerIds)
+      .whereRaw("l.registration !~ ?", [SEED_SALES_PLATE_SQL_PATTERN])
+      .first("v.id");
+    if (elsewhere) refuse("a seed buyer has asked to view a car that is not a seed listing; remove that request first.");
+  }
   const merchantIds = userIds.length ? ((await db("merchants").whereIn("user_id", userIds).select("id")) as { id: string }[]).map((m) => m.id) : [];
   if (!userIds.length) {
     say("seed:sales --clear: nothing to clear.");
@@ -792,7 +931,7 @@ async function clear(): Promise<void> {
       console.error(`  could not delete ${key}: ${(error as Error).message}`);
     }
   }
-  say(`seed:sales --clear: removed ${listingIds.length} listings, ${userIds.length} sellers, ${removed}/${keys.length} files.`);
+  say(`seed:sales --clear: removed ${listingIds.length} listings, ${userIds.length} sellers and buyers, ${removed}/${keys.length} files.`);
 }
 
 // ---------------------------------------------------------------------

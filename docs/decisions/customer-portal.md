@@ -79,8 +79,23 @@ portals.
   Machinery), each straight to results: opens on click or tap, closes on
   Escape and outside click, arrow keys move, 44px rows, portalled so the
   phone's scrolling tab row can't clip it. Drivers, Towing, Garage and
-  Parts stay plain tabs. **"Buy and sell" goes first in the menu and on
-  home only once its pages exist** (CS3b); until then no link to it.
+  Parts stay plain tabs. **"Buy and sell" is the first tab** (CS3b), a
+  plain tab to `/buy`, and first in the footer's SERVICES column.
+- **Cars for sale** (CS3b, 2026-12-03, `car-sales.md` "Buy pages"):
+  `/buy` (the `/hire` page's shape: count, one filter bar of make, price
+  band, year, county, gearbox, body and sort, removable tags, "Show 24
+  more" on the cursor, a paragraph and three questions below) and
+  `/buy/:id`. Home opens with a "Buy and sell cars" block on the hero's
+  ink above the hire search (the four newest cars, two on a phone), so
+  the transparent masthead still reads; it is not also a door below.
+  "Sell your car" goes to the merchant app's
+  `/create-account?offer=selling`, which pre-picks "Cars for sale".
+  **Viewings** (CS3c, 2026-12-03): "Ask to view this car" under the
+  price on `/buy/:id` (sign in, then day, time of day and a note; the
+  SMS phone step in place when needed), and `/viewings` ("My viewings"
+  in the account menu) with the seller's number only once confirmed and
+  a cancel. `car-sales.md` "Viewings". Once a viewing day has passed
+  its card asks "Did you buy it?" (CS3d, `car-sales.md` "Sales").
 - **`/drivers` is a search like `/hire`** (DR1, 2026-11-27,
   `docs/plans/drivers-that-work.md`): "Drivers for hire", one bar
   (County, Rate, dates, or a date and two times for hour or trip, Sort

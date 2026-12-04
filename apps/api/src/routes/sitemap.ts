@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { baseCatalogQuery } from "../modules/catalog/service.js";
+import { basePublicSaleQuery } from "../modules/sale-listings/public.js";
 
 export const sitemapRouter = Router();
 
@@ -28,6 +29,8 @@ const STATIC_PATHS: Array<{ path: string; changefreq: string; priority: string }
   // canonical page. `/cars`, `/trucks`, `/machinery` and their `/search`
   // pages only redirect to these now, so they are not listed, and neither
   // are `/browse` and `/services/towing`.
+  // Cars for sale (CS3b): the list, then each live listing below.
+  { path: "/buy", changefreq: "hourly", priority: "0.9" },
   { path: "/hire", changefreq: "hourly", priority: "0.9" },
   { path: "/hire?type=cars", changefreq: "hourly", priority: "0.9" },
   { path: "/hire?type=trucks", changefreq: "hourly", priority: "0.8" },
@@ -58,6 +61,8 @@ function xmlEscape(s: string): string {
 }
 
 sitemapRouter.get("/sitemap.xml", async (_req, res) => {
+  // Sale listings through the same public gate as `/buy` itself.
+  const sales = (await basePublicSaleQuery().select("l.id", "l.updated_at")) as Array<{ id: string; updated_at: Date }>;
   const vehicles = (await baseCatalogQuery().select("v.id", "v.type as category", "v.updated_at")) as Array<{
     id: string;
     category: string;
@@ -72,6 +77,10 @@ sitemapRouter.get("/sitemap.xml", async (_req, res) => {
     ...vehicles.map(
       (v) =>
         `<url><loc>${xmlEscape(SITE_URL + listingPath(v.category, v.id))}</loc><lastmod>${v.updated_at.toISOString().slice(0, 10)}</lastmod><changefreq>daily</changefreq><priority>0.7</priority></url>`,
+    ),
+    ...sales.map(
+      (s) =>
+        `<url><loc>${xmlEscape(`${SITE_URL}/buy/${s.id}`)}</loc><lastmod>${s.updated_at.toISOString().slice(0, 10)}</lastmod><changefreq>daily</changefreq><priority>0.7</priority></url>`,
     ),
   ];
 

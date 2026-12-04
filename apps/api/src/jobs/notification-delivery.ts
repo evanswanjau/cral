@@ -33,6 +33,8 @@ export const notificationDeliveryQueue = new Queue(QUEUE_NAME, { connection: red
 
 interface DeliverJobData {
   notificationId: string;
+  /** Email and the feed only, no SMS (CS3c: a buyer is texted only on a confirmed viewing). */
+  emailOnly?: boolean;
 }
 
 interface DriverJobData {
@@ -105,13 +107,14 @@ export async function enqueueNotificationDelivery(
  */
 export async function enqueueRenterNotificationDelivery(
   notificationIds: string[],
+  opts: { emailOnly?: boolean } = {},
 ): Promise<void> {
   if (notificationIds.length === 0) return;
   try {
     await notificationDeliveryQueue.addBulk(
       notificationIds.map((id) => ({
         name: JOB_NAME,
-        data: { notificationId: id } satisfies DeliverJobData,
+        data: (opts.emailOnly ? { notificationId: id, emailOnly: true } : { notificationId: id }) satisfies DeliverJobData,
         opts: {
           jobId: `deliver-${id}`,
           attempts: 3,
@@ -155,7 +158,7 @@ async function resolvePreference(
 const RENTER_CHANNELS = { sms: true, email: true } as const;
 
 /** Exported for the tests — resolves preferences, applies the phone-verified gate, sends. */
-export async function deliverNotification({ notificationId }: DeliverJobData): Promise<void> {
+export async function deliverNotification({ notificationId, emailOnly }: DeliverJobData): Promise<void> {
   const notification = await db<NotificationRow>("notifications").where({ id: notificationId }).first();
   if (!notification) return;
   // Two audiences reach this queue now. A merchant row resolves its
@@ -178,6 +181,8 @@ export async function deliverNotification({ notificationId }: DeliverJobData): P
   } else {
     return;
   }
+
+  if (emailOnly) pref = { sms: false, email: pref.email };
 
   const user = await db("users").where({ id: userId }).first("email", "phone", "phone_verified");
   if (!user) return;

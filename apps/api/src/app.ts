@@ -26,6 +26,8 @@ import { vehiclesRouter } from "./modules/vehicles/routes.js";
 import { driversRouter } from "./modules/drivers/routes.js";
 import { outletsRouter } from "./modules/outlets/routes.js";
 import { saleListingsRouter } from "./modules/sale-listings/routes.js";
+import { saleViewingsRouter } from "./modules/sale-viewings/routes.js";
+import { saleRecordsRouter } from "./modules/sale-records/routes.js";
 import { garageRouter } from "./modules/garage/routes.js";
 import { partsCatalogRouter } from "./modules/parts-catalog/routes.js";
 import { partsProductsRouter } from "./modules/parts-products/routes.js";
@@ -141,6 +143,8 @@ export function createApp(): Express {
   app.use(driversRouter);
   app.use(outletsRouter);
   app.use(saleListingsRouter);
+  app.use(saleViewingsRouter);
+  app.use(saleRecordsRouter);
   app.use(garageRouter);
   app.use(partsCatalogRouter);
   app.use(partsProductsRouter);

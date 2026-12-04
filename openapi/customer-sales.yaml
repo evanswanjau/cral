@@ -3,8 +3,15 @@ info:
   title: Cruz Ride Auto - Customer Car Sales API
   version: "1.0.0"
   description: >
-    Buyer-side car sales (Phase 6, docs/decisions/car-sales.md). CS2 adds
-    only report-a-listing; the buy pages and enquiries arrive with CS3.
+    Buyer-side car sales (Phase 6, docs/decisions/car-sales.md). CS2 added
+    report-a-listing; CS3b adds the public reads behind `/buy` and
+    `/buy/:id`. Viewing requests arrive with CS3c.
+
+    Public reads need no sign-in and return only `live` listings of an
+    approved merchant. They never carry the logbook, the registration
+    plate, the seller's surname, phone or email, the reviewer's note or
+    who reported. A seller is a first name (individual) or a trading name
+    (company). `is_sample` marks a demo seller's car; it can't be bought.
 
     A signed-in buyer reports a `live` listing with a reason and optional
     text. Rate-limited to 5 reports an hour per buyer (429
@@ -17,6 +24,73 @@ servers:
   - url: https://api.cral.co.ke/v1
 
 paths:
+  /sale-listings:
+    get:
+      summary: Cars for sale (public)
+      parameters:
+        - { name: make, in: query, schema: { type: string } }
+        - { name: county, in: query, schema: { type: string } }
+        - { name: body_type, in: query, schema: { type: string, enum: [sedan, suv, van, pickup, hatchback, wagon, truck, other] } }
+        - { name: transmission, in: query, schema: { type: string, enum: [automatic, manual] } }
+        - { name: price_min, in: query, description: Asking price floor, integer cents, schema: { type: integer } }
+        - { name: price_max, in: query, description: Asking price ceiling, integer cents, schema: { type: integer } }
+        - { name: year_min, in: query, schema: { type: integer } }
+        - { name: sort, in: query, schema: { type: string, enum: [newest, price_asc, price_desc], default: newest } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: One page, cursor paged
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/SaleListingSummary" } }
+                  next_cursor: { type: string, nullable: true }
+                  has_more: { type: boolean }
+        "422": { description: Validation error }
+        "429": { description: "`rate_limited`" }
+
+  /sale-listings/facets:
+    get:
+      summary: Counts for the filters and the home section (public)
+      responses:
+        "200":
+          description: Live listings only
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total: { type: integer }
+                  from_price: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+                  makes: { type: array, items: { type: object, properties: { make: { type: string }, count: { type: integer } } } }
+                  counties: { type: array, items: { type: object, properties: { county: { type: string }, count: { type: integer } } } }
+
+  /sale-listings/{listingId}:
+    parameters:
+      - { name: listingId, in: path, required: true, schema: { type: string } }
+    get:
+      summary: One car for sale (public)
+      responses:
+        "200":
+          description: The listing
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SaleListingDetail" }
+        "404": { description: "`sale_listing_not_found` (no such listing, or not live)" }
+
+  /sale-listings/{listingId}/photos/{fileId}:
+    parameters:
+      - { name: listingId, in: path, required: true, schema: { type: string } }
+      - { name: fileId, in: path, required: true, schema: { type: string } }
+    get:
+      summary: A listing photo's bytes (public; never the logbook)
+      responses:
+        "200": { description: The image }
+        "404": { description: "`sale_listing_not_found` or `photo_not_found`" }
+
   /sale-listings/{listingId}/reports:
     parameters:
       - { name: listingId, in: path, required: true, schema: { type: string } }
@@ -50,6 +124,169 @@ paths:
         "422": { description: Validation error }
         "429": { description: "`rate_limited`" }
 
+  /sale-listings/{listingId}/viewings:
+    parameters:
+      - { name: listingId, in: path, required: true, schema: { type: string } }
+    post:
+      summary: Request a viewing (CS3c)
+      description: >
+        Signed in with a verified phone. One open request (requested or
+        confirmed) per buyer per car; 5 requests an hour. Several buyers
+        may ask for the same car; nothing is reserved. The day is today to
+        30 days ahead (Nairobi).
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [preferred_day, preferred_slot]
+              properties:
+                preferred_day: { type: string, format: date }
+                preferred_slot: { type: string, enum: [morning, afternoon, evening] }
+                message: { type: string, maxLength: 500, nullable: true }
+      responses:
+        "201": { description: Sent, content: { application/json: { schema: { $ref: "#/components/schemas/SaleViewing" } } } }
+        "401": { description: Not signed in }
+        "404": { description: "`sale_listing_not_found` (not live)" }
+        "409": { description: "`viewing_already_requested`, `own_listing`, `sample_listing`" }
+        "422": { description: "`phone_required`, `phone_verification_required`, `preferred_day_out_of_range`" }
+        "429": { description: "`rate_limited`" }
+
+  /me/sale-viewings:
+    get:
+      summary: My viewing requests, newest first (cursor paged)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, default: 25 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Page
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/SaleViewing" } }
+                  next_cursor: { type: string, nullable: true }
+                  has_more: { type: boolean }
+
+  /me/sale-viewings/{viewingId}/cancel:
+    parameters:
+      - { name: viewingId, in: path, required: true, schema: { type: string } }
+    post:
+      summary: Cancel my request or a confirmed viewing; the seller is told
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { reason: { type: string, maxLength: 300, nullable: true } } }
+      responses:
+        "200": { description: Cancelled, content: { application/json: { schema: { $ref: "#/components/schemas/SaleViewing" } } } }
+        "404": { description: "`sale_viewing_not_found`" }
+        "409": { description: "`sale_viewing_not_open`" }
+
+  /me/sale-viewings/{viewingId}/answer:
+    parameters:
+      - { name: viewingId, in: path, required: true, schema: { type: string } }
+    post:
+      summary: "Did you buy it? (CS3d) - once the viewing is done"
+      description: >
+        `bought` records the sale (the listing becomes sold) unless the
+        seller already said the car is still available, when the sale is
+        disputed and the listing held for Ops. `not_bought` on a sale the
+        seller recorded against this buyer disputes it. `deciding` is
+        asked once more after 7 days. Counts on a withdrawn listing too.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [answer], properties: { answer: { type: string, enum: [bought, deciding, not_bought] } } }
+      responses:
+        "200": { description: The viewing, content: { application/json: { schema: { $ref: "#/components/schemas/SaleViewing" } } } }
+        "404": { description: "`sale_viewing_not_found`" }
+        "409": { description: "`sale_viewing_not_done`" }
+
 components:
+  schemas:
+    Money:
+      type: object
+      properties:
+        amount: { type: integer, description: Integer cents }
+        currency: { type: string, enum: [KES] }
+    Seller:
+      type: object
+      properties:
+        name: { type: string, description: First name, or the trading name of a company }
+        kind: { type: string, enum: [individual, dealer] }
+    SaleListingSummary:
+      type: object
+      properties:
+        id: { type: string }
+        ref: { type: string }
+        make: { type: string }
+        model: { type: string }
+        year: { type: integer }
+        body_type: { type: string }
+        mileage_km: { type: integer }
+        transmission: { type: string }
+        fuel: { type: string }
+        import_status: { type: string, enum: [locally_used, foreign_used, new] }
+        asking_price: { $ref: "#/components/schemas/Money" }
+        negotiable: { type: boolean }
+        county: { type: string }
+        photo_url: { type: string, nullable: true, description: The first photo's path on this API }
+        seller: { $ref: "#/components/schemas/Seller" }
+        is_sample: { type: boolean }
+        live_at: { type: string, format: date-time }
+    SaleListingDetail:
+      allOf:
+        - { $ref: "#/components/schemas/SaleListingSummary" }
+        - type: object
+          properties:
+            engine_cc: { type: integer, nullable: true }
+            colour: { type: string, nullable: true }
+            accident_history: { type: string, enum: [none, minor, major] }
+            known_faults: { type: string }
+            encumbered: { type: boolean, description: The seller declared a lender on the logbook }
+            viewing_area: { type: string }
+            description: { type: string, nullable: true }
+            photo_urls: { type: array, items: { type: string } }
+    SaleViewing:
+      type: object
+      description: >
+        A viewing request (CS3c). A phone number is present only while
+        `status` is `confirmed`: the seller's to the buyer, the buyer's to
+        the seller. Before that each side sees only a first name (or a
+        dealer's trading name).
+      properties:
+        id: { type: string, description: "svw_ prefixed ULID" }
+        status: { type: string, enum: [requested, confirmed, declined, cancelled, lapsed, done] }
+        listing:
+          type: object
+          properties:
+            id: { type: string }
+            ref: { type: string }
+            title: { type: string }
+            county: { type: string }
+        preferred_day: { type: string, format: date }
+        preferred_slot: { type: string, enum: [morning, afternoon, evening] }
+        message: { type: string, nullable: true }
+        scheduled_at: { type: string, format: date-time, nullable: true }
+        place: { type: string, nullable: true }
+        decline_reason: { type: string, nullable: true }
+        cancelled_by: { type: string, enum: [buyer, seller, system], nullable: true }
+        cancel_reason: { type: string, nullable: true }
+        lapses_at: { type: string, format: date-time, nullable: true, description: Set while requested }
+        created_at: { type: string, format: date-time }
+        responded_at: { type: string, format: date-time, nullable: true }
+        asked_at: { type: string, format: date-time, nullable: true, description: "CS3d: when CRAL asked both sides who bought it" }
+        buyer_answer: { type: string, enum: [bought, deciding, not_bought], nullable: true }
+        seller_answer: { type: string, enum: [sold, available], nullable: true }
+        seller: { type: object, description: Buyer and Ops views only, properties: { name: { type: string }, phone: { type: string, nullable: true } } }
+        buyer: { type: object, description: Seller and Ops views only, properties: { name: { type: string }, phone: { type: string, nullable: true } } }
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer }

@@ -4,11 +4,12 @@ import { authenticate } from "../../middleware/authenticate.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import { validateBody } from "../../lib/validate.js";
 import { asyncHandler } from "../../lib/async-handler.js";
-import { assertDeclaredTypeMatchesBytes, createUpload } from "../../lib/uploads.js";
+import { assertDeclaredTypeMatchesBytes, createUpload, safeContentType, safeDisposition } from "../../lib/uploads.js";
 import type { RequestContext } from "../merchant/service.js";
 import { sendPhoto } from "../outlets/routes.js";
 import * as sales from "./service.js";
 import { fileSaleReport } from "./reports.js";
+import * as publicSales from "./public.js";
 import {
   CreateSaleListingSchema,
   ReportSaleListingSchema,
@@ -134,5 +135,48 @@ saleListingsRouter.post(
   validateBody(ReportSaleListingSchema),
   asyncHandler(async (req, res) => {
     res.status(201).json(await fileSaleReport(req.auth!.sub, id(req), req.body, ctxOf(req)));
+  }),
+);
+
+// --- Buyer's public reads (CS3b, openapi/customer-sales.yaml) ----------
+// No sign-in; the hire catalog's per-IP browse bucket. `facets` sits
+// before `:listingId` so it isn't read as an id.
+const browse = rateLimit({ bucket: "catalog", limit: 120, windowSeconds: 60 });
+
+saleListingsRouter.get(
+  "/sale-listings",
+  browse,
+  asyncHandler(async (req, res) => {
+    res.status(200).json(await publicSales.listPublicSaleListings(publicSales.PublicSaleQuerySchema.parse(req.query)));
+  }),
+);
+
+saleListingsRouter.get(
+  "/sale-listings/facets",
+  browse,
+  asyncHandler(async (_req, res) => {
+    res.status(200).json(await publicSales.getPublicSaleFacets());
+  }),
+);
+
+saleListingsRouter.get(
+  "/sale-listings/:listingId",
+  browse,
+  asyncHandler(async (req, res) => {
+    res.status(200).json(await publicSales.getPublicSaleListing(id(req)));
+  }),
+);
+
+saleListingsRouter.get(
+  "/sale-listings/:listingId/photos/:fileId",
+  browse,
+  asyncHandler(async (req, res) => {
+    const photo = await publicSales.readPublicSalePhoto(id(req), req.params.fileId as string);
+    // Same hardening as the hire catalog's photo route; public, so cacheable.
+    res.setHeader("Content-Type", safeContentType(photo.contentType));
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    res.setHeader("Content-Disposition", `${safeDisposition(photo.contentType)}; filename="${encodeURIComponent(photo.originalName)}"`);
+    res.status(200).send(photo.body);
   }),
 );

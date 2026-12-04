@@ -354,11 +354,15 @@ export function unitAt(supplier: SupplierInfo, index: number): EstimatorUnit {
  */
 export const COMING_SUPPLIERS = ["Car sellers"] as const;
 
-/** What `?offer=` may pre-select in onboarding: a supplier type, garage services or spare parts. */
-export type RememberedOffer = SupplierType | "garage" | "parts";
+/**
+ * What `?offer=` may pre-select in onboarding: a supplier type, garage
+ * services, spare parts or selling cars (`?offer=selling`, the customer
+ * site's "Sell your car" button, CS3b).
+ */
+export type RememberedOffer = SupplierType | "garage" | "parts" | "selling";
 
 function isRememberedOffer(value: string | null | undefined): value is RememberedOffer {
-  return value === "garage" || value === "parts" || isSupplierType(value);
+  return value === "garage" || value === "parts" || value === "selling" || isSupplierType(value);
 }
 
 const OFFER_KEY = "cral.merchant.offer";

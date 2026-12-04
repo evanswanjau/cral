@@ -10,8 +10,9 @@ Phase 6 and "Car sales - updates". Background and options:
 ## Owner decisions (2026-11-19)
 
 - **Classifieds, no escrow.** Listings and enquiries; buyer and seller pay
-  each other directly. CRAL holds no money and takes no commission on a
-  sale.
+  each other directly. CRAL holds no money. (The "no commission" part is
+  replaced by the buyer-side design's success fee, CS3e, approved
+  2026-11-26 in `docs/plans/buy-and-sell-cars.md`.)
 - **Merchants only** in v1, behind the account gate.
 - **Free to list at launch.** The fee exists only as
   `platform_settings.sales.listing_fee` (cents), seeded `0` = off. Nothing
@@ -145,8 +146,133 @@ buyer's report). Console `/sales`, `/sales/:listingId`, `/sales/reports`.
   anything else or a seeded listing has a buyer report. `seed:hire
   --clear` now refuses while seed merchants hold sale listings, since the
   sellers share its email domain.
-- **Not seeded:** viewing requests (CS3c adds their table and should
-  extend this seed), Ops review-check answers on the live listings.
+- **Viewing requests (CS3c):** 15 from 5 seed buyers
+  (`sales.buyer1-5@cral-seed.test`, role customer, no phone) on the first
+  8 live listings by plate: 6 waiting (2 over a day), 4 confirmed, 2
+  declined, 1 cancelled by the buyer, 1 lapsed, 1 done. Each run deletes
+  the seed buyers' requests and writes them again dated from now.
+  `--clear` removes the buyers too, and refuses while one has asked to
+  view a non-seed car.
+- **Not seeded:** Ops review-check answers on the live listings.
+
+## Buy pages (CS3b, built 2026-12-03)
+
+Public reads in `apps/api/src/modules/sale-listings/public.ts`, contract
+`openapi/customer-sales.yaml`; customer pages `pages/buy/BuySearch.tsx`
+(`/buy`) and `pages/buy/BuyCar.tsx` (`/buy/:id`), pieces in
+`components/buy/`.
+
+- **One public gate**, `basePublicSaleQuery`: `live` and the merchant
+  approved, like `baseCatalogQuery`. The list, the detail, the photo
+  route, the facets and the sitemap all read it. A paused, sold or
+  pending listing is a 404.
+- **Allowlisted columns.** Never the registration plate (the buyer gets it
+  from the seller at the viewing and runs the NTSA search then), the
+  logbook, the seller's surname, phone or email, the reviewer's note or
+  reports. The seller is a first name ("private seller") or a company's
+  trading name ("dealer"). `is_sample` carries the sample tag; a sample
+  car's page says it can't be bought.
+- `GET /sale-listings` filters make, county (case-insensitive), body,
+  gearbox, `price_min`/`price_max` (cents), `year_min`; sorts `newest`
+  (`live_at`), `price_asc`, `price_desc`; cursor paged, 20 default.
+  `GET /sale-listings/facets` gives the total, the lowest asking price
+  and counts by make and county. Photos at
+  `/sale-listings/:id/photos/:fileId`, kind `photo` only, publicly cached
+  an hour. The hire catalog's per-IP `catalog` rate bucket.
+- **Price bands** for the filter are fixed in the client
+  (`lib/sales-api.ts#PRICE_BANDS`): under 1M, 1-2M, 2-4M, 4-7M, over 7M.
+  They are not CS3e's fee bands.
+- **Copy:** the car page says "CRAL checked this listing against the
+  logbook before it went live." and nothing stronger; "Before you buy"
+  (NTSA search, bring a mechanic, never pay to hold a car, transfer on
+  the NTSA portal). No "no commission" line anywhere (the success fee is
+  CS3e's). The viewing panel is CS3c's "Ask to view this car" (below).
+- "Report this listing" is on the car page; signed out it links to
+  sign-in and back.
+- The sitemap lists `/buy` and every public `/buy/:id`.
+
+## Viewings (CS3c, built 2026-12-03)
+
+Table `sale_viewings` (`svw_`), module
+`apps/api/src/modules/sale-viewings/`, sweep
+`jobs/sale-viewing-sweep.ts` (hourly). Contracts: buyer in
+`customer-sales.yaml`, seller in `merchant-sales.yaml`, Ops in
+`admin-sales.yaml`. Screens: customer `components/buy/AskToView.tsx` on
+`/buy/:id` and `pages/buy/MyViewings.tsx` (`/viewings`, account menu "My
+viewings"); merchant `components/sale/SaleViewings.tsx` on `/sales/:id`;
+admin `pages/sales/Viewings.tsx` (`/sales/viewings`).
+
+- **Asking:** signed in with a verified phone (`phone_required` /
+  `phone_verification_required` run the SMS step in place, as a driver
+  request does). A day from today to 30 days ahead (the form offers 14),
+  morning / afternoon / evening, an optional note. Live, non-sample,
+  not the buyer's own listing. Rate bucket `sale_viewing`, 5 an hour.
+- **One open request per buyer per car** (`requested` or `confirmed`),
+  a partial unique index; a second is 409 `viewing_already_requested`.
+  Several buyers can ask for the same car. Nothing is reserved or paid.
+- **States:** `requested -> confirmed | declined | cancelled | lapsed`,
+  `confirmed -> cancelled | done`. The seller confirms with a date-time
+  and a place (any time up to 30 days ahead) or declines with a reason
+  the buyer reads. The buyer can cancel either open state; the seller can
+  cancel a confirmed one. `lapsed` after 7 days unanswered, `done` once
+  the confirmed day has passed (Nairobi), both by the sweep.
+- **Phones only once confirmed, both ways.** Before that the seller sees
+  the buyer's first name and the buyer sees the seller's first name (or a
+  dealer's trading name); after it, "Jane W." / the buyer's full name and
+  each other's phone. A cancelled or closed request shows no phone
+  again. Ops sees full names and never a phone.
+- **A listing coming down closes its open requests** as `cancelled` by
+  `system`: marked sold (`listing_sold`), withdrawn (`listing_withdrawn`), or paused or taken
+  down by Ops from a report (`listing_taken_down`). Each buyer is told.
+- **Notifications:** the seller's (new request, buyer cancelled) are
+  category `booking`, subject `sale_listing`, so they follow the
+  merchant's "New booking request" preferences. The buyer's are subject
+  `sale_viewing` (CTA "Open my viewings", `/viewings`) and go by email
+  only, except a confirmation, which also goes by SMS
+  (`enqueueRenterNotificationDelivery(ids, { emailOnly })`).
+- **Ops reads, never acts:** `GET /admin/sale-viewings` (sales queue
+  role) with counts (waiting, waiting over 24h, confirmed) and a
+  `waiting_over_hours` filter. The merchant's "Cars for sale" nav count
+  and list rows add the requests waiting for them.
+- Every change writes `audit_log` (`sale_viewing.*`) in its transaction.
+
+## Sales: who bought it (CS3d, built 2026-12-03)
+
+Table `sale_records` (`sar_`) and the answer columns on `sale_viewings`
+(`asked_at`, `buyer_answer`, `seller_answer`, `buyer_reasked_at`).
+Module `apps/api/src/modules/sale-records/`; the hourly viewing sweep
+also runs `askAfterViewings`. Contracts in the three `*-sales.yaml`.
+Screens: the question on `/viewings` (customer), the question, the sale
+card and "Who bought it?" in Mark sold on `/sales/:id` (merchant), and
+Ops `/sales/disputes` ("Sales and disputes").
+
+- **Asked once, the day after.** When a confirmed viewing turns `done`
+  CRAL asks the buyer "Did you buy it?" (bought / still deciding / no)
+  and the seller "Did you sell it to them?" (sold / still available).
+  Not asked when the listing is already sold or off CRAL. A buyer who
+  says "still deciding" is asked once more after 7 days, then left.
+- **Either yes records the sale** (`recorded`, listing `sold`, its open
+  requests close). The buyer's yes counts on a `withdrawn` listing too,
+  so withdrawing doesn't dodge CS3e's fee. "Mark sold" now asks who
+  bought it: a buyer with a confirmed or passed viewing (that viewing
+  becomes `done`, so they can still answer) or "someone else" (no buyer
+  on the record). One record per listing that isn't dismissed; a second
+  is 409 `sale_already_recorded`.
+- **A disagreement holds the listing.** Buyer yes and seller "still
+  available" (either order), the named buyer saying "no", or a second
+  buyer saying yes against someone else's sale: the record is
+  `disputed` (`disputed_by`), the listing `held` (new status, hidden from
+  buyers, no seller moves), both told CRAL will call. A seller who said
+  "available" and then "sold to them" settles it themselves.
+- **Ops decides** (`POST /admin/sale-records/:id/decide`, sales queue,
+  note required, both sides read it): `record` (listing sold) or
+  `dismiss` (listing back to `listing_status_before`). Ops sees both
+  phones **only on a disputed record**, because Ops calls both; recorded
+  and dismissed rows show names only (the CS3c "Ops never sees a phone"
+  rule stays for viewings).
+- The record freezes the asking price (`asking_price_*`) for CS3e's
+  fee band. CS3e invoices `recorded` rows; nothing here moves money.
+- Not seeded: `seed:sales` writes no sale records.
 
 ## Rules that carry on
 

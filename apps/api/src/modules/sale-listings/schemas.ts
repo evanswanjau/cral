@@ -10,7 +10,7 @@ export const FUELS = ["petrol", "diesel", "hybrid", "electric"] as const;
 export const IMPORT_STATUSES = ["locally_used", "foreign_used", "new"] as const;
 export const ACCIDENT_HISTORY = ["none", "minor", "major"] as const;
 
-export const SALE_STATUSES = ["draft", "pending", "review", "action", "rejected", "live", "paused", "sold", "withdrawn"] as const;
+export const SALE_STATUSES = ["draft", "pending", "review", "action", "rejected", "live", "paused", "sold", "withdrawn", "held"] as const;
 export type SaleStatus = (typeof SALE_STATUSES)[number];
 
 export const SALE_FILE_KINDS = ["photo", "logbook"] as const;
@@ -84,7 +84,11 @@ export type ListSaleListingsQuery = z.infer<typeof ListSaleListingsQuerySchema>;
 
 export const UploadSaleFileSchema = z.object({ kind: z.enum(SALE_FILE_KINDS) });
 
-export const SetSaleStatusSchema = z.object({ to: z.enum(["paused", "live", "sold", "withdrawn"]) });
+export const SetSaleStatusSchema = z.object({
+  to: z.enum(["paused", "live", "sold", "withdrawn"]),
+  // CS3d: on "sold", the viewing of the buyer who bought it; null or absent = someone else.
+  buyer_viewing_id: z.string().trim().min(1).nullable().optional(),
+});
 export type SetSaleStatusInput = z.infer<typeof SetSaleStatusSchema>;
 
 /** Report this listing (CS2, openapi/customer-sales.yaml). */
