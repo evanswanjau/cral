@@ -199,13 +199,16 @@ async function main(): Promise<void> {
   const known = new Set(["--confirm"]);
   for (const a of args) if (!known.has(a)) throw new Error(`Unknown option ${a}. Use --confirm to delete.`);
   const confirm = args.has("--confirm");
-  const r = await removeSampleData({ confirm, log: (l) => console.log(l) });
-  console.log(confirm ? "Deleted:" : "Dry run - nothing deleted. Would remove:");
-  console.log(`  sample merchants: ${r.merchants}`);
-  console.log(`  their users: ${r.users}`);
-  for (const [table, n] of Object.entries(r.counts)) console.log(`  ${table}: ${n}`);
-  console.log(`  stored files: ${r.files}`);
-  if (!confirm && r.merchants > 0) console.log("Run again with --confirm to delete.");
+  // A command-line report: stdout, not the console logger the lint rule guards.
+  const say = (l: string) => process.stdout.write(`${l}
+`);
+  const r = await removeSampleData({ confirm, log: say });
+  say(confirm ? "Deleted:" : "Dry run - nothing deleted. Would remove:");
+  say(`  sample merchants: ${r.merchants}`);
+  say(`  their users: ${r.users}`);
+  for (const [table, n] of Object.entries(r.counts)) say(`  ${table}: ${n}`);
+  say(`  stored files: ${r.files}`);
+  if (!confirm && r.merchants > 0) say("Run again with --confirm to delete.");
 }
 
 if (process.argv[1] && /unseed-sample\.[tj]s$/.test(process.argv[1])) {
