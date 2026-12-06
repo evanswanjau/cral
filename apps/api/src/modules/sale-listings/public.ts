@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "../../db/client.js";
 import { decodeCursor, encodeCursor } from "../../lib/pagination.js";
 import { BODY_TYPES, TRANSMISSIONS } from "./schemas.js";
+import { overdueMerchantIds } from "../sale-fees/service.js";
 import { readSaleFile } from "./service.js";
 
 /**
@@ -23,12 +24,17 @@ import { readSaleFile } from "./service.js";
 
 const SORTS = ["newest", "price_asc", "price_desc"] as const;
 
-/** Only `live`, only an approved merchant. Exported for the sitemap. */
+/**
+ * Only `live`, only an approved merchant, and not a seller whose CRAL fee
+ * is overdue (CS3e: their cars for sale are hidden until it's paid; hire
+ * is untouched). Exported for the sitemap.
+ */
 export function basePublicSaleQuery(): Knex.QueryBuilder {
   return db("sale_listings as l")
     .join("merchants as m", "m.id", "l.merchant_id")
     .where("l.status", "live")
-    .whereNotNull("m.approved_at");
+    .whereNotNull("m.approved_at")
+    .whereNotIn("l.merchant_id", overdueMerchantIds());
 }
 
 const COLUMNS = [

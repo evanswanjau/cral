@@ -27,6 +27,14 @@ export function Legal(): JSX.Element {
           documents and renter identity, and keeps a record of each booking, but is not a party to
           the hire itself.
         </Body>
+        <SectionTitle>Selling a car on CRAL</SectionTitle>
+        <Body>
+          Listing a car for sale is free. Buyer and seller agree the price and pay each other
+          directly; CRAL holds no money for the car. When a sale is recorded, CRAL charges the
+          seller a fixed fee in shillings, set by the car's asking price and shown on the listing
+          form before the car goes up. The buyer pays CRAL nothing. The fee is paid by M-Pesa
+          within 7 days; until it is paid the seller can't list another car for sale.
+        </Body>
         <SectionTitle>What CRAL holds</SectionTitle>
         <Body>
           Your account details, the identity documents you upload (read by CRAL, never shown to

@@ -274,9 +274,49 @@ Ops `/sales/disputes` ("Sales and disputes").
   fee band. CS3e invoices `recorded` rows; nothing here moves money.
 - Not seeded: `seed:sales` writes no sale records.
 
+## Success fee (CS3e, built 2026-12-06)
+
+Migration `20261212090000_sale_fee_invoices`; module
+`apps/api/src/modules/sale-fees/`; contracts `merchant-sales.yaml`
+("Fees") and `admin-sales.yaml` ("Sales money", fee bands). Screens:
+merchant `/sales/fees` and the fee line under the asking price; Ops
+`/sales/money` and Settings -> Invoicing. Replaces "no commission on a
+sale".
+
+- **A fixed shilling fee by asking-price band**, never a percentage.
+  Bands live in `platform_settings` `sales.fee_bands` (cents, ascending,
+  last band open-ended, whole shillings). They ship as **placeholders
+  with `agreed: false`**: while not agreed no invoice is raised and no
+  fee is shown anywhere. Only `admin_super` changes them (audited
+  `settings.sale_fee_bands_updated`); the owner sets the real figures.
+- **The seller pays, never the buyer.** A sale turning `recorded` (either
+  yes, Mark sold, the seller agreeing, or Ops recording a dispute)
+  raises one `invoices` row (`inv_`, kind `sale_fee`) at the band's fee
+  for the frozen asking price. The amount is frozen on the invoice; a
+  later band change never rewrites it. One live invoice per sale record
+  (partial unique index over non-void rows).
+- **A sale that stops being a sale voids it**: disputed or dismissed
+  turns an `open` invoice `void` (audited). A paid one stays paid; Ops
+  sorts any refund by hand.
+- **Due in 7 days, paid by M-Pesa** from `/sales/fees`:
+  `POST /merchant/sale-fees/:id/pay` (Idempotency-Key) through the shared
+  `startStkPush`/`applySettlement` (`payment_requests.invoice_id`, the
+  one-subject CHECK widened). A live prompt is reused, not re-sent.
+- **Reminders** on day 3 and on the due day, from the hourly sale-viewing
+  sweep (`remindInvoices`), each once.
+- **The unpaid lock.** An open invoice past due: the seller can't create
+  or submit a sale listing (409 `sale_fee_overdue`) and all their sale
+  listings drop out of the public buy pages. Hire, parts and garage are
+  untouched. Paying (or a waive) lifts it at once.
+- **Ops**: `/admin/sale-invoices` (sales queue) lists open, overdue, paid
+  and waived with totals; `admin_super` waives with a reason
+  (`invoice.waived`, the merchant is told the reason).
+- CS4's listing fees and boosts reuse `invoices` with their own `kind`.
+
 ## Rules that carry on
 
-- No commission percentage on any merchant surface (none applies here).
+- No commission percentage on any merchant surface. The sale fee is a
+  shilling amount everywhere.
 - No trust signal without data: no "inspected" or "verified" badge on a
   listing unless a real check backs it (CS2's review decision, a real
   inspection report later).

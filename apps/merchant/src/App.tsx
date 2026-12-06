@@ -14,6 +14,7 @@ import { PremisesDetail } from "./pages/PremisesDetail.js";
 import { AddPremises } from "./pages/AddPremises.js";
 import { SaleList } from "./pages/SaleList.js";
 import { SaleDetail } from "./pages/SaleDetail.js";
+import { SaleFees } from "./pages/SaleFees.js";
 import { ProductList } from "./pages/ProductList.js";
 import { AddProduct } from "./pages/AddProduct.js";
 import { ProductDetail } from "./pages/ProductDetail.js";
@@ -87,6 +88,7 @@ const router = createBrowserRouter([
               { path: "premises/:outletId", element: <PremisesDetail /> },
               { path: "sales", element: <SaleList /> },
               { path: "sales/new", element: <AddSaleListing /> },
+              { path: "sales/fees", element: <SaleFees /> },
               { path: "sales/:listingId", element: <SaleDetail /> },
               { path: "products", element: <ProductList /> },
               { path: "products/new", element: <AddProduct /> },

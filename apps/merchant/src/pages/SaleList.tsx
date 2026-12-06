@@ -59,9 +59,14 @@ export function SaleList(): JSX.Element {
             price and pay each other directly. Listing is free.
           </p>
         </div>
-        <button type="button" style={P.addButton} onClick={() => navigate("/sales/new")}>
-          List a car
-        </button>
+        <div style={{ display: "flex", gap: 8 }}>
+          <button type="button" style={P.actionBtn} onClick={() => navigate("/sales/fees")}>
+            Fees
+          </button>
+          <button type="button" style={P.addButton} onClick={() => navigate("/sales/new")}>
+            List a car
+          </button>
+        </div>
       </div>
 
       <div style={P.table}>

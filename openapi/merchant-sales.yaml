@@ -355,6 +355,69 @@ paths:
         "200": { description: Cancelled, content: { application/json: { schema: { $ref: "#/components/schemas/SaleViewing" } } } }
         "409": { description: "`sale_viewing_not_open`, `sale_viewing_not_confirmed` (decline a request instead)" }
 
+  /merchant/sale-fees:
+    get:
+      tags: [sale-fees]
+      summary: "My CRAL fees for cars sold (CS3e), and the fee bands for the listing form"
+      operationId: listSaleFees
+      responses:
+        "200":
+          description: "Newest first. `fee_bands` is null until the bands are agreed."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/SaleFeeInvoice" } }
+                  fee_bands: { allOf: [{ $ref: "#/components/schemas/SaleFeeBands" }], nullable: true }
+
+  /merchant/sale-fees/{invoiceId}/pay:
+    parameters:
+      - { name: invoiceId, in: path, required: true, schema: { type: string } }
+      - { name: Idempotency-Key, in: header, required: true, schema: { type: string } }
+    post:
+      tags: [sale-fees]
+      summary: Pay a fee by M-Pesa (STK prompt to the phone given)
+      operationId: paySaleFee
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [phone], properties: { phone: { type: string } } }
+      responses:
+        "202":
+          description: "Prompt sent (or the one still in flight). Poll `/payment`."
+          content:
+            application/json:
+              schema: { type: object, properties: { payment_request_id: { type: string }, status: { type: string } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { description: "`invoice_not_payable` (paid, waived or voided)" }
+        "422": { description: "`invalid_phone`" }
+
+  /merchant/sale-fees/{invoiceId}/payment:
+    parameters:
+      - { name: invoiceId, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [sale-fees]
+      summary: The invoice and its latest payment attempt
+      operationId: getSaleFeePayment
+      responses:
+        "200":
+          description: "`payment.status`: pending, success, failed, cancelled or expired"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  invoice: { $ref: "#/components/schemas/SaleFeeInvoice" }
+                  payment:
+                    type: object
+                    nullable: true
+                    properties:
+                      id: { type: string }
+                      status: { type: string, enum: [pending, success, failed, cancelled, expired] }
+                      failure_reason: { type: string, nullable: true }
+
 components:
   responses:
     Error:
@@ -374,6 +437,42 @@ components:
                   request_id: { type: string }
 
   schemas:
+    SaleFeeInvoice:
+      type: object
+      description: >
+        CRAL's success fee on a car sale (CS3e). A fixed shilling amount
+        by the asking price band, frozen when raised; never a percentage.
+        `overdue` is an `open` invoice past `due_at`: until it's paid the
+        seller can't list another car for sale and their other cars for
+        sale are hidden from buyers (hire is untouched).
+      properties:
+        id: { type: string, description: "inv_ prefixed ULID" }
+        kind: { type: string, enum: [sale_fee] }
+        status: { type: string, enum: [open, overdue, paid, waived] }
+        amount: { $ref: "#/components/schemas/Money" }
+        description: { type: string, example: "Sale fee, asking price KES 500,001 to KES 1,500,000" }
+        ref: { type: string, description: "The listing's S- ref" }
+        sale_listing_id: { type: string, nullable: true }
+        due_at: { type: string, format: date-time }
+        paid_at: { type: string, format: date-time, nullable: true }
+        waived_at: { type: string, format: date-time, nullable: true }
+        waive_reason: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+    SaleFeeBands:
+      type: object
+      description: >
+        Fixed fees by asking price. `up_to` is inclusive; the last band's
+        is null. While `agreed` is false (the shipped placeholders), no
+        invoice is raised and no fee is shown to sellers.
+      properties:
+        agreed: { type: boolean }
+        bands:
+          type: array
+          items:
+            type: object
+            properties:
+              up_to: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+              fee: { $ref: "#/components/schemas/Money" }
     SaleViewing:
       type: object
       description: >

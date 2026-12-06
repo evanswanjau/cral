@@ -239,7 +239,7 @@ components:
         subject_type:
           type: string
           nullable: true
-          enum: [booking, vehicle, payout_run, merchant, driver, outlet, garage_request, garage_order, sale_listing]
+          enum: [booking, vehicle, payout_run, merchant, driver, outlet, garage_request, garage_order, sale_listing, sale_viewing, parts_product, parts_order, invoice]
         subject_id:
           type: string
           nullable: true

@@ -86,6 +86,8 @@ function ctaFor(row: NotificationRow): { cta: string; cta_href: string } | null 
       return row.subject_id ? { cta: "Open payout", cta_href: `/payouts/${row.subject_id}` } : null;
     case "merchant":
       return { cta: "Open settings", cta_href: "/settings/notifications" };
+    case "invoice":
+      return { cta: "Pay the fee", cta_href: "/sales/fees" };
     default:
       return null;
   }
