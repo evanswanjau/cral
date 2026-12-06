@@ -1,6 +1,6 @@
 import { Tag } from "@phosphor-icons/react/dist/ssr/Tag";
 import { color, font } from "@cral/ui";
-import { merchantLandingUrl } from "../../lib/merchant-app.js";
+import { sellYourCarHref } from "../../lib/merchant-app.js";
 import { Section, bodyText } from "../subsite/Section.js";
 import { FaqList, type Faq } from "../subsite/FaqList.js";
 
@@ -15,10 +15,7 @@ import { FaqList, type Faq } from "../subsite/FaqList.js";
  * Not from a canvas; built from tokens.ts.
  */
 
-/** The merchant portal's sign-up with "Cars for sale" already picked. */
-export function sellYourCarHref(): string {
-  return `${merchantLandingUrl()}/create-account?offer=selling`;
-}
+export { sellYourCarHref };
 
 export function SellYourCarButton(): JSX.Element {
   return (
