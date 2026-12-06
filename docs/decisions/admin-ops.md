@@ -253,6 +253,12 @@ idiom of `Renters.tsx`/`RenterFile.tsx` unless they need a checklist.
 - `/settings` is the canvas's six tabs: Review rules · Money ·
   Communication · Invoicing · Team · Audit log. **Only Team is built**;
   the rest show `Placeholder`. `/team` redirects to `?tab=team`.
+- **Services, "Notify me"** (Phase 7 R3): each row shows how many people
+  are waiting to hear (`GET /admin/launch-interest`, any role, never
+  public). Once a service is live, `admin_super` sends the one launch
+  message from the row; it becomes Comms runs (`launch_<service>`, one
+  per channel) in Communications -> Logs. `POST /admin/comms/send` never
+  accepts those audience keys.
 - **Services** (Phase 7 R2): the launch switch for garage, parts and
   towing (`modules/admin-settings/`, `openapi/admin-settings.yaml`). Every
   Ops role can read it; only `admin_super` flips it, which stands in for

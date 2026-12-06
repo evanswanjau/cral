@@ -1,4 +1,5 @@
 import { useSeo } from "../lib/use-seo.js";
+import { MARKETING_PAGES } from "../lib/seo-pages.js";
 import { PageHero, Section, SectionTitle, Body } from "../components/site/marketing.js";
 
 /**
@@ -12,8 +13,7 @@ import { PageHero, Section, SectionTitle, Body } from "../components/site/market
  */
 export function Legal(): JSX.Element {
   useSeo({
-    title: "Terms and privacy",
-    description: "How Cruz Ride Auto works as a marketplace, and what happens to your data.",
+    ...MARKETING_PAGES["/legal"],
     path: "/legal",
   });
 

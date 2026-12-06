@@ -1,0 +1,84 @@
+openapi: 3.0.3
+info:
+  title: Cruz Ride Auto - Admin "Notify me" API
+  version: "1.0.0"
+  description: >
+    Phase 7 R3. The people who asked to hear when garage, parts or towing
+    launches (`POST /launch/interest`, openapi/launch.yaml). Counts are
+    staff-only: nothing public returns them.
+
+    The launch-day send goes through Comms: it creates a `comms_runs` row
+    (audience `launch_garage`, `launch_parts` or `launch_towing`; one per channel), claims every waiting contact
+    (row-locked) as notified, and writes `audit_log`
+    (`launch_interest.sent`), all in one transaction. Each contact is
+    messaged at most once; the send job stamps `sent_at` per contact.
+    The service must be live (read uncached). Every SMS and email ends with that contact's
+    opt-out link. Contacts who opted out are never messaged.
+  license:
+    name: Proprietary - Cruz Ride Auto Limited
+servers:
+  - url: https://api.cral.co.ke/v1
+    description: Production
+  - url: https://api.staging.cral.co.ke/v1
+    description: Staging
+
+tags:
+  - name: launch-interest
+    description: Notify me lists
+
+paths:
+  /admin/launch-interest:
+    get:
+      tags: [launch-interest]
+      summary: How many are waiting per service (any Ops role)
+      operationId: adminListLaunchInterest
+      responses:
+        "200":
+          description: One entry per service.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [service, waiting]
+                      properties:
+                        service: { type: string, enum: [garage, parts, towing] }
+                        waiting: { type: integer, description: Not yet messaged and not opted out }
+        "401": { description: No or expired admin token }
+
+  /admin/launch-interest/{service}/send:
+    post:
+      tags: [launch-interest]
+      summary: Send the one launch message to everyone waiting (owner only)
+      operationId: adminSendLaunchInterest
+      parameters:
+        - { name: service, in: path, required: true, schema: { type: string, enum: [garage, parts, towing] } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [body]
+              properties:
+                subject: { type: string, maxLength: 200, description: Email subject; SMS ignores it }
+                body: { type: string, minLength: 1, maxLength: 230, description: "The opt-out link is added after it; 230 keeps the SMS within 2 messages" }
+      responses:
+        "202":
+          description: >
+            One Comms run per channel used (SMS for phones, email for
+            emails), each in the `POST /admin/comms/send` run shape, as
+            `{ data: [run] }`.
+        "401": { description: No or expired admin token }
+        "403": { description: Not `admin_super` }
+        "404": { description: Unknown service }
+        "409": { description: "`service_not_live`: the launch switch still has it off" }
+        "422": { description: "`nobody_to_message`" }
+        "503": { description: "`send_not_started`: saved and claimed, but the queue refused the job" }

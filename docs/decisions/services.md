@@ -87,3 +87,42 @@ dev; on production each is "Coming soon" until the owner launches it.
 - **Before the first production deploy with this**, the owner lists open
   garage and parts orders and towing requests on production: they keep
   working, but the owner should know they exist.
+
+## Notify me (Phase 7 R3, 2026-12-06)
+
+- **`launch_interest` (`lin_`)**: a phone number (E.164) or email
+  (lowercased) left on a switched-off service's Coming soon page, one row
+  per contact per service (unique key), with `consent_version` from
+  `@cral/types#LAUNCH_CONSENT` (the form renders the same constant's
+  text, "We'll message you once when it launches").
+- **Public, and tells nobody anything**: `POST /launch/interest` answers
+  `202 {}` for new, duplicate and opted-out contacts alike, and stores
+  nothing once the service is live. 60 an hour per IP (Kenyan carriers
+  share addresses). No public route returns a count. Sign-ups and
+  opt-outs are audited (`actorType: "system"`) with no contact in the
+  audit row.
+- **Opt-out**: every message ends with `<CUSTOMER_APP_URL>/stop/<token>`
+  (16 random base32 characters). The page asks for one tap (a link
+  scanner can't opt anyone out). `POST /launch/interest/opt-out` always
+  answers 204 and stops that contact for every service.
+- **Launch-day send, once**: `admin_super`, Idempotency-Key, only while
+  the service is live (read uncached). One transaction locks and claims
+  every waiting contact (`notified_at`, `notified_run_id`), creates a
+  Comms run per channel (SMS for phones, email for emails, audience
+  `launch_<service>`) and audits each run (`launch_interest.sent`). The
+  job (`jobs/launch-interest-send.ts`) gets only the run id and text,
+  reads its contacts from the database, skips any that opted out since,
+  and claims each contact (`sent_at`, only if still empty) before sending,
+  so a rerun never repeats a message; a failed send clears the claim.
+  If the queue refuses the job (or Redis doesn't answer in 5 s) the API
+  answers 503 `send_not_started`
+  and the run stays "sending" with its contacts claimed: a developer
+  starts it (no Ops resend yet).
+- **SMS length**: body up to 230 characters, so "CRAL: <body> Stop: <link>"
+  stays within 2 SMS in plain letters. Nothing enforces plain letters: an
+  emoji or accent makes it longer. The Comms SMS spend counts a launch
+  run's full text (prefix and link), not only the body.
+- **Opted out stays out**: signing up again after an opt-out answers the
+  same 202 and does not undo the opt-out.
+- **Open (owner call)**: how long contacts are kept after the launch
+  message or an opt-out. Nothing deletes them yet.

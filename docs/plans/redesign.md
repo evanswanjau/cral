@@ -130,6 +130,10 @@ brand.
   - A duplicate contact is accepted quietly.
   - The rate limit holds.
   - The count is never public.
+- **Built (2026-12-06):** step plan
+  `docs/superpowers/plans/2026-12-06-r3-notify-me.md`; decisions in
+  `docs/decisions/services.md` "Notify me". Retention (deleting contacts
+  after the launch message or an opt-out) is not built yet: owner call.
 
 ### R4 - Share previews and head tags
 - **Listing URLs** (`/cars/:id`, `/trucks/:id`, `/machinery/:id`,
@@ -147,6 +151,14 @@ brand.
   - An escaped title.
   - A hidden listing returns the plain shell.
   - The plain shell is never an error page.
+- **Built (2026-12-06):** step plan
+  `docs/superpowers/plans/2026-12-06-r4-share-previews.md`; contract
+  `openapi/share.yaml`; decisions in `docs/decisions/deploy.md` "Share
+  previews" (nginx owner step) and `customer-portal.md`.
+  - Open: `og:image` is the original photo, not resized; WhatsApp may skip
+    very large ones.
+  - Owner step: the nginx snippet in `deploy.md`, and
+    `CUSTOMER_INDEX_HTML` if nginx serves the build from elsewhere.
 
 ### R5 - `packages/ui` v2 and the approval preview
 - **Build** the new components in `packages/ui`, shown in its preview app
@@ -293,7 +305,8 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 |----|--------|
 | R1 | built (2026-12-06) |
 | R2 | built (2026-12-06) |
-| R3-R4 | not started |
+| R3 | built (2026-12-06) |
+| R4 | built (2026-12-06) |
 | R5 | built, awaiting owner approval (2026-12-06) |
 | R6 | not started |
 | C1-C7 | not started (after R5 approval) |

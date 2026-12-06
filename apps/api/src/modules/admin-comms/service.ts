@@ -7,6 +7,8 @@ import { nairobiMonthStartUtc } from "../../lib/dates.js";
 import { NOTIFICATION_CATEGORIES } from "../../lib/notifications.js";
 import { EXPIRING_WITHIN_DAYS } from "../vehicles/service.js";
 import { enqueueCommsRun } from "../../jobs/comms-bulk-send.js";
+import { launchSms } from "../../jobs/launch-interest-send.js";
+import { optOutUrl } from "../launch-interest/service.js";
 import type { MerchantRow } from "../merchant/db-types.js";
 import type {
   AudienceKey,
@@ -14,6 +16,7 @@ import type {
   CommsRecipient,
   CommsRunRow,
   CommsTemplateRow,
+  RunAudienceKey,
 } from "./db-types.js";
 
 export interface AdminCtx {
@@ -31,13 +34,16 @@ const SMS_SEGMENT_LEN = 160;
 // merchants.approved_at, same as the ✓ VERIFIED chip everywhere else.
 // ---------------------------------------------------------------------
 
-const AUDIENCE_LABEL: Record<AudienceKey, string> = {
+const AUDIENCE_LABEL: Record<RunAudienceKey, string> = {
   all: "All merchants",
   verified: "Verified merchants only",
   pending: "Merchants with a pending review",
   companies: "Registered companies",
   expiring: "Insurance expiring in 30 days",
   single: "A single merchant",
+  launch_garage: "Notify me: garage",
+  launch_parts: "Notify me: parts",
+  launch_towing: "Notify me: towing",
 };
 
 /** merchant_id list for one audience (excluding `single`, resolved separately). */
@@ -197,6 +203,11 @@ export async function createTemplate(
 // Send
 // ---------------------------------------------------------------------
 
+/** What a run's SMS really carried: a "Notify me" run adds the prefix and a 16-char opt-out link. */
+function smsTextOf(r: Pick<CommsRunRow, "audience_key" | "body">): string {
+  return r.audience_key.startsWith("launch_") ? launchSms(r.body, optOutUrl("x".repeat(16))) : r.body;
+}
+
 function segmentsFor(body: string): number {
   return Math.max(1, Math.ceil(body.length / SMS_SEGMENT_LEN));
 }
@@ -283,7 +294,7 @@ export async function sendComms(
   return serializeRun((await db<CommsRunRow>("comms_runs").where({ id }).first())!, ctx.adminId);
 }
 
-function serializeRun(r: CommsRunRow, sentByName: string) {
+export function serializeRun(r: CommsRunRow, sentByName: string) {
   return {
     id: r.id,
     audience_key: r.audience_key,
@@ -325,7 +336,7 @@ export async function listRuns(cursor: string | undefined, limit: number): Promi
   const totalSent = monthRuns.reduce((sum, r) => sum + r.sent_count, 0);
   const smsSegments = monthRuns
     .filter((r) => r.channel !== "email")
-    .reduce((sum, r) => sum + r.recipient_count * segmentsFor(r.body), 0);
+    .reduce((sum, r) => sum + r.recipient_count * segmentsFor(smsTextOf(r)), 0);
   const optOuts = Number(
     (await db<MerchantRow>("merchants").where("sms_opt_out", true).count<{ count: string }[]>("* as count"))[0]
       ?.count ?? 0,
