@@ -3,7 +3,8 @@ import { ulid } from "ulid";
 import { db } from "../../../db/client.js";
 import { generateId } from "../../../lib/ids.js";
 import { createTestBooking, createVerifiedTestUser } from "../../../test/helpers.js";
-import { reconcilePendingCoopPayments, STATUS_QUERY_AFTER_MS } from "../status-sweep.js";
+import { reconcilePendingCoopPayments, reconcilePendingDarajaPayments, STATUS_QUERY_AFTER_MS } from "../status-sweep.js";
+import { interpretDarajaStkQuery } from "../../../adapters/payment/daraja-adapter.js";
 
 /**
  * The Transaction Status sweep. The Co-op call itself is stubbed - the
@@ -117,6 +118,57 @@ describe("reconcilePendingCoopPayments", () => {
     delete process.env.COOPBANK_CONSUMER_KEY;
     const query = vi.fn();
     const result = await reconcilePendingCoopPayments(new Date(), query);
+    expect(query).not.toHaveBeenCalled();
+    expect(result.checked).toBe(0);
+  });
+});
+
+describe("Daraja: STK Push Query when the callback never arrives", () => {
+  beforeEach(() => {
+    process.env.DARAJA_CONSUMER_KEY = "key";
+    process.env.DARAJA_CONSUMER_SECRET = "secret";
+    process.env.DARAJA_SHORTCODE = "174379";
+    process.env.DARAJA_PASSKEY = "pass";
+  });
+  afterEach(() => {
+    for (const k of ["DARAJA_CONSUMER_KEY", "DARAJA_CONSUMER_SECRET", "DARAJA_SHORTCODE", "DARAJA_PASSKEY"]) delete process.env[k];
+  });
+
+  it("reads the query answer: 0 settles, a code fails, 'being processed' waits", () => {
+    expect(interpretDarajaStkQuery("ws_1", { status: 200, body: { ResultCode: "0", ResultDesc: "The service request is processed successfully." } }))
+      .toMatchObject({ succeeded: true, receipt: null, amountShillings: null });
+    expect(interpretDarajaStkQuery("ws_1", { status: 200, body: { ResultCode: "1032", ResultDesc: "Request cancelled by user" } }))
+      .toMatchObject({ succeeded: false, failureReason: "Request cancelled by user" });
+    expect(interpretDarajaStkQuery("ws_1", { status: 500, body: { errorCode: "500.001.1001", errorMessage: "The transaction is being processed" } }))
+      .toBeNull();
+  });
+
+  it("settles a pending Daraja row older than the head start, and leaves a fresh one and Co-op rows alone", async () => {
+    const now = new Date();
+    const old = await pending(now, STATUS_QUERY_AFTER_MS + 60_000, "daraja");
+    const fresh = await pending(now, 30_000, "daraja");
+    const coop = await pending(now, STATUS_QUERY_AFTER_MS + 60_000, "coopbank");
+
+    const asked: string[] = [];
+    const result = await reconcilePendingDarajaPayments(now, async (ref) => {
+      asked.push(ref);
+      return { status: 200, body: { ResultCode: "0", ResultDesc: "ok" } };
+    });
+
+    expect(asked).toContain(old);
+    expect(asked).not.toContain(fresh);
+    expect(asked).not.toContain(coop);
+    expect(result.settled).toBeGreaterThanOrEqual(1);
+    const row = await db("payment_requests").where({ provider_request_id: old }).first();
+    expect(row.status).toBe("success");
+    const coopRow = await db("payment_requests").where({ provider_request_id: coop }).first();
+    expect(coopRow.status).toBe("pending");
+  });
+
+  it("does nothing when Daraja isn't configured", async () => {
+    delete process.env.DARAJA_PASSKEY;
+    const query = vi.fn();
+    const result = await reconcilePendingDarajaPayments(new Date(), query);
     expect(query).not.toHaveBeenCalled();
     expect(result.checked).toBe(0);
   });
