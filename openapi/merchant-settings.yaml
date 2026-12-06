@@ -267,11 +267,19 @@ components:
     ProfileDocument:
       type: object
       properties:
-        kind: { type: string, enum: [national_id, kra_pin] }
+        kind: { type: string, enum: [national_id, kra_pin, certificate_of_incorporation, company_kra_pin, cr12] }
         label: { type: string }
+        group: { type: string, enum: [personal, business] }
         review_state: { type: string, enum: [ok, pending, expiring, rejected] }
         uploaded_at: { type: string, format: date-time, nullable: true }
         document_id: { type: string, nullable: true }
+        review_note:
+          type: string
+          nullable: true
+          description: >
+            Ops's reason, set only while `review_state` is `rejected`. A
+            rejected (or expiring) document can be re-uploaded even after
+            the profile is locked; the new file goes back to `pending`.
 
     PayoutSettings:
       type: object

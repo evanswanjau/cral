@@ -104,7 +104,7 @@ function DocRow({
   let sub = fallbackSub;
   if (info?.expires_at) sub = (state === "expiring" ? "Expires " : "Valid to ") + new Date(info.expires_at).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }).toUpperCase();
   if (state === "missing") sub = "Not uploaded yet";
-  if (state === "rejected") sub = "Rejected by the reviewer";
+  if (state === "rejected") sub = info?.review_note ? `Rejected: ${info.review_note}` : "Rejected by the reviewer";
   // Still building the draft - every document stays freely replaceable and
   // removable, not just the ones the design's `needs` flag would normally
   // put a button on (missing/rejected/expiring).

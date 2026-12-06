@@ -165,6 +165,11 @@ function Row({
         >
           {m.waiting ? `${m.waiting} waiting` : "—"}
         </span>
+        {m.documents_waiting > 0 && (
+          <span style={{ display: "block", marginTop: 4, font: "500 11px/1.3 'Instrument Sans',sans-serif", color: "#8A5200" }}>
+            {m.documents_waiting === 1 ? "1 new document" : `${m.documents_waiting} new documents`}
+          </span>
+        )}
       </span>
       <span style={{ font: "400 16px/1 'Instrument Sans',sans-serif", color: "#CDD2DA" }}>›</span>
     </div>

@@ -23,6 +23,8 @@ export interface ProfileDocument {
   review_state: "ok" | "pending" | "expiring" | "rejected";
   uploaded_at: string | null;
   document_id: string | null;
+  /** Ops's reason, only while `review_state` is `rejected`. */
+  review_note: string | null;
 }
 
 export interface ProfileChangeRequest {

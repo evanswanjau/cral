@@ -22,6 +22,7 @@ import {
   type MergedCheck,
 } from "../../lib/review-checklist.js";
 import { effectiveDocState } from "../vehicles/service.js";
+import { ACCOUNT_DOC_KINDS } from "../merchant/service.js";
 import { createStorageAdapter } from "../../adapters/storage/index.js";
 import type { DocumentRow, DriverRow, MerchantRow, VehicleRow } from "../merchant/db-types.js";
 
@@ -72,15 +73,38 @@ interface MerchantAggregate {
   towns: string[];
   /** Submitted drivers (docs/plans/drivers.md) - a merchant with drivers and no car still needs its account approved. */
   drivers: number;
+  /**
+   * Account documents (ID, KRA PIN, business papers) uploaded again by an
+   * already-approved merchant and not yet read. Counted into `waiting`, so
+   * a re-upload after a rejection reaches the top of the queue.
+   */
+  documents_waiting: number;
 }
 
 /** Loads every merchant that has at least one submitted vehicle or driver, with its tallies. */
 async function loadAggregates(): Promise<MerchantAggregate[]> {
   const vehicles = await db<VehicleRow>("vehicles").whereIn("status", [...QUEUE_STATUSES]);
   const drivers = await db<DriverRow>("drivers").whereNot("status", "draft").select("merchant_id", "status", "county");
-  if (vehicles.length === 0 && drivers.length === 0) return [];
+  const docsWaiting = await db("documents as d")
+    .join("merchants as m", "m.id", "d.merchant_id")
+    .whereNotNull("m.approved_at")
+    .whereNull("d.vehicle_id")
+    .whereNull("d.driver_id")
+    .whereIn("d.kind", ACCOUNT_DOC_KINDS)
+    .where("d.review_state", "pending")
+    .groupBy("d.merchant_id")
+    .select("d.merchant_id")
+    .count<{ merchant_id: string; count: string }[]>("d.id as count");
+  const docsWaitingBy = new Map(docsWaiting.map((r) => [r.merchant_id, Number(r.count)]));
+  if (vehicles.length === 0 && drivers.length === 0 && docsWaiting.length === 0) return [];
 
-  const merchantIds = [...new Set([...vehicles.map((v) => v.merchant_id), ...drivers.map((d) => d.merchant_id)])];
+  const merchantIds = [
+    ...new Set([
+      ...vehicles.map((v) => v.merchant_id),
+      ...drivers.map((d) => d.merchant_id),
+      ...docsWaiting.map((r) => r.merchant_id),
+    ]),
+  ];
   const merchants = await db<MerchantRow>("merchants").whereIn("id", merchantIds);
   const users = await db<{ id: string; phone: string | null }>("users").whereIn(
     "id",
@@ -97,6 +121,7 @@ async function loadAggregates(): Promise<MerchantAggregate[]> {
   return merchants.map((merchant) => {
     const fleet = byMerchant.get(merchant.id) ?? [];
     const crew = drivers.filter((d) => d.merchant_id === merchant.id);
+    const documentsWaiting = docsWaitingBy.get(merchant.id) ?? 0;
     return {
       merchant,
       phone: phoneByUser.get(merchant.user_id) ?? null,
@@ -104,7 +129,9 @@ async function loadAggregates(): Promise<MerchantAggregate[]> {
       live: fleet.filter((v) => v.status === "live").length,
       waiting:
         fleet.filter((v) => (OPEN_STATUSES as readonly string[]).includes(v.status)).length +
-        crew.filter((d) => (OPEN_STATUSES as readonly string[]).includes(d.status)).length,
+        crew.filter((d) => (OPEN_STATUSES as readonly string[]).includes(d.status)).length +
+        documentsWaiting,
+      documents_waiting: documentsWaiting,
       rejected: fleet.filter((v) => v.status === "rejected").length,
       towns: [...new Set([...fleet.map((v) => v.county), ...crew.map((d) => d.county)].filter((c): c is string => !!c))],
       drivers: crew.length,
@@ -193,6 +220,7 @@ export async function listMerchants(query: ListMerchantsQuery) {
         drivers: a.drivers,
         live: a.live,
         waiting: a.waiting,
+        documents_waiting: a.documents_waiting,
         ...(query.withAgent
           ? {
               agent: a.merchant.onboarded_by
@@ -587,8 +615,10 @@ export async function decideMerchantDocument(
           category: "review",
           title: `${DOC_LABEL[kind] ?? kind} needs another look`,
           body: note!.trim(),
-          subjectType: null,
-          subjectId: null,
+          // Links to Settings -> Business, where the row has its own upload
+          // button (ctaFor in notifications/service.ts).
+          subjectType: "document",
+          subjectId: doc.id,
         }),
       );
     }
