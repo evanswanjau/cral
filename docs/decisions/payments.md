@@ -37,10 +37,11 @@ owner/Co-op blockers).
 - **A success only settles if the amount matches.** A callback is weakly
   authenticated at best; a mismatch is recorded `failed` with a
   `payment.amount_mismatch` audit row.
-- **Callbacks are HTTP Basic.** Daraja: credentials embedded in the URL
+- **Daraja's callback is HTTP Basic**: credentials embedded in the URL
   sent with each STK push (`DARAJA_CALLBACK_USER`/`_PASSWORD`); the API
-  refuses to boot in production without them. Co-op:
-  `COOPBANK_CALLBACK_USER`/`_PASSWORD` (503 in production until set).
+  refuses to boot in production without them. **Co-op's is not
+  authenticated** (Co-op sends no credentials) and so is trusted for
+  nothing - see the callback bullet below.
 - **Garage orders pay through the same path** (Phase 4 GS3,
   `garage.md`): `startStkPush` writes the row before the push for a
   booking or an order, and `applySettlement` hands an order's settled row
@@ -54,13 +55,20 @@ owner/Co-op blockers).
 - **There is no "mark paid" endpoint.** The dev settler was removed once
   the real flow worked end to end. If a sandbox callback misbehaves, fix
   the callback path; don't bring a settler back.
-- **Lost Co-op callbacks are recovered by Transaction Status**
+- **Lost Co-op callbacks are recovered by the STK Status Enquiry**
   (`modules/payments/status-sweep.ts`, BullMQ every 5 min): `coopbank`
   rows still `pending` 2 min to 24 h after creation are asked about and
   fed through `applySettlement` (actor `coopbank-status-query`).
-  `interpretStkStatus` settles success only on HTTP 200 + `MessageCode
-  "0"` + a receipt, failure only when a leg's `ResponseCode` says so;
-  404/207/unknown stay pending.
+  `interpretStkStatus` settles success only on HTTP 200 + the same
+  `MessageReference` + `MessageCode "0"` + a receipt, failure only when a
+  leg's `ResponseCode` says so; 404/207/`-13`/unknown stay pending.
+- **The real STK Status answer** (first live production push, KES 1,
+  2026-11-09, receipt `UK94J2GG2D`): `MessageCode "0"` "FULL SUCCESS" with
+  `TransactionMetadata.Items` (`Amount "1.0"`, `PhoneNumber`,
+  `Narration`) and the receipt **only** inside the narration as
+  `<narration>~<receipt>~<date>`; an unknown reference is `-13`. What a
+  cancelled push returns is not yet seen, so it stays pending until it
+  expires.
 - **Lost Daraja callbacks are recovered by STK Push Query** (2026-12-06,
   same sweep, `reconcilePendingDarajaPayments`): `daraja` rows pending 2
   min to 24 h are asked about by `CheckoutRequestID`.
@@ -112,8 +120,14 @@ owner/Co-op blockers).
   (`openapi.co-opbank.co.ke`); `coop:check token` settles it.
 - **`POST /payments/coopbank/callback` is the one registered URL** (test
   `dev.api.cral.co.ke`, production `api.cral.co.ke`, IP `46.202.128.68`,
-  port 443), always parsed as Co-op's format whatever `PAYMENT_ADAPTER`
-  is. The B2B IPN route was the wrong integration and is gone.
+  port 443), read whatever `PAYMENT_ADAPTER` is. **It is a trigger, not
+  evidence** (2026-11-09; merged 2026-12-06): Co-op calls it without the
+  Basic credentials we set, so `modules/payments/coopbank-callback.ts`
+  reads only `MessageReference`, and only for a request of ours still open
+  asks Co-op itself (STK Status Enquiry, or Transaction Status for a
+  transfer) and settles from that answer. A forged callback can make us
+  ask a question, never mark anything paid. Always 200; undecided results
+  wait for the sweep. `COOPBANK_CALLBACK_USER`/`_PASSWORD` are gone. The B2B IPN route was the wrong integration and is gone.
 - **`adapters/coopbank/client.ts` is the one copy of Co-op's token +
   POST.** `coopPost` returns `{status, body}` for any JSON answer (Co-op's
   statuses carry meaning: 207 partial, 404 unknown reference) and throws

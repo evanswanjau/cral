@@ -7,6 +7,8 @@ import { generateId } from "../../../lib/ids.js";
 import { nairobiDayKey } from "../../../lib/dates.js";
 import { createTestAdmin, createVerifiedTestUser } from "../../../test/helpers.js";
 import { handleCallback } from "../../payments/service.js";
+import { handleCoopCallback } from "../../payments/coopbank-callback.js";
+import type { DisbursementAdapter } from "../../../adapters/disbursement/types.js";
 import { feeFor, FeeBandsSchema, remindInvoices, type FeeBands } from "../service.js";
 
 /**
@@ -109,6 +111,34 @@ async function soldCar(asking = 1_200_000_00) {
 }
 
 const invoicesOf = (merchantId: string) => db("invoices").where({ merchant_id: merchantId });
+
+describe("paid through Co-op", () => {
+  it("settles from Co-op's own STK Status answer when the callback arrives, never from the callback body", async () => {
+    const { seller: s } = await soldCar();
+    const [inv] = await invoicesOf(s.merchantId);
+    const reference = ulid();
+    const prId = generateId("payment");
+    await db("payment_requests").insert({
+      id: prId, invoice_id: inv.id, purpose: "invoice", phone: s.phone, amount_amount: inv.amount_amount, amount_currency: "KES",
+      provider: "coopbank", provider_request_id: reference, status: "pending", expires_at: new Date(Date.now() + 10 * 60_000),
+    });
+    const shillings = `${Number(inv.amount_amount) / 100}.0`;
+    const answer = {
+      MessageReference: reference, MessageCode: "0", MessageDescription: "FULL SUCCESS",
+      TransactionMetadata: { Items: [{ Name: "Amount", Value: shillings }, { Name: "Narration", Value: `CRAL fee~UK94J2GG2D~2026-12-06` }] },
+    };
+    const queryStk = async () => ({ status: 200, body: answer });
+    const disbursements = { provider: "coopbank", send: async () => { throw new Error("unused"); }, queryStatus: async () => null } as unknown as DisbursementAdapter;
+
+    // The callback's own claims (a forged receipt, a wrong amount) are ignored.
+    const outcome = await handleCoopCallback({ MessageReference: reference, TransactionID: "FORGED0001", TransactionAmount: "1" }, { ip: null, requestId: null }, { queryStk, disbursements });
+    expect(outcome).toBe("settled");
+    expect(await db("invoices").where({ id: inv.id }).first()).toMatchObject({ status: "paid", payment_request_id: prId });
+    expect(await db("payment_requests").where({ id: prId }).first()).toMatchObject({ status: "success", provider_receipt: "UK94J2GG2D" });
+    // A second callback finds nothing open and asks nothing.
+    expect(await handleCoopCallback({ MessageReference: reference }, { ip: null, requestId: null }, { queryStk, disbursements })).toBe("unknown_reference");
+  });
+});
 
 describe("fee bands", () => {
   it("picks the band by asking price and gives nothing while not agreed", () => {

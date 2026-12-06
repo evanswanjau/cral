@@ -31,14 +31,12 @@ import { COOP_PATHS, coopPost, requireCoopEnv } from "../coopbank/client.js";
  * `TransactionAmount` or `Amount` - check both against the first live
  * push before trusting either.
  *
- * **The callback is authenticated by HTTP Basic** (2026-10-12). The
- * Co-op Connect onboarding form (section 3) has us give Co-op a callback
- * URL plus a username and password "shared separately"; routes.ts checks
- * them (`COOPBANK_CALLBACK_USER`/`_PASSWORD`) and answers 503 in
- * production until they are set. `COOPBANK_STK_PATH_CONFIRMED` still
- * gates the outbound call until a live sandbox push has worked - as of
- * 2026-10-12 every sandbox API call 302s to the gateway's admin login
- * (token issuance works), so that has not happened yet.
+ * **The callback is not trusted.** Co-op calls it without the Basic
+ * credentials we gave them, so `modules/payments/coopbank-callback.ts`
+ * reads only its `MessageReference` and settles from Co-op's STK Status
+ * Enquiry instead. A live KES 1 push from production worked on
+ * 2026-11-09; `COOPBANK_STK_PATH_CONFIRMED` still has to be set for the
+ * product to send one.
  */
 
 /** `+254712345678` -> `254712345678` (Co-op's `MobileNumber` wants no leading `+`). */
@@ -110,8 +108,8 @@ export class CoopBankPaymentAdapter implements PaymentAdapter {
    * landed (2026-09-22) - the settle rules stayed in the service, one
    * copy, and only the wire format is per-provider.
    *
-   * The route checks HTTP Basic (`COOPBANK_CALLBACK_USER`/`_PASSWORD`)
-   * before this runs - see routes.ts.
+   * Not on the Co-op callback route, which settles from a status
+   * enquiry rather than from this body - see `coopbank-callback.ts`.
    */
   parseCallback(rawBody: unknown): ParsedCallback | null {
     return parseCoopBankStkCallback(rawBody);
