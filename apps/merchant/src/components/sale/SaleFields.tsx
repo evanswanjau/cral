@@ -10,6 +10,9 @@ import {
   type ImportStatus,
   type SaleListing,
   type SaleListingInput,
+  feeForAsking,
+  fmtKes,
+  useSaleFees,
 } from "../../lib/sales-api.js";
 
 /**
@@ -152,6 +155,10 @@ export function SaleFields({
   const set = (k: keyof SaleFormValue) => (e: { target: { value: string } }) => onChange({ ...value, [k]: e.target.value });
   const lock = checkedLocked;
   const full = { gridColumn: "1 / -1" };
+  // CRAL's fee for this price (CS3e), shown only once CRAL has set its fees.
+  const fees = useSaleFees();
+  const fee = feeForAsking(fees.data?.fee_bands, num(value.price) * 100);
+  const feeLine = fee ? `When this car sells, CRAL's fee is ${fmtKes(fee)}. Listing is free.` : undefined;
 
   return (
     <div style={O.formFields}>
@@ -233,7 +240,7 @@ export function SaleFields({
           <TextInput value={value.known_faults} onChange={set("known_faults")} disabled={lock} error={!!errors.known_faults} placeholder="None known" />
         </FormField>
       </div>
-      <FormField label="Asking price (KES)" required error={errors.price}>
+      <FormField label="Asking price (KES)" required error={errors.price} helper={feeLine}>
         <TextInput value={value.price} onChange={set("price")} error={!!errors.price} inputMode="numeric" placeholder="6450000" />
       </FormField>
       <FormField label="Open to offers?">

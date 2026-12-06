@@ -4,6 +4,7 @@ import { usePageTitle } from "../lib/use-page-title.js";
 import { Placeholder } from "./Placeholder.js";
 import { TeamTab } from "./settings/TeamTab.js";
 import { PartsCatalogTab } from "./settings/PartsCatalogTab.js";
+import { InvoicingTab } from "./settings/InvoicingTab.js";
 
 /**
  * Settings — one tabbed screen, per "Cruz Admin Settings.dc.html"'s own
@@ -77,7 +78,7 @@ export function Settings(): JSX.Element {
       {tab === "review-rules" && <Placeholder title="Review rules" />}
       {tab === "money" && <Placeholder title="Money" />}
       {tab === "communication" && <Placeholder title="Communication" />}
-      {tab === "invoicing" && <Placeholder title="Invoicing" />}
+      {tab === "invoicing" && <InvoicingTab />}
       {tab === "team" && <TeamTab />}
       {tab === "parts-catalogue" && <PartsCatalogTab />}
       {tab === "audit-log" && <Placeholder title="Audit log" />}

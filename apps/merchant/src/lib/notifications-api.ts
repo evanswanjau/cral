@@ -36,7 +36,7 @@ export interface NotificationRow {
   title: string;
   body: string;
   ref: string | null;
-  subject_type: "booking" | "vehicle" | "payout_run" | "merchant" | "driver" | "outlet" | "garage_request" | "garage_order" | "sale_listing" | "parts_product" | "parts_order" | "document" | null;
+  subject_type: "booking" | "vehicle" | "payout_run" | "merchant" | "driver" | "outlet" | "garage_request" | "garage_order" | "sale_listing" | "parts_product" | "parts_order" | "document" | "invoice" | null;
   subject_id: string | null;
   occurred_at: string;
   read: boolean;

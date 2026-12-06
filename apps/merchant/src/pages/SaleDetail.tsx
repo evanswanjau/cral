@@ -8,6 +8,7 @@ import { useToast } from "../components/portal/Toast.js";
 import { SaleFields, fromListing, saleFormErrors, toInput, type SaleFormValue } from "../components/sale/SaleFields.js";
 import { SaleFiles } from "../components/sale/SaleFiles.js";
 import { SaleViewings } from "../components/sale/SaleViewings.js";
+import { SaleBoost } from "../components/sale/SaleBoost.js";
 import { MarkSoldPicker, SOMEONE_ELSE } from "../components/sale/MarkSoldPicker.js";
 import {
   ACCIDENT_LABELS,
@@ -213,6 +214,9 @@ export function SaleDetail(): JSX.Element {
       </div>
 
       <SaleFiles l={l} editable={fullyEditable} flash={flash} />
+
+      {/* Paid boosts (CS4): live cars, once CRAL has agreed its prices. */}
+      <SaleBoost l={l} flash={flash} />
 
       {/* Viewing requests (CS3c): once a listing has been live it can have them. */}
       {l.live_at && <SaleViewings listingId={l.id} viewingArea={l.viewing_area} canAnswer={l.status === "live"} sellable={["live", "paused", "withdrawn"].includes(l.status)} flash={flash} />}

@@ -1,7 +1,7 @@
 # Buy and sell cars - the buyer side (design)
 
 Status: **design approved by the owner, 2026-11-26.** CS3a (the seed) and
-CS3b (the buy pages), CS3c (viewing requests) and CS3d (who bought it) are built; CS3e is not. Build prompt: [`docs/prompts/buy-and-sell-cars.md`](../prompts/buy-and-sell-cars.md). This is roadmap Phase 6, PR
+CS3b (the buy pages), CS3c (viewing requests), CS3d (who bought it) and CS3e (the success fee) are built. Build prompt: [`docs/prompts/buy-and-sell-cars.md`](../prompts/buy-and-sell-cars.md). This is roadmap Phase 6, PR
 CS3, split into three. Current rules for what already exists are in
 [`docs/decisions/car-sales.md`](../decisions/car-sales.md); that file wins
 on anything about listings and the Ops review.

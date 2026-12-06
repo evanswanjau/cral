@@ -55,6 +55,7 @@ export function Queue(): JSX.Element {
         </div>
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
           <Link to="/sales/disputes" style={S.link}>Sales and disputes ›</Link>
+          <Link to="/sales/money" style={S.link}>Sales money ›</Link>
           <Link to="/sales/viewings" style={S.link}>Viewing requests ›</Link>
           <Link to="/sales/reports" style={S.link}>Reported listings ›</Link>
         </div>

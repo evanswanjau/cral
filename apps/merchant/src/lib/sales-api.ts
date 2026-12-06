@@ -77,6 +77,8 @@ export interface SaleListing extends SaleListingInput {
   submitted_at: string | null;
   live_at: string | null;
   sold_at: string | null;
+  /** CS4: when the paid boost running now ends; null when none. */
+  boosted_until: string | null;
   created_at: string;
   /** Viewing requests waiting for an answer (CS3c). */
   viewings_waiting: number;
@@ -254,3 +256,80 @@ export function useAnswerViewing(listingId: string) {
     },
   });
 }
+
+// ---------------------------------------------------------------------
+// CRAL's fee on a sold car (Phase 6 CS3e) - openapi/merchant-sales.yaml "Fees".
+// Always a shilling amount, never a percentage.
+// ---------------------------------------------------------------------
+
+export type SaleFeeStatus = "open" | "overdue" | "paid" | "waived";
+export type SaleFeeKind = "sale_fee" | "listing_fee" | "boost";
+
+export interface SaleFeeInvoice {
+  id: string;
+  kind: SaleFeeKind;
+  boost_days: number | null;
+  status: SaleFeeStatus;
+  amount: Money;
+  description: string;
+  ref: string;
+  sale_listing_id: string | null;
+  due_at: string;
+  paid_at: string | null;
+  waived_at: string | null;
+  waive_reason: string | null;
+  created_at: string;
+}
+
+export interface SaleFeeBands {
+  agreed: boolean;
+  bands: Array<{ up_to: Money | null; fee: Money }>;
+}
+
+export interface SaleFeePaymentState {
+  invoice: SaleFeeInvoice;
+  payment: { id: string; status: "pending" | "success" | "failed" | "expired"; failure_reason: string | null } | null;
+}
+
+export function useSaleFees() {
+  return useQuery({
+    queryKey: ["sale-fees"],
+    queryFn: () =>
+      apiGet<{ data: SaleFeeInvoice[]; fee_bands: SaleFeeBands | null; boost_packages: BoostPackage[] | null; listing_fee: Money | null }>("/merchant/sale-fees"),
+  });
+}
+
+/** The fee for an asking price in cents, or null while CRAL hasn't set its fees. */
+export function feeForAsking(bands: SaleFeeBands | null | undefined, askingCents: number): Money | null {
+  if (!bands?.agreed || !Number.isFinite(askingCents) || askingCents <= 0) return null;
+  const band = bands.bands.find((b) => b.up_to === null || askingCents <= b.up_to.amount);
+  return band?.fee ?? null;
+}
+
+const feeKey = () => `fee-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+export function usePaySaleFee() {
+  return useMutation({
+    mutationFn: ({ id, phone }: { id: string; phone: string }) =>
+      apiPost<{ payment_request_id: string; status: string }>(`/merchant/sale-fees/${id}/pay`, { phone }, { headers: { "Idempotency-Key": feeKey() } }),
+  });
+}
+
+export interface BoostPackage {
+  days: number;
+  price: Money;
+}
+
+/** Boost a live car (CS4): raises the boost invoice and sends the M-Pesa prompt. */
+export function useBuyBoost(listingId: string) {
+  return useMutation({
+    mutationFn: ({ days, phone }: { days: number; phone: string }) =>
+      apiPost<{ invoice_id: string; payment_request_id: string; status: string }>(
+        `/merchant/sale-listings/${listingId}/boost`,
+        { days, phone },
+        { headers: { "Idempotency-Key": feeKey() } },
+      ),
+  });
+}
+
+export const getSaleFeePayment = (id: string) => apiGet<SaleFeePaymentState>(`/merchant/sale-fees/${id}/payment`);

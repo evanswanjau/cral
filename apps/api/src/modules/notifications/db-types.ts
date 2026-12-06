@@ -15,7 +15,7 @@ export type NotificationCategory =
 /** The feed's four icon/filter groups. */
 export type NotificationKind = "hire" | "money" | "doc" | "rate";
 
-export type NotificationSubjectType = "booking" | "vehicle" | "payout_run" | "merchant" | "driver" | "outlet" | "garage_request" | "garage_order" | "sale_listing" | "sale_viewing" | "parts_product" | "parts_order" | "document";
+export type NotificationSubjectType = "booking" | "vehicle" | "payout_run" | "merchant" | "driver" | "outlet" | "garage_request" | "garage_order" | "sale_listing" | "sale_viewing" | "parts_product" | "parts_order" | "document" | "invoice";
 
 export interface NotificationRow {
   id: string;

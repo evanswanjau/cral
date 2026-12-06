@@ -89,6 +89,8 @@ function ctaFor(row: NotificationRow): { cta: string; cta_href: string } | null 
     case "document":
       // A rejected account document: straight to the row to replace it.
       return { cta: "Upload a new one", cta_href: "/settings?tab=business" };
+    case "invoice":
+      return { cta: "Pay the fee", cta_href: "/sales/fees" };
     default:
       return null;
   }
