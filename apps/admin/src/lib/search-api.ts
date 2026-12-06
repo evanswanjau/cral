@@ -12,8 +12,9 @@ export interface SearchHit {
   status: string | null;
 }
 
-export function searchAdmin(q: string, signal?: AbortSignal): Promise<{ data: SearchHit[] }> {
-  return apiGet<{ data: SearchHit[] }>(`/admin/search?q=${encodeURIComponent(q)}`, signal ? { signal } : {});
+/** Stale answers are dropped by the caller (CommandPalette's sequence check). */
+export function searchAdmin(q: string): Promise<{ data: SearchHit[] }> {
+  return apiGet<{ data: SearchHit[] }>(`/admin/search?q=${encodeURIComponent(q)}`);
 }
 
 export const KIND_LABEL: Record<SearchKind, string> = {
