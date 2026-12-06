@@ -175,6 +175,44 @@ brand.
 - **Owner approves on screen.** Then record approach B in
   `docs/decisions/design.md`: the approved preview is the source of truth.
 - **No app screens change in this PR.**
+- **Built (2026-12-06), awaiting owner approval:** step plan
+  `docs/superpowers/plans/2026-12-06-r5-ui-v2.md`. v2 lives in
+  `packages/ui/src/v2/` (its own entry, not exported to the apps yet);
+  `design.md` is unchanged until the owner approves.
+
+#### How to review R5 (owner)
+
+- **Run:** `npm run dev -w packages/ui`, then open
+  `http://localhost:5180`. The index lists the seven screens and the
+  components page.
+- **The bar at the top:** Device (Phone 390, Phone 360, Desktop 1280),
+  Data (loaded, loading, empty, error, offline, slow, where a screen has
+  them) and Reduce motion (everything lands at once).
+- **What to look at:**
+  - *Home:* switch the service tabs; the headline word rolls and only the
+    fields that change slide. Coming soon is one quiet row; open one.
+  - *Hire search:* county, town and type chips; the boosted card is the
+    only angled thing; cards load one photo until you swipe or press an
+    arrow.
+  - *Car detail:* change the dates or add a driver; the price slip builds
+    and the total rolls. WhatsApp share.
+  - *M-Pesa:* step the preview state through Sent, Still waiting, Timed
+    out and Paid; on Paid the booking ref stamps on as a plate and the
+    road moves to Paid.
+  - *Buy a car:* three steps ending at Book a viewing, never a checkout.
+  - *Merchant Today:* today's earnings in shillings, the next pickup with
+    Enter pickup code (any 4 digits), what needs fixing; bottom tabs on a
+    phone, a rail on desktop.
+  - *Ops Inbox:* switch the preview role to see menu and queue scoping;
+    Ctrl-K (Cmd-K) searches; a ref opens the side panel.
+- **Decisions to confirm on screen** (from the plan's Fable round):
+  v2 uses wdth 110, controls 52/44/36, radii 4/8/12 and text ink
+  `#1A1F2B`; v2 screens drop the skewed red masthead rule, so the only
+  skew is paid placement.
+- **On approval:** record approach B in `docs/decisions/design.md` (the
+  approved preview is the source of truth), then R6.
+- All data is sample data; photos are the repo's licensed seed photos
+  (credits shown in the preview).
 
 ### R6 - App shells
 - **Customer:** a new header with the service tabs, and a footer with
@@ -269,7 +307,8 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | R2 | built (2026-12-06) |
 | R3 | built (2026-12-06) |
 | R4 | built (2026-12-06) |
-| R5-R6 | not started |
+| R5 | built, awaiting owner approval (2026-12-06) |
+| R6 | not started |
 | C1-C7 | not started (after R5 approval) |
 | M1+ | not started |
 | O1+ | not started |
