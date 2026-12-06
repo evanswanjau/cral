@@ -307,6 +307,27 @@ reasoning: `docs/plans/trucks-and-sales-agents.md`, "B1 as built".
   `merchant.agent_invite`, `merchant.invite_resent`, `user.invite_accepted`.
 - Screens not from a canvas file (none exists); console idiom, phone-first.
 
+**Taking the samples off (owner's call, 2026-12-06).**
+`npm run unseed:sample -w apps/api` (`src/scripts/unseed-sample.ts`)
+removes every `is_sample` merchant, its user and everything of theirs;
+real data is untouched. Without `--confirm` it is a dry run that prints
+counts. It stops and deletes nothing if any booking, order, checkout,
+rating or payout run touches a sample (impossible through the API; that
+needs a person). A real buyer's viewing request or sale record on a
+sample car, a cart line for a sample part, and a notification about a
+sample item go with it. One `sample_data.removed` audit row; stored files
+are deleted after the commit. Production steps, for the owner to run:
+
+1. `ssh cral@46.202.128.68`, `cd /srv/cral` (after the release that
+   contains the script).
+2. Back up: the same `pg_dump` `~/redeploy.sh` takes before migrating.
+3. `NODE_ENV=production npm run unseed:sample -w apps/api` - read the
+   counts (about 100 cars for sale plus the hire, driver and parts
+   samples).
+4. `NODE_ENV=production npm run unseed:sample -w apps/api -- --confirm`.
+5. Check `cral.co.ke/buy`, `/hire`, `/drivers`, `/parts` show no "Sample
+   listing" tag.
+
 ### Attribution (AG2, 2026-11-19)
 
 Migration `20261119090000_agent_signup_codes`; `lib/agent-codes.ts`. Detail:
