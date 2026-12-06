@@ -6,12 +6,13 @@ import type { LaunchKey } from "../lib/launch.js";
 import { PageHero, Section } from "../components/site/marketing.js";
 import { YourTowRequests } from "../components/towing/YourTowRequests.js";
 import { YourGarageRequests } from "../components/garage/YourGarageRequests.js";
+import { NotifyMeForm } from "../components/launch/NotifyMeForm.js";
 
 /**
  * What a switched-off service's public pages show (R2,
  * `components/routing/LaunchGate.tsx`). Not from a canvas; built from
- * tokens.ts with the marketing page parts. The "Notify me" form comes
- * with R3.
+ * tokens.ts with the marketing page parts. "Notify me" (R3) leaves a
+ * phone or email for the one launch message.
  *
  * A signed-in customer still sees their own requests here: the towing
  * quote email links to `/towing`, and garage requests were listed on
@@ -29,6 +30,7 @@ export function ComingSoon({ service }: { service: LaunchKey }): JSX.Element {
       <PageHero kicker={entry?.kicker ?? "COMING SOON"} title="Coming soon" sub="We're getting it ready." />
       <Section>
         <div style={{ maxWidth: 760, margin: "0 auto", display: "flex", flexDirection: "column", gap: 16 }}>
+          <NotifyMeForm service={service} />
           {signedIn && service === "towing" && <YourTowRequests />}
           {signedIn && service === "garage" && <YourGarageRequests />}
           {signedIn && service === "parts" && (

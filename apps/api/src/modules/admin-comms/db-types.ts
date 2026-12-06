@@ -1,5 +1,7 @@
 export type CommsChannel = "sms" | "email" | "both";
 export type AudienceKey = "all" | "verified" | "pending" | "companies" | "expiring" | "single";
+/** What a run was sent to: a merchant audience, or a "Notify me" list (Phase 7 R3, modules/launch-interest). */
+export type RunAudienceKey = AudienceKey | "launch_garage" | "launch_parts" | "launch_towing";
 
 export interface CommsTemplateRow {
   id: string;
@@ -16,7 +18,7 @@ export interface CommsTemplateRow {
 
 export interface CommsRunRow {
   id: string;
-  audience_key: AudienceKey;
+  audience_key: RunAudienceKey;
   channel: CommsChannel;
   subject: string | null;
   body: string;

@@ -48,6 +48,7 @@ const StoreOrders = lazy(() => import("./pages/parts/StoreOrderPage.js").then((m
 const CarServiceRecord = lazy(() => import("./pages/CarServiceRecord.js").then((m) => ({ default: m.CarServiceRecord })));
 const MyCars = lazy(() => import("./pages/MyCars.js").then((m) => ({ default: m.MyCars })));
 const BuySearch = lazy(() => import("./pages/buy/BuySearch.js").then((m) => ({ default: m.BuySearch })));
+const StopMessages = lazy(() => import("./pages/StopMessages.js").then((m) => ({ default: m.StopMessages })));
 const BuyCar = lazy(() => import("./pages/buy/BuyCar.js").then((m) => ({ default: m.BuyCar })));
 
 /**
@@ -137,6 +138,8 @@ export const routes: RouteObject[] = [
       { path: "/help", element: <Help /> },
       { path: "/contact", element: <Contact /> },
       { path: "/legal", element: <Legal /> },
+      // The opt-out link in every "Notify me" message (R3).
+      { path: "/stop/:token", element: <StopMessages /> },
       // Not behind RequireAuth: a signed-out visitor lands here straight
       // from "Request these dates" and signs up inline as part of sending
       // the request - see Booking.tsx.
