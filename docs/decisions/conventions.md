@@ -139,6 +139,11 @@ day, hyphenated.
 
 ## Copy and pages
 
+- **Customer copy is English only, short and vague** (owner,
+  2026-12-06). Don't over-explain. Never put terms-and-conditions detail
+  on screen (fee, cancellation, deposit or claims rules, commission,
+  penalties). Give the action and the price; link the terms once where it
+  matters.
 - **No em or en dashes in the merchant portal** (`-` only), in new copy
   too.
 - Every page sets a specific `document.title` via the app's

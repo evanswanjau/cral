@@ -1,0 +1,232 @@
+# Phase 7 - Redesign: customer site, merchant app, Ops console
+
+> **For build sessions:** one PR per fresh session, on **Opus 5.5**
+> (`claude-opus-5-5`), sub-agents allowed. Read this file's entry for your
+> PR, the spec, and only the files the entry names. Before coding, write
+> your PR's own step plan with `superpowers:writing-plans` (TDD, small
+> commits). Hand off to `shipper` when done (CLAUDE.md). **Fable**
+> (`claude-fable-5-2`) reviews each PR's plan before you build, and the
+> finished diff before hand-off.
+
+**Goal:** a customer site that is fun and fast on a mid-range Android
+phone, and merchant and Ops portals that feel like apps, all on CRAL's
+brand.
+
+**Spec:** `docs/superpowers/specs/2026-12-06-cral-redesign-design.md`
+(approved 2026-12-06). It is the source for every "why" below.
+
+**Tech:** the existing stack only. Three separate Vite + React apps,
+`packages/ui`, Express + Knex API. No new framework.
+
+## Global constraints (every PR)
+
+- Brand is fixed: colours, Archivo / Instrument Sans / IBM Plex Mono
+  (self-hosted), status glyph + word, the -14° skew only for paid/boosted,
+  once per surface, plated refs.
+- **Copy: English only, short, vague.**
+  - Never put terms-and-conditions detail on screen: fee rules,
+    cancellation, deposit or claims rules, commission, penalties.
+  - Give the action and the price, and link the terms once where it
+    matters.
+- **Never fabricate a trust signal.** No fake counts, ratings, badges or
+  "people viewing" lines.
+- Merchants never see the commission % or a hirer's deposit.
+- Live flows keep working in every PR: hire (cars, trucks, machinery),
+  drivers, buy and sell, M-Pesa pay.
+- **Performance:**
+  - Customer first-route JS under 150 KB gzipped.
+  - LCP under 2.5 s on Lighthouse mobile (slow 4G), and under 4 s on 3G.
+  - A PR may not make either worse.
+- Motion has a reduced-motion fallback: UI motion under 300 ms, the
+  plate "stamp" and booking road up to about 600 ms.
+- WCAG AA contrast, visible focus, tap targets of at least 44 px.
+- Every data screen has loading, empty, error and offline states.
+- Contract first for any endpoint. Money in integer cents. Prefixed-ULID
+  IDs. Cursor pagination. Audit rows in the same transaction.
+- Merchant portal copy uses `-` only, no em or en dashes. Pages set
+  `usePageTitle`.
+
+## Review focus (where users get hurt if we're careless)
+
+1. **The launch switch closing too much:** a payment callback or an
+   existing order for garage, parts or towing must keep working while the
+   switch is off. PR R2 tests this.
+2. **A shared listing link** for a hidden or deleted listing should give
+   the plain page, not an error or someone else's data. PR R4 tests this.
+3. **The M-Pesa prompt timing out or failing mid-booking** after the
+   redesign should still show a clear "try again". PR C3 tests this.
+4. **A merchant who offers several things** keeps a stable tab order, so
+   the menu doesn't jump around. PR R6 tests this.
+5. **Ops staff with a narrow role** see only their own menu groups and
+   their own Inbox queues. PR R6 and PR O1 test this.
+
+---
+
+## Foundations
+
+### R1 - Customer route splitting and the performance baseline
+- **Why:** the customer build is one 775 KB chunk (222 KB gzipped).
+- **Files:**
+  - `apps/customer/src/routes.tsx`
+  - `apps/customer/vite.config.ts`
+  - copy the merchant app's `React.lazy` + `Suspense` + `manualChunks`
+    pattern (`apps/merchant/src/App.tsx`, `apps/merchant/vite.config.ts`).
+- **Done when:**
+  - Every route except Home is lazy.
+  - Vendor code is its own chunk.
+  - First-route JS is measured and written in this file under "Baseline".
+  - A Lighthouse mobile LCP is recorded the same way.
+  - No visual change.
+
+### R2 - Launch switch (ships to production early)
+- **API:**
+  - `platform_settings` key `launch.services`, shaped
+    `{ garage: bool, parts: bool, towing: bool }`.
+  - In-memory cache with a TTL of about 30 s, cleared on write.
+  - Env default: on for local and dev, off in production.
+  - Public `GET /launch`.
+- **Off means:** only the public browse and create routes for that
+  service answer 404.
+  - Payment callbacks, existing orders and requests, and merchant and admin
+    routes stay open.
+  - `apps/api/src/routes/sitemap.ts` drops `/towing`, `/garage` and
+    `/parts` while each is off.
+- **Ops:** a "Services" switch card in Settings, owner role only, audited
+  in the same transaction.
+- **Customer:**
+  - `apps/customer/src/lib/services.ts` takes each service's live or coming
+    status from `GET /launch`.
+  - Garage, parts and towing routes show the Coming soon page when off.
+- **Merchant:** those offerings are hidden in onboarding and the menu when
+  off.
+- **Contracts:** a new `openapi/launch.yaml`, and the admin settings
+  contract.
+- **Tests:**
+  - Off: browse is 404, while the callback and an existing order still
+    work.
+  - The sitemap leaves out services that are off.
+  - Only the owner role can change the switch, and the change is audited.
+- **Before shipping to production:** list any open garage or parts orders
+  and towing requests on production, and report them to the owner.
+
+### R3 - Notify me
+- **Data:** a table `launch_interest` (`lin_`) with service, phone or
+  email, consent text version, and `created_at`. One row per contact per
+  service.
+- **Public API:** `POST /launch/interest`, rate-limited.
+- **Customer:** the Coming soon page carries the form and one consent line,
+  "We'll message you once when it launches".
+- **Ops:** a count per service, shown only to staff, and a launch-day send
+  through Comms with an opt-out line.
+- **Tests:**
+  - A duplicate contact is accepted quietly.
+  - The rate limit holds.
+  - The count is never public.
+
+### R4 - Share previews and head tags
+- **Listing URLs** (`/cars/:id`, `/trucks/:id`, `/machinery/:id`,
+  `/drivers/:id`, `/buy/:id`):
+  - nginx sends the HTML request to an API route that returns the built
+    `index.html` with title, description and `og:image` filled in.
+  - The API reads the deployed `index.html`, with its current hashed
+    assets, on every deploy.
+  - All listing text is escaped.
+  - A missing or hidden listing returns the plain shell.
+- **Marketing pages:** head tags are written per route at build time.
+- **Infra:** a note in `docs/decisions/deploy.md` with the nginx snippet.
+  Vercel is retired, or it gets no previews (owner step).
+- **Tests:**
+  - An escaped title.
+  - A hidden listing returns the plain shell.
+  - The plain shell is never an error page.
+
+### R5 - `packages/ui` v2 and the approval preview
+- **Build** the new components in `packages/ui`, shown in its preview app
+  (`npm run dev -w packages/ui`, port 5180):
+  - buttons, chips, cards with a lazy photo strip, sheet and side panel,
+    tabs and bottom tabs;
+  - the plate ref (with the "stamp"), the booking road, the price slip;
+  - empty, error and offline states;
+  - the status badge, kept.
+- **Add 6 to 8 screen mock-ups** in the preview, using real tokens:
+  - customer home, hire search, car detail and booking, buy-a-car;
+  - merchant Today;
+  - Ops Inbox and the grouped menu.
+- **Owner approves on screen.** Then record approach B in
+  `docs/decisions/design.md`: the approved preview is the source of truth.
+- **No app screens change in this PR.**
+
+### R6 - App shells
+- **Customer:** a new header with the service tabs, and a footer with
+  English-only short copy.
+- **Merchant:**
+  - Bottom tabs on mobile and a slim rail on desktop.
+  - Tabs are derived in
+    `apps/merchant/src/components/portal/nav-sections.ts`.
+  - Order: Today, then the top two offerings in sign-up order (changing
+    only when an offering is added), then Payouts or Fees, then More.
+  - A PWA manifest and icon. No service worker.
+- **Ops:**
+  - The grouped menu: Inbox, Review, Orders, Money, People, Comms, with
+    Settings pinned. Each role sees only its own groups.
+  - Ctrl-K uses a new contract-first `GET /admin/search?q=` (ref, phone,
+    name).
+  - The side panel is used for lookups.
+- **Tests:**
+  - Merchant tab order stays stable.
+  - Ops role scoping.
+  - Search finds a booking by `H-` ref and a person by phone.
+
+## Customer (after R5 approval)
+
+- **C1 - Home and hire search.**
+  - The search hero, with the morphing tabs for Cars, Trucks, Machinery,
+    Drivers, Buy and Sell.
+  - Coming-soon services in one quiet row below the fold.
+  - County, town and type chips. No map.
+  - Boosted results carry the skew.
+- **C2 - Car, truck and machinery detail.** Big photos, checked facts
+  only, and a WhatsApp share button.
+- **C3 - Booking and pay.** The live price slip, the booking road, the
+  plate on confirmation, and every M-Pesa state (sent, waiting, timed out,
+  try again, paid).
+- **C4 - Drivers.** The driver list, detail and booking, in the new
+  components.
+- **C5 - Buy and sell.**
+  - Buying: Carvana-style steps that end at "Book a viewing".
+  - Selling: "sell your car" links into the merchant portal (one login).
+- **C6 - Account area.** Trips, viewings, documents, notifications and
+  the account page.
+- **C7 - Garage, parts and towing.** Redesigned, live on local and dev,
+  Coming soon on production through R2.
+
+## Merchant
+
+- **M1 - Today.** Earnings in shillings, the next pickup or viewing, one
+  primary action, and what needs fixing.
+- **M2 onward - one PR per tab:** Bookings and Jobs, Vehicles, Drivers,
+  Cars for sale and Viewings and Fees, Premises, Parts, Payouts, Settings
+  and Notifications, then Onboarding.
+
+## Ops
+
+- **O1 - Inbox.**
+  - Counts per queue, scoped by role, through a new contract-first
+    `GET /admin/inbox`.
+  - It replaces the Dashboard.
+- **O2 onward - one PR per group:** Review (keeps full-page review screens),
+  Orders, Money, People, Comms, Settings.
+
+## Baseline (filled in by R1)
+
+- First-route JS: _
+- LCP (slow 4G / 3G): _
+
+## Status
+
+| PR | Status |
+|----|--------|
+| R1-R6 | not started |
+| C1-C7 | not started (after R5 approval) |
+| M1+ | not started |
+| O1+ | not started |

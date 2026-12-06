@@ -1,6 +1,6 @@
 # CRAL redesign: customer site, merchant app, Ops console (design, draft 3)
 
-Status: draft 3; Fable verdict after round 3: ready to become a build plan (2026-12-06). Owner-agreed points are marked
+Status: approved by the owner 2026-12-06 (Fable reviewed three rounds). Owner-agreed points are marked
 **[owner]**; the lead designer's calls are marked **[call]** and can be
 overruled.
 
@@ -272,10 +272,13 @@ error, offline, and slow network.
 - Tap targets of at least 44 px.
 - Status always glyph + word.
 
-**Language** **[call, owner to confirm]**
-- English, with Swahili touches where Kenyans expect them: "Lipa na
-  M-Pesa", greetings, a few button words.
-- No full Swahili toggle in this redesign, and no Sheng.
+**Language and copy** **[owner, 2026-12-06]**
+- **English only.** No Swahili, no Sheng, no toggle.
+- **Say little.** Short, light copy. Don't over-explain how things work.
+- **Never spell out terms-and-conditions detail on screen**: fee rules,
+  cancellation rules, deposit and claims rules, commission, penalties.
+  The screen gives the action and the price; the detail lives in the
+  terms, linked once where it matters.
 
 ## 8. How the design is produced (approaches)
 
@@ -349,16 +352,14 @@ roadmap entry in `docs/plans/verticals-roadmap.md` before it is built.
 - **Mixed merchant tabs:** the order is fixed by the offerings chosen at
   sign-up, and changes only when an offering is added, not as counts move.
 
-## 11. Open questions for the owner
+## 11. Owner decisions (2026-12-06)
 
-1. **Approach B:** the approved preview becomes the source of truth, not
-   canvases. Fable and the lead designer both recommend it; it changes
-   `design.md`.
-2. **Language:** English with Swahili touches, no toggle, no Sheng. Both
-   recommend it.
-3. **Performance:** under 150 KB of first-route JS; LCP under 2.5 s on
-   slow 4G and under 4 s on 3G. Both recommend it; measured in Foundations
-   PR 1.
-4. **Production today:** garage, parts and towing are marked live in the
-   customer app. Should Foundations PR 2 ship to production quickly, to
-   hide them, ahead of the rest?
+1. **Approach B approved.** The component preview the owner approves on
+   screen is the source of truth, not canvases (`design.md`).
+2. **English only**, short and vague copy, no T&C detail on screen
+   (section 7).
+3. **Performance:** under 150 KB first-route JS; LCP under 2.5 s on slow
+   4G and under 4 s on 3G.
+4. **Ship the launch switch (Foundations PR 2) to production early.**
+
+Status: **approved 2026-12-06.**

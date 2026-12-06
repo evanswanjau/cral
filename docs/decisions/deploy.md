@@ -20,6 +20,14 @@ the Vercel project. Why it works this way:
 - `DEPLOY.md` predates the VPS and is flagged stale at its top; this file
   and the scripts on the box are the truth.
 
+## Who plans, reviews and builds (2026-12-06)
+
+- **Fable** (`claude-fable-5-2`) reviews design docs, phase plans and each
+  PR's plan before it is built, and the finished diff before hand-off.
+- **Opus 5.5** (`claude-opus-5-5`) writes the plans and builds every PR,
+  one per fresh session, and may use sub-agents.
+- **`shipper`** (Haiku) still runs the gate, commits, pushes and merges.
+
 ## Branches
 
 - **Feature PRs branch off `develop` and merge into `develop`.** `develop`

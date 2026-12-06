@@ -30,6 +30,7 @@ each one look and feel like its own place.
 | 4 | Garage services: quote first, pay through CRAL | Built, in `develop`. Production pending | 4 |
 | 5 | Spare parts: a multi-seller parts store (cart, one M-Pesa payment), with dealer quotes as the fallback | Built, in `develop` (PT1-PT10, store 2026-12-01 to 12-02). Production pending | 10 (done) |
 | 6 | Buy and sell cars: verified listings + enquiries | Not started | 4 |
+| 7 | Redesign of all three portals: fun, fast customer site; merchant and Ops apps. Plan: [`redesign.md`](./redesign.md) | Approved 2026-12-06, not started. R2 (launch switch) ships to production early | 6 foundations + ~7 customer + merchant + Ops |
 
 **Why this order.** Phase 0 cuts the cost of every phase after it. Phase 2
 comes before the new services so that garage, parts and car sales each land
