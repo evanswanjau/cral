@@ -1,6 +1,6 @@
 # CRAL redesign: customer site, merchant app, Ops console (design, draft 3)
 
-Status: draft 3 after two Fable reviews (2026-12-06). Owner-agreed points are marked
+Status: draft 3; Fable verdict after round 3: ready to become a build plan (2026-12-06). Owner-agreed points are marked
 **[owner]**; the lead designer's calls are marked **[call]** and can be
 overruled.
 
@@ -332,6 +332,22 @@ roadmap entry in `docs/plans/verticals-roadmap.md` before it is built.
   sell, the account area, then garage, parts and towing (local and dev).
 - **Merchant:** Today, then each tab.
 - **Ops:** Inbox (counts endpoint), then the groups.
+
+## 10a. Carry into the plan (Fable round 3, not blocking)
+
+- **Sitemap:** `apps/api/src/routes/sitemap.ts` lists `/towing`,
+  `/garage` and `/parts` statically. PR 2 drops each one while its switch
+  is off.
+- **Vercel:** `apps/customer/vercel.json` rewrites everything to
+  `/index.html`, so share previews won't work on `app-cral.vercel.app`.
+  Retire Vercel first (already planned), or accept no previews there.
+- **API-filled HTML:**
+  - The API needs the built `index.html`, with current hashed asset names,
+    on every deploy.
+  - Listing text is escaped.
+  - A missing or hidden listing returns the plain shell, not an error page.
+- **Mixed merchant tabs:** the order is fixed by the offerings chosen at
+  sign-up, and changes only when an offering is added, not as counts move.
 
 ## 11. Open questions for the owner
 
