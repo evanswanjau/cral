@@ -15,8 +15,8 @@ Phase 6 and "Car sales - updates". Background and options:
   2026-11-26 in `docs/plans/buy-and-sell-cars.md`.)
 - **Merchants only** in v1, behind the account gate.
 - **Free to list at launch.** The fee exists only as
-  `platform_settings.sales.listing_fee` (cents), seeded `0` = off. Nothing
-  reads or charges it until CS4, which also builds paid boosts.
+  `platform_settings.sales.listing_fee` (cents), seeded `0` = off. CS4
+  built the gate that charges it once it's set (below); it stays 0.
 
 ## Listings (CS1, built 2026-11-19)
 
@@ -312,6 +312,41 @@ sale".
   and waived with totals; `admin_super` waives with a reason
   (`invoice.waived`, the merchant is told the reason).
 - CS4's listing fees and boosts reuse `invoices` with their own `kind`.
+
+## Listing fees and boosts (CS4, built 2026-12-06)
+
+Migration `20261213090000_sale_boosts`; `apps/api/src/modules/sale-fees/boosts.ts`;
+contracts `merchant-sales.yaml` (boost, `boosted_until`, `boost_packages`,
+`listing_fee`), `customer-sales.yaml` (`boosted`, the `boosted` strip),
+`admin-sales.yaml` (boost packages, listing fee). Screens: "Boost this
+car" on the merchant listing page, the boosted pill and strip on `/buy`,
+two more cards in Ops Settings -> Invoicing.
+
+- **Both are invoices** (`kind` `boost` / `listing_fee`), paid through
+  the same `POST /merchant/sale-fees/:id/pay` path and `applySettlement`.
+  Only the sale fee goes overdue, reminds or locks; an unpaid boost or
+  listing fee just lapses (`void`, reason `not_paid`) after 24 hours from
+  the hourly sale-viewing sweep (`lapseUnpaidPurchases`). Money that still
+  lands for a lapsed one buys it.
+- **Boost**: a live car, a package from `sales.boost_packages` (days and
+  price, whole shillings), shipped as **placeholders with `agreed:
+  false`** so nothing is offered until the owner sets them (`admin_super`,
+  audited `settings.sale_boost_packages_updated`). One open boost purchase
+  per car; a different choice replaces it. The `sale_boosts` row (`sbo_`)
+  is created **only by a settled payment**, so the boosted pill always has
+  a real payment behind it. A second boost starts when the current one
+  ends.
+- **Where a boost shows**: `boosted: true` on the car's public summary and
+  page (the skewed magenta "Boosted" pill: angled = paid), and the first
+  page of `/sale-listings` returns `boosted`, up to 4 boosted cars
+  matching the same filters in random order, shown above the results as
+  "Boosted · paid placement". The cursor order of `data` is unchanged, so
+  paging stays stable.
+- **Listing fee**: when `sales.listing_fee` > 0, submitting raises one
+  `listing_fee` invoice and refuses with 409 `listing_fee_due` until it is
+  paid or waived; once per listing (a resubmission after changes doesn't
+  charge again). Set by `admin_super` (audited). It stays 0 until the
+  owner decides otherwise.
 
 ## Rules that carry on
 

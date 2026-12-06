@@ -97,6 +97,8 @@ export function BuySearch(): JSX.Element {
     getNextPageParam: (last) => (last.has_more ? (last.next_cursor ?? undefined) : undefined),
   });
   const results = list.data?.pages.flatMap((p) => p.data) ?? [];
+  // CS4: paid boosts, shown above the results on the first page.
+  const boosted = list.data?.pages[0]?.boosted ?? [];
   const { isLoading, isError, hasNextPage, isFetchingNextPage } = list;
 
   const tags: Array<{ key: Key; label: string }> = [];
@@ -269,6 +271,19 @@ export function BuySearch(): JSX.Element {
             ) : (
               <EmptyNone noun="cars for sale" />
             ))}
+
+          {boosted.length > 0 && (
+            <div style={{ marginBottom: 22 }}>
+              <div style={{ font: "500 10.5px/1.4 'IBM Plex Mono',monospace", letterSpacing: ".1em", color: "#5A6373", marginBottom: 10 }}>
+                BOOSTED · PAID PLACEMENT
+              </div>
+              <div className="cral-hire-grid">
+                {boosted.map((car, i) => (
+                  <SaleCard key={`b-${car.id}`} car={car} index={i} />
+                ))}
+              </div>
+            </div>
+          )}
 
           {(results.length > 0 || isLoading) && (
             <div className="cral-hire-grid">

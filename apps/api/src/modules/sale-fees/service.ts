@@ -10,6 +10,7 @@ import { decodeCursor, encodeCursor } from "../../lib/pagination.js";
 import { enqueueNotificationDelivery } from "../../jobs/notification-delivery.js";
 import { getOrCreateMerchant, type RequestContext } from "../merchant/service.js";
 import { startStkPush, type PaymentRequestRow } from "../payments/service.js";
+import { getBoostPackages, getListingFee, grantBoost, serializePackages } from "./boosts.js";
 
 /**
  * The success fee on a car sale (Phase 6 CS3e, docs/plans/buy-and-sell-cars.md
@@ -40,10 +41,13 @@ export interface FeeBands {
   bands: FeeBand[];
 }
 
+/** sale_fee (CS3e); listing_fee and boost (CS4). */
+export type InvoiceKind = "sale_fee" | "listing_fee" | "boost";
+
 export interface InvoiceRow {
   id: string;
   merchant_id: string;
-  kind: "sale_fee";
+  kind: InvoiceKind;
   status: "open" | "paid" | "waived" | "void";
   amount_amount: number;
   amount_currency: string;
@@ -61,6 +65,7 @@ export interface InvoiceRow {
   waive_reason: string | null;
   voided_at: Date | null;
   void_reason: string | null;
+  boost_days: number | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -268,13 +273,16 @@ export async function voidSaleFeeInvoice(trx: Knex.Transaction, recordId: string
 // The lock
 // ---------------------------------------------------------------------
 
-/** Merchants with an open invoice past its due date. */
+/**
+ * Merchants with an open sale fee past its due date. Only the sale fee
+ * locks: an unpaid boost or listing fee just isn't bought.
+ */
 export function overdueMerchantIds(trx: Knex | Knex.Transaction = db, now = new Date()) {
-  return trx("invoices").where({ status: "open" }).where("due_at", "<", now).distinct("merchant_id");
+  return trx("invoices").where({ status: "open", kind: "sale_fee" }).where("due_at", "<", now).distinct("merchant_id");
 }
 
 export async function assertNoOverdueFee(trx: Knex | Knex.Transaction, merchantId: string, now = new Date()): Promise<void> {
-  const row = await trx("invoices").where({ merchant_id: merchantId, status: "open" }).where("due_at", "<", now).first("id", "amount_amount");
+  const row = await trx("invoices").where({ merchant_id: merchantId, status: "open", kind: "sale_fee" }).where("due_at", "<", now).first("id", "amount_amount");
   if (row) {
     fail(
       409,
@@ -289,7 +297,8 @@ export async function assertNoOverdueFee(trx: Knex | Knex.Transaction, merchantI
 // ---------------------------------------------------------------------
 
 export function serializeInvoice(r: InvoiceRow, now = new Date()) {
-  const overdue = r.status === "open" && r.due_at.getTime() < now.getTime();
+  // Only the sale fee goes overdue; an unpaid boost or listing fee lapses.
+  const overdue = r.kind === "sale_fee" && r.status === "open" && r.due_at.getTime() < now.getTime();
   return {
     id: r.id,
     kind: r.kind,
@@ -298,6 +307,7 @@ export function serializeInvoice(r: InvoiceRow, now = new Date()) {
     description: r.description,
     ref: r.ref,
     sale_listing_id: r.sale_listing_id,
+    boost_days: r.boost_days,
     due_at: r.due_at.toISOString(),
     paid_at: r.paid_at?.toISOString() ?? null,
     waived_at: r.waived_at?.toISOString() ?? null,
@@ -309,11 +319,14 @@ export function serializeInvoice(r: InvoiceRow, now = new Date()) {
 export async function merchantInvoices(userId: string) {
   const merchant = await getOrCreateMerchant(userId);
   const rows = (await db("invoices").where({ merchant_id: merchant.id }).whereNot("status", "void").orderBy("created_at", "desc").limit(100)) as InvoiceRow[];
-  const bands = await getFeeBands();
+  const [bands, packages, listingFee] = await Promise.all([getFeeBands(), getBoostPackages(), getListingFee()]);
   return {
     data: rows.map((r) => serializeInvoice(r)),
     // The listing form shows the fee for the price typed in.
     fee_bands: bands.agreed ? serializeBands(bands) : null,
+    // CS4: what a boost costs (null while not agreed) and the listing fee (null while off).
+    boost_packages: packages.agreed ? serializePackages(packages).packages : null,
+    listing_fee: listingFee > 0 ? kes(listingFee) : null,
   };
 }
 
@@ -363,9 +376,12 @@ export async function invoicePaymentState(userId: string, invoiceId: string) {
 
 export async function applyInvoicePayment(trx: Knex.Transaction, payment: PaymentRequestRow): Promise<{ merchantId: string; id: string } | null> {
   const now = new Date();
+  // A boost or listing fee left unpaid is voided after a day; money that
+  // still lands for one buys it (it was never anything but unpaid).
   const [inv] = (await trx("invoices")
-    .where({ id: payment.invoice_id!, status: "open" })
-    .update({ status: "paid", paid_at: now, payment_request_id: payment.id, updated_at: now })
+    .where({ id: payment.invoice_id! })
+    .where((w) => w.where("status", "open").orWhere((x) => x.where("status", "void").whereIn("kind", ["boost", "listing_fee"])))
+    .update({ status: "paid", paid_at: now, payment_request_id: payment.id, voided_at: null, void_reason: null, updated_at: now })
     .returning("*")) as InvoiceRow[];
   // Already paid, waived or voided: the money is recorded on the payment
   // row and in the audit; Ops sees it in the money view.
@@ -378,11 +394,18 @@ export async function applyInvoicePayment(trx: Knex.Transaction, payment: Paymen
     entityId: inv.id,
     after: { payment_request_id: payment.id },
   });
+  let body = `Thank you. ${inv.ref} is settled.`;
+  if (inv.kind === "boost") {
+    const b = await grantBoost(trx, inv, now);
+    body = `${inv.ref} is boosted until ${b.ends_at.toISOString().slice(0, 10)}.`;
+  } else if (inv.kind === "listing_fee") {
+    body = `Thank you. Send ${inv.ref} to CRAL for checking when it's ready.`;
+  }
   const id = await notify(trx, {
     merchantId: inv.merchant_id,
     category: "payout",
-    title: `Fee paid: ${shillings(Number(inv.amount_amount))}`,
-    body: `Thank you. ${inv.ref} is settled.`,
+    title: `${inv.kind === "boost" ? "Boost" : inv.kind === "listing_fee" ? "Listing fee" : "Fee"} paid: ${shillings(Number(inv.amount_amount))}`,
+    body,
     ref: inv.ref,
     subjectType: "invoice",
     subjectId: inv.id,
@@ -400,7 +423,7 @@ export async function remindInvoices(now = new Date()): Promise<{ day3: number; 
   let due = 0;
   await db.transaction(async (trx) => {
     const d3 = (await trx("invoices")
-      .where({ status: "open" })
+      .where({ status: "open", kind: "sale_fee" })
       .whereNull("reminded_day3_at")
       .where("created_at", "<=", new Date(now.getTime() - 3 * DAY_MS))
       .where("due_at", ">", now)
@@ -424,7 +447,7 @@ export async function remindInvoices(now = new Date()): Promise<{ day3: number; 
       });
     }
     const dueRows = (await trx("invoices")
-      .where({ status: "open" })
+      .where({ status: "open", kind: "sale_fee" })
       .whereNull("reminded_due_at")
       .where("due_at", "<=", now)
       .update({ reminded_due_at: now, updated_at: now })
@@ -468,8 +491,8 @@ export async function adminListInvoices(q: z.infer<typeof AdminInvoiceQuerySchem
     .join("merchants as m", "m.id", "i.merchant_id")
     .whereNot("i.status", "void")
     .select("i.*", "m.company_name", "m.trading_name", "m.first_name", "m.surname", "m.owner_type");
-  if (q.status === "open") query = query.where("i.status", "open").where("i.due_at", ">=", now);
-  if (q.status === "overdue") query = query.where("i.status", "open").where("i.due_at", "<", now);
+  if (q.status === "open") query = query.where("i.status", "open").where((w) => w.where("i.due_at", ">=", now).orWhereNot("i.kind", "sale_fee"));
+  if (q.status === "overdue") query = query.where("i.status", "open").where("i.kind", "sale_fee").where("i.due_at", "<", now);
   if (q.status === "paid" || q.status === "waived") query = query.where("i.status", q.status);
   if (q.cursor) {
     const c = decodeCursor(q.cursor);
@@ -486,10 +509,10 @@ export async function adminListInvoices(q: z.infer<typeof AdminInvoiceQuerySchem
   const totals = (await db("invoices")
     .whereNot("status", "void")
     .select(
-      db.raw(`count(*) filter (where status = 'open' and due_at >= ?) as open_n`, [now]),
-      db.raw(`coalesce(sum(amount_amount) filter (where status = 'open' and due_at >= ?), 0) as open_sum`, [now]),
-      db.raw(`count(*) filter (where status = 'open' and due_at < ?) as overdue_n`, [now]),
-      db.raw(`coalesce(sum(amount_amount) filter (where status = 'open' and due_at < ?), 0) as overdue_sum`, [now]),
+      db.raw(`count(*) filter (where status = 'open' and (due_at >= ? or kind <> 'sale_fee')) as open_n`, [now]),
+      db.raw(`coalesce(sum(amount_amount) filter (where status = 'open' and (due_at >= ? or kind <> 'sale_fee')), 0) as open_sum`, [now]),
+      db.raw(`count(*) filter (where status = 'open' and kind = 'sale_fee' and due_at < ?) as overdue_n`, [now]),
+      db.raw(`coalesce(sum(amount_amount) filter (where status = 'open' and kind = 'sale_fee' and due_at < ?), 0) as overdue_sum`, [now]),
       db.raw(`count(*) filter (where status = 'paid') as paid_n`),
       db.raw(`coalesce(sum(amount_amount) filter (where status = 'paid'), 0) as paid_sum`),
       db.raw(`count(*) filter (where status = 'waived') as waived_n`),

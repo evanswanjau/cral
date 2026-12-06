@@ -190,7 +190,11 @@ paths:
         From `draft`, `action` or `rejected`. Goes to `pending` (or straight
         back to `review` when a reviewer already has it). 409
         `sale_listing_not_submittable` otherwise; 422 `photos_required` or
-        `logbook_required` when the files are missing.
+        `logbook_required` when the files are missing. CS4: with a listing
+        fee set (`sales.listing_fee` > 0), 409 `listing_fee_due` until the
+        listing's fee is paid; the first refusal raises the `listing_fee`
+        invoice, paid like any fee under `/merchant/sale-fees`. Once per
+        listing.
       operationId: submitSaleListing
       responses:
         "200":
@@ -370,6 +374,52 @@ paths:
                 properties:
                   data: { type: array, items: { $ref: "#/components/schemas/SaleFeeInvoice" } }
                   fee_bands: { allOf: [{ $ref: "#/components/schemas/SaleFeeBands" }], nullable: true }
+                  boost_packages:
+                    type: array
+                    nullable: true
+                    description: "CS4: what a boost costs. Null until the prices are agreed."
+                    items: { $ref: "#/components/schemas/BoostPackage" }
+                  listing_fee: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true, description: "CS4: null while off (0)" }
+
+  /merchant/sale-listings/{listingId}/boost:
+    parameters:
+      - { name: listingId, in: path, required: true, schema: { type: string } }
+      - { name: Idempotency-Key, in: header, required: true, schema: { type: string } }
+    post:
+      tags: [sale-fees]
+      summary: Boost a live car for sale (CS4), paid by M-Pesa
+      description: >
+        Raises a `boost` invoice for the package and sends the STK prompt.
+        The car is boosted only once the payment settles: it shows in the
+        buy pages' "Boosted" strip with the boosted pill until
+        `boosted_until`. A second boost starts when the current one ends.
+        Left unpaid, the invoice lapses (`void`) after 24 hours; it never
+        locks the seller.
+      operationId: boostSaleListing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [days, phone]
+              properties:
+                days: { type: integer, description: "One of the packages' `days`" }
+                phone: { type: string }
+      responses:
+        "202":
+          description: "Prompt sent (or the one still in flight). Poll `/merchant/sale-fees/{invoice_id}/payment`."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  invoice_id: { type: string }
+                  payment_request_id: { type: string }
+                  status: { type: string }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { description: "`sale_listing_not_live`, `boosts_unavailable` (prices not agreed)" }
+        "422": { description: "`boost_package_unknown`, `invalid_phone`" }
 
   /merchant/sale-fees/{invoiceId}/pay:
     parameters:
@@ -447,7 +497,8 @@ components:
         sale are hidden from buyers (hire is untouched).
       properties:
         id: { type: string, description: "inv_ prefixed ULID" }
-        kind: { type: string, enum: [sale_fee] }
+        kind: { type: string, enum: [sale_fee, listing_fee, boost] }
+        boost_days: { type: integer, nullable: true, description: "What a `boost` invoice buys" }
         status: { type: string, enum: [open, overdue, paid, waived] }
         amount: { $ref: "#/components/schemas/Money" }
         description: { type: string, example: "Sale fee, asking price KES 500,001 to KES 1,500,000" }
@@ -458,6 +509,11 @@ components:
         waived_at: { type: string, format: date-time, nullable: true }
         waive_reason: { type: string, nullable: true }
         created_at: { type: string, format: date-time }
+    BoostPackage:
+      type: object
+      properties:
+        days: { type: integer }
+        price: { $ref: "#/components/schemas/Money" }
     SaleFeeBands:
       type: object
       description: >
@@ -570,4 +626,5 @@ components:
             submitted_at: { type: string, format: date-time, nullable: true }
             live_at: { type: string, format: date-time, nullable: true }
             sold_at: { type: string, format: date-time, nullable: true }
+            boosted_until: { type: string, format: date-time, nullable: true, description: "CS4: when the paid boost running now ends" }
             created_at: { type: string, format: date-time }

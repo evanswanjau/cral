@@ -153,7 +153,8 @@ export function SaleFees(): JSX.Element {
         <div>
           <h1 style={P.h1}>Fees</h1>
           <p style={P.lede}>
-            When a car you listed sells, CRAL charges a fixed fee by its asking price. Pay it by M-Pesa within 7 days.
+            When a car you listed sells, CRAL charges a fixed fee by its asking price, paid by M-Pesa within 7 days.
+            Boosts you buy show here too.
           </p>
         </div>
       </div>
@@ -164,7 +165,7 @@ export function SaleFees(): JSX.Element {
         ) : data.data.length === 0 ? (
           <div style={P.emptyWrap}>
             <div style={P.emptyTitle}>Nothing to pay</div>
-            <p style={P.emptyBody}>A fee shows here once a car you listed is recorded as sold.</p>
+            <p style={P.emptyBody}>A fee shows here once a car you listed is recorded as sold, or when you boost a car.</p>
           </div>
         ) : (
           data.data.map((inv) => <Row key={inv.id} inv={inv} phone={phone} onPaid={refresh} />)

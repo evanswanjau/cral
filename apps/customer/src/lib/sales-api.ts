@@ -36,6 +36,8 @@ export interface SaleListingSummary {
   /** A demo seller's car (`lib/sample-listings.ts`): tagged, never for sale. */
   is_sample: boolean;
   live_at: string;
+  /** CS4: the seller paid for a boost that's running now. Only a settled payment sets it. */
+  boosted: boolean;
 }
 
 export interface SaleListingDetail extends SaleListingSummary {
@@ -52,6 +54,8 @@ export interface SaleListingDetail extends SaleListingSummary {
 
 export interface SalePage {
   data: SaleListingSummary[];
+  /** CS4: first page only, up to 4 boosted cars matching the same filters. */
+  boosted: SaleListingSummary[];
   next_cursor: string | null;
   has_more: boolean;
 }

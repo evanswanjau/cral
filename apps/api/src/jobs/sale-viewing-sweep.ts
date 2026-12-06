@@ -4,6 +4,7 @@ import { sharedWorkerOptions } from "./queue.js";
 import { sweepSaleViewings } from "../modules/sale-viewings/service.js";
 import { askAfterViewings } from "../modules/sale-records/service.js";
 import { remindInvoices } from "../modules/sale-fees/service.js";
+import { lapseUnpaidPurchases } from "../modules/sale-fees/boosts.js";
 
 const QUEUE_NAME = "sale-viewing-sweep";
 const JOB_NAME = "sweep-sale-viewings";
@@ -29,6 +30,8 @@ export function startSaleViewingSweepWorker(): Worker {
       await askAfterViewings();
       // CS3e: fee reminders on day 3 and on the due day.
       await remindInvoices();
+      // CS4: boost and listing fee purchases left unpaid lapse after a day.
+      await lapseUnpaidPurchases();
     },
     { connection: redis, ...sharedWorkerOptions },
   );

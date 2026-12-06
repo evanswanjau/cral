@@ -331,6 +331,62 @@ paths:
         "200": { description: The saved bands, content: { application/json: { schema: { $ref: "#/components/schemas/SaleFeeBands" } } } }
         "422": { description: Bands out of order, a non-final open band, or a fee that isn't whole shillings }
 
+  /admin/settings/sale-boost-packages:
+    get:
+      summary: "CS4: boost packages, days and price (Settings -> Invoicing)"
+      responses:
+        "200":
+          description: "`agreed` false means no boost is offered."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  agreed: { type: boolean }
+                  packages:
+                    type: array
+                    items: { type: object, properties: { days: { type: integer }, price: { $ref: "#/components/schemas/Money" } } }
+    put:
+      summary: Replace the boost packages (owner only). Prices in cents; whole shillings.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [agreed, packages]
+              properties:
+                agreed: { type: boolean }
+                packages:
+                  type: array
+                  minItems: 1
+                  maxItems: 6
+                  items:
+                    type: object
+                    required: [days, price_amount]
+                    properties:
+                      days: { type: integer, minimum: 1, maximum: 90, description: "Unique across packages" }
+                      price_amount: { type: integer, description: "Cents, whole shillings, > 0" }
+      responses:
+        "200": { description: The saved packages }
+        "422": { description: Duplicate days, or a price that isn't whole shillings }
+
+  /admin/settings/sale-listing-fee:
+    get:
+      summary: "CS4: the fee to list a car for sale; 0 means off (the launch setting)"
+      responses:
+        "200": { description: The fee, content: { application/json: { schema: { type: object, properties: { amount: { $ref: "#/components/schemas/Money" } } } } } }
+    put:
+      summary: Set the listing fee (owner only). Cents, whole shillings, 0 turns it off.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [amount], properties: { amount: { type: integer, minimum: 0 } } }
+      responses:
+        "200": { description: The saved fee }
+        "422": { description: Not whole shillings }
+
 components:
   parameters:
     ListingId: { name: listingId, in: path, required: true, schema: { type: string, example: sal_01JC0000000000000000000000 } }
@@ -346,7 +402,8 @@ components:
         sale are hidden from buyers (hire is untouched).
       properties:
         id: { type: string, description: "inv_ prefixed ULID" }
-        kind: { type: string, enum: [sale_fee] }
+        kind: { type: string, enum: [sale_fee, listing_fee, boost] }
+        boost_days: { type: integer, nullable: true }
         status: { type: string, enum: [open, overdue, paid, waived] }
         amount: { $ref: "#/components/schemas/Money" }
         description: { type: string, example: "Sale fee, asking price KES 500,001 to KES 1,500,000" }

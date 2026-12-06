@@ -5,6 +5,7 @@ import { db } from "../../db/client.js";
 import { decodeCursor, encodeCursor } from "../../lib/pagination.js";
 import { BODY_TYPES, TRANSMISSIONS } from "./schemas.js";
 import { overdueMerchantIds } from "../sale-fees/service.js";
+import { BOOSTED_NOW_SQL } from "../sale-fees/boosts.js";
 import { readSaleFile } from "./service.js";
 
 /**
@@ -68,6 +69,9 @@ const COLUMNS = [
   "m.is_sample as m_is_sample",
 ] as const;
 
+/** CS4: a paid boost running now (`sale_boosts`), never set any other way. */
+const BOOSTED = db.raw(`${BOOSTED_NOW_SQL} as boosted`);
+
 interface PublicRow {
   id: string;
   ref: string;
@@ -97,6 +101,7 @@ interface PublicRow {
   m_company_name: string | null;
   m_trading_name: string | null;
   m_is_sample: boolean;
+  boosted: boolean;
 }
 
 // `live_at` is set by every approval; `created_at` only covers a row from
@@ -161,11 +166,12 @@ function summary(r: PublicRow, photos: string[]) {
     seller: sellerOf(r),
     is_sample: r.m_is_sample,
     live_at: (r.live_at ?? r.created_at).toISOString(),
+    boosted: r.boosted === true,
   };
 }
 
-export async function listPublicSaleListings(q: PublicSaleQuery) {
-  const qb = basePublicSaleQuery().select(...COLUMNS);
+function filtered(q: PublicSaleQuery): Knex.QueryBuilder {
+  const qb = basePublicSaleQuery().select(...COLUMNS, BOOSTED);
   if (q.make) qb.whereRaw("lower(l.make) = lower(?)", [q.make]);
   if (q.county) qb.whereRaw("lower(l.county) = lower(?)", [q.county]);
   if (q.body_type) qb.where("l.body_type", q.body_type);
@@ -173,6 +179,14 @@ export async function listPublicSaleListings(q: PublicSaleQuery) {
   if (q.price_min !== undefined) qb.where("l.asking_price_amount", ">=", q.price_min);
   if (q.price_max !== undefined) qb.where("l.asking_price_amount", "<=", q.price_max);
   if (q.year_min !== undefined) qb.where("l.year", ">=", q.year_min);
+  return qb;
+}
+
+/** How many boosted cars the first page's "Boosted" strip shows. */
+export const BOOSTED_STRIP = 4;
+
+export async function listPublicSaleListings(q: PublicSaleQuery) {
+  const qb = filtered(q);
 
   const byPrice = q.sort !== "newest";
   const expr = byPrice ? "l.asking_price_amount" : LISTED_AT;
@@ -199,7 +213,17 @@ export async function listPublicSaleListings(q: PublicSaleQuery) {
           id: last.id,
         })
       : null;
-  return { data: rows.map((r) => summary(r, photos.get(r.id) ?? [])), next_cursor, has_more: hasMore };
+  // CS4: on the first page, up to BOOSTED_STRIP paid-boosted cars that
+  // match the same filters, in a fresh order each time so every boost gets
+  // its turn. They stay in their own place in `data` too; the cursor order
+  // is untouched.
+  let boosted: ReturnType<typeof summary>[] = [];
+  if (!q.cursor) {
+    const b = (await filtered(q).whereRaw(BOOSTED_NOW_SQL).orderByRaw("random()").limit(BOOSTED_STRIP)) as PublicRow[];
+    const bPhotos = await photoIds(b.map((r) => r.id));
+    boosted = b.map((r) => summary(r, bPhotos.get(r.id) ?? []));
+  }
+  return { data: rows.map((r) => summary(r, photos.get(r.id) ?? [])), boosted, next_cursor, has_more: hasMore };
 }
 
 function notFound(): never {
@@ -207,7 +231,7 @@ function notFound(): never {
 }
 
 export async function getPublicSaleListing(id: string) {
-  const r = (await basePublicSaleQuery().where("l.id", id).select(...COLUMNS).first()) as PublicRow | undefined;
+  const r = (await basePublicSaleQuery().where("l.id", id).select(...COLUMNS, BOOSTED).first()) as PublicRow | undefined;
   if (!r) notFound();
   const photos = (await photoIds([r.id])).get(r.id) ?? [];
   return {

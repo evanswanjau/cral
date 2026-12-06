@@ -77,6 +77,8 @@ export interface SaleListing extends SaleListingInput {
   submitted_at: string | null;
   live_at: string | null;
   sold_at: string | null;
+  /** CS4: when the paid boost running now ends; null when none. */
+  boosted_until: string | null;
   created_at: string;
   /** Viewing requests waiting for an answer (CS3c). */
   viewings_waiting: number;
@@ -261,10 +263,12 @@ export function useAnswerViewing(listingId: string) {
 // ---------------------------------------------------------------------
 
 export type SaleFeeStatus = "open" | "overdue" | "paid" | "waived";
+export type SaleFeeKind = "sale_fee" | "listing_fee" | "boost";
 
 export interface SaleFeeInvoice {
   id: string;
-  kind: "sale_fee";
+  kind: SaleFeeKind;
+  boost_days: number | null;
   status: SaleFeeStatus;
   amount: Money;
   description: string;
@@ -290,7 +294,8 @@ export interface SaleFeePaymentState {
 export function useSaleFees() {
   return useQuery({
     queryKey: ["sale-fees"],
-    queryFn: () => apiGet<{ data: SaleFeeInvoice[]; fee_bands: SaleFeeBands | null }>("/merchant/sale-fees"),
+    queryFn: () =>
+      apiGet<{ data: SaleFeeInvoice[]; fee_bands: SaleFeeBands | null; boost_packages: BoostPackage[] | null; listing_fee: Money | null }>("/merchant/sale-fees"),
   });
 }
 
@@ -307,6 +312,23 @@ export function usePaySaleFee() {
   return useMutation({
     mutationFn: ({ id, phone }: { id: string; phone: string }) =>
       apiPost<{ payment_request_id: string; status: string }>(`/merchant/sale-fees/${id}/pay`, { phone }, { headers: { "Idempotency-Key": feeKey() } }),
+  });
+}
+
+export interface BoostPackage {
+  days: number;
+  price: Money;
+}
+
+/** Boost a live car (CS4): raises the boost invoice and sends the M-Pesa prompt. */
+export function useBuyBoost(listingId: string) {
+  return useMutation({
+    mutationFn: ({ days, phone }: { days: number; phone: string }) =>
+      apiPost<{ invoice_id: string; payment_request_id: string; status: string }>(
+        `/merchant/sale-listings/${listingId}/boost`,
+        { days, phone },
+        { headers: { "Idempotency-Key": feeKey() } },
+      ),
   });
 }
 

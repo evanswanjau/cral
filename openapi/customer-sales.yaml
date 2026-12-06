@@ -47,6 +47,14 @@ paths:
                 type: object
                 properties:
                   data: { type: array, items: { $ref: "#/components/schemas/SaleListingSummary" } }
+                  boosted:
+                    type: array
+                    description: >
+                      CS4: on the first page only (no cursor), up to 4 cars
+                      with a paid boost running now that match the same
+                      filters, in a fresh order each time. They also keep
+                      their own place in `data`.
+                    items: { $ref: "#/components/schemas/SaleListingSummary" }
                   next_cursor: { type: string, nullable: true }
                   has_more: { type: boolean }
         "422": { description: Validation error }
@@ -242,6 +250,7 @@ components:
         seller: { $ref: "#/components/schemas/Seller" }
         is_sample: { type: boolean }
         live_at: { type: string, format: date-time }
+        boosted: { type: boolean, description: "CS4: a paid boost is running now. Only a settled payment sets it." }
     SaleListingDetail:
       allOf:
         - { $ref: "#/components/schemas/SaleListingSummary" }

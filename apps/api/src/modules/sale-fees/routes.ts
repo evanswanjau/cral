@@ -1,4 +1,5 @@
 import { Router, type Request } from "express";
+import { kes } from "@cral/types";
 import { authenticate } from "../../middleware/authenticate.js";
 import { requireAdmin } from "../../middleware/require-admin.js";
 import { requireIdempotencyKey } from "../../middleware/idempotency.js";
@@ -6,6 +7,7 @@ import { validateBody } from "../../lib/validate.js";
 import { asyncHandler } from "../../lib/async-handler.js";
 import type { RequestContext } from "../merchant/service.js";
 import * as s from "./service.js";
+import * as boosts from "./boosts.js";
 
 /**
  * The car sale fee (Phase 6 CS3e). Seller: openapi/merchant-sales.yaml
@@ -80,5 +82,54 @@ saleFeesRouter.put(
   validateBody(s.FeeBandsSchema),
   asyncHandler(async (req, res) => {
     res.status(200).json(await s.putFeeBands(req.body, adminCtx(req)));
+  }),
+);
+
+// CS4: paid boosts and the listing fee (openapi/merchant-sales.yaml "Boosts",
+// openapi/admin-sales.yaml "Boost packages" / "Listing fee").
+
+saleFeesRouter.post(
+  "/merchant/sale-listings/:listingId/boost",
+  authenticate(),
+  requireIdempotencyKey(),
+  validateBody(boosts.BuyBoostSchema),
+  asyncHandler(async (req, res) => {
+    const result = await boosts.buyBoost(req.auth!.sub, req.params.listingId as string, req.body, ctxOf(req));
+    await req.idempotency!.complete(202, result);
+    res.status(202).json(result);
+  }),
+);
+
+saleFeesRouter.get(
+  "/admin/settings/sale-boost-packages",
+  requireAdmin({ role: "admin_reviewer", queue: "sales" }),
+  asyncHandler(async (_req, res) => {
+    res.status(200).json(boosts.serializePackages(await boosts.getBoostPackages()));
+  }),
+);
+
+saleFeesRouter.put(
+  "/admin/settings/sale-boost-packages",
+  requireAdmin({ role: "admin_super" }),
+  validateBody(boosts.BoostPackagesSchema),
+  asyncHandler(async (req, res) => {
+    res.status(200).json(await boosts.putBoostPackages(req.body, adminCtx(req)));
+  }),
+);
+
+saleFeesRouter.get(
+  "/admin/settings/sale-listing-fee",
+  requireAdmin({ role: "admin_reviewer", queue: "sales" }),
+  asyncHandler(async (_req, res) => {
+    res.status(200).json({ amount: kes(await boosts.getListingFee()) });
+  }),
+);
+
+saleFeesRouter.put(
+  "/admin/settings/sale-listing-fee",
+  requireAdmin({ role: "admin_super" }),
+  validateBody(boosts.ListingFeeSchema),
+  asyncHandler(async (req, res) => {
+    res.status(200).json(await boosts.putListingFee(req.body, adminCtx(req)));
   }),
 );

@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { color, font } from "@cral/ui";
+import { StatusBadge, color, font } from "@cral/ui";
 import { formatMoney, photoSrc } from "../../lib/catalog-api.js";
 import { IMPORT_LABELS, cap, km, type SaleListingSummary } from "../../lib/sales-api.js";
 import { SampleTag } from "../site/SampleTag.js";
@@ -57,6 +57,12 @@ export function SaleCard({ car, index }: { car: SaleListingSummary; index: numbe
           </span>
         )}
         {car.is_sample && <SampleTag style={{ position: "absolute", top: 10, right: 10 }} />}
+        {/* CS4: angled = paid. Shown only for a boost a seller paid for. */}
+        {car.boosted && !car.is_sample && (
+          <span style={{ position: "absolute", top: 10, left: 12 }}>
+            <StatusBadge tone="boosted" label="Boosted" />
+          </span>
+        )}
         <span
           style={{
             position: "absolute",

@@ -15,7 +15,8 @@ export type InvoiceFilter = InvoiceStatus | "all";
 
 export interface AdminInvoice {
   id: string;
-  kind: "sale_fee";
+  kind: "sale_fee" | "listing_fee" | "boost";
+  boost_days: number | null;
   status: InvoiceStatus;
   amount: Money;
   description: string;
@@ -57,3 +58,21 @@ export const fetchFeeBands = () => apiGet<FeeBands>("/admin/settings/sale-fee-ba
 /** The API takes cents in `up_to_amount` / `fee_amount`. */
 export const saveFeeBands = (b: { agreed: boolean; bands: Array<{ up_to_amount: number | null; fee_amount: number }> }) =>
   apiPut<FeeBands>("/admin/settings/sale-fee-bands", b);
+
+// CS4: boost packages and the listing fee.
+
+export interface BoostPackages {
+  agreed: boolean;
+  packages: Array<{ days: number; price: Money }>;
+}
+
+export const fetchBoostPackages = () => apiGet<BoostPackages>("/admin/settings/sale-boost-packages");
+
+/** Prices in cents. */
+export const saveBoostPackages = (b: { agreed: boolean; packages: Array<{ days: number; price_amount: number }> }) =>
+  apiPut<BoostPackages>("/admin/settings/sale-boost-packages", b);
+
+export const fetchListingFee = () => apiGet<{ amount: Money }>("/admin/settings/sale-listing-fee");
+
+/** Cents; 0 turns it off. */
+export const saveListingFee = (amount: number) => apiPut<{ amount: Money }>("/admin/settings/sale-listing-fee", { amount });
