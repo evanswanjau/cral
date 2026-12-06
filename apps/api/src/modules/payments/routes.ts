@@ -6,9 +6,7 @@ import { asyncHandler } from "../../lib/async-handler.js";
 import * as service from "./service.js";
 import type { RequestContext } from "./service.js";
 import { InitiateStkPushSchema } from "./schemas.js";
-import { parseCoopBankStkCallback } from "../../adapters/payment/coopbank-adapter.js";
-import { isFundsTransferBody, readFundsTransferResult } from "../../adapters/disbursement/coopbank-adapter.js";
-import { settleDisbursement } from "../../lib/disbursements.js";
+import { handleCoopCallback } from "./coopbank-callback.js";
 
 export const paymentsRouter = Router();
 
@@ -34,30 +32,12 @@ function basicAuthMatches(req: Request, user: string, password: string): boolean
  * HTTP Basic on a provider callback, checked only when its two env vars
  * are set. A failure returns 401 with no detail - a caller that got this
  * wrong is not one we owe an explanation.
- *
- * `closedWhenUnset` is for a callback that must never be open in
- * production: with no credentials configured it answers 503 there rather
- * than accepting anyone. The Daraja callback doesn't need it - the API
- * refuses to boot in production without its pair (server.ts) - but the
- * Co-op one is mounted whatever `PAYMENT_ADAPTER` is, so no boot guard
- * covers it.
  */
-function callbackBasicAuth(userEnv: string, passwordEnv: string, closedWhenUnset = false) {
+function callbackBasicAuth(userEnv: string, passwordEnv: string) {
   return (req: Request, res: Response, next: NextFunction): void => {
     const user = process.env[userEnv];
     const password = process.env[passwordEnv];
     if (!user || !password) {
-      if (closedWhenUnset && process.env.NODE_ENV === "production") {
-        res.status(503).json({
-          error: {
-            type: "server_error",
-            code: "callback_not_configured",
-            message: "Callback not configured.",
-            request_id: req.requestId ?? null,
-          },
-        });
-        return;
-      }
       next();
       return;
     }
@@ -107,34 +87,25 @@ paymentsRouter.get(
 
 /**
  * Co-op Bank's async result callback - the URL given on the Co-op Connect
- * onboarding form (section 3, "Call Back URL"). The shape is confirmed
- * against their OpenAPI document; see coopbank-adapter.ts.
+ * onboarding form and sent as `CallBackUrl` on every STK push and
+ * transfer.
  *
- * Authenticated by HTTP Basic: the form has Co-op call us with a username
- * and password "shared separately", which live in `COOPBANK_CALLBACK_USER`/
- * `_PASSWORD`. Closed (503) in production until both are set.
+ * **Unauthenticated, and trusted for nothing.** Co-op sends no Basic
+ * credentials (the live test on 2026-11-09 was a 401 when we required
+ * them), so the body is read only for its `MessageReference`; the result
+ * comes from asking Co-op ourselves - see `coopbank-callback.ts`. Read
+ * whatever `PAYMENT_ADAPTER` is, since a push sent before a rail switch
+ * still has to settle.
  *
- * Always parsed as Co-op's format, whatever `PAYMENT_ADAPTER` is: dev runs
- * Daraja for the demo but is also the test URL registered with Co-op.
- *
- * Two kinds of result land here, because every Co-op request carries the
- * same `CallBackUrl`: an STK result (money in) and a funds-transfer result
- * (a payout or refund going out, recognisable by its `Destinations[]`). A
- * transfer result that doesn't settle anything yet is acknowledged and
- * left for the status sweep.
+ * Always 200, whatever happened: a non-2xx only makes Co-op retry, and
+ * anything left undecided is picked up by the status sweep.
  */
 paymentsRouter.post(
   "/payments/coopbank/callback",
-  callbackBasicAuth("COOPBANK_CALLBACK_USER", "COOPBANK_CALLBACK_PASSWORD", true),
   asyncHandler(async (req, res) => {
-    if (isFundsTransferBody(req.body)) {
-      const result = readFundsTransferResult(req.body);
-      if (result) await settleDisbursement(result, req.body, "callback");
-    } else {
-      await service.handleCallback(req.body, ctxOf(req), parseCoopBankStkCallback);
-    }
+    await handleCoopCallback(req.body, ctxOf(req));
     // Co-op documents no ack shape for the callback; this is their own
-    // vocabulary (MessageCode/MessageDescription). A non-2xx is a retry.
+    // vocabulary (MessageCode/MessageDescription).
     res.status(200).json({ MessageCode: "0", MessageDescription: "Accepted" });
   }),
 );
@@ -153,8 +124,8 @@ paymentsRouter.post(
  *
  * It is enforced whenever those are configured, and `server.ts` refuses
  * to boot in production without them. Left unset in local dev, the
- * endpoint is open - which is the same posture as the Co-op one and is
- * why the amount check in `applySettlement` is not optional.
+ * endpoint is open - which is why the amount check in `applySettlement`
+ * is not optional.
  */
 paymentsRouter.post(
   "/payments/daraja/callback",

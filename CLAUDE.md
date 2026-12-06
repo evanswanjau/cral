@@ -1465,9 +1465,9 @@ recorded deviation from contract-first; the module shipped without one).
 - **The Daraja callback IS authenticated** - HTTP Basic, via credentials
   embedded in the URL registered with Safaricom
   (`DARAJA_CALLBACK_USER`/`_PASSWORD`). **The API refuses to boot in
-  production without them.** Co-op's is HTTP Basic too
-  (`COOPBANK_CALLBACK_USER`/`_PASSWORD`, 503 in production until set) -
-  see the Co-op Connect entry below.
+  production without them.** Co-op's is not authenticated (Co-op sends
+  no credentials) and so is trusted for nothing - see the Co-op Connect
+  entry below.
 - **The dev settler (`devSettlePayment`/`/bookings/:id/payment/dev-settle`
   and the `DEMO_MODE` env flag that re-mounted it on a deployed
   environment) was removed 2026-09-22** once the real STK push flow was
@@ -1523,23 +1523,35 @@ Linear project "CRAL - Co-op Bank integration" (COD-89..93).
   (`openapi.co-opbank.co.ke`) - `coop:check token` settles which works.
 - **`POST /payments/coopbank/callback` is the one URL on the onboarding
   form** (test `dev.api.cral.co.ke`, production `api.cral.co.ke`, public
-  IP `46.202.128.68`, port 443). HTTP Basic via
-  `COOPBANK_CALLBACK_USER`/`_PASSWORD` (503 in production until set),
-  and always parsed as Co-op's format whatever `PAYMENT_ADAPTER` is -
-  dev runs Daraja for the demo but is also Co-op's test URL.
+  IP `46.202.128.68`, port 443). **It is a trigger, not evidence**
+  (2026-11-09): Co-op calls it without the Basic credentials we set, so
+  `modules/payments/coopbank-callback.ts` reads only `MessageReference`,
+  and only for a request of ours still open asks Co-op itself (STK
+  Status Enquiry, or Transaction Status for a transfer) and settles from
+  that answer. A forged callback can make us ask a question, never mark
+  anything paid. Always 200; undecided results wait for the sweep.
+  `COOPBANK_CALLBACK_USER`/`_PASSWORD` are gone.
+- **The first live production push worked** (KES 1, 2026-11-09, receipt
+  `UK94J2GG2D`). The real STK Status answer is `MessageCode "0"` "FULL
+  SUCCESS" with `TransactionMetadata.Items` (`Amount "1.0"`,
+  `PhoneNumber`, `Narration`) and the receipt **only** inside the
+  narration as `<narration>~<receipt>~<date>`; an unknown reference is
+  `-13`. What a cancelled push returns is not yet seen, so it stays
+  pending until it expires.
 - **`adapters/coopbank/client.ts` is the one copy of Co-op's token +
   POST.** `coopPost` returns `{status, body}` for any JSON answer
   (Co-op's statuses carry meaning: 207 partial, 404 unknown reference)
   and throws only when there's no usable answer - a redirect (the
   gateway's "can't route this") or a non-JSON body. A throw means "we
   don't know", never "the payment failed".
-- **Lost STK callbacks are recovered by Transaction Status**
+- **Lost STK callbacks are recovered by the STK Status Enquiry**
   (`modules/payments/status-sweep.ts`, BullMQ every 5 min). Asks about
   `coopbank` rows still `pending` 2 min to 24 h after creation and feeds
   the answer through `applySettlement` (audit actor
   `coopbank-status-query`). `interpretStkStatus` settles success only on
-  HTTP 200 + `MessageCode "0"` + a receipt, failure only when a leg's
-  `ResponseCode` says so; 404/207/unknown stay pending.
+  HTTP 200 + the same `MessageReference` + `MessageCode "0"` + a
+  receipt, failure only when a leg's `ResponseCode` says so;
+  404/207/`-13`/unknown stay pending.
 - **Money out goes through `lib/disbursements.ts`** (PR C, 2026-10-12) -
   merchant payouts and renter refunds, one set of rules like
   `applySettlement` is for money in. `disbursements` table (`dsb_`,
