@@ -38,3 +38,147 @@ textarea:focus {
 input::placeholder {
   color: #a7aebb;
 }
+
+/*
+ * Ctrl-K search and the lookup side panel (Phase 7 R6). Uses the v2
+ * tokens (`--cr-*`, from @cral/ui/v2). Follows the R5 preview, which the
+ * owner has not approved yet.
+ */
+.ops-palette-root {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: grid;
+  justify-items: center;
+  align-items: start;
+  padding-top: 12vh;
+}
+.ops-palette-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(11, 15, 26, 0.3);
+}
+.ops-palette {
+  position: relative;
+  width: min(640px, calc(100% - 32px));
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: var(--cr-shadow-3);
+  overflow: hidden;
+}
+.ops-palette__input {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--cr-n200);
+  color: var(--cr-n600);
+}
+.ops-palette__input input {
+  flex: 1;
+  height: 56px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: 400 17px/1 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.ops-palette__input kbd {
+  font: 500 11px/1 var(--cr-mono);
+  padding: 4px 6px;
+  border: 1px solid var(--cr-n200);
+  border-radius: 4px;
+  color: var(--cr-n600);
+}
+.ops-palette__note {
+  margin: 0;
+  padding: 20px 16px;
+  color: var(--cr-n600);
+  font: 400 14px/1.5 var(--cr-sans);
+}
+.ops-palette__list {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+.ops-palette__list li {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 2px 12px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.ops-palette__list li.is-active {
+  background: var(--cr-blue-50);
+}
+.ops-palette__kind {
+  grid-row: span 2;
+  align-self: center;
+  font: 500 11px/1.2 var(--cr-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--cr-n600);
+}
+.ops-palette__title {
+  font: 600 14px/1.3 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.ops-palette__ref {
+  margin-right: 8px;
+  color: var(--cr-blue);
+  font-size: 13px;
+}
+.ops-palette__detail {
+  font: 400 13px/1.3 var(--cr-sans);
+  color: var(--cr-n600);
+}
+.ops-panel__dl {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 12px 16px;
+  margin: 0;
+  font: 400 14px/1.4 var(--cr-sans);
+}
+.ops-panel__dl dt {
+  color: var(--cr-n600);
+}
+.ops-panel__dl dd {
+  margin: 0;
+  color: var(--cr-ink);
+}
+.ops-panel__open {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 8px;
+  background: var(--cr-blue);
+  color: #fff;
+  font: 600 14px/1 var(--cr-sans);
+  text-decoration: none;
+}
+.ops-hit__plain {
+  font: 500 13px/1 var(--cr-sans);
+}
+.ops-search-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid #e4e7ec;
+  border-radius: 8px;
+  background: #fff;
+  color: #5a6373;
+  font: 500 13px/1 'Instrument Sans', sans-serif;
+  cursor: pointer;
+}
+.ops-search-btn kbd {
+  font: 500 11px/1 'IBM Plex Mono', monospace;
+  color: #5a6373;
+}

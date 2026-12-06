@@ -76,7 +76,7 @@ export function SaveBar({
   message?: string;
 }): JSX.Element {
   return (
-    <div style={S.bar}>
+    <div style={S.bar} className="m-above-tabs">
       <div style={S.inner}>
         <div style={S.left}>
           <span style={S.dot} />

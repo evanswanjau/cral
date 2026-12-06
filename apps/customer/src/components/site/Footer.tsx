@@ -1,29 +1,19 @@
 import { Link } from "react-router-dom";
 import { merchantLandingUrl } from "../../lib/merchant-app.js";
-import type { LiveService } from "../../lib/services.js";
 import { useServices } from "../../lib/launch.js";
+import { headerTabs } from "./header-tabs.js";
 
 /**
- * Public footer, reproduced from the "Cruz Ride Auto - Website" canvas.
- * The deposit is deliberately never mentioned here (or anywhere in the
- * public marketing/help copy) - same "never shown to the customer" rule
- * the merchant portal follows. It still exists and is enforced
- * server-side; the client just doesn't surface it.
+ * Public footer, laid out from the "Cruz Ride Auto - Website" canvas.
+ * Phase 7 R6 (redesign spec, global copy rule): English only, short and
+ * vague - the action and the place, never terms detail (no deposit, fee,
+ * cancellation or claims rules; those live behind "Terms and privacy").
+ * The deposit is never mentioned here, same rule the merchant portal
+ * follows.
+ *
+ * SERVICES are the masthead's tabs (`headerTabs`), so a service the
+ * launch switch has off (R2) drops out here too.
  */
-
-// The SERVICES column comes from the registry's live entries (UI1a,
-// docs/plans/ui-services-proposal.md 1.1 F1-F9 and 4.5). Hire's menu is
-// spelled out (PR H4), so each type is one click from the footer too.
-// Coming services are never a link: they have no page yet, and the home
-// page no longer lists them (H4 cut its reading sections). A service the
-// launch switch has off (R2) is not live, so it drops out here too.
-function serviceLinks(live: LiveService[]): Array<[string, string]> {
-  return live.flatMap((s): Array<[string, string]> =>
-    s.menu
-      ? s.menu.slice(1).map((m): [string, string] => [`${m.label} on hire`, m.href])
-      : [[s.label, s.href]],
-  );
-}
 
 const OTHER_COLUMNS: Array<{ head: string; links: Array<[string, string]> }> = [
   {
@@ -39,7 +29,7 @@ const OTHER_COLUMNS: Array<{ head: string; links: Array<[string, string]> }> = [
     links: [
       ["Questions and answers", "/help"],
       ["Contact us", "/contact"],
-      ["Terms & privacy", "/legal"],
+      ["Terms and privacy", "/legal"],
     ],
   },
   {
@@ -53,7 +43,8 @@ const OTHER_COLUMNS: Array<{ head: string; links: Array<[string, string]> }> = [
 
 export function Footer(): JSX.Element {
   const { live } = useServices();
-  const columns = [{ head: "SERVICES", links: serviceLinks(live) }, ...OTHER_COLUMNS];
+  const services = headerTabs(live).map((t): [string, string] => [t.label, t.href]);
+  const columns = [{ head: "SERVICES", links: services }, ...OTHER_COLUMNS];
   return (
     <div
       style={{
@@ -105,7 +96,7 @@ export function Footer(): JSX.Element {
                   style={{
                     font: "500 8px/1 'IBM Plex Mono',monospace",
                     letterSpacing: ".11em",
-                    color: "#5F6B7D",
+                    color: "#8C97A8",
                   }}
                 >
                   CRUZ RIDE AUTO LIMITED
@@ -120,9 +111,7 @@ export function Footer(): JSX.Element {
                 maxWidth: 280,
               }}
             >
-              One place for everything a vehicle needs in Kenya. Every vehicle's papers and every
-              driver's licence are read by our team before they appear, and every price is agreed
-              before you pay.
+              One place for everything a vehicle needs in Kenya.
             </p>
             {/* tel: and mailto: links (UI7), each a 44px tap target. */}
             <div
@@ -165,7 +154,7 @@ export function Footer(): JSX.Element {
                 style={{
                   font: "500 10px/1 'IBM Plex Mono',monospace",
                   letterSpacing: ".11em",
-                  color: "#5F6B7D",
+                  color: "#8C97A8",
                   marginBottom: 15,
                 }}
               >
@@ -205,15 +194,16 @@ export function Footer(): JSX.Element {
           <span
             style={{
               font: "400 12.5px/1.5 'Instrument Sans',sans-serif",
-              color: "#5F6B7D",
+              color: "#8C97A8",
             }}
           >
-            © 2026 CRAL · Cruz Ride Auto Limited · Nairobi, Kenya
+            © 2026 Cruz Ride Auto Limited, Nairobi
           </span>
+          {/* The one public line saying who a hire agreement is between (kept in R6). */}
           <span
             style={{
               font: "400 12.5px/1.5 'Instrument Sans',sans-serif",
-              color: "#5F6B7D",
+              color: "#8C97A8",
             }}
           >
             CRAL is a marketplace. Hire agreements are between renter and owner.

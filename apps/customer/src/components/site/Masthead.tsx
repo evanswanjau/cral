@@ -4,7 +4,9 @@ import logo from "../../assets/cral-logo.png";
 import logoWhite from "../../assets/cral-white-logo.png";
 import { useIsAuthenticated } from "../../lib/auth.js";
 import { merchantLandingUrl } from "../../lib/merchant-app.js";
-import { ServiceTabs } from "../subsite/ServiceTabs.js";
+import { NavTabs, type LinkLike } from "@cral/ui/v2";
+import { useServices } from "../../lib/launch.js";
+import { activeHeaderTab, headerTabs } from "./header-tabs.js";
 import { AccountMenu } from "./AccountMenu.js";
 
 /**
@@ -13,9 +15,14 @@ import { AccountMenu } from "./AccountMenu.js";
  * `goHome`/`goList` in its `<script data-dc-script>` block), inline
  * styles verbatim.
  *
- * UI1a (docs/plans/ui-services-proposal.md 4.4, 5.1, 5.2) replaced the
+ * Phase 7 R6 (redesign spec 5.1): the tabs row is the v2 `NavTabs` over
+ * `headerTabs()` - Cars, Trucks, Machinery, Drivers, Buy a car, Sell your
+ * car, then towing, garage and parts while launched. It follows the R5
+ * preview, which the owner has not approved yet.
+ *
+ * Before R6: UI1a (docs/plans/ui-services-proposal.md 4.4, 5.1, 5.2) replaced the
  * canvas's car-only nav (Find a car / Find parts / Find services) with
- * `ServiceTabs`, one tab per live service from `lib/services.ts`. That
+ * `ServiceTabs` (removed in R6), one tab per live service. That
  * part is not from a canvas; built from tokens.ts. On a phone the tabs
  * are a second row that scrolls sideways inside itself; from 960px they
  * sit in the one row between logo and account (`.cral-mast` in
@@ -37,12 +44,19 @@ import { AccountMenu } from "./AccountMenu.js";
 
 const SCROLL_REVEAL_PX = 24;
 
+const RouterLink: LinkLike = ({ href, children, ...rest }) => (
+  <Link to={href} {...rest}>
+    {children}
+  </Link>
+);
+
 export function Masthead(): JSX.Element {
   const navigate = useNavigate();
   const location = useLocation();
   const { pathname } = location;
   const isAuthenticated = useIsAuthenticated();
   const isHome = pathname === "/";
+  const { live } = useServices();
 
   const [scrolled, setScrolled] = useState(!isHome);
   useEffect(() => {
@@ -90,7 +104,13 @@ export function Masthead(): JSX.Element {
         </Link>
 
         <div className="cral-mast-tabs">
-          <ServiceTabs transparent={transparent} />
+          <NavTabs
+            items={headerTabs(live)}
+            value={activeHeaderTab(pathname, location.search)}
+            label="Services"
+            linkAs={RouterLink}
+            tone={transparent ? "dark" : "light"}
+          />
         </div>
 
         <div className="cral-mast-actions" style={{ display: "flex", alignItems: "center", gap: 6 }}>

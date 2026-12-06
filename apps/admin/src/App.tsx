@@ -44,8 +44,8 @@ import { AddMerchant } from "./pages/agents/AddMerchant.js";
  * the rest of the console's nav (Dashboard, Payouts, Invoicing, Disputes)
  * lands as later Phase-3 slices. Those routes still resolve to a
  * placeholder — so a direct URL or a profile-menu link doesn't 404 — but
- * `SideNav` only lists what's built, and `/` lands on the vehicle-review
- * queue. `/team` redirects into `/settings?tab=team` for the bookmark that
+ * `SideNav` only lists what's built, and `/` lands on the first page the
+ * person can open (R6). `/team` redirects into `/settings?tab=team` for the bookmark that
  * briefly existed while Team was its own top-level route.
  */
 const router = createBrowserRouter([
@@ -57,7 +57,9 @@ const router = createBrowserRouter([
         path: "/",
         element: <AppLayout />,
         children: [
-          { index: true, element: <Navigate to="/vehicles" replace /> },
+          // `/` lands on the first page the person can open: AppLayout
+          // decides, since it knows the role and queues (R6).
+          { index: true, element: null },
           { path: "dashboard", element: <Placeholder title="Dashboard" /> },
           { path: "vehicles", element: <Queue /> },
           { path: "vehicles/:vehicleId", element: <Case /> },

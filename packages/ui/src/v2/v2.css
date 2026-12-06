@@ -1652,3 +1652,30 @@ button.cr-stepper__btn {
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
 }
+
+/* ---------- NavTabs (R6): the Tabs look as links ---------- */
+
+.cr-navtabs .cr-tab {
+  text-decoration: none;
+}
+.cr-navtabs__in {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.cr-navtabs .cr-tabs__list {
+  border-bottom: 0;
+}
+.cr-navtabs--dark .cr-tab {
+  color: rgba(255, 255, 255, 0.8);
+}
+.cr-navtabs--dark .cr-tab:hover,
+.cr-navtabs--dark .cr-tab.is-on {
+  color: #fff;
+}
+.cr-navtabs--dark .cr-tabs__bar {
+  background: #fff;
+}
+a.cr-navbtn {
+  text-decoration: none;
+}
