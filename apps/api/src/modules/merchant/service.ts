@@ -493,6 +493,9 @@ function serializeProfile(
           review_state: doc?.review_state ?? "pending",
           uploaded_at: doc ? doc.created_at.toISOString() : null,
           document_id: doc?.id ?? null,
+          // Why Ops turned it down - shown beside the row with an upload
+          // button even when the rest of the profile is locked.
+          review_note: doc?.review_state === "rejected" ? doc.review_note : null,
         };
       }),
   };

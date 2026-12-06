@@ -384,7 +384,7 @@ function DocumentsCard({
         <DocRow key={d.kind} doc={d} canEdit={canEdit} />
       ))}
       <div style={P.setCardFoot}>
-        {canEdit
+        {canEdit || shown.some((d) => d.review_state === "rejected" || d.review_state === "expiring")
           ? "A reviewer checks new uploads within two working days."
           : "To replace a document, use “Request a change” above."}
       </div>
@@ -394,6 +394,11 @@ function DocumentsCard({
 
 function DocRow({ doc, canEdit }: { doc: ProfileDocument; canEdit: boolean }): JSX.Element {
   const s = DOC_STATE[doc.review_state];
+  // A rejected or expiring document can always be replaced, even once the
+  // profile is locked: the new file goes straight back to a reviewer, with
+  // no change request (docs/decisions/merchant-portal.md).
+  const needsNew = doc.review_state === "rejected" || doc.review_state === "expiring";
+  const canUpload = canEdit || needsNew;
   const upload = useUploadAccountDocument();
   const fileRef = useRef<HTMLInputElement>(null);
   const flash = useToast();
@@ -419,18 +424,23 @@ function DocRow({ doc, canEdit }: { doc: ProfileDocument; canEdit: boolean }): J
             ? `uploaded ${new Date(doc.uploaded_at).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}`
             : "not on file"}
         </div>
+        {doc.review_state === "rejected" && (
+          <div style={{ ...P.setListMeta, color: "#A50E22", marginTop: 2 }}>
+            {doc.review_note ? `Rejected: ${doc.review_note}` : "Rejected by the reviewer"}
+          </div>
+        )}
       </div>
       <span style={{ ...P.setSessionTag, color: s.fg }}>{s.label}</span>
       {doc.document_id && <ViewDocButton documentId={doc.document_id} />}
-      {canEdit && (
+      {canUpload && (
         <>
           <button
             type="button"
-            style={P.setSmallBtn}
+            style={needsNew ? { ...P.setSmallBtn, background: "#D81E32", borderColor: "#D81E32", color: "#FFFFFF" } : P.setSmallBtn}
             onClick={() => fileRef.current?.click()}
             disabled={upload.isPending}
           >
-            {upload.isPending ? "…" : doc.document_id ? "Replace" : "Upload"}
+            {upload.isPending ? "…" : needsNew ? "Upload a new one" : doc.document_id ? "Replace" : "Upload"}
           </button>
           <input
             ref={fileRef}

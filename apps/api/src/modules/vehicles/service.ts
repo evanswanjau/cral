@@ -116,6 +116,7 @@ function docInfo(doc: DocumentRow | undefined) {
     original_name: doc.original_name,
     review_state: effectiveDocState(doc),
     expires_at: doc.expires_at,
+    review_note: doc.review_state === "rejected" ? doc.review_note : null,
   };
 }
 

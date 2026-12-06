@@ -68,6 +68,8 @@ export interface VehicleDocInfo {
   original_name: string;
   review_state: "ok" | "pending" | "expiring" | "rejected";
   expires_at: string | null;
+  /** Ops's reason, only while `review_state` is `rejected`. */
+  review_note: string | null;
 }
 
 export interface VehicleEvent {

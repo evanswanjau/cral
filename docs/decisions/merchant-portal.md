@@ -179,7 +179,15 @@ Styles live under a `set*` prefix in `components/portal/styles.ts`.
   (design in `docs/plans/profile-change-review.md`).
 - **Business documents card**: for a company, a "Company documents | My
   documents" switch (`PROFILE_DOC_META` groups them). Upload/Replace shows
-  only while a change request is open (`canEdit`); otherwise view-only.
+  only while a change request is open (`canEdit`); otherwise view-only -
+  **except a rejected or expiring document**, which always shows Ops's
+  reason (`review_note`) and an "Upload a new one" button, even on an
+  approved, locked account (2026-12-05: merchants had no way to answer a
+  rejection). The new file goes straight back to `pending` with no change
+  request; the account and its listings stay live. The rejection notice is
+  `subject_type: document` and links to `/settings?tab=business`. Ops sees
+  the re-upload as `documents_waiting` (counted into `waiting`) on the
+  merchants list. Vehicle and driver document rows show the reason too.
 - **Payouts tab is editable**: `PUT /merchant/payout-settings` replaces
   the whole block (method, M-Pesa line name `payout_mpesa_name`, four bank
   fields, `schedule`). The M-Pesa payout **number is always
