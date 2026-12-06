@@ -31,7 +31,7 @@ export function MerchantToday(): JSX.Element {
   const [tab, setTab] = useState("today");
   const [codeOpen, setCodeOpen] = useState(false);
   const [code, setCode] = useState("");
-  const [handed, setHanded] = useState<"no" | "checking" | "yes">("no");
+  const [handed, setHanded] = useState<"no" | "checking" | "yes" | "wrong">("no");
   const wide = frame === "desktop";
   const d = merchantDay;
   const empty = state === "empty";
@@ -39,8 +39,11 @@ export function MerchantToday(): JSX.Element {
   const check = (c: string) => {
     setHanded("checking");
     window.setTimeout(() => {
-      // Sample: any 4 digits work in the preview.
-      setHanded(c.length === 4 ? "yes" : "no");
+      // Sample: 0000 is the wrong code; any other 4 digits work.
+      if (c === "0000") {
+        setHanded("wrong");
+        setCode("");
+      } else setHanded(c.length === 4 ? "yes" : "no");
     }, 700);
   };
 
@@ -172,7 +175,12 @@ export function MerchantToday(): JSX.Element {
           </p>
         ) : (
           <div className="pv-code">
-            <CodeInput value={code} onChange={setCode} length={4} label="Pickup code" autoFocus onComplete={check} />
+            <CodeInput value={code} onChange={(v) => { setCode(v); if (handed === "wrong" && v) setHanded("no"); }} length={4} label="Pickup code" autoFocus invalid={handed === "wrong"} onComplete={check} />
+            {handed === "wrong" && (
+              <p className="cr-field__msg cr-field__msg--error pv-code__msg" role="alert">
+                <Icon name="alert" size={14} /> That code doesn't match. Ask the hirer again.
+              </p>
+            )}
           </div>
         )}
       </Sheet>

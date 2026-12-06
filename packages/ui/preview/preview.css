@@ -231,6 +231,7 @@ body {
   padding: 0 4px;
 }
 .pv-demo button {
+  position: relative;
   min-height: 32px;
   padding: 0 10px;
   border: 1px solid var(--cr-blue-200);
@@ -688,7 +689,7 @@ body {
 }
 .pv-dates {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
 }
 .pv-book__cta {
@@ -1551,4 +1552,40 @@ kbd {
 }
 .pv-row--fix .cr-status {
   justify-self: start;
+}
+
+/* Fable round 2: 44 px targets and small fixes. */
+.pv-demo button::after {
+  content: "";
+  position: absolute;
+  inset: -6px -2px;
+}
+.pv-ops__item,
+.pv-ops__search,
+.pv-ops__sub a,
+.pv-table__ref {
+  min-height: 44px;
+}
+.pv-m__h {
+  margin-top: 4px;
+}
+.pv-pay__wait {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.pv-spin {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid var(--cr-blue-200);
+  border-top-color: var(--cr-blue);
+  animation: cr-spin 800ms linear infinite;
+}
+.pv-code__msg {
+  justify-content: center;
+  margin-top: 12px;
+}
+.pv-buy__sum .pv-share {
+  margin-top: 8px;
 }

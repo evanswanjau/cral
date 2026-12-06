@@ -17,6 +17,8 @@ export interface TabsProps {
   look?: "underline" | "pill";
   /** id prefix tying each tab to its panel (`${idBase}-panel-${id}`). */
   idBase?: string;
+  /** Set false when no tabpanel exists (a tab row used as a switch). */
+  hasPanels?: boolean;
 }
 
 /**
@@ -25,7 +27,7 @@ export interface TabsProps {
  * rather than a flash. Arrow keys, Home and End move between tabs and
  * select them (automatic activation).
  */
-export function Tabs({ items, value, onChange, label, look = "underline", idBase = "cr-tabs" }: TabsProps): JSX.Element {
+export function Tabs({ items, value, onChange, label, look = "underline", idBase = "cr-tabs", hasPanels = true }: TabsProps): JSX.Element {
   const listRef = useRef<HTMLDivElement>(null);
   const [bar, setBar] = useState<{ x: number; w: number } | null>(null);
 
@@ -76,7 +78,7 @@ export function Tabs({ items, value, onChange, label, look = "underline", idBase
               data-tab={t.id}
               id={`${idBase}-tab-${t.id}`}
               aria-selected={on}
-              aria-controls={`${idBase}-panel-${t.id}`}
+              aria-controls={hasPanels ? `${idBase}-panel-${t.id}` : undefined}
               tabIndex={on ? 0 : -1}
               className={on ? "cr-tab is-on" : "cr-tab"}
               onClick={() => onChange(t.id)}

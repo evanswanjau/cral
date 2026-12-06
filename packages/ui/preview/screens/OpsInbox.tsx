@@ -121,7 +121,7 @@ export function OpsInbox(): JSX.Element {
           </div>
           <div className="pv-ops__role">
             <span className="pv-demo__label">Preview role</span>
-            <Tabs label="Preview role" look="pill" idBase="role" items={ROLES} value={role} onChange={(r) => setRole(r as OpsRole)} />
+            <Tabs label="Preview role" look="pill" idBase="role" hasPanels={false} items={ROLES} value={role} onChange={(r) => setRole(r as OpsRole)} />
           </div>
         </header>
         <SampleTag />

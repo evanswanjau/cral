@@ -46,8 +46,9 @@ function NavButton({ item, on, onClick }: { item: BottomTabItem; on: boolean; on
       <span className="cr-navbtn__pill">
         <Icon name={item.icon} size={22} />
         {item.badge != null && item.badge > 0 && (
-          <span className="cr-navbtn__badge" aria-label={`${item.badge} waiting`}>
-            {item.badge > 9 ? "9+" : item.badge}
+          <span className="cr-navbtn__badge">
+            <span aria-hidden="true">{item.badge > 9 ? "9+" : item.badge}</span>
+            <span className="cr-visually-hidden">, {item.badge} waiting</span>
           </span>
         )}
       </span>

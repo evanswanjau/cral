@@ -197,7 +197,7 @@
 .cr-btn--sm::after {
   content: "";
   position: absolute;
-  inset: -4px 0;
+  inset: -5px -1px; /* 36 px face + border: a 44 px hit area */
 }
 .cr-btn--block {
   display: flex;
@@ -418,6 +418,8 @@
 }
 .cr-field__box {
   position: relative;
+  min-width: 0;
+  overflow: hidden;
   display: flex;
   align-items: center;
   height: 48px;
@@ -445,6 +447,7 @@
   pointer-events: none;
 }
 .cr-field__input {
+  flex: 1 1 0;
   width: 100%;
   height: 100%;
   min-width: 0;
@@ -662,7 +665,7 @@
   border: 2px solid #fff;
   background: var(--cr-red);
   color: #fff;
-  font: 700 10px/14px var(--cr-sans);
+  font: 700 11px/14px var(--cr-sans);
   text-align: center;
   box-sizing: border-box;
 }
@@ -1419,7 +1422,13 @@
   color: var(--cr-n600);
 }
 .cr-slip__foot a {
+  position: relative;
   color: var(--cr-blue);
+}
+.cr-slip__foot a::after {
+  content: "";
+  position: absolute;
+  inset: -14px -6px; /* 44 px tall hit area round a short link */
 }
 
 /* ---------- Stepper ---------- */
@@ -1494,7 +1503,16 @@ button.cr-stepper__btn {
   background: var(--cr-blue);
   transition: width var(--cr-t-panel) var(--cr-ease);
 }
+.cr-stepper__caption {
+  display: none;
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--cr-n600);
+}
 @container (max-width: 480px) {
+  .cr-stepper__caption {
+    display: block;
+  }
   .cr-stepper__step:not(.is-current) .cr-stepper__label {
     position: absolute;
     width: 1px;
@@ -1592,6 +1610,7 @@ button.cr-stepper__btn {
 }
 
 /* ---------- Reduced motion ----------
+ * (`pv-` is the preview app's own prefix; covered here so its mock-ups obey too.)
  * Everything lands in its end state at once: keyframes run in ~0 ms with
  * `both` fill, transitions don't run, loops stop.
  */
@@ -1601,7 +1620,13 @@ button.cr-stepper__btn {
   [class^="cr-"]::before,
   [class*=" cr-"]::before,
   [class^="cr-"]::after,
-  [class*=" cr-"]::after {
+  [class*=" cr-"]::after,
+  [class^="pv-"],
+  [class*=" pv-"],
+  [class^="pv-"]::before,
+  [class*=" pv-"]::before,
+  [class^="pv-"]::after,
+  [class*=" pv-"]::after {
     animation-duration: 0.01ms !important;
     animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
@@ -1614,7 +1639,13 @@ button.cr-stepper__btn {
 .cr-reduce [class^="cr-"]::before,
 .cr-reduce [class*=" cr-"]::before,
 .cr-reduce [class^="cr-"]::after,
-.cr-reduce [class*=" cr-"]::after {
+.cr-reduce [class*=" cr-"]::after,
+.cr-reduce [class^="pv-"],
+.cr-reduce [class*=" pv-"],
+.cr-reduce [class^="pv-"]::before,
+.cr-reduce [class*=" pv-"]::before,
+.cr-reduce [class^="pv-"]::after,
+.cr-reduce [class*=" pv-"]::after {
   animation-duration: 0.01ms !important;
   animation-delay: 0ms !important;
   animation-iteration-count: 1 !important;

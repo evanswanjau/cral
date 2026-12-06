@@ -51,6 +51,7 @@ export function CarDetail(): JSX.Element {
             <li><Icon name="settings" size={18} />{l.facts[0]}</li>
             <li><Icon name="users" size={18} />{l.facts[1]}</li>
             <li><Icon name="car" size={18} />{l.facts[2]}</li>
+            {/* True only while every live listing passes Ops review: R6/C2 must bind this to the real review status. */}
             <li><Icon name="shield" size={18} />Listing reviewed by CRAL</li>
           </ul>
           <a className="cr-btn cr-btn--secondary cr-btn--md pv-share" href={share} target="_blank" rel="noreferrer">
@@ -70,7 +71,16 @@ export function CarDetail(): JSX.Element {
             <span className="cr-money">{formatKes(l.priceCents)}</span> <span className="cr-muted">/ day</span>
           </h2>
           <div className="pv-dates">
-            <DateField label="Pickup" value={from} onChange={(e) => setFrom(e.target.value)} />
+            <DateField
+              label="Pickup"
+              value={from}
+              onChange={(e) => {
+                const v = e.target.value;
+                setFrom(v);
+                // Never a dead end: a pickup on or after return pushes return a day on.
+                if (v && daysBetween(v, until) === 0) setUntil(new Date(Date.parse(v) + 86_400_000).toISOString().slice(0, 10));
+              }}
+            />
             <DateField label="Return" value={until} min={from} onChange={(e) => setUntil(e.target.value)} />
           </div>
           <Chip icon="driver" selected={driver} onClick={() => setDriver((d) => !d)}>
@@ -80,7 +90,7 @@ export function CarDetail(): JSX.Element {
             lines={lines}
             footnote={
               <>
-                Agreed now, paid by M-Pesa. <a href="#/car">Terms</a>
+                Pay by M-Pesa once the owner says yes. <a href="#/car">Terms</a>
               </>
             }
           />

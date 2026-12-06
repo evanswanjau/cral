@@ -58,6 +58,7 @@ export function Components(): JSX.Element {
       <header className="pv-components__head">
         <p className="cr-overline">@cral/ui v2</p>
         <h1 className="cr-display pv-components__h">Components</h1>
+        <p className="cr-muted">Catalogue page: several skewed specimens here, but only one per surface in the product.</p>
         <p className="cr-muted">Archivo wdth 110 for display, Instrument Sans for everything you read, IBM Plex Mono for refs and money.</p>
       </header>
 
@@ -119,10 +120,10 @@ export function Components(): JSX.Element {
       </Spec>
 
       <Spec title="Tabs" note="One indicator slides between tabs. Arrow keys, Home and End work.">
-        <Tabs label="Services" idBase="spec" value={tab} onChange={setTab}
+        <Tabs label="Services" idBase="spec" hasPanels={false} value={tab} onChange={setTab}
           items={[{ id: "cars", label: "Cars", icon: "car" }, { id: "trucks", label: "Trucks", icon: "truck" }, { id: "machinery", label: "Machinery", icon: "machinery" }, { id: "drivers", label: "Drivers", icon: "driver" }]} />
         <div style={{ height: 16 }} />
-        <Tabs label="Period" idBase="spec2" look="pill" value={tab === "cars" ? "cars" : "trucks"} onChange={setTab}
+        <Tabs label="Period" idBase="spec2" hasPanels={false} look="pill" value={tab === "cars" ? "cars" : "trucks"} onChange={setTab}
           items={[{ id: "cars", label: "Today" }, { id: "trucks", label: "This week" }]} />
       </Spec>
 
@@ -191,7 +192,7 @@ export function Components(): JSX.Element {
 
       <Spec title="Price slip" note="Builds line by line; the total rolls. Screen readers hear the final total once.">
         <div className="pv-slipdemo">
-          <PriceSlip lines={lines} footnote={<>Agreed now, paid by M-Pesa. <a href="#/components">Terms</a></>} />
+          <PriceSlip lines={lines} footnote={<>Pay by M-Pesa once the owner says yes. <a href="#/components">Terms</a></>} />
           <div className="pv-stack">
             <div className="pv-row-wrap">
               <IconButton icon="chevron-left" label="One day less" tone="solid" onClick={() => setDays((d) => Math.max(1, d - 1))} />

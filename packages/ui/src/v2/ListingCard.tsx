@@ -1,4 +1,4 @@
-import type { MouseEvent } from "react";
+import { useRef, type MouseEvent } from "react";
 import { formatKes } from "./money.js";
 import { PhotoStrip, type Photo } from "./PhotoStrip.js";
 
@@ -36,10 +36,11 @@ export function ListingCard({
   priority = false,
   onOpen,
 }: ListingCardProps): JSX.Element {
+  const link = useRef<HTMLAnchorElement>(null);
   return (
     <article className={boosted ? "cr-card is-boosted" : "cr-card"}>
       <div className="cr-card__media">
-        <PhotoStrip photos={photos} label={`${title} photos`} priority={priority} />
+        <PhotoStrip photos={photos} label={`${title} photos`} priority={priority} onOpen={() => link.current?.click()} />
         {boosted && (
           <span className="cr-card__boost">
             <span>Boosted</span>
@@ -48,7 +49,7 @@ export function ListingCard({
       </div>
       <div className="cr-card__body">
         <h3 className="cr-card__title">
-          <a href={href} className="cr-card__link" onClick={onOpen}>
+          <a ref={link} href={href} className="cr-card__link" onClick={onOpen}>
             {title}
           </a>
         </h3>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "../../src/v2/Button.js";
 import { Chip, ChipRow } from "../../src/v2/Chip.js";
 import { DateField, Field } from "../../src/v2/Field.js";
@@ -21,6 +21,16 @@ export function BuyCar(): JSX.Element {
   const [asked, setAsked] = useState<string[]>([]);
   const [slot, setSlot] = useState("Morning");
   const [booked, setBooked] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const first = useRef(true);
+  // The step's panel remounts, so move focus to its heading (not the page top).
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    heading.current?.focus();
+  }, [step, booked]);
 
   return (
     <div className="pv-buy">
@@ -35,6 +45,11 @@ export function BuyCar(): JSX.Element {
           <p className="cr-muted">
             <Icon name="pin" size={16} /> {saleCar.place}
           </p>
+          <a className="cr-btn cr-btn--secondary cr-btn--md pv-share" href={`https://wa.me/?text=${encodeURIComponent(`${saleCar.title} on CRAL - https://cral.co.ke/buy/sample`)}`} target="_blank" rel="noreferrer">
+            <span className="cr-btn__face">
+              <Icon name="whatsapp" size={18} /> Share on WhatsApp
+            </span>
+          </a>
         </div>
       </div>
 
@@ -43,7 +58,7 @@ export function BuyCar(): JSX.Element {
           <span className="pv-buy__tick" aria-hidden="true">
             <Icon name="check" size={28} />
           </span>
-          <h2 className="cr-title">Viewing requested</h2>
+          <h2 ref={heading} tabIndex={-1} className="cr-title">Viewing requested</h2>
           <p className="cr-muted">{saleCar.seller} will confirm the time.</p>
           <Button variant="secondary" icon="whatsapp">Share with a friend</Button>
         </section>
@@ -53,7 +68,7 @@ export function BuyCar(): JSX.Element {
           <div className="pv-buy__panel" key={step}>
             {step === 0 && (
               <>
-                <h2 className="pv-buy__h">The facts</h2>
+                <h2 ref={heading} tabIndex={-1} className="pv-buy__h">The facts</h2>
                 <ul className="pv-facts">
                   {saleCar.facts.map((f) => (
                     <li key={f}>
@@ -73,7 +88,7 @@ export function BuyCar(): JSX.Element {
             )}
             {step === 1 && (
               <>
-                <h2 className="pv-buy__h">Ask before you go</h2>
+                <h2 ref={heading} tabIndex={-1} className="pv-buy__h">Ask before you go</h2>
                 <ChipRow label="Common questions">
                   {QUESTIONS.map((q) => (
                     <Chip key={q} selected={asked.includes(q)} onClick={() => setAsked((a) => (a.includes(q) ? a.filter((x) => x !== q) : [...a, q]))}>
@@ -95,7 +110,7 @@ export function BuyCar(): JSX.Element {
                   setBooked(true);
                 }}
               >
-                <h2 className="pv-buy__h">When can you come?</h2>
+                <h2 ref={heading} tabIndex={-1} className="pv-buy__h">When can you come?</h2>
                 <DateField label="Day" defaultValue="2026-12-12" />
                 <ChipRow label="Time of day">
                   {SLOTS.map((s) => (

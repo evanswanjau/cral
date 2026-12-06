@@ -172,7 +172,7 @@ export const booking = {
 /** Merchant "Today" - net shilling amounts only; no %, no deposit. */
 export const merchantDay = {
   name: "Sample Motors",
-  todayCents: 1_350_000,
+  todayCents: 1_215_000,
   weekCents: 4_870_000,
   nextPickup: {
     ref: "CB-261206-014",

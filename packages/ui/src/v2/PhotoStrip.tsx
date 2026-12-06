@@ -1,5 +1,6 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import { Icon } from "./icons.js";
+import { prefersReducedMotion } from "./useDialog.js";
 
 export interface Photo {
   src: string;
@@ -18,6 +19,8 @@ export interface PhotoStripProps {
   /** Accessible name of the strip, e.g. the listing title. */
   label: string;
   size?: "card" | "hero";
+  /** A tap on a photo (not a swipe): cards use it to open the listing. */
+  onOpen?: (() => void) | undefined;
 }
 
 /**
@@ -26,11 +29,12 @@ export interface PhotoStripProps {
  * pointer down, or arrow press. Then they mount lazily, and the strip
  * scroll-snaps between them.
  */
-export function PhotoStrip({ photos, ratio = "4 / 3", priority = false, label, size = "card" }: PhotoStripProps): JSX.Element {
+export function PhotoStrip({ photos, ratio = "4 / 3", priority = false, label, size = "card", onOpen }: PhotoStripProps): JSX.Element {
   const [woken, setWoken] = useState(false);
   const [index, setIndex] = useState(0);
   const track = useRef<HTMLDivElement>(null);
   const many = photos.length > 1;
+  const downAt = useRef<{ x: number; y: number } | null>(null);
   const shown = woken ? photos : photos.slice(0, 1);
 
   const wake = () => {
@@ -44,7 +48,7 @@ export function PhotoStrip({ photos, ratio = "4 / 3", priority = false, label, s
     // Wait a frame so freshly woken slides exist before scrolling to them.
     requestAnimationFrame(() => {
       const el = track.current;
-      if (el) el.scrollTo({ left: n * el.clientWidth, behavior: "smooth" });
+      if (el) el.scrollTo({ left: n * el.clientWidth, behavior: prefersReducedMotion() ? "auto" : "smooth" });
     });
   };
 
@@ -83,8 +87,17 @@ export function PhotoStrip({ photos, ratio = "4 / 3", priority = false, label, s
           wake();
           onScroll();
         }}
-        onPointerDown={wake}
+        onPointerDown={(e) => {
+          downAt.current = { x: e.clientX, y: e.clientY };
+          wake();
+        }}
         onTouchStart={wake}
+        onClick={(e) => {
+          const d = downAt.current;
+          downAt.current = null;
+          // A tap opens; a swipe (more than 8 px of travel) only scrolls.
+          if (onOpen && (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8)) onOpen();
+        }}
       >
         {shown.map((p, i) => (
           <div className="cr-strip__slide" key={p.src} aria-hidden={i !== index || undefined}>

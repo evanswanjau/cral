@@ -41,7 +41,7 @@ export interface SheetProps {
  */
 export function Sheet({ open, onClose, title, description, children, footer, container }: SheetProps): JSX.Element | null {
   const { mounted, shown } = usePresence(open);
-  const panel = useDialog<HTMLDivElement>(open, onClose);
+  const panel = useDialog<HTMLDivElement>(open && mounted, onClose);
   const titleId = useId();
   const drag = useRef<{ y: number; t: number } | null>(null);
   const [dy, setDy] = useState(0);
@@ -116,7 +116,7 @@ export interface SidePanelProps {
  */
 export function SidePanel({ open, onClose, title, label, children, footer, width = 480, container }: SidePanelProps): JSX.Element | null {
   const { mounted, shown } = usePresence(open);
-  const panel = useDialog<HTMLDivElement>(open, onClose);
+  const panel = useDialog<HTMLDivElement>(open && mounted, onClose);
   const titleId = useId();
   if (!mounted) return null;
   return createPortal(

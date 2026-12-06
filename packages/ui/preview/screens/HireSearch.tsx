@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Button } from "../../src/v2/Button.js";
 import { Chip, ChipRow } from "../../src/v2/Chip.js";
+import { Icon } from "../../src/v2/icons.js";
 import { ListingCard } from "../../src/v2/ListingCard.js";
 import { Sheet } from "../../src/v2/Sheet.js";
 import { EmptyState } from "../../src/v2/States.js";
@@ -42,7 +43,10 @@ export function HireSearch(): JSX.Element {
               {c}
             </Chip>
           ))}
-          <Chip icon="list" onClick={() => setPickCounty(true)}>All counties</Chip>
+          <button type="button" className="cr-chip" onClick={() => setPickCounty(true)}>
+            <Icon name="list" size={16} />
+            All counties
+          </button>
         </ChipRow>
         {county && towns[county] && (
           <ChipRow label={`Towns in ${county}`}>

@@ -51,6 +51,7 @@ export function PayAndConfirm(): JSX.Element {
       </div>
 
       <main className={`pv-pay__body is-${st}`}>
+        <h1 className="cr-visually-hidden">Pay for your booking</h1>
         <div className="pv-pay__stage" aria-live="polite">
           {paid ? (
             <div className="pv-pay__paid" key="paid">
@@ -69,7 +70,11 @@ export function PayAndConfirm(): JSX.Element {
               <p className="pv-pay__line">
                 {st === "ready" && <>Pay by M-Pesa from {booking.phoneMasked}</>}
                 {st === "sent" && <>Check your phone and enter your M-Pesa PIN</>}
-                {st === "waiting" && <>Still waiting for your phone</>}
+                {st === "waiting" && (
+                  <span className="pv-pay__wait">
+                    <span className="pv-spin" aria-hidden="true" /> Still waiting for your phone
+                  </span>
+                )}
                 {st === "timeout" && <>No answer from your phone</>}
               </p>
             </div>
@@ -81,11 +86,6 @@ export function PayAndConfirm(): JSX.Element {
           {st === "ready" && (
             <Button size="lg" block onClick={() => setSt("sent")}>
               Pay {formatKes(total)}
-            </Button>
-          )}
-          {(st === "sent" || st === "waiting") && (
-            <Button size="lg" block variant="secondary" loading>
-              Waiting
             </Button>
           )}
           {st === "waiting" && (
