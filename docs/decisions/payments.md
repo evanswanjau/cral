@@ -61,6 +61,19 @@ owner/Co-op blockers).
   `interpretStkStatus` settles success only on HTTP 200 + `MessageCode
   "0"` + a receipt, failure only when a leg's `ResponseCode` says so;
   404/207/unknown stay pending.
+- **Lost Daraja callbacks are recovered by STK Push Query** (2026-12-06,
+  same sweep, `reconcilePendingDarajaPayments`): `daraja` rows pending 2
+  min to 24 h are asked about by `CheckoutRequestID`.
+  `interpretDarajaStkQuery`: HTTP 200 + `ResultCode` "0" settles success
+  (no receipt or amount in a query answer; it's our own authenticated
+  call, so the amount check has nothing to refuse), any other `ResultCode`
+  is a failure in Safaricom's words, an HTTP 500 `errorCode` ("being
+  processed", "temporarily unavailable") waits. Why: a local ngrok
+  callback URL had rotated away, so local payments never settled.
+- **SMS out of credit blocks payment testing**: paying needs a verified
+  phone, which needs an SMS code. On 2026-12-06 TextSMS returned `402
+  Insufficient credits` on dev and production, and dev had never reached
+  a payment. Local `.env` uses `SMS_ADAPTER=console` until it's topped up.
 
 ## Daraja specifics
 

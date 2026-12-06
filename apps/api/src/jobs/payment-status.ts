@@ -1,7 +1,7 @@
 import { Queue, Worker } from "bullmq";
 import { redis } from "../lib/redis.js";
 import { sharedWorkerOptions } from "./queue.js";
-import { reconcilePendingCoopPayments } from "../modules/payments/status-sweep.js";
+import { reconcilePendingCoopPayments, reconcilePendingDarajaPayments } from "../modules/payments/status-sweep.js";
 import { reconcileDisbursements } from "../lib/disbursements.js";
 
 const QUEUE_NAME = "payment-status-sweep";
@@ -31,6 +31,7 @@ export function startPaymentStatusWorker(): Worker {
     QUEUE_NAME,
     async () => {
       await reconcilePendingCoopPayments();
+      await reconcilePendingDarajaPayments();
       await reconcileDisbursements();
     },
     { connection: redis, ...sharedWorkerOptions },
