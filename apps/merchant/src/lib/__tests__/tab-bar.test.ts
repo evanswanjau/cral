@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import manifest from "../../../public/manifest.webmanifest?raw";
 import { activeTab, merchantTabs, moreBadge, offerings, LOADING_TABS, type TabCounts, type TabInput } from "../../components/portal/tab-bar.js";
 
 /**
@@ -144,7 +144,6 @@ describe("no commission % or deposit in the shell", () => {
     }
   });
   it("in the PWA manifest", () => {
-    const manifest = readFileSync(new URL("../../../public/manifest.webmanifest", import.meta.url), "utf8");
     expect(manifest).not.toMatch(FORBIDDEN);
     expect(JSON.parse(manifest).display).toBe("standalone");
   });

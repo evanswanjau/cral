@@ -1,4 +1,5 @@
 import { useNavigate } from "react-router-dom";
+import { Icon } from "@cral/ui/v2";
 import { C } from "./styles.js";
 import { ProfileMenu } from "./ProfileMenu.js";
 
@@ -30,10 +31,13 @@ export function Masthead({
   name,
   email,
   role,
+  onSearch,
 }: {
   name: string;
   email: string;
   role: string;
+  /** Opens Ctrl-K search; absent for a role no search result can open. */
+  onSearch?: (() => void) | undefined;
 }): JSX.Element {
   const navigate = useNavigate();
 
@@ -51,6 +55,16 @@ export function Masthead({
             <span style={C.skewRule} />
           </div>
           <div style={C.mastRight}>
+            {onSearch && (
+              <>
+                <button type="button" className="ops-search-btn" onClick={onSearch} aria-keyshortcuts="Control+K Meta+K">
+                  <Icon name="search" size={16} />
+                  Search
+                  <kbd>Ctrl K</kbd>
+                </button>
+                <span style={C.mastRuleThin} />
+              </>
+            )}
             <span style={C.clock}>{nowInNairobi()}</span>
             <span style={C.mastRuleThin} />
             <span style={C.bellBtn} title="Notifications (not in this release)" aria-hidden="true">

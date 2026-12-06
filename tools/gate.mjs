@@ -7,7 +7,8 @@
 //   links      node tools/check-links.mjs --strict
 //   typecheck  npm run typecheck
 //   lint       npm run lint
-//   test       npm run test -w apps/api, then -w apps/merchant (review #16)
+//   test       npm run test -w apps/api, then -w apps/merchant (review #16),
+//              then -w apps/admin and -w apps/customer (R6 shell rules)
 //   build      npm run build
 //
 // Output is captured, not streamed. A pass prints one line per step; a
@@ -214,7 +215,7 @@ const STEPS = [
   { name: "links", cmd: "node tools/check-links.mjs --strict", pick: linkLines },
   { name: "typecheck", cmd: "npm run typecheck", pick: tscLines },
   { name: "lint", cmd: "npm run lint", pick: eslintLines },
-  { name: "test", cmd: "npm run test -w apps/api && npm run test -w apps/merchant", pick: vitestLines, before: testPreflight, skip: SKIP_TESTS },
+  { name: "test", cmd: "npm run test -w apps/api && npm run test -w apps/merchant && npm run test -w apps/admin && npm run test -w apps/customer", pick: vitestLines, before: testPreflight, skip: SKIP_TESTS },
   { name: "build", cmd: "npm run build", pick: buildLines, skip: SKIP_BUILD },
 ];
 
