@@ -113,6 +113,18 @@ separate, unbuilt check. A renter can correct an unverified phone.
   session, so a suspension ends a live session within one refresh cycle.
   **Nothing in the product sets `suspended` yet**; account suspension is
   its own unbuilt slice.
+- **Data export (DPA 2019 access/portability) is deferred, not built.**
+  `identity.yaml` used to list `POST /me/data-export`; it was cut with
+  the other never-built paths (2026-12-06, review finding #18) so the
+  contract shows only what exists. Until it's built, an access request is
+  answered by hand: Ops pulls the user's rows and sends them within the
+  Act's window. **Owner's call** whether to build self-service export
+  before launch; record it here when made.
+- Also cut from `identity.yaml` as dead by decision: email verification
+  links, `/auth/login/otp` and `/auth/pin/set` (SMS is only ever a second
+  factor), the phone/email change pair (replaced by `PATCH
+  /merchant/profile` + phone verification) and `/me/delete-request`
+  (replaced by `/auth/account/deletion`).
 
 ## Endpoint list
 

@@ -13,6 +13,7 @@ import {
   type DashboardPayoutLine,
   type DashboardWeekBooking,
 } from "../lib/dashboard-api.js";
+import { compactKes } from "../lib/format.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -162,7 +163,7 @@ function EarningsChart({ earnings }: { earnings: DashboardData["earnings"] }): J
       {earnings.series.map((m) => (
         <div key={m.month} style={P.dashChartCol}>
           <span style={{ ...P.dashChartValue, color: m.current ? "#0F23A8" : "#838C9B" }}>
-            {Math.round(m.net.amount / 100 / 1000)}k
+            {compactKes(m.net.amount)}
           </span>
           <div
             style={{
