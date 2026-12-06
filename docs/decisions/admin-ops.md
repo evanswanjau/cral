@@ -47,10 +47,41 @@ merchant review, team, communications or Ops payouts. Plans:
 - Follows the merchant portal's conventions: self-hosted fonts, canvas
   values inlined in `components/console/styles.ts`, `--r-sm/--r/--r-lg`,
   error boundaries, `usePageTitle` (suffix "CRAL Ops").
-- **`SideNav` lists only built screens** (each item has a `built` flag;
-  role-filtered, `admin_super` sees all). Unbuilt routes still resolve to
-  `Placeholder` so a direct URL doesn't 404. `/` redirects to `/vehicles`.
-  Collapsible groups (Communications) open when a child route is active.
+- **The menu is six groups plus a pinned Settings** (Phase 7 R6,
+  2026-12-06, redesign spec 5.3): Inbox, Review, Orders, Money, People,
+  Comms, defined in `components/console/ops-menu.ts` and drawn by
+  `SideNav`. It follows the R5 preview, which the owner had not approved
+  when R6 was built.
+  - **Scoped by role and queue.** Each link carries the role and queue its
+    page's API route requires (`requireAdmin({ role, queue })`), so a
+    narrow role never sees a link that answers 403; a group with no link
+    left is dropped. `admin_super` sees everything. Before R6 the nav
+    checked roles only, so a reviewer without a queue (or support, on
+    Merchants) saw links that 403'd.
+  - **Only built screens show** (`built` flag). Inbox lands with O1,
+    Disputes and Invoicing later; their routes still resolve to
+    `Placeholder` so a direct URL doesn't 404.
+  - "Add merchant" is the button inside My merchants (spec 5.3), no longer
+    a nav item.
+  - `/` lands on the first link the person can open (`firstLink`); with
+    none (a reviewer with no queues) it says "Nothing assigned yet"
+    instead of a 403. A sales agent still lands on My merchants.
+  - Groups open when a child route is active and can be toggled by hand.
+- **Ctrl-K search** (R6): `GET /admin/search?q=` (contract
+  `openapi/admin-search.yaml`, module `admin-search`) finds a booking by
+  its car's `H-` ref or its own `CB-` ref, a car for sale by `S-`, a
+  person (a renter: someone with identity papers on file) or merchant by
+  phone in any Kenyan spelling, or by name. Any admin may call it; each
+  kind comes back only when the admin can open its page (same role and
+  queue as the page's route), at most five per kind, no paging. Read-only,
+  no audit row. The Search button and Ctrl-K show only for someone who can
+  open at least one kind (`canSearch`), so finance and sales agents don't
+  get a box that can never find anything. Old `CRAL-V-` refs aren't
+  searchable.
+- **Lookups open in a side panel, reviews keep a full page** (spec 5.3):
+  a booking, merchant or person from search opens the v2 `SidePanel` over
+  the current list (what search knows, plus "Open full page"); a listing
+  or car for sale goes straight to its review page.
 - **The masthead bell is inert and badge-less**: it belongs to a
   staff-facing notification stream (SLA breach, dispute filed, invoice
   overdue) that has no generators yet. A count of nothing is worse than

@@ -28,8 +28,9 @@ dashboard or notifications. Bookings and payouts are in
 - Support: `apps/merchant/src/lib/support.ts` (`SUPPORT_EMAIL`
   `support@cral.co.ke`, phone `+254 735 656 066`). Use `whatsappLink()`;
   don't hand-write `wa.me` URLs.
-- Mobile: grids shrink via `min(100%, …)`; the nav strip and table rows
-  use `m-*` classes in `apps/merchant/src/responsive.css`.
+- Mobile: grids shrink via `min(100%, …)`; table rows use `m-*` classes
+  in `apps/merchant/src/responsive.css`, which also places the R6 rail and
+  bottom tabs.
 - The signed-out landing page and the auth brand panel use photos and
   Phosphor icons.
 - **WhatsApp is omitted everywhere** (alerts column, settings toggle): no
@@ -101,6 +102,40 @@ dashboard or notifications. Bookings and payouts are in
 
 ## Portal by offering
 
+- **App shell (Phase 7 R6, 2026-12-06, redesign spec 5.2):** bottom tabs
+  on a phone (under 761px), a slim left rail on a wider screen, both from
+  `components/portal/tab-bar.ts#merchantTabs` and drawn by `AppNav` with
+  the v2 `BottomTabs` / `Rail`. Follows the R5 preview, which the owner
+  had not approved when R6 was built.
+  - **Shape:** Today, the first two screens of the merchant's offerings,
+    Payouts (Fees, `/sales/fees`, when selling is the only offering), More.
+    Fleet: Bookings, Vehicles (or Trucks / Machinery). Driver only: Jobs
+    (`/bookings`), Profile (`/drivers`). Garage: Quotes, Jobs. Parts:
+    Orders, Products. Selling: For sale.
+  - **Order is sign-up order, not counts** (call, 2026-12-06): offerings
+    sort fleet, drivers, garage, parts, selling (`OFFER_ORDER` with
+    cars/trucks/machinery folded into fleet), so tabs never move as
+    numbers change; they change only when an offering that sorts earlier
+    is added. Spec 5.2 said a mixed merchant's top two "come from their
+    counts"; the roadmap's "stable, changing only when an offering is
+    added" won, since a count-driven bar would reorder itself.
+  - **Until the offering queries land** the bar shows only Today and More
+    (`LOADING_TABS`), so a seller with a vehicle never flashes the fleet
+    tabs first.
+  - **Badges are waiting counts only:** booking requests waiting for an
+    answer, drivers or listings sent back, quotes to send, jobs to start,
+    orders to send. Never the vehicle total or all bookings. More carries
+    the sum of what waits inside it (unread notifications included).
+  - **More** is a v2 `Sheet` with every other `navSections` item, Help
+    (`whatsappLink()`) and "Switch to buying". "Switch to buying" also
+    stays in the profile menu.
+  - **No Viewings tab yet:** viewings live inside each listing and there is
+    no merchant-wide viewings page; a seller reads Today, For sale, Fees,
+    More until that page is built (M-PR for Cars for sale).
+  - **PWA:** `public/manifest.webmanifest` (standalone, icons 192 and 512)
+    and `theme-color` `#0F23A8`. **No service worker**: offline is the
+    app's own "you're offline" state (spec 5.2).
+
 - **The nav comes from `components/portal/nav-sections.ts`** (UI6,
   2026-11-18), a pure function of data the shell already loads (vehicle
   list, driver list, the onboarding draft's `drivers_only`), via
@@ -157,7 +192,7 @@ dashboard or notifications. Bookings and payouts are in
 ## Settings
 
 One tabbed page at `/settings` (`pages/Settings.tsx` +
-`pages/settings/*Tab.tsx`), in `SideNav` with no badge. Tabs: **Business ·
+`pages/settings/*Tab.tsx`), under More with no badge. Tabs: **Business ·
 Payouts · Notifications · Security**. For an individual the first tab is
 labelled **"My profile"** (same key `business`, same URL) and is also
 reached from the account menu. `/settings/security` and
@@ -210,7 +245,7 @@ Styles live under a `set*` prefix in `components/portal/styles.ts`.
 
 ## Dashboard
 
-`/` renders `pages/Dashboard.tsx`, the first `SideNav` item, no badge.
+`/` renders `pages/Dashboard.tsx`, the Today tab, no badge.
 Contract `openapi/merchant-dashboard.yaml`, module
 `apps/api/src/modules/dashboard/`. Plan:
 `docs/plans/merchant-dashboard.md`.
@@ -236,8 +271,9 @@ Contract `openapi/merchant-dashboard.yaml`, module
   isn't there.
 - **"Bookings this week"** is Monday-Sunday Nairobi, by overlap, not
   containment.
-- The MERCHANT STATUS card hangs under the nav only on `/` (`SideNav`'s
-  `footer`), reading the same `["dashboard"]` query.
+- The MERCHANT STATUS card sits at the foot of the dashboard only on `/`
+  (since R6; it hung under the old side nav, and the slim rail has no
+  room), reading the same `["dashboard"]` query.
 - Omitted: the canvas's `chartMonths` toggle, `density` switch and
   `hideAmounts` toggle - design-preview props, not product features.
 
@@ -291,5 +327,5 @@ Contract `openapi/merchant-notifications.yaml`; code
 - Documents: kinds in `DocumentKind` + both upload schemas; `OWNER_DOC_KINDS`; `serializeState.owner_docs`; uploads via `POST /merchant/onboarding/documents`. Vehicle docs re-upload via `uploadVehicleDocument` bumps `action`/`rejected` back to `review`.
 - Vehicles: `EditVehicleDetailsSchema` / `updateVehicleDetails`; RateField segmented control `List price / What I keep`.
 - Page titles: `apps/merchant/src/lib/use-page-title.ts` (`usePageTitle("<page>")`).
-- Dashboard: `buildSummary` sits on `payoutPosition`, so `next_payout` (payouts) equals `awaiting_payout` (dashboard); `hire_days` is the week's share. `AppLayout` passes `MerchantStatusCard` to `SideNav` on `/`. The company/ratings chips live in `ProfileMenu`.
+- Dashboard: `buildSummary` sits on `payoutPosition`, so `next_payout` (payouts) equals `awaiting_payout` (dashboard); `hire_days` is the week's share. `AppLayout` renders `MerchantStatusCard` under the page on `/`. The company/ratings chips live in `ProfileMenu`.
 - Notification generators today: `submitVehicle`, `completeHandover` (return), `cutPayoutRun`, `settleDisbursement`, booking events (both sides), Ops review decisions, the `vehicles.insurance_expiry` sweep. `notify` mirrors `writeAuditEntry`'s shape. Stalled-job redelivery happens on any ungraceful restart (`tsx watch` reload, crash, redeploy), independent of `attempts`.

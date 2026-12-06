@@ -296,6 +296,10 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
     9.38 s slow 4G, 20.42 s 3G.
   - Both are over the 2.5 s / 4 s budget. What's left is not JS size:
     fonts, the API wait and photos. Later PRs own that.
+  - After R6 (shell header with v2 `NavTabs`): entry 38 + `vendor` 79
+    KB gz, first-route JS about 117 KB. Entry CSS grows from about 5 to
+    10.5 KB gz (`v2.css`, render-blocking); C1 should split it if LCP
+    needs the room.
   - Not measured: a dev customer site (`dev-app.cral.co.ke` isn't up), so
     the real-site after-number waits for R1 to reach production.
 
@@ -308,7 +312,7 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | R3 | built (2026-12-06) |
 | R4 | built (2026-12-06) |
 | R5 | built, awaiting owner approval (2026-12-06) |
-| R6 | not started |
+| R6 | built (2026-12-06), follows the R5 preview, not yet owner-approved |
 | C1-C7 | not started (after R5 approval) |
 | M1+ | not started |
 | O1+ | not started |
