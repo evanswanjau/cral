@@ -93,6 +93,43 @@ separate, unbuilt check. A renter can correct an unverified phone.
   elsewhere). An `asb` claim on a user session is refused. Revoke-all and
   `POST /merchant/onboarding/assist/end` end it. See `admin-ops.md`.
 
+## One login, two portals (2026-12-05)
+
+Design: `docs/superpowers/specs/2026-12-05-one-login-switch-design.md`.
+
+- **One account buys and sells.** The customer site and the merchant
+  portal share one session. Someone signed in on either is signed in on
+  both, and switches with a link: "Go to your merchant account" / "Start
+  selling on CRAL" in the customer account menu, "Switch to buying" in the
+  merchant profile menu. No second sign-in.
+- **The session is an HttpOnly cookie, not a stored token.** The web apps
+  send `X-CRAL-Client: web` and `credentials: "include"`;
+  `middleware/web-session.ts` turns any `access_token` response into
+  `cral_at` (Path=/) and `cral_rt` (Path=/auth) cookies, `SameSite=Lax`,
+  host-only on the API's host, and strips the tokens from the body
+  (`signed_in: true` instead). Nothing in `localStorage` can be stolen by
+  script; old stored tokens are deleted on load (one more sign-in).
+- **Why it works across the two sites:** `cral.co.ke` and
+  `merchant.cral.co.ke` both call `api.cral.co.ke`, the same site, so the
+  cookie is sent from both. A front end on another site (Vercel's
+  `app-cral.vercel.app`) cannot carry it; that is why Vercel is retired
+  (`deploy.md`).
+- **CSRF:** a cookie-authenticated request that is not a GET must carry
+  an `Origin` on `CORS_ORIGINS`, else `403 origin_not_allowed`. CORS
+  allows credentials for exactly those origins, so `CORS_ORIGINS` must list
+  each front end's exact origin.
+- **"Keep me signed in"** is sent as `remember` with the sign-in and only
+  decides whether `cral_rt` outlives the browser session (30 days).
+- **Bearer clients are unchanged** (tests, scripts, the agent assist
+  session). An assist token still arrives in the URL fragment, lives in
+  `sessionStorage` for that tab and is sent as `Bearer`; it never
+  refreshes.
+- **Becoming a merchant** (review finding #19, resolved by this
+  decision): there is no separate merchant account. `GET /me` reports
+  `active_merchant_id` (the user's merchant, or null), and the first visit
+  to the merchant portal's onboarding creates the merchant row
+  (`getOrCreateMerchant`). "Start selling" is that path.
+
 ## Account status and closing an account
 
 `users.status` is `active / suspended / pending_deletion / deleted`.

@@ -1841,7 +1841,10 @@ export async function getMe(userId: string) {
   }
   return {
     ...serializeUser(user),
-    active_merchant_id: null, // merchants land in Phase 2
+    // One login, two portals: set once this user has a merchant account,
+    // so the customer site offers "Go to your merchant account" instead of
+    // "Start selling". Read-only: nothing is created here.
+    active_merchant_id: ((await db("merchants").where({ user_id: userId }).first("id")) as { id: string } | undefined)?.id ?? null,
     unread_notification_count: 0, // notifications land later
     // Renter ID + driving-licence verification (customer-portal slice).
     // `verified` gates `POST /bookings`; the customer app's "finish setting

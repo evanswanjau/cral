@@ -49,7 +49,7 @@ export function SignIn(): JSX.Element {
       // would look signed in while every request 401s. No renter can enrol
       // today (the toggle is a merchant-portal screen), so this reports
       // rather than pretends.
-      if (!result.access_token) {
+      if (!result.signed_in) {
         setError("This account needs a code to sign in. That step isn't built here yet - contact CRAL support.");
         return;
       }

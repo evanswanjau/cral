@@ -48,12 +48,12 @@ export function SignIn(): JSX.Element {
     setError(null);
     setBusy(true);
     try {
-      const result = await login(email.trim(), pw, deviceId());
+      const result = await login(email.trim(), pw, deviceId(), remember);
       if (isTwoFactorRequired(result)) {
         setChallenge({ id: result.challenge_id, masked: result.masked_destination, channel: "sms" });
         return;
       }
-      setSession(result, remember);
+      setSession(result);
       navigate("/");
     } catch (err) {
       if (err instanceof ApiClientError && err.code === "account_locked") {
@@ -77,8 +77,8 @@ export function SignIn(): JSX.Element {
     setError(null);
     setBusy(true);
     try {
-      const result = await completeTwoFactorChallenge(challenge!.id, code.trim());
-      setSession(result, remember);
+      const result = await completeTwoFactorChallenge(challenge!.id, code.trim(), remember);
+      setSession(result);
       navigate("/");
     } catch (err) {
       if (err instanceof ApiClientError && err.code === "two_factor_challenge_expired") {

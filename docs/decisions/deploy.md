@@ -10,7 +10,7 @@ the Vercel project. Why it works this way:
 |-------------|--------|------|---------|
 | Production | `cral.co.ke`, `merchant.`, `admin.`, `api.cral.co.ke` | VPS `cral@46.202.128.68`, `/srv/cral`, `origin/main`, API on 4100 (`cral-api`) | `~/redeploy.sh`, started by the `release` agent when the owner says so |
 | Dev API | `dev.api.cral.co.ke` | same VPS, `/srv/cral-dev`, `origin/develop`, port 4200 (`cral-api-dev`), database `cral_dev`, Redis db 1, sandbox Daraja | automatically, within ~2 minutes of a merge to `develop` |
-| Customer demo | `app-cral.vercel.app` | Vercel, tracks `develop`, talks to the dev API | Vercel builds on every push to `develop` |
+| Customer demo | `dev-app.cral.co.ke` (planned, replaces `app-cral.vercel.app`) | same VPS, static build of `apps/customer` from `develop`, talks to `dev.api.cral.co.ke` | to be added to `~/redeploy-dev.sh` |
 
 - One box, shared with other apps: nginx vhosts, the API as a native
   systemd unit, Postgres and Redis in the project's own Docker containers.
@@ -23,7 +23,7 @@ the Vercel project. Why it works this way:
 ## Branches
 
 - **Feature PRs branch off `develop` and merge into `develop`.** `develop`
-  is the staging branch: it deploys the dev API and the Vercel demo.
+  is the staging branch: it deploys the dev API and the customer demo.
 - **`main` is production.** It only moves by a `develop -> main` release
   PR, which the `release` agent opens when the owner says "ship phase N".
 - New env keys go into `/srv/cral/.env` (and `/srv/cral-dev/.env`) before
@@ -118,7 +118,21 @@ check. Every deploy migrates, so it backs up first, under `set -e`: a
 failed backup stops the deploy before the schema changes. A nightly
 backup also runs from cron (01:00 UTC).
 
-## Vercel (customer demo)
+## Vercel (customer demo) - being retired
+
+**Retired by the one-login change (2026-12-05, `identity-auth.md`).** The
+session is now a cookie on the API's host; `app-cral.vercel.app` is a
+different site from `dev.api.cral.co.ke`, so the browser won't send it and
+nobody can stay signed in there. The replacement is `dev-app.cral.co.ke`
+on the VPS (same site as the dev API). Owner steps: DNS for `dev-app`,
+an nginx vhost serving the `develop` build of `apps/customer` built with
+`VITE_API_URL=https://dev.api.cral.co.ke`, then set the dev API's
+`CORS_ORIGINS` to `https://dev-app.cral.co.ke` and delete the Vercel
+project. Production's `CORS_ORIGINS` must list `https://cral.co.ke`,
+`https://merchant.cral.co.ke` and `https://admin.cral.co.ke` exactly
+(cookie writes are refused from any other origin). Until then, the notes
+below describe the old setup.
+
 
 - A real, git-triggered, source-based build: Root Directory
   `apps/customer`, **"Include files outside the Root Directory" on**

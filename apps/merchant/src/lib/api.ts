@@ -1,4 +1,4 @@
-import { getAccessToken, getRefreshToken, setSession, updateTokens } from "./auth.js";
+import { getAssistToken, setSession } from "./auth.js";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL ?? "http://localhost:4000";
 
@@ -31,23 +31,26 @@ interface RequestOptions {
 
 let refreshInFlight: Promise<boolean> | null = null;
 
-async function tryRefresh(): Promise<boolean> {
-  const refreshToken = getRefreshToken();
-  if (!refreshToken) return false;
+/** Every call says it's the web app, so the API answers with cookies (web-session.ts). */
+const WEB = { "X-CRAL-Client": "web" };
 
+async function tryRefresh(): Promise<boolean> {
+  // An assist session never refreshes: when its hour is up, it's over.
+  if (getAssistToken()) return false;
   refreshInFlight ??= (async () => {
     try {
+      // The refresh token is an HttpOnly cookie scoped to /auth; the API
+      // reads it and sets fresh cookies. Nothing comes back to keep.
       const res = await fetch(`${API_BASE_URL}/auth/token/refresh`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refresh_token: refreshToken }),
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...WEB },
+        body: "{}",
       });
       if (!res.ok) {
         setSession(null);
         return false;
       }
-      const tokens = await res.json();
-      updateTokens(tokens);
       return true;
     } catch {
       return false;
@@ -64,14 +67,14 @@ const UPLOAD_TIMEOUT_MS = 120_000;
 
 async function request<T>(path: string, options: RequestOptions, isRetry = false): Promise<T> {
   const { method = "GET", body, formData, auth = true, blob = false } = options;
-  const headers: Record<string, string> = { ...options.headers };
+  const headers: Record<string, string> = { ...WEB, ...options.headers };
   // formData: no Content-Type here - the browser sets its own multipart
   // boundary, which it can only do if this fetch doesn't specify one.
   if (formData === undefined && body !== undefined) headers["Content-Type"] = "application/json";
-  if (auth) {
-    const token = getAccessToken();
-    if (token) headers["Authorization"] = `Bearer ${token}`;
-  }
+  // The session is the HttpOnly cookie (credentials below). Only an
+  // assist session sends a Bearer header.
+  const assist = auth ? getAssistToken() : null;
+  if (assist) headers["Authorization"] = `Bearer ${assist}`;
 
   const res = await fetch(`${API_BASE_URL}${path}`, {
     method,
@@ -79,6 +82,7 @@ async function request<T>(path: string, options: RequestOptions, isRetry = false
     // A hung request used to hang its screen forever (review #20). Uploads
     // get longer on a slow line; a timeout rejects like a network error.
     signal: AbortSignal.timeout(formData !== undefined ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS),
+    credentials: "include",
     ...(formData !== undefined
       ? { body: formData }
       : body !== undefined

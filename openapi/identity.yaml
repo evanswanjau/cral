@@ -7,6 +7,21 @@ info:
     credential/contact changes, and admin authentication. Frozen from the
     platform API spec §3–8 for Phase 1 (delivery plan). Covers the customer
     + merchant public-app audience and the separate admin (Ops) audience.
+
+
+    Web clients (one login, two portals; identity-auth.md): a request
+    carrying `X-CRAL-Client: web` gets its session as HttpOnly,
+    SameSite=Lax, host-only cookies instead of tokens in the body. Any
+    response that would carry `access_token` (login, 2FA challenge,
+    register, refresh) sets `cral_at` (Path=/, the access-token lifetime)
+    and `cral_rt` (Path=/auth; 30 days with `remember`, else a browser
+    session cookie), drops `access_token`/`refresh_token` from the body and
+    adds `signed_in: true`. With no Authorization header, `cral_at`
+    authenticates like a Bearer token (`cookieAuth`). A cookie-authenticated
+    non-GET request must send an `Origin` on the API's `CORS_ORIGINS` list,
+    else 403 `origin_not_allowed`. `/auth/token/refresh` reads `cral_rt`
+    when the body has no `refresh_token`; a failed refresh and every logout
+    clear both cookies. Bearer clients are unchanged.
   license:
     name: Proprietary — Cruz Ride Auto Limited
 servers:
@@ -302,6 +317,10 @@ paths:
                 identifier: { type: string, description: "phone or email" }
                 password: { type: string }
                 device_id: { type: string }
+                remember:
+                  type: boolean
+                  default: true
+                  description: Web clients only - whether the refresh cookie outlives the browser session.
       responses:
         "200":
           description: Signed in
@@ -331,9 +350,8 @@ paths:
           application/json:
             schema:
               type: object
-              required: [refresh_token]
               properties:
-                refresh_token: { type: string }
+                refresh_token: { type: string, description: "Required unless a web client sends the cral_rt cookie." }
       responses:
         "200":
           description: New token pair
@@ -353,7 +371,7 @@ paths:
       tags: [login, sessions]
       summary: Revoke the current refresh token, or every session
       operationId: logout
-      security: [{ bearerAuth: [] }]
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
       requestBody:
         content:
           application/json:
@@ -1087,6 +1105,11 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: cral_at
+      description: "Web clients (X-CRAL-Client: web) only. See info.description."
 
   responses:
     ValidationError:
