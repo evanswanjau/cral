@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { useSeo } from "../lib/use-seo.js";
+import { MARKETING_PAGES } from "../lib/seo-pages.js";
 import { PageHero, Section, SectionTitle, Body, Card } from "../components/site/marketing.js";
 
 /**
@@ -38,9 +39,7 @@ const PILLARS: Array<{ n: string; title: string; body: string }> = [
 
 export function HowWeProtectYou(): JSX.Element {
   useSeo({
-    title: "How we protect you",
-    description:
-      "Every vehicle's papers and every driver's licence are read by a person before they appear on CRAL. Your identity is checked once, and the price is agreed before you pay.",
+    ...MARKETING_PAGES["/how-we-protect-you"],
     path: "/how-we-protect-you",
   });
 

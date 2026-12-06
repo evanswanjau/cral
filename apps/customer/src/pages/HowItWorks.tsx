@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { useSeo } from "../lib/use-seo.js";
+import { MARKETING_PAGES } from "../lib/seo-pages.js";
 import { PageHero, Section, SectionTitle, Body, Card } from "../components/site/marketing.js";
 
 /**
@@ -73,9 +74,7 @@ const FLOWS: Flow[] = [
 
 export function HowItWorks(): JSX.Element {
   useSeo({
-    title: "How it works",
-    description:
-      "How hiring a car, machinery, a truck or a driver, and calling a tow, work on CRAL. A request is free, and you pay by M-Pesa only once the price is agreed.",
+    ...MARKETING_PAGES["/how-it-works"],
     path: "/how-it-works",
   });
 

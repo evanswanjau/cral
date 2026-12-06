@@ -1,11 +1,11 @@
 import { useSeo } from "../lib/use-seo.js";
+import { MARKETING_PAGES } from "../lib/seo-pages.js";
 import { merchantLandingUrl } from "../lib/merchant-app.js";
 import { PageHero, Section, SectionTitle, Body } from "../components/site/marketing.js";
 
 export function About(): JSX.Element {
   useSeo({
-    title: "About CRAL",
-    description: "Cruz Ride Auto is one place for everything a vehicle needs in Kenya. Car, truck, machinery and driver hire, and towing, are live today.",
+    ...MARKETING_PAGES["/about"],
     path: "/about",
     jsonLd: {
       "@context": "https://schema.org",

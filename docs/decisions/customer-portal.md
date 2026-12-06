@@ -121,3 +121,13 @@ portals.
   of the hire search and listing pages (`lib/prefetch-pages.ts`), it
   doesn't. Open: a slow navigation to a page that wasn't prefetched shows
   no progress while it loads; a later PR adds a quiet top bar.
+- **Head tags without the app** (Phase 7 PR R4, 2026-12-06).
+  `index.html` has one `<!-- cral:head -->` block. Marketing pages'
+  title and description live in `src/lib/seo-pages.ts`; the page's
+  `useSeo` and the build (`vite.config.ts`, writing `dist/<page>.html`)
+  both read it. Listing links (`/cars/:id`, `/trucks/:id`,
+  `/machinery/:id`, `/drivers/:id`, `/buy/:id`) get the block filled by
+  the API (`GET /share/{kind}/{id}`, nginx in front; `deploy.md` "Share
+  previews"). `CarDetail`'s description uses the same words as the
+  preview; `DriverBook`'s is a shorter "Driver for hire in X.". Preview copy makes no checked/verified claim, and
+  a sample listing previews as the plain shell.
