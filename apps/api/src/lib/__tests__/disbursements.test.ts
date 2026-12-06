@@ -148,7 +148,10 @@ describe("payout disbursements", () => {
     expect((await db("payout_runs").where({ id: runId }).first()).status).toBe("failed");
   });
 
-  it("settles a transfer result posted to the Co-op callback URL", async () => {
+  // The Co-op callback is a trigger, not evidence (payments.md): a posted
+  // "FULL SUCCESS" settles nothing; only Co-op's own Transaction Status
+  // answer does (coopbank-callback.test.ts covers that path).
+  it("does not settle a transfer from a result posted to the Co-op callback URL", async () => {
     const { runId } = await scheduledRun({ method: "mpesa", detail: "0712345678" });
     const row = await pay(runId);
     const res = await request(app)
@@ -162,7 +165,8 @@ describe("payout disbursements", () => {
       });
     expect(res.status).toBe(200);
     const run = await db("payout_runs").where({ id: runId }).first();
-    expect(run).toMatchObject({ status: "paid", provider_code: "CBT1" });
+    expect(run.status).toBe("processing");
+    expect((await db("disbursements").where({ id: row.id }).first()).status).toBe("pending");
   });
 
   it("asks the provider about attempts sent but never settled", async () => {
