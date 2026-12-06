@@ -4,7 +4,7 @@ import { Icon, type IconName } from "./icons.js";
 export interface ChipProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> {
   selected?: boolean;
   /** Shown in the leading slot while not selected; an empty ring otherwise. */
-  icon?: IconName;
+  icon?: IconName | undefined;
   children: ReactNode;
 }
 

@@ -9,9 +9,9 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: ButtonSize;
   /** Keeps the button's width and shows a spinner; the click is ignored. */
   loading?: boolean;
-  icon?: IconName;
+  icon?: IconName | undefined;
   /** Icon after the label instead of before it. */
-  trailingIcon?: IconName;
+  trailingIcon?: IconName | undefined;
   /** Full width of its container. */
   block?: boolean;
   children?: ReactNode;

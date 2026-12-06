@@ -466,6 +466,22 @@
 .cr-field__input::placeholder {
   color: var(--cr-n600);
 }
+/* Native date input: our calendar icon stays, the browser's picker button
+   is stretched invisibly over the whole field so a tap anywhere opens it,
+   and the field can't grow past its cell. */
+.cr-field__input[type="date"] {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+}
+.cr-field__input[type="date"]::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  opacity: 0;
+  cursor: pointer;
+}
 .cr-field__select {
   padding-right: 40px;
   cursor: pointer;
@@ -1273,11 +1289,11 @@
   }
   .cr-road__lane {
     top: calc(var(--cr-road-row) / 2);
-    bottom: calc(var(--cr-road-row) / 2);
+    bottom: auto;
+    height: calc((var(--cr-road-n) - 1) * var(--cr-road-row));
     left: 12px;
     right: auto;
     width: 10px;
-    height: auto;
     background:
       linear-gradient(180deg, rgba(255, 255, 255, 0.9) 50%, transparent 0) 50% 0 / 2px 12px repeat-y,
       var(--cr-n700);
@@ -1303,6 +1319,7 @@
   .cr-road__stop {
     grid-template-columns: 34px auto 1fr;
     align-items: center;
+    align-content: center;
     justify-items: start;
     gap: 12px;
     text-align: left;

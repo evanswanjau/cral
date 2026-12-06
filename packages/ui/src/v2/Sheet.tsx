@@ -25,12 +25,12 @@ export interface SheetProps {
   onClose: () => void;
   title: string;
   /** Optional line under the title. */
-  description?: string;
+  description?: string | undefined;
   children: ReactNode;
   /** Sticky action row at the bottom. */
   footer?: ReactNode;
   /** Render inside this element instead of document.body (the preview's phone frame). */
-  container?: HTMLElement | null;
+  container?: HTMLElement | null | undefined;
 }
 
 /**
@@ -107,7 +107,7 @@ export interface SidePanelProps {
   children: ReactNode;
   footer?: ReactNode;
   width?: number;
-  container?: HTMLElement | null;
+  container?: HTMLElement | null | undefined;
 }
 
 /**

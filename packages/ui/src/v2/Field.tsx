@@ -35,9 +35,9 @@ function FieldShell({ label, icon, hint, error, id, children }: FieldShellProps)
 
 export interface FieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "id"> {
   label: string;
-  icon?: IconName;
-  hint?: string;
-  error?: string;
+  icon?: IconName | undefined;
+  hint?: string | undefined;
+  error?: string | undefined;
   id?: string;
 }
 
@@ -65,9 +65,9 @@ export function DateField(props: Omit<FieldProps, "type">): JSX.Element {
 
 export interface SelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, "id"> {
   label: string;
-  icon?: IconName;
-  hint?: string;
-  error?: string;
+  icon?: IconName | undefined;
+  hint?: string | undefined;
+  error?: string | undefined;
   id?: string;
   options: { value: string; label: string }[];
 }
