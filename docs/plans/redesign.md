@@ -219,14 +219,34 @@ brand.
 
 ## Baseline (filled in by R1)
 
-- First-route JS: _
-- LCP (slow 4G / 3G): _
+Measured 2026-12-06 by R1. JS sizes are gzip -9 of the built files,
+counted as the entry chunk plus everything it imports statically, plus
+the route's own chunk and its imports (from a `--manifest` build). CSS
+(5 kB gz) and fonts (Archivo alone is about 90 KB woff2) are not counted.
+
+- **First-route JS:**
+  - Before R1: one 775 kB chunk, **221 kB gz**, for every route.
+  - After R1: `/` (Home) **115 kB gz** (entry 36 + `vendor` 79);
+    `/hire` 130 kB; `/cars/:id` 125 kB. Under the 150 KB budget.
+- **LCP (Lighthouse 12 mobile, median of 3):**
+  - Local `vite preview` of Home, no API running (Home renders without
+    data; the LCP element is a section heading, so this compares the split,
+    not a real visit):
+    - Slow 4G (Lighthouse default): **3.80 s before, 3.27 s after.**
+    - 3G (300 ms RTT, 700 Kbps, 4x CPU): **8.11 s before, 6.49 s after.**
+  - Live reference, `cral.co.ke` (production, before R1, real data):
+    9.38 s slow 4G, 20.42 s 3G.
+  - Both are over the 2.5 s / 4 s budget. What's left is not JS size:
+    fonts, the API wait and photos. Later PRs own that.
+  - Not measured: a dev customer site (`dev-app.cral.co.ke` isn't up), so
+    the real-site after-number waits for R1 to reach production.
 
 ## Status
 
 | PR | Status |
 |----|--------|
-| R1-R6 | not started |
+| R1 | built (2026-12-06) |
+| R2-R6 | not started |
 | C1-C7 | not started (after R5 approval) |
 | M1+ | not started |
 | O1+ | not started |
