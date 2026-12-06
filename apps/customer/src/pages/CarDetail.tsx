@@ -61,7 +61,8 @@ export function CarDetail(): JSX.Element {
   useSeo({
     title: carName,
     description: car
-      ? `${carName} in ${car.county ?? "Kenya"} - ${formatMoney(unitRate(car))} / ${HIRING_UNIT_LABEL[car.hiring_unit]}. Documents read, no booking fee.`
+      ? // Same words as the share preview (API routes/share.ts, R4).
+        `${car.county ? `In ${car.county}. ` : ""}${car.quoted ? "Ask for a price." : `From ${formatMoney(unitRate(car))} a ${HIRING_UNIT_LABEL[car.hiring_unit]}.`}`
       : undefined,
     path: id ? `${base}/${id}` : undefined,
     // AggregateRating only when this CAR has a real rating. Deliberately

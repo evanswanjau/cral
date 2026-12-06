@@ -1,7 +1,7 @@
 import { useEffect } from "react";
+import { SITE_URL } from "./seo-pages.js";
 
 const SUFFIX = "Cral - Cruz Ride Auto Limited";
-const SITE_URL = "https://cral.co.ke";
 
 export interface SeoInput {
   /** Short, page-specific label. Detail screens pass the entity (a car's name). */
@@ -65,6 +65,15 @@ export function useSeo(input: SeoInput): void {
 
     const url = path ? `${SITE_URL}${path}` : undefined;
     const restoreCanonical = url ? upsertLink("canonical", url) : null;
+    // A page that arrived as a shared listing link carries that listing's
+    // image, card and URL in its server-filled head (R4); none of them
+    // belong to the next page the app shows.
+    document.head.querySelector('meta[property="og:image"]')?.remove();
+    upsertMeta("name", "twitter:card", "summary");
+    if (!url) {
+      document.head.querySelector('link[rel="canonical"]')?.remove();
+      document.head.querySelector('meta[property="og:url"]')?.remove();
+    }
     const restoreOgTitle = upsertMeta("property", "og:title", fullTitle);
     const restoreOgType = upsertMeta("property", "og:type", "website");
     const restoreOgDescription = description

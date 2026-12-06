@@ -76,7 +76,7 @@ export function DriverBook(): JSX.Element {
     enabled: !!id,
     retry: false,
   });
-  useSeo({ title: d ? `Hire ${d.display_name}` : "Hire a driver", description: "Book a checked driver for your own car.", path: `/drivers/${id ?? ""}` });
+  useSeo({ title: d ? `Hire ${d.display_name}` : "Hire a driver", description: d ? `Driver for hire in ${d.county}.` : undefined, path: `/drivers/${id ?? ""}` });
 
   const offered = d ? (["day", "hour", "trip"] as const).filter((u) => d.rates[u]) : [];
   const [unit, setUnit] = useState<DriverUnit>(draft?.unit ?? "day");

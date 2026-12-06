@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useSeo } from "../lib/use-seo.js";
+import { MARKETING_PAGES } from "../lib/seo-pages.js";
 import { PageHero, Section } from "../components/site/marketing.js";
 
 /** Questions across every live service (UI7). Facts only from how the
@@ -42,8 +43,7 @@ const FAQS: Array<{ q: string; a: string }> = [
 
 export function Help(): JSX.Element {
   useSeo({
-    title: "Questions and answers",
-    description: "Answers to the questions people ask before they first hire a car, truck, machinery or driver, get a car fixed, or call a tow, on CRAL.",
+    ...MARKETING_PAGES["/help"],
     path: "/help",
     jsonLd: {
       "@context": "https://schema.org",

@@ -1,4 +1,5 @@
 import { useSeo } from "../lib/use-seo.js";
+import { MARKETING_PAGES } from "../lib/seo-pages.js";
 import { PageHero, Section, SectionTitle, Body, Card } from "../components/site/marketing.js";
 
 /**
@@ -9,8 +10,7 @@ import { PageHero, Section, SectionTitle, Body, Card } from "../components/site/
  */
 export function Corporate(): JSX.Element {
   useSeo({
-    title: "Corporate hire",
-    description: "Hiring cars for a team or a company - get in touch and CRAL will work out what fits.",
+    ...MARKETING_PAGES["/corporate"],
     path: "/corporate",
   });
 

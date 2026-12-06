@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useSeo } from "../lib/use-seo.js";
+import { MARKETING_PAGES } from "../lib/seo-pages.js";
 import { prefetchHireFlow } from "../lib/prefetch-pages.js";
 import { useServices } from "../lib/launch.js";
 import { ServiceDoors } from "../components/subsite/ServiceDoors.js";
@@ -50,9 +51,7 @@ export function Home(): JSX.Element {
   const signedIn = useAccessToken() !== null;
   useEffect(prefetchHireFlow, []);
   useSeo({
-    title: null,
-    description:
-      "Buy and sell cars, and hire a car, a truck or machinery in Kenya from owners CRAL has checked. Also hire a driver, get a car fixed, buy a part or call a tow.",
+    ...MARKETING_PAGES["/"],
     path: "/",
     jsonLd: ORG_JSON_LD,
   });

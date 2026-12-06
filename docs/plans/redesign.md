@@ -151,6 +151,14 @@ brand.
   - An escaped title.
   - A hidden listing returns the plain shell.
   - The plain shell is never an error page.
+- **Built (2026-12-06):** step plan
+  `docs/superpowers/plans/2026-12-06-r4-share-previews.md`; contract
+  `openapi/share.yaml`; decisions in `docs/decisions/deploy.md` "Share
+  previews" (nginx owner step) and `customer-portal.md`.
+  - Open: `og:image` is the original photo, not resized; WhatsApp may skip
+    very large ones.
+  - Owner step: the nginx snippet in `deploy.md`, and
+    `CUSTOMER_INDEX_HTML` if nginx serves the build from elsewhere.
 
 ### R5 - `packages/ui` v2 and the approval preview
 - **Build** the new components in `packages/ui`, shown in its preview app
@@ -260,7 +268,8 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | R1 | built (2026-12-06) |
 | R2 | built (2026-12-06) |
 | R3 | built (2026-12-06) |
-| R4-R6 | not started |
+| R4 | built (2026-12-06) |
+| R5-R6 | not started |
 | C1-C7 | not started (after R5 approval) |
 | M1+ | not started |
 | O1+ | not started |

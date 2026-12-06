@@ -1,4 +1,5 @@
 import { useSeo } from "../lib/use-seo.js";
+import { MARKETING_PAGES } from "../lib/seo-pages.js";
 import { PageHero, Section, Card } from "../components/site/marketing.js";
 
 /**
@@ -8,8 +9,7 @@ import { PageHero, Section, Card } from "../components/site/marketing.js";
  */
 export function Contact(): JSX.Element {
   useSeo({
-    title: "Contact us",
-    description: "Reach Cruz Ride Auto by email or phone.",
+    ...MARKETING_PAGES["/contact"],
     path: "/contact",
   });
 

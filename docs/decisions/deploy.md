@@ -130,6 +130,97 @@ check. Every deploy migrates, so it backs up first, under `set -e`: a
 failed backup stops the deploy before the schema changes. A nightly
 backup also runs from cron (01:00 UTC).
 
+## Share previews (Phase 7 R4)
+
+A shared listing link shows a title, a description and a photo, and the
+marketing pages carry their own head tags, without running the app
+(`openapi/share.yaml`, `docs/plans/redesign.md` R4).
+
+- **Listing links.** `GET /share/{kind}/{id}` on the API returns the
+  customer app's built `index.html` with its `<!-- cral:head -->` block
+  filled from the listing (`apps/api/src/routes/share.ts`). Every value is
+  HTML-escaped. Anything that is not a live public listing (unknown,
+  paused, hidden, deleted, sample, fee-overdue seller, wrong sub-site)
+  gets the file unchanged with `200`.
+- **How the API finds the built file, per deploy.** It reads
+  `CUSTOMER_INDEX_HTML`, else `<repo>/apps/customer/dist/index.html`
+  found from its own location, so on the box it is
+  `/srv/cral/apps/customer/dist/index.html`, the file `~/redeploy.sh`
+  just built. It re-reads the file whenever its mtime or size changes, so
+  the hashed asset names are always the current build's. The path is
+  logged once ("share: reading the customer shell"). If it can't read the
+  file it answers `503`, and nginx serves the static shell instead.
+- **Dev:** `/srv/cral-dev` builds no customer app, so the dev API answers
+  `503` there until `dev-app.cral.co.ke` exists.
+- **Marketing pages.** `npm run build -w apps/customer` writes Home's tags
+  into `dist/index.html` (no canonical: it is every route's fallback) and a
+  copy per page, `dist/how-it-works.html`, `dist/about.html` and so on
+  (`vite.config.ts`, copy in `apps/customer/src/lib/seo-pages.ts`).
+- **Vercel gets no previews.** `apps/customer/vercel.json` sends every
+  path to `/index.html`, so `app-cral.vercel.app` keeps the plain shell.
+  It is being retired (below); no work goes into it.
+- **Photos:** `og:image` is the listing's first photo at its original
+  size (`PUBLIC_API_URL` + the photo path). WhatsApp may skip very large
+  images; a resized preview image is not built (open item).
+
+**Owner step (production, not done by any session):** in the
+`cral.co.ke` server block, before the existing `location /`. Check the
+`root` matches where the build is served, and set
+`CUSTOMER_INDEX_HTML` in `/srv/cral/.env` if nginx serves a copy
+somewhere else. Then `sudo nginx -t && sudo systemctl reload nginx`.
+
+The listing locations match exact id patterns only, so `/cars/search`,
+`/cars/:id/book` and `/trucks/:id/request` stay on the static app:
+
+```nginx
+location ~ "^/(?<share_kind>cars|trucks|machinery)/(?<share_id>veh_[0-9A-HJKMNP-TV-Z]{26})$" {
+    include /etc/nginx/snippets/cral-share.conf;
+}
+location ~ "^/(?<share_kind>drivers)/(?<share_id>drv_[0-9A-HJKMNP-TV-Z]{26})$" {
+    include /etc/nginx/snippets/cral-share.conf;
+}
+location ~ "^/(?<share_kind>buy)/(?<share_id>sal_[0-9A-HJKMNP-TV-Z]{26})$" {
+    include /etc/nginx/snippets/cral-share.conf;
+}
+location @cral_shell {
+    try_files /index.html =404;
+}
+# Marketing pages: their own static HTML, then the app's fallback.
+location / {
+    try_files $uri $uri.html /index.html;
+    # Page HTML (index.html, about.html, ...) names hashed assets that
+    # change every deploy. Hashed files under /assets/ may keep a long
+    # cache in their own location block.
+    add_header Cache-Control "no-cache";
+}
+```
+
+`/etc/nginx/snippets/cral-share.conf`:
+
+```nginx
+# With variables, proxy_pass drops the query string: the route reads none.
+proxy_pass http://127.0.0.1:4100/share/$share_kind/$share_id;
+proxy_set_header Host $host;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+proxy_set_header X-Forwarded-Proto $scheme;
+proxy_connect_timeout 1s;
+proxy_read_timeout 3s;
+# API down, slow or without a build: the plain static shell, as a 200.
+proxy_intercept_errors on;
+error_page 500 502 503 504 =200 @cral_shell;
+```
+
+While `~/redeploy.sh` rebuilds the customer app, Vite empties `dist`
+first, so for those seconds listing links (like every static route
+today) can 404. Building to a temp dir and swapping would close that; not
+done here.
+
+Merge the `location /` into the existing one (keep its other
+settings; change `try_files` and add the `Cache-Control` line). Check after reload:
+`curl -s https://cral.co.ke/cars/<a live veh_ id> | grep og:title`, and
+`curl -s -o /dev/null -w '%{http_code}' https://cral.co.ke/cars/search`
+is `200` from the static app.
+
 ## Vercel (customer demo) - being retired
 
 **Retired by the one-login change (2026-12-05, `identity-auth.md`).** The
