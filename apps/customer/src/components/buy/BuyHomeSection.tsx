@@ -46,12 +46,12 @@ export function BuyHomeSection(): JSX.Element {
               color: "#FFFFFF",
             }}
           >
-            Cars for sale, checked against the logbook.
+            Cars for sale, logbook checked.
           </h2>
           <p style={{ margin: 0, font: `400 15px/1.55 ${font.sans}`, color: "#C7CEDA", maxWidth: 560 }}>
             {total > 0 && facets.data?.from_price
-              ? `${total} cars from owners and dealers, from ${formatMoney(facets.data.from_price)}. See the car, bring a mechanic, pay the seller directly.`
-              : "From owners and dealers. See the car, bring a mechanic, pay the seller directly."}
+              ? `${total} cars, from ${formatMoney(facets.data.from_price)}.`
+              : "From owners and dealers."}
           </p>
         </div>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>

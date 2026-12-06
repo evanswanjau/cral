@@ -12,22 +12,22 @@ const POINTS = [
   {
     n: "01",
     title: "Read before it is listed",
-    body: "Logbook, ID, licence, insurance and KRA PIN, checked by a person for names and dates that agree before a car, truck, machine or driver appears here.",
+    body: "A person checks the papers first.",
   },
   {
     n: "02",
     title: "Paid only after a yes",
-    body: "Nothing leaves your M-Pesa until the owner accepts your dates or you accept a price. If a request lapses, you have paid nothing at all.",
+    body: "No yes, no charge.",
   },
   {
     n: "03",
     title: "Judged on evidence",
-    body: "A claim goes to a reviewer who reads both sides and both sets of photos before any money moves.",
+    body: "Both sides are read before money moves.",
   },
   {
     n: "04",
     title: "Expiry is enforced",
-    body: "When an insurance certificate or a licence lapses, the listing comes off the site until it is replaced.",
+    body: "Lapsed papers take a listing down.",
   },
 ];
 

@@ -5,6 +5,8 @@ import { TrustStrip } from "../components/subsite/TrustStrip.js";
 import { Section } from "../components/subsite/Section.js";
 import { HireSearchBox } from "../components/hire/HireSearchBox.js";
 import { BuyHomeSection } from "../components/buy/BuyHomeSection.js";
+import { useAccessToken } from "../lib/auth.js";
+import { merchantLandingUrl } from "../lib/merchant-app.js";
 
 /**
  * The front door. Since PR H4 (docs/plans/hire-search-first.md, owner's
@@ -18,6 +20,10 @@ import { BuyHomeSection } from "../components/buy/BuyHomeSection.js";
  * docs/plans/buy-and-sell-cars.md), on the same ink so the transparent
  * masthead reads over it; the hero's top padding moved to it. It is not
  * also a door below.
+ *
+ * Fewer words (client feedback, 2026-12-06): one short line per section,
+ * trust points as titles with a one-line body, and a "Register as a
+ * merchant" link for signed-out visitors (from the closed PR #66).
  *
  * Not from a canvas; built from tokens.ts. The doors and the trust points
  * follow the Website canvas's `doors` and `trustCols` (see ServiceDoors.tsx
@@ -38,6 +44,7 @@ const ORG_JSON_LD = {
 const OTHER_SERVICES = LIVE_SERVICES.filter((s) => !s.menu && s.key !== "selling");
 
 export function Home(): JSX.Element {
+  const signedIn = useAccessToken() !== null;
   useSeo({
     title: null,
     description:
@@ -105,10 +112,24 @@ export function Home(): JSX.Element {
               textWrap: "pretty",
             }}
           >
-            From owners CRAL has checked. Sending a request is free; you pay by M-Pesa once the
-            owner says yes.
+            Free to ask. Pay by M-Pesa once the owner says yes.
           </p>
           <HireSearchBox />
+          {!signedIn && (
+            <a
+              href={merchantLandingUrl()}
+              style={{
+                display: "inline-block",
+                marginTop: 16,
+                font: "500 14px/1.4 'Instrument Sans',sans-serif",
+                color: "#FFFFFF",
+                textDecoration: "underline",
+                textUnderlineOffset: 3,
+              }}
+            >
+              Own a car or drive for hire? Register as a merchant, free
+            </a>
+          )}
         </div>
       </section>
 
