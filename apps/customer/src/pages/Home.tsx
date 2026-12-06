@@ -1,4 +1,6 @@
+import { useEffect } from "react";
 import { useSeo } from "../lib/use-seo.js";
+import { prefetchHireFlow } from "../lib/prefetch-pages.js";
 import { LIVE_SERVICES } from "../lib/services.js";
 import { ServiceDoors } from "../components/subsite/ServiceDoors.js";
 import { TrustStrip } from "../components/subsite/TrustStrip.js";
@@ -45,6 +47,7 @@ const OTHER_SERVICES = LIVE_SERVICES.filter((s) => !s.menu && s.key !== "selling
 
 export function Home(): JSX.Element {
   const signedIn = useAccessToken() !== null;
+  useEffect(prefetchHireFlow, []);
   useSeo({
     title: null,
     description:

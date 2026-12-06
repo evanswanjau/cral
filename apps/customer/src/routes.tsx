@@ -1,46 +1,53 @@
+import { lazy } from "react";
 import { Navigate, type RouteObject } from "react-router-dom";
 import { SiteShell } from "./components/site/SiteShell.js";
 import { Home } from "./pages/Home.js";
-import { HireSearch } from "./pages/hire/HireSearch.js";
 import { HireRedirect } from "./components/routing/HireRedirect.js";
 import { LegacyBrowseRedirect } from "./components/routing/LegacyBrowseRedirect.js";
 import { LegacyBookRedirect } from "./components/routing/LegacyBookRedirect.js";
-import { TowingHome } from "./pages/towing/TowingHome.js";
-import { Drivers } from "./pages/Drivers.js";
-import { DriverBook } from "./pages/DriverBook.js";
-import { CarDetail } from "./pages/CarDetail.js";
-import { Booking } from "./pages/Booking.js";
-import { Documents } from "./pages/Documents.js";
-import { Trips } from "./pages/Trips.js";
-import { TripDetail } from "./pages/TripDetail.js";
-import { Notifications } from "./pages/Notifications.js";
-import { HowItWorks } from "./pages/HowItWorks.js";
-import { HowWeProtectYou } from "./pages/HowWeProtectYou.js";
-import { Corporate } from "./pages/Corporate.js";
-import { About } from "./pages/About.js";
-import { Help } from "./pages/Help.js";
-import { Contact } from "./pages/Contact.js";
-import { Legal } from "./pages/Legal.js";
 import { RequireAuth } from "./components/RequireAuth.js";
-import { SignIn } from "./pages/SignIn.js";
-import { CreateAccount } from "./pages/CreateAccount.js";
-import { ForgotPassword } from "./pages/ForgotPassword.js";
-import { ResetPassword } from "./pages/ResetPassword.js";
-import { Sessions } from "./pages/Sessions.js";
-import { GarageHome } from "./pages/garage/GarageHome.js";
-import { GarageRequestPage } from "./pages/garage/GarageRequestPage.js";
-import { GarageOrderPage } from "./pages/garage/GarageOrderPage.js";
-import { MyParts } from "./pages/parts/MyParts.js";
-import { MyViewings } from "./pages/buy/MyViewings.js";
-import { PartsShop } from "./pages/parts/PartsShop.js";
-import { ProductPage } from "./pages/parts/ProductPage.js";
-import { Cart } from "./pages/parts/Cart.js";
-import { Checkout } from "./pages/parts/Checkout.js";
-import { StoreOrderPage, StoreOrders } from "./pages/parts/StoreOrderPage.js";
-import { CarServiceRecord } from "./pages/CarServiceRecord.js";
-import { MyCars } from "./pages/MyCars.js";
-import { BuySearch } from "./pages/buy/BuySearch.js";
-import { BuyCar } from "./pages/buy/BuyCar.js";
+
+// Every page but Home loads on demand (R1, docs/plans/redesign.md), the
+// merchant app's pattern. SiteShell wraps its outlet in Suspense; the four
+// full-page auth screens sit outside it (App.tsx's Suspense). The redirects
+// and RequireAuth stay eager: a few lines each, not worth a round trip.
+const HireSearch = lazy(() => import("./pages/hire/HireSearch.js").then((m) => ({ default: m.HireSearch })));
+const TowingHome = lazy(() => import("./pages/towing/TowingHome.js").then((m) => ({ default: m.TowingHome })));
+const Drivers = lazy(() => import("./pages/Drivers.js").then((m) => ({ default: m.Drivers })));
+const DriverBook = lazy(() => import("./pages/DriverBook.js").then((m) => ({ default: m.DriverBook })));
+const CarDetail = lazy(() => import("./pages/CarDetail.js").then((m) => ({ default: m.CarDetail })));
+const Booking = lazy(() => import("./pages/Booking.js").then((m) => ({ default: m.Booking })));
+const Documents = lazy(() => import("./pages/Documents.js").then((m) => ({ default: m.Documents })));
+const Trips = lazy(() => import("./pages/Trips.js").then((m) => ({ default: m.Trips })));
+const TripDetail = lazy(() => import("./pages/TripDetail.js").then((m) => ({ default: m.TripDetail })));
+const Notifications = lazy(() => import("./pages/Notifications.js").then((m) => ({ default: m.Notifications })));
+const HowItWorks = lazy(() => import("./pages/HowItWorks.js").then((m) => ({ default: m.HowItWorks })));
+const HowWeProtectYou = lazy(() => import("./pages/HowWeProtectYou.js").then((m) => ({ default: m.HowWeProtectYou })));
+const Corporate = lazy(() => import("./pages/Corporate.js").then((m) => ({ default: m.Corporate })));
+const About = lazy(() => import("./pages/About.js").then((m) => ({ default: m.About })));
+const Help = lazy(() => import("./pages/Help.js").then((m) => ({ default: m.Help })));
+const Contact = lazy(() => import("./pages/Contact.js").then((m) => ({ default: m.Contact })));
+const Legal = lazy(() => import("./pages/Legal.js").then((m) => ({ default: m.Legal })));
+const SignIn = lazy(() => import("./pages/SignIn.js").then((m) => ({ default: m.SignIn })));
+const CreateAccount = lazy(() => import("./pages/CreateAccount.js").then((m) => ({ default: m.CreateAccount })));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword.js").then((m) => ({ default: m.ForgotPassword })));
+const ResetPassword = lazy(() => import("./pages/ResetPassword.js").then((m) => ({ default: m.ResetPassword })));
+const Sessions = lazy(() => import("./pages/Sessions.js").then((m) => ({ default: m.Sessions })));
+const GarageHome = lazy(() => import("./pages/garage/GarageHome.js").then((m) => ({ default: m.GarageHome })));
+const GarageRequestPage = lazy(() => import("./pages/garage/GarageRequestPage.js").then((m) => ({ default: m.GarageRequestPage })));
+const GarageOrderPage = lazy(() => import("./pages/garage/GarageOrderPage.js").then((m) => ({ default: m.GarageOrderPage })));
+const MyParts = lazy(() => import("./pages/parts/MyParts.js").then((m) => ({ default: m.MyParts })));
+const MyViewings = lazy(() => import("./pages/buy/MyViewings.js").then((m) => ({ default: m.MyViewings })));
+const PartsShop = lazy(() => import("./pages/parts/PartsShop.js").then((m) => ({ default: m.PartsShop })));
+const ProductPage = lazy(() => import("./pages/parts/ProductPage.js").then((m) => ({ default: m.ProductPage })));
+const Cart = lazy(() => import("./pages/parts/Cart.js").then((m) => ({ default: m.Cart })));
+const Checkout = lazy(() => import("./pages/parts/Checkout.js").then((m) => ({ default: m.Checkout })));
+const StoreOrderPage = lazy(() => import("./pages/parts/StoreOrderPage.js").then((m) => ({ default: m.StoreOrderPage })));
+const StoreOrders = lazy(() => import("./pages/parts/StoreOrderPage.js").then((m) => ({ default: m.StoreOrders })));
+const CarServiceRecord = lazy(() => import("./pages/CarServiceRecord.js").then((m) => ({ default: m.CarServiceRecord })));
+const MyCars = lazy(() => import("./pages/MyCars.js").then((m) => ({ default: m.MyCars })));
+const BuySearch = lazy(() => import("./pages/buy/BuySearch.js").then((m) => ({ default: m.BuySearch })));
+const BuyCar = lazy(() => import("./pages/buy/BuyCar.js").then((m) => ({ default: m.BuyCar })));
 
 /**
  * The customer route table, moved out of App.tsx unchanged (UI1a) so

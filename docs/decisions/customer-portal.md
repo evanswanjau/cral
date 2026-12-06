@@ -108,3 +108,16 @@ portals.
   hide for Trucks) and submits to `/hire`. Below it only the trust strip
   and the other services' doors; "How CRAL works", "Coming to CRAL" and
   the earn band were cut, and the footer's "What's coming" link with them.
+- **Pages load on demand** (Phase 7 PR R1, 2026-12-06). Every route but
+  Home is `React.lazy` in `apps/customer/src/routes.tsx`; `SiteShell`'s
+  outlet and `App.tsx` (for the auth screens) are wrapped in `Suspense`.
+  `vendor` holds only React, React DOM, React Router and React Query, so
+  icons and other libraries stay with the pages that use them; budget is
+  under 150 KB gzipped for the first route (`docs/plans/redesign.md`
+  "Baseline"). `future.v7_startTransition` keeps the old page up while
+  the next one's code loads, so the empty fallback shows only on a deep
+  link. A tab left open across a deploy reloads once per build on
+  `vite:preloadError` (`main.tsx`); offline, or for Home's idle prefetch
+  of the hire search and listing pages (`lib/prefetch-pages.ts`), it
+  doesn't. Open: a slow navigation to a page that wasn't prefetched shows
+  no progress while it loads; a later PR adds a quiet top bar.
