@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { loadDraftFromServer } from "../lib/onboarding-draft.js";
@@ -73,7 +73,9 @@ export function AppLayout(): ReactNode {
                   leaves the nav standing so the merchant can go somewhere
                   else. Keyed on the path so navigating away clears it. */}
               <ErrorBoundary resetKey={pathname} compact>
-                <Outlet />
+                <Suspense fallback={<div style={{ padding: 24, color: "#838C9B", font: "400 14px/1.4 'Instrument Sans',sans-serif" }}>Loading…</div>}>
+                  <Outlet />
+                </Suspense>
               </ErrorBoundary>
             </div>
           </div>

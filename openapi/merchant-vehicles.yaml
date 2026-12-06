@@ -1,0 +1,411 @@
+openapi: 3.0.3
+info:
+  title: Cruz Ride Auto - Merchant Vehicles API
+  version: "1.0.0"
+  description: >
+    The vehicles a merchant lists for hire, after onboarding (the
+    onboarding wizard's own vehicle step is `merchant-onboarding.yaml`).
+    Written from the implementation (`apps/api/src/modules/vehicles`) to
+    close finding #15 of the 2026-09-03 review; the code was first.
+
+    Statuses: `draft / pending / review / action / rejected / live /
+    paused`. Ops reviews a vehicle before it goes live
+    (`admin-vehicles.yaml`). Money is integer cents on the way out; rates
+    go in as whole-shilling strings, the same as the forms. `rate_mode`
+    `net` means the merchant typed what they take home and the list price
+    was worked out from it; the commission percentage itself is never
+    returned to a merchant. Every route is the caller's own vehicles only
+    (404 `vehicle_not_found` otherwise).
+  license:
+    name: Proprietary - Cruz Ride Auto Limited
+servers:
+  - url: https://api.cral.co.ke/v1
+    description: Production
+
+tags:
+  - name: vehicles
+
+paths:
+  /merchant/vehicles:
+    get:
+      tags: [vehicles]
+      summary: My vehicles, newest first, cursor paged
+      operationId: listVehicles
+      parameters:
+        - { name: filter, in: query, schema: { type: string, enum: [all, awaiting_approval, needs_action, live, draft], default: all } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: >
+            `counts` buckets: `awaiting_approval` = pending + review,
+            `needs_action` = action + rejected, `live` = live + paused.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/VehicleSummary" } }
+                  next_cursor: { type: string, nullable: true }
+                  has_more: { type: boolean }
+                  counts:
+                    type: object
+                    properties:
+                      all: { type: integer }
+                      awaiting_approval: { type: integer }
+                      needs_action: { type: integer }
+                      live: { type: integer }
+                      draft: { type: integer }
+    post:
+      tags: [vehicles]
+      summary: Add a vehicle (a draft)
+      operationId: createVehicle
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateVehicle" }
+      responses:
+        "201": { description: The new draft, content: { application/json: { schema: { $ref: "#/components/schemas/VehicleDetail" } } } }
+        "422": { description: "Validation, or a rate rule (`hiring_unit_unavailable`, `hiring_unit_trucks_only`, `trip_rate_required`, `km_rate_required`, `tonne_rate_required`)" }
+
+  /merchant/vehicles/{vehicleId}:
+    parameters:
+      - $ref: "#/components/parameters/VehicleId"
+    get:
+      tags: [vehicles]
+      summary: One vehicle with its documents, photos, history, owner documents and payout
+      operationId: getVehicle
+      responses:
+        "200": { description: The vehicle, content: { application/json: { schema: { $ref: "#/components/schemas/VehicleDetail" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [vehicles]
+      summary: Price and availability (any status)
+      description: >
+        Rates per hiring unit, quote-only, minimum hire, county, pickup
+        and chauffeured. Per-hour pricing stays off without a time-of-day
+        picker (`docs/decisions/bookings-payouts.md`).
+      operationId: updateVehiclePrice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PriceAvailability" }
+      responses:
+        "200": { description: The vehicle, content: { application/json: { schema: { $ref: "#/components/schemas/VehicleDetail" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { description: "`vehicle_pending_review`: with a reviewer who hasn't had a first look" }
+        "422": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [vehicles]
+      summary: Delete a vehicle, confirmed by typing its registration
+      operationId: deleteVehicle
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [registration], properties: { registration: { type: string } } }
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { description: "`registration_mismatch`" }
+
+  /merchant/vehicles/{vehicleId}/details:
+    parameters:
+      - $ref: "#/components/parameters/VehicleId"
+    patch:
+      tags: [vehicles]
+      summary: The vehicle's own details (make, model, plate, category...)
+      description: >
+        Editable on a draft or a listing sent back; 409 `vehicle_locked`
+        while it's in review or on the market (message the reviewer
+        instead).
+      operationId: updateVehicleDetails
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VehicleDetails" }
+      responses:
+        "200": { description: The vehicle, content: { application/json: { schema: { $ref: "#/components/schemas/VehicleDetail" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /merchant/vehicles/{vehicleId}/submit:
+    parameters:
+      - $ref: "#/components/parameters/VehicleId"
+    post:
+      tags: [vehicles]
+      summary: Send the vehicle to CRAL for review
+      operationId: submitVehicle
+      responses:
+        "200": { description: The vehicle, now pending, content: { application/json: { schema: { $ref: "#/components/schemas/VehicleDetail" } } } }
+        "409": { description: "`vehicle_not_draft`" }
+        "422": { description: "`registration_required`, `daily_rate_required`, `documents_incomplete`, `insurance_expiry_required`, `photos_incomplete`" }
+
+  /merchant/vehicles/{vehicleId}/pause:
+    parameters:
+      - $ref: "#/components/parameters/VehicleId"
+    post:
+      tags: [vehicles]
+      summary: Hide a live vehicle from renters
+      operationId: pauseVehicle
+      responses:
+        "200": { description: The vehicle, now paused, content: { application/json: { schema: { $ref: "#/components/schemas/VehicleDetail" } } } }
+        "409": { description: "`not_live`" }
+
+  /merchant/vehicles/{vehicleId}/resume:
+    parameters:
+      - $ref: "#/components/parameters/VehicleId"
+    post:
+      tags: [vehicles]
+      summary: Put a paused vehicle back on hire
+      operationId: resumeVehicle
+      responses:
+        "200": { description: The vehicle, live again, content: { application/json: { schema: { $ref: "#/components/schemas/VehicleDetail" } } } }
+        "409": { description: "`not_paused`" }
+
+  /merchant/vehicles/{vehicleId}/duplicate:
+    parameters:
+      - $ref: "#/components/parameters/VehicleId"
+    post:
+      tags: [vehicles]
+      summary: Start a new draft from this vehicle's details (no plate, no documents)
+      operationId: duplicateVehicle
+      responses:
+        "201": { description: The new draft, content: { application/json: { schema: { $ref: "#/components/schemas/VehicleDetail" } } } }
+
+  /merchant/vehicles/{vehicleId}/messages:
+    parameters:
+      - $ref: "#/components/parameters/VehicleId"
+    post:
+      tags: [vehicles]
+      summary: Reply to the reviewer's note
+      operationId: messageReviewer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [message], properties: { message: { type: string, minLength: 1 } } }
+      responses:
+        "200": { description: The vehicle, content: { application/json: { schema: { $ref: "#/components/schemas/VehicleDetail" } } } }
+        "409": { description: "`vehicle_not_submitted`, `vehicle_pending_review`, `nothing_to_discuss`" }
+
+  /merchant/vehicles/{vehicleId}/verification:
+    parameters:
+      - $ref: "#/components/parameters/VehicleId"
+      - { name: Idempotency-Key, in: header, required: true, schema: { type: string } }
+    post:
+      tags: [vehicles]
+      summary: Ask for the verified badge (an inspection)
+      description: Money-shaped though nothing is charged yet, so it takes an Idempotency-Key.
+      operationId: requestVerification
+      responses:
+        "200": { description: The vehicle, content: { application/json: { schema: { $ref: "#/components/schemas/VehicleDetail" } } } }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /merchant/vehicles/{vehicleId}/documents:
+    parameters:
+      - $ref: "#/components/parameters/VehicleId"
+    post:
+      tags: [vehicles]
+      summary: Upload or replace a vehicle document
+      description: >
+        Through `lib/uploads.ts` (type checked on the bytes: PDF, JPEG,
+        PNG). Replacing a rejected document puts it back to pending.
+      operationId: uploadVehicleDocument
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, kind]
+              properties:
+                file: { type: string, format: binary }
+                kind: { type: string, enum: [logbook, comprehensive_insurance, tracker_certificate] }
+                expires_at: { type: string, format: date, description: Insurance and tracker certificate }
+      responses:
+        "200": { description: The vehicle, content: { application/json: { schema: { $ref: "#/components/schemas/VehicleDetail" } } } }
+        "409": { $ref: "#/components/responses/Error" }
+        "413": { description: File too large }
+        "415": { description: "Not a PDF, JPEG or PNG (checked on the bytes)" }
+        "422": { description: "`file_required`" }
+
+components:
+  parameters:
+    VehicleId: { name: vehicleId, in: path, required: true, schema: { type: string, example: veh_01JC0000000000000000000000 } }
+
+  responses:
+    Error:
+      description: The standard error envelope.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: object
+                properties:
+                  type: { type: string }
+                  code: { type: string }
+                  message: { type: string }
+                  field: { type: string }
+                  request_id: { type: string }
+
+  schemas:
+    Money:
+      type: object
+      properties:
+        amount: { type: integer, description: Cents }
+        currency: { type: string, enum: [KES] }
+
+    VehicleDetails:
+      type: object
+      required: [type, make, model, year, registration, transmission, fuel]
+      properties:
+        type: { type: string, enum: [sedan, suv, van, truck, machinery] }
+        make: { type: string }
+        model: { type: string }
+        year: { type: string }
+        registration: { type: string, description: "A plate, or a machine's serial when `registration_kind` is `serial`" }
+        transmission: { type: string, enum: [Automatic, Manual] }
+        fuel: { type: string, enum: [Petrol, Diesel, Hybrid, Electric] }
+        colour: { type: string }
+        seats: { type: integer, minimum: 1, maximum: 70 }
+        truck_type:
+          type: string
+          nullable: true
+          description: Trucks only
+          enum: [pickup, canter, box_body, flatbed, tipper, refrigerated, water_bowser, prime_mover, low_loader, crane_truck]
+        payload_kg: { type: integer, nullable: true, description: "Kilograms; renters see tonnes" }
+        machine_type:
+          type: string
+          nullable: true
+          description: Machinery only
+          enum: [excavator, backhoe_loader, wheel_loader, skid_steer, bulldozer, grader, roller, forklift, telehandler, mobile_crane, concrete_mixer, other]
+        registration_kind: { type: string, enum: [plate, serial], description: "`serial` is machinery only" }
+
+    CreateVehicle:
+      allOf:
+        - $ref: "#/components/schemas/VehicleDetails"
+        - type: object
+          required: [county, pickup_address, daily_rate]
+          properties:
+            county: { type: string }
+            pickup_address: { type: string }
+            daily_rate: { type: string, description: Whole shillings }
+            rate_mode: { type: string, enum: [list, net] }
+            minimum_hire_days: { type: integer, minimum: 1, maximum: 30 }
+            chauffeured: { type: boolean }
+
+    PriceAvailability:
+      type: object
+      properties:
+        daily_rate: { type: string }
+        hiring_unit: { type: string, enum: [day, hour, trip, km, tonne] }
+        trip_rate: { type: string }
+        km_rate: { type: string }
+        tonne_rate: { type: string }
+        minimum_charge: { type: string }
+        quote_required: { type: boolean }
+        rate_mode: { type: string, enum: [list, net] }
+        minimum_hire_days: { type: integer, minimum: 1, maximum: 30 }
+        county: { type: string }
+        pickup_address: { type: string }
+        chauffeured: { type: boolean }
+
+    DocInfo:
+      type: object
+      nullable: true
+      properties:
+        document_id: { type: string }
+        original_name: { type: string }
+        review_state: { type: string, enum: [ok, pending, rejected, expiring, missing] }
+        expires_at: { type: string, nullable: true }
+        review_note: { type: string, nullable: true, description: "The reviewer's reason, while rejected" }
+
+    VehicleSummary:
+      type: object
+      properties:
+        id: { type: string }
+        listing_ref: { type: string, nullable: true }
+        registration: { type: string }
+        make: { type: string }
+        model: { type: string }
+        type: { type: string }
+        year: { type: string }
+        seats: { type: integer, nullable: true }
+        truck_type: { type: string, nullable: true }
+        payload_kg: { type: integer, nullable: true }
+        machine_type: { type: string, nullable: true }
+        registration_kind: { type: string }
+        county: { type: string, nullable: true }
+        pickup_address: { type: string, nullable: true }
+        status: { type: string, enum: [draft, pending, review, action, rejected, live, paused] }
+        verification_badge: { type: boolean, description: "Only after a real inspection; never set without one" }
+        doc_count: { type: integer }
+        doc_has_issue: { type: boolean }
+        daily_rate: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+        hiring_unit: { type: string, enum: [day, hour, trip, km, tonne] }
+        hourly_rate: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+        trip_rate: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+        km_rate: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+        tonne_rate: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+        minimum_charge: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+        quote_required: { type: boolean }
+        submitted_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+
+    VehicleDetail:
+      allOf:
+        - $ref: "#/components/schemas/VehicleSummary"
+        - type: object
+          properties:
+            transmission: { type: string }
+            fuel: { type: string }
+            colour: { type: string, nullable: true }
+            minimum_hire_days: { type: integer }
+            chauffeured: { type: boolean }
+            rate_mode: { type: string, enum: [list, net] }
+            verification_badge_expires_at: { type: string, format: date-time, nullable: true }
+            reviewer_note: { type: string, nullable: true }
+            reviewer_note_meta: { type: string, nullable: true }
+            reviewer_note_resolved: { type: boolean }
+            documents:
+              type: object
+              properties:
+                logbook: { $ref: "#/components/schemas/DocInfo" }
+                comprehensive_insurance: { $ref: "#/components/schemas/DocInfo" }
+                tracker_certificate: { $ref: "#/components/schemas/DocInfo" }
+            photos:
+              type: array
+              items: { type: object, properties: { document_id: { type: string }, original_name: { type: string } } }
+            events:
+              type: array
+              description: The vehicle's history, newest first
+              items:
+                type: object
+                properties:
+                  label: { type: string }
+                  body: { type: string, nullable: true }
+                  tone: { type: string }
+                  actor_name: { type: string, nullable: true }
+                  occurred_at: { type: string, format: date-time }
+            owner_documents_complete: { type: boolean }
+            owner_documents_uploaded_at: { type: string, format: date-time, nullable: true }
+            merchant_approved: { type: boolean }
+            owner_documents:
+              type: object
+              properties:
+                national_id: { $ref: "#/components/schemas/DocInfo" }
+                kra_pin: { $ref: "#/components/schemas/DocInfo" }
+            merchant_name: { type: string, nullable: true }
+            payout:
+              type: object
+              properties:
+                method: { type: string, nullable: true }
+                detail: { type: string, nullable: true }
+                account_name: { type: string, nullable: true }

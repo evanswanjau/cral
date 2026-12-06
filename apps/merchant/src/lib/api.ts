@@ -59,6 +59,9 @@ async function tryRefresh(): Promise<boolean> {
   return refreshInFlight;
 }
 
+const REQUEST_TIMEOUT_MS = 30_000;
+const UPLOAD_TIMEOUT_MS = 120_000;
+
 async function request<T>(path: string, options: RequestOptions, isRetry = false): Promise<T> {
   const { method = "GET", body, formData, auth = true, blob = false } = options;
   const headers: Record<string, string> = { ...options.headers };
@@ -73,6 +76,9 @@ async function request<T>(path: string, options: RequestOptions, isRetry = false
   const res = await fetch(`${API_BASE_URL}${path}`, {
     method,
     headers,
+    // A hung request used to hang its screen forever (review #20). Uploads
+    // get longer on a slow line; a timeout rejects like a network error.
+    signal: AbortSignal.timeout(formData !== undefined ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS),
     ...(formData !== undefined
       ? { body: formData }
       : body !== undefined

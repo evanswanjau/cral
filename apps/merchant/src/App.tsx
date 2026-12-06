@@ -1,36 +1,8 @@
+import { lazy } from "react";
 import { createBrowserRouter, Navigate, RouterProvider } from "react-router-dom";
 import { AppLayout } from "./layouts/AppLayout.js";
 import { RequireAuth } from "./components/RequireAuth.js";
 import { RequireOnboarding } from "./components/RequireOnboarding.js";
-import { Dashboard } from "./pages/Dashboard.js";
-import { VehicleList } from "./pages/VehicleList.js";
-import { VehicleDetail } from "./pages/VehicleDetail.js";
-import { AddVehicle } from "./pages/AddVehicle.js";
-import { DriverList } from "./pages/DriverList.js";
-import { DriverDetail } from "./pages/DriverDetail.js";
-import { AddDriver } from "./pages/AddDriver.js";
-import { PremisesList } from "./pages/PremisesList.js";
-import { PremisesDetail } from "./pages/PremisesDetail.js";
-import { AddPremises } from "./pages/AddPremises.js";
-import { SaleList } from "./pages/SaleList.js";
-import { SaleDetail } from "./pages/SaleDetail.js";
-import { SaleFees } from "./pages/SaleFees.js";
-import { ProductList } from "./pages/ProductList.js";
-import { AddProduct } from "./pages/AddProduct.js";
-import { ProductDetail } from "./pages/ProductDetail.js";
-import { PartsOrderDetail, PartsOrderList } from "./pages/PartsOrders.js";
-import { ImportProducts } from "./pages/ImportProducts.js";
-import { AddSaleListing } from "./pages/AddSaleListing.js";
-import { GarageRequestList } from "./pages/GarageRequestList.js";
-import { GarageRequestDetail } from "./pages/GarageRequestDetail.js";
-import { GarageOrderList } from "./pages/GarageOrderList.js";
-import { GarageOrderDetail } from "./pages/GarageOrderDetail.js";
-import { BookingList } from "./pages/BookingList.js";
-import { BookingDetail } from "./pages/BookingDetail.js";
-import { PayoutList } from "./pages/PayoutList.js";
-import { PayoutDetail } from "./pages/PayoutDetail.js";
-import { Notifications } from "./pages/Notifications.js";
-import { Settings } from "./pages/Settings.js";
 import { Onboarding } from "./pages/Onboarding.js";
 import { SignIn } from "./pages/SignIn.js";
 import { CreateAccount } from "./pages/CreateAccount.js";
@@ -41,6 +13,40 @@ import { GarageJoinPage } from "./pages/join/GarageJoinPage.js";
 import { PartsJoinPage } from "./pages/join/PartsJoinPage.js";
 import { Assist } from "./pages/Assist.js";
 import { rememberAgentCode } from "./lib/agent-link.js";
+
+// The portal's screens load on first visit (review #20: the app was one
+// ~1MB chunk). Sign-in, sign-up, onboarding and the public pages stay in
+// the first load. AppLayout wraps its outlet in Suspense.
+const Dashboard = lazy(() => import("./pages/Dashboard.js").then((m) => ({ default: m.Dashboard })));
+const VehicleList = lazy(() => import("./pages/VehicleList.js").then((m) => ({ default: m.VehicleList })));
+const VehicleDetail = lazy(() => import("./pages/VehicleDetail.js").then((m) => ({ default: m.VehicleDetail })));
+const AddVehicle = lazy(() => import("./pages/AddVehicle.js").then((m) => ({ default: m.AddVehicle })));
+const DriverList = lazy(() => import("./pages/DriverList.js").then((m) => ({ default: m.DriverList })));
+const DriverDetail = lazy(() => import("./pages/DriverDetail.js").then((m) => ({ default: m.DriverDetail })));
+const AddDriver = lazy(() => import("./pages/AddDriver.js").then((m) => ({ default: m.AddDriver })));
+const PremisesList = lazy(() => import("./pages/PremisesList.js").then((m) => ({ default: m.PremisesList })));
+const PremisesDetail = lazy(() => import("./pages/PremisesDetail.js").then((m) => ({ default: m.PremisesDetail })));
+const AddPremises = lazy(() => import("./pages/AddPremises.js").then((m) => ({ default: m.AddPremises })));
+const SaleList = lazy(() => import("./pages/SaleList.js").then((m) => ({ default: m.SaleList })));
+const SaleDetail = lazy(() => import("./pages/SaleDetail.js").then((m) => ({ default: m.SaleDetail })));
+const SaleFees = lazy(() => import("./pages/SaleFees.js").then((m) => ({ default: m.SaleFees })));
+const ProductList = lazy(() => import("./pages/ProductList.js").then((m) => ({ default: m.ProductList })));
+const AddProduct = lazy(() => import("./pages/AddProduct.js").then((m) => ({ default: m.AddProduct })));
+const ProductDetail = lazy(() => import("./pages/ProductDetail.js").then((m) => ({ default: m.ProductDetail })));
+const PartsOrderDetail = lazy(() => import("./pages/PartsOrders.js").then((m) => ({ default: m.PartsOrderDetail })));
+const PartsOrderList = lazy(() => import("./pages/PartsOrders.js").then((m) => ({ default: m.PartsOrderList })));
+const ImportProducts = lazy(() => import("./pages/ImportProducts.js").then((m) => ({ default: m.ImportProducts })));
+const AddSaleListing = lazy(() => import("./pages/AddSaleListing.js").then((m) => ({ default: m.AddSaleListing })));
+const GarageRequestList = lazy(() => import("./pages/GarageRequestList.js").then((m) => ({ default: m.GarageRequestList })));
+const GarageRequestDetail = lazy(() => import("./pages/GarageRequestDetail.js").then((m) => ({ default: m.GarageRequestDetail })));
+const GarageOrderList = lazy(() => import("./pages/GarageOrderList.js").then((m) => ({ default: m.GarageOrderList })));
+const GarageOrderDetail = lazy(() => import("./pages/GarageOrderDetail.js").then((m) => ({ default: m.GarageOrderDetail })));
+const BookingList = lazy(() => import("./pages/BookingList.js").then((m) => ({ default: m.BookingList })));
+const BookingDetail = lazy(() => import("./pages/BookingDetail.js").then((m) => ({ default: m.BookingDetail })));
+const PayoutList = lazy(() => import("./pages/PayoutList.js").then((m) => ({ default: m.PayoutList })));
+const PayoutDetail = lazy(() => import("./pages/PayoutDetail.js").then((m) => ({ default: m.PayoutDetail })));
+const Notifications = lazy(() => import("./pages/Notifications.js").then((m) => ({ default: m.Notifications })));
+const Settings = lazy(() => import("./pages/Settings.js").then((m) => ({ default: m.Settings })));
 
 // A sales agent's sign-up link (`/join?a=<code>`, PR AG2) can land on any
 // page, so the code is kept before routing, whatever the path.
