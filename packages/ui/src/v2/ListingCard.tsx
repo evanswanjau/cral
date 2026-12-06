@@ -1,0 +1,64 @@
+import type { MouseEvent } from "react";
+import { formatKes } from "./money.js";
+import { PhotoStrip, type Photo } from "./PhotoStrip.js";
+
+export interface ListingCardProps {
+  href: string;
+  photos: Photo[];
+  title: string;
+  /** e.g. "Westlands, Nairobi". */
+  place: string;
+  /** Checked listing fields only: "Automatic", "5 seats", "Petrol". */
+  facts: string[];
+  priceCents: number;
+  /** e.g. "day", "trip", "km". */
+  priceUnit: string;
+  /** Paid placement: the one skewed element in a results list. */
+  boosted?: boolean;
+  priority?: boolean;
+  onOpen?: (e: MouseEvent<HTMLAnchorElement>) => void;
+}
+
+/**
+ * Airbnb-grade result card. The title is the only link; its `::after`
+ * stretches over the card so the whole card is clickable, while the photo
+ * strip's own buttons sit above it - no button nested in a link.
+ */
+export function ListingCard({
+  href,
+  photos,
+  title,
+  place,
+  facts,
+  priceCents,
+  priceUnit,
+  boosted = false,
+  priority = false,
+  onOpen,
+}: ListingCardProps): JSX.Element {
+  return (
+    <article className={boosted ? "cr-card is-boosted" : "cr-card"}>
+      <div className="cr-card__media">
+        <PhotoStrip photos={photos} label={`${title} photos`} priority={priority} />
+        {boosted && (
+          <span className="cr-card__boost">
+            <span>Boosted</span>
+          </span>
+        )}
+      </div>
+      <div className="cr-card__body">
+        <h3 className="cr-card__title">
+          <a href={href} className="cr-card__link" onClick={onOpen}>
+            {title}
+          </a>
+        </h3>
+        <p className="cr-card__place">{place}</p>
+        <p className="cr-card__facts">{facts.join("  ·  ")}</p>
+        <p className="cr-card__price">
+          <span className="cr-money">{formatKes(priceCents)}</span>
+          <span className="cr-card__unit"> / {priceUnit}</span>
+        </p>
+      </div>
+    </article>
+  );
+}
