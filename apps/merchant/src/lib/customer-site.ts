@@ -15,3 +15,8 @@ const CUSTOMER_APP_URL =
 export function customerLegalUrl(): string {
   return `${CUSTOMER_APP_URL}/legal`;
 }
+
+/** The customer site's home: "Switch to buying" (one login covers both). */
+export function customerSiteUrl(): string {
+  return CUSTOMER_APP_URL;
+}

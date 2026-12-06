@@ -1,4 +1,4 @@
-import { getAccessToken, getRefreshToken, setSession } from "./auth.js";
+import { setSession } from "./auth.js";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL ?? "http://localhost:4000";
 
@@ -29,23 +29,25 @@ interface RequestOptions {
 
 let refreshInFlight: Promise<boolean> | null = null;
 
-async function tryRefresh(): Promise<boolean> {
-  const refreshToken = getRefreshToken();
-  if (!refreshToken) return false;
+/** Every call carries the session cookie and says it's the web app (web-session.ts). */
+const WEB = { "X-CRAL-Client": "web" };
 
+async function tryRefresh(): Promise<boolean> {
   refreshInFlight ??= (async () => {
     try {
+      // The refresh token is an HttpOnly cookie scoped to /auth; the API
+      // reads it and sets fresh cookies. Nothing comes back to keep.
       const res = await fetch(`${API_BASE_URL}/auth/token/refresh`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refresh_token: refreshToken }),
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...WEB },
+        body: "{}",
       });
       if (!res.ok) {
         setSession(null);
         return false;
       }
-      const tokens = await res.json();
-      setSession(tokens);
+      setSession(true);
       return true;
     } catch {
       return false;
@@ -59,18 +61,17 @@ async function tryRefresh(): Promise<boolean> {
 
 async function request<T>(path: string, options: RequestOptions, isRetry = false): Promise<T> {
   const { method = "GET", body, formData, auth = true } = options;
-  const headers: Record<string, string> = { ...options.headers };
+  const headers: Record<string, string> = { ...WEB, ...options.headers };
   // formData: no Content-Type here - the browser sets its own multipart
   // boundary, which it can only do if this fetch doesn't specify one.
   if (formData === undefined && body !== undefined) headers["Content-Type"] = "application/json";
-  if (auth) {
-    const token = getAccessToken();
-    if (token) headers["Authorization"] = `Bearer ${token}`;
-  }
 
   const res = await fetch(`${API_BASE_URL}${path}`, {
     method,
     headers,
+    // The session is the HttpOnly cookie; `auth: false` calls send it too
+    // (harmless) so a sign-in response can set it.
+    credentials: "include",
     ...(formData !== undefined
       ? { body: formData }
       : body !== undefined

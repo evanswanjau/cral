@@ -1,5 +1,5 @@
 import { apiGet, apiPost } from "./api.js";
-import { getAccessToken, setSession } from "./auth.js";
+import { getAssistToken, setAssistToken } from "./auth.js";
 import type { OnboardingDraft } from "./onboarding-draft.js";
 
 /**
@@ -21,7 +21,7 @@ export function takeAssistTokenFromFragment(): boolean {
   window.history.replaceState(null, "", window.location.pathname);
   if (!token || !claimsOf(token)?.asb) return false;
   // Tab-only storage, no refresh token: when the hour is up, it's over.
-  setSession({ access_token: token, refresh_token: "" }, false);
+  setAssistToken(token);
   return true;
 }
 
@@ -41,7 +41,7 @@ function claimsOf(token: string): { sub?: string; asb?: string; exp?: number } |
 
 /** True when this tab is an agent's assist session. Display only: the server decides. */
 export function isAssistSession(): boolean {
-  const token = getAccessToken();
+  const token = getAssistToken();
   return Boolean(token && claimsOf(token)?.asb);
 }
 

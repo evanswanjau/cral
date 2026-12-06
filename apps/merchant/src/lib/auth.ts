@@ -2,112 +2,123 @@ import { useSyncExternalStore } from "react";
 import { queryClient } from "./query-client.js";
 
 /**
- * Client-side session storage. Access tokens are short-lived (15 min per
- * spec §2) and refreshed via the rotating refresh-token flow (lib/api.ts
- * handles the actual 401-triggered refresh).
+ * The merchant portal's session state. Since the one-login change
+ * (2026-12-05 design, `docs/decisions/identity-auth.md` "One login, two
+ * portals") the session is an HttpOnly cookie on the API, shared with the
+ * customer site: no token is stored or readable here, and a customer who
+ * is signed in there arrives here signed in.
  *
- * "Keep me signed in" on the sign-in screen decides *where* the pair is
- * kept: localStorage (survives closing the browser) when checked,
- * sessionStorage (cleared when the tab/browser closes) when not. The
- * REMEMBER_KEY flag in localStorage records which one to read from next
- * time the app loads, since that decision has to survive a full reload.
+ * This module keeps whether we're signed in (`unknown` until
+ * `bootstrapSession()` has asked `GET /me`, then `in` or `out`) and who,
+ * for the per-user onboarding draft. "Keep me signed in" is sent with the
+ * sign-in and decides the refresh cookie's lifetime on the API.
+ *
+ * The one exception is an assist session (an agent helping a merchant,
+ * PR AG3): its one-hour token arrives in the URL fragment and is kept for
+ * this tab only, sent as a Bearer header. It never refreshes.
  */
 
-const ACCESS_TOKEN_KEY = "cral_merchant_access_token";
-const REFRESH_TOKEN_KEY = "cral_merchant_refresh_token";
-const REMEMBER_KEY = "cral_merchant_remember_me";
+type State = "unknown" | "in" | "out";
 
-function activeStorage(): Storage {
-  return window.localStorage.getItem(REMEMBER_KEY) === "1" ? window.localStorage : window.sessionStorage;
+const HINT_KEY = "cral_merchant_signed_in";
+const ASSIST_KEY = "cral_merchant_assist_token";
+// Tokens from before the cookie change: removed on load (sign in once more).
+const LEGACY_KEYS = ["cral_merchant_access_token", "cral_merchant_refresh_token", "cral_merchant_remember_me"];
+
+let state: State = "unknown";
+let userId: string | null = null;
+const listeners = new Set<() => void>();
+
+function emit(): void {
+  for (const l of listeners) l();
 }
 
 function subscribe(callback: () => void): () => void {
-  window.addEventListener("storage", callback);
-  return () => window.removeEventListener("storage", callback);
+  listeners.add(callback);
+  return () => listeners.delete(callback);
 }
 
-function getAccessTokenSnapshot(): string | null {
-  return activeStorage().getItem(ACCESS_TOKEN_KEY);
+function safe<T>(fn: () => T, fallback: T): T {
+  try {
+    return fn();
+  } catch {
+    return fallback;
+  }
 }
 
+/** The assist token for this tab, if an agent's assist session is running. */
+export function getAssistToken(): string | null {
+  return safe(() => window.sessionStorage.getItem(ASSIST_KEY), null);
+}
+
+export function setAssistToken(token: string | null): void {
+  safe(() => (token ? window.sessionStorage.setItem(ASSIST_KEY, token) : window.sessionStorage.removeItem(ASSIST_KEY)), undefined);
+  queryClient.clear();
+  state = token ? "in" : state;
+  emit();
+}
+
+function signedInSnapshot(): string | null {
+  if (getAssistToken()) return "assist";
+  return state === "in" || (state === "unknown" && safe(() => window.localStorage.getItem(HINT_KEY) === "1", false)) ? "cookie" : null;
+}
+
+export function useSessionState(): State {
+  return useSyncExternalStore(subscribe, () => (getAssistToken() ? "in" : state), () => "unknown" as State);
+}
+
+/** A signed-in marker, never a token (kept for the screens that ask). */
 export function useAccessToken(): string | null {
-  return useSyncExternalStore(subscribe, getAccessTokenSnapshot, () => null);
+  return useSyncExternalStore(subscribe, signedInSnapshot, () => null);
 }
 
 export function useIsAuthenticated(): boolean {
   return useAccessToken() !== null;
 }
 
-/**
- * The `sub` claim (user id) read straight off the access token, used only to
- * namespace this user's local data - an onboarding draft must not leak to
- * whoever signs in next on the same browser. This is deliberately not a
- * security check: the payload is read without verifying the signature, and
- * the server validates the token on every request.
- */
-export function getCurrentUserId(): string | null {
-  const token = getAccessTokenSnapshot();
-  if (!token) return null;
-  try {
-    const payload = token.split(".")[1];
-    if (!payload) return null;
-    const json = atob(payload.replace(/-/g, "+").replace(/_/g, "/"));
-    return (JSON.parse(json) as { sub?: string }).sub ?? null;
-  } catch {
-    return null;
-  }
-}
-
 export function getAccessToken(): string | null {
-  return getAccessTokenSnapshot();
+  return signedInSnapshot();
 }
 
-export function getRefreshToken(): string | null {
-  return activeStorage().getItem(REFRESH_TOKEN_KEY);
+export function getCurrentUserId(): string | null {
+  return userId;
 }
 
-function notify(): void {
-  // useSyncExternalStore only re-renders on a "storage" event, which the
-  // browser fires in *other* tabs - dispatch it here too so the tab that
-  // made the change also re-renders.
-  window.dispatchEvent(new StorageEvent("storage", { key: ACCESS_TOKEN_KEY }));
-}
-
-export function setSession(
-  tokens: { access_token: string; refresh_token: string } | null,
-  remember = true,
-): void {
-  // Cached query data belongs to whoever was signed in a moment ago. Clear
-  // it on *every* session change - sign-out, sign-in, and the silent drop
-  // in lib/api.ts when a refresh fails - so the next account never hydrates
-  // against the previous one's cached onboarding draft. The localStorage
-  // draft is namespaced per user id for exactly this reason (see
-  // getCurrentUserId); without this the query cache defeats that.
+/**
+ * Record a sign-in (pass the sign-in or 2FA response, or `true`) or a
+ * sign-out (null). The API has already set or cleared the cookie. Every
+ * change empties the query cache, so one account's data never shows in
+ * the next.
+ */
+export function setSession(result: unknown): void {
+  const signedIn =
+    result === true || (typeof result === "object" && result !== null && (result as { signed_in?: boolean }).signed_in === true);
   queryClient.clear();
-
-  window.localStorage.removeItem(ACCESS_TOKEN_KEY);
-  window.localStorage.removeItem(REFRESH_TOKEN_KEY);
-  window.sessionStorage.removeItem(ACCESS_TOKEN_KEY);
-  window.sessionStorage.removeItem(REFRESH_TOKEN_KEY);
-
-  if (tokens) {
-    if (remember) window.localStorage.setItem(REMEMBER_KEY, "1");
-    else window.localStorage.removeItem(REMEMBER_KEY);
-
-    const target = remember ? window.localStorage : window.sessionStorage;
-    target.setItem(ACCESS_TOKEN_KEY, tokens.access_token);
-    target.setItem(REFRESH_TOKEN_KEY, tokens.refresh_token);
-  } else {
-    window.localStorage.removeItem(REMEMBER_KEY);
-  }
-
-  notify();
+  state = signedIn ? "in" : "out";
+  const id = (result as { user?: { id?: string } } | null)?.user?.id;
+  userId = signedIn ? (id ?? userId) : null;
+  if (!signedIn) safe(() => window.sessionStorage.removeItem(ASSIST_KEY), undefined);
+  safe(() => (signedIn ? window.localStorage.setItem(HINT_KEY, "1") : window.localStorage.removeItem(HINT_KEY)), undefined);
+  emit();
 }
 
-/** Updates just the access/refresh pair in whichever storage is already active - used after a token refresh. */
-export function updateTokens(tokens: { access_token: string; refresh_token: string }): void {
-  const target = activeStorage();
-  target.setItem(ACCESS_TOKEN_KEY, tokens.access_token);
-  target.setItem(REFRESH_TOKEN_KEY, tokens.refresh_token);
-  notify();
+let bootstrapped: Promise<void> | null = null;
+
+/** Ask the API once whether this browser is signed in (and as whom). */
+export function bootstrapSession(probe: () => Promise<{ id: string }>): Promise<void> {
+  bootstrapped ??= (async () => {
+    safe(() => LEGACY_KEYS.forEach((k) => window.localStorage.removeItem(k)), undefined);
+    try {
+      const me = await probe();
+      userId = me.id;
+      state = "in";
+      safe(() => window.localStorage.setItem(HINT_KEY, "1"), undefined);
+    } catch {
+      state = "out";
+      userId = null;
+      safe(() => window.localStorage.removeItem(HINT_KEY), undefined);
+    }
+    emit();
+  })();
+  return bootstrapped;
 }

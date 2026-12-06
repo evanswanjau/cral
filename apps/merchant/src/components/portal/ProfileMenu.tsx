@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
 import { logout } from "../../lib/auth-api.js";
+import { customerSiteUrl } from "../../lib/customer-site.js";
 import { setSession } from "../../lib/auth.js";
 import { RatingBadge } from "./RatingBadge.js";
 
@@ -173,6 +174,14 @@ export function ProfileMenu({
                   </svg>
                   <span style={{ flex: 1 }}>My profile</span>
                 </button>
+                {/* One login, two portals: back to the customer site, still
+                    signed in (the session cookie covers both). */}
+                <a role="menuitem" href={customerSiteUrl()} style={{ ...M.item, textDecoration: "none" }} onClick={() => setOpen(false)}>
+                  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style={{ flex: "none" }}>
+                    <path d="M2.5 5.5h9l-2.5-2.5M13.5 10.5h-9l2.5 2.5" fill="none" stroke="#5A6373" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                  <span style={{ flex: 1 }}>Switch to buying</span>
+                </a>
               </div>
               <div style={M.logoutWrap}>
                 <button type="button" role="menuitem" onClick={() => setConfirming(true)} style={M.logoutBtn}>

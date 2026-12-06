@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { getMe, logout } from "../../lib/auth-api.js";
+import { merchantLandingUrl } from "../../lib/merchant-app.js";
 import { setSession } from "../../lib/auth.js";
 import { listMyNotifications } from "../../lib/notifications-api.js";
 import { listMyBookings } from "../../lib/bookings-api.js";
@@ -231,6 +232,25 @@ export function AccountMenu(): JSX.Element {
           {links.map((row) => (
             <LinkRow key={row.label} {...row} />
           ))}
+
+          {/* One login, two portals: the same account sells. The cookie
+              signs them in there; a new seller lands in onboarding. */}
+          <a
+            href={merchantLandingUrl()}
+            onClick={close}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              height: 38,
+              padding: "0 12px",
+              borderRadius: 7,
+              textDecoration: "none",
+              font: "600 13.5px/1 'Instrument Sans',sans-serif",
+              color: "#0F23A8",
+            }}
+          >
+            {me.active_merchant_id ? "Go to your merchant account" : "Start selling on CRAL"}
+          </a>
 
           <div style={{ borderTop: "1px solid #F1F3F6", marginTop: 6, paddingTop: 6 }}>
             <button

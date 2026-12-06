@@ -1,3 +1,4 @@
+import { webSession } from "./middleware/web-session.js";
 import express, { type Express } from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -94,10 +95,11 @@ export function createApp(): Express {
   app.use(
     cors({
       origin: corsOrigins(),
-      // Bearer tokens travel in the Authorization header, not cookies —
-      // no need for credentialed CORS.
-      credentials: false,
-      allowedHeaders: ["Content-Type", "Authorization", "Idempotency-Key"],
+      // The customer and merchant apps sign in with an HttpOnly cookie
+      // (middleware/web-session.ts), so CORS carries credentials - only
+      // ever for the listed origins, never a wildcard. Bearer still works.
+      credentials: true,
+      allowedHeaders: ["Content-Type", "Authorization", "Idempotency-Key", "X-CRAL-Client"],
     }),
   );
   app.use(
@@ -121,6 +123,9 @@ export function createApp(): Express {
     }),
   );
   app.use(express.json({ limit: "5mb" }));
+  // One sign-in for both web apps: session cookies, plus the Origin check
+  // on cookie-authenticated writes.
+  app.use(webSession(corsOrigins));
 
   app.use(healthRouter);
   app.use(sitemapRouter);

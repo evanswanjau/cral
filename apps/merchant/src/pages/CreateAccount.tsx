@@ -62,7 +62,9 @@ export function CreateAccount(): JSX.Element {
       await fn();
     } catch (err) {
       if (err instanceof ApiClientError && err.code === "account_exists") {
-        setError("An account with that email already exists. Try signing in instead.");
+        // One login for buying and selling: a customer already has the
+        // account they need, so this is a sign-in, not a dead end.
+        setError("You already have a CRAL account with this email. Sign in with it: the same account works for buying and selling.");
       } else {
         setError(err instanceof ApiClientError ? err.message : fallback);
       }
@@ -93,7 +95,7 @@ export function CreateAccount(): JSX.Element {
         navigate("/sign-in", { replace: true });
         return;
       }
-      setSession(result, true);
+      setSession(result);
       navigate("/onboarding", { replace: true });
     }, "That code didn't work. Try again.");
 
