@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import manifest from "../../../public/manifest.webmanifest?raw";
-import { activeTab, merchantTabs, moreBadge, offerings, LOADING_TABS, type TabCounts, type TabInput } from "../../components/portal/tab-bar.js";
+import { activeTab, merchantTabs, moreBadge, moreItems, offerings, LOADING_TABS, type TabCounts, type TabInput } from "../../components/portal/tab-bar.js";
 
 /**
  * Phase 7 R6, redesign Review focus 4: a merchant who offers several
@@ -90,8 +90,10 @@ describe("merchantTabs: a stable order (Review focus 4)", () => {
     expect(ids({ ...FLEET, vehicleTypes: ["truck"] })).toEqual(ids({ ...FLEET, allTypesKnown: false }));
   });
 
-  it("shows only Today and More until the offering is known", () => {
+  it("shows only Today and More until the offering is known, with every section under More", () => {
     expect(LOADING_TABS.map((t) => t.id)).toEqual(["today", "more"]);
+    const more = moreItems(FLEET, ZERO, LOADING_TABS).map((m) => m.to);
+    for (const to of ["/bookings", "/vehicles", "/payouts", "/settings"]) expect(more).toContain(to);
   });
 });
 

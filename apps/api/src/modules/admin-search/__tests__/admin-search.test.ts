@@ -151,9 +151,10 @@ beforeAll(async () => {
     merchant_id: merchantId,
     full_name: "Otieno Driver",
     phone: uniquePhone(),
-    national_id: "12345678",
+    // Both carry unique indexes: per-run values, so a killed run can't block the next.
+    national_id: ulid().slice(-8),
     kra_pin: "A000000000Z",
-    licence_number: "DL123456",
+    licence_number: `DL${ulid().slice(-8)}`,
     licence_expiry: "2030-01-01",
     county: "Nairobi",
   });

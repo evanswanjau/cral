@@ -3,7 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { BottomTabs, Icon, Rail, Sheet, type BottomTabItem, type LinkLike } from "@cral/ui/v2";
 import { customerSiteUrl } from "../../lib/customer-site.js";
 import { whatsappLink } from "../../lib/support.js";
-import { activeTab, LOADING_TABS, merchantTabs, moreBadge, type TabCounts, type TabInput } from "./tab-bar.js";
+import { activeTab, LOADING_TABS, merchantTabs, moreBadge, moreItems, type TabCounts, type TabInput } from "./tab-bar.js";
 
 /**
  * The merchant app's navigation (Phase 7 R6, spec 5.2): a slim rail on a
@@ -22,8 +22,11 @@ const RouterLink: LinkLike = ({ href, children, ...rest }) => (
 export function AppNav({ input, counts, ready }: { input: TabInput; counts: TabCounts; ready: boolean }): JSX.Element {
   const { pathname } = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
-  const { tabs: offeringTabs, more } = merchantTabs(input, counts);
-  const tabs = ready ? offeringTabs : LOADING_TABS;
+  // Until the offering is known, More holds every section, so nothing is
+  // out of reach while the tabs wait.
+  const offered = merchantTabs(input, counts);
+  const tabs = ready ? offered.tabs : LOADING_TABS;
+  const more = ready ? offered.more : moreItems(input, counts, LOADING_TABS);
   const active = activeTab(pathname, tabs);
 
   // A link in More navigates; the sheet goes with it.

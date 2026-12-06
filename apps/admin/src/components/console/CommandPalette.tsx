@@ -23,6 +23,8 @@ const TONE: Record<string, StatusTone> = {
   draft: "pending",
   submitted: "review",
   in_review: "review",
+  changes_requested: "pending",
+  suspended: "rejected",
   confirmed: "verified",
   active: "verified",
   completed: "verified",
@@ -88,6 +90,10 @@ export function CommandPalette({ open, onClose, onLookup }: { open: boolean; onC
     return () => window.clearTimeout(t);
   }, [q]);
 
+  useEffect(() => {
+    if (open && phase === "done") document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: "nearest" });
+  }, [open, phase, active, listId]);
+
   if (!open) return null;
 
   const pick = (h: SearchHit) => {
@@ -124,6 +130,10 @@ export function CommandPalette({ open, onClose, onLookup }: { open: boolean; onC
   else if (hits.length === 0) body = <p className="ops-palette__note" role="status">Nothing you can open matches "{q.trim()}".</p>;
   else
     body = (
+      <>
+      <span className="cr-visually-hidden" role="status">
+        {hits.length} {hits.length === 1 ? "result" : "results"}
+      </span>
       <ul id={listId} role="listbox" className="ops-palette__list" aria-label="Results">
         {hits.map((h, i) => (
           <li
@@ -144,6 +154,7 @@ export function CommandPalette({ open, onClose, onLookup }: { open: boolean; onC
           </li>
         ))}
       </ul>
+      </>
     );
 
   return createPortal(
@@ -156,7 +167,7 @@ export function CommandPalette({ open, onClose, onLookup }: { open: boolean; onC
             data-autofocus
             role="combobox"
             aria-expanded={phase === "done" && hits.length > 0}
-            aria-controls={listId}
+            aria-controls={phase === "done" && hits.length > 0 ? listId : undefined}
             aria-activedescendant={phase === "done" && hits[active] ? `${listId}-${active}` : undefined}
             aria-autocomplete="list"
             aria-label="Search by ref, phone or name"
@@ -176,10 +187,14 @@ export function CommandPalette({ open, onClose, onLookup }: { open: boolean; onC
 }
 
 /** A lookup over the list underneath: what search knows, and the way to the full record. */
-export function LookupPanel({ hit, onClose }: { hit: SearchHit | null; onClose: () => void }): JSX.Element {
+export function LookupPanel({ hit: current, onClose }: { hit: SearchHit | null; onClose: () => void }): JSX.Element {
+  // Keep the last hit while the panel slides out, so it doesn't go blank.
+  const last = useRef<SearchHit | null>(null);
+  if (current) last.current = current;
+  const hit = last.current;
   return (
     <SidePanel
-      open={hit !== null}
+      open={current !== null}
       onClose={onClose}
       title={hit ? (hit.ref ?? hit.title) : ""}
       footer={

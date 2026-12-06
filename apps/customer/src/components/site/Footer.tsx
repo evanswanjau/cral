@@ -199,6 +199,15 @@ export function Footer(): JSX.Element {
           >
             © 2026 Cruz Ride Auto Limited, Nairobi
           </span>
+          {/* The one public line saying who a hire agreement is between (kept in R6). */}
+          <span
+            style={{
+              font: "400 12.5px/1.5 'Instrument Sans',sans-serif",
+              color: "#8C97A8",
+            }}
+          >
+            CRAL is a marketplace. Hire agreements are between renter and owner.
+          </span>
         </div>
       </div>
     </div>

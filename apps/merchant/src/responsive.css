@@ -37,6 +37,9 @@
     bottom: 0;
     z-index: 30;
   }
+  /* The settings save bar and the toast sit above the tabs, not under them. */
+  .m-above-tabs { bottom: calc(68px + env(safe-area-inset-bottom)) !important; }
+  .m-toast { bottom: calc(84px + env(safe-area-inset-bottom)) !important; }
   /* Room under the page for the tabs (68px) and the phone's home bar. */
   .m-page-pad { padding-bottom: calc(84px + env(safe-area-inset-bottom)) !important; }
 }

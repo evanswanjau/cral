@@ -116,7 +116,8 @@ components:
           nullable: true
           description: >
             booking, vehicle, sale: the record's own status word;
-            merchant: `approved` or `pending`; person: null.
+            merchant: `approved`, `changes_requested`, `in_review` or
+            `suspended`; person: null.
 
     ErrorEnvelope:
       type: object

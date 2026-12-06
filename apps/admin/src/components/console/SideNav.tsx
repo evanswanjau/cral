@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Icon } from "@cral/ui/v2";
@@ -37,18 +37,16 @@ export function SideNav({ me }: { me: OpsMe }): JSX.Element {
   const { pathname } = useLocation();
   const [openOverride, setOpenOverride] = useState<Record<string, boolean>>({});
   const { groups, pinned } = opsMenu(me);
+  // A page reached another way (search, a link) opens its group again.
+  useEffect(() => setOpenOverride({}), [pathname]);
   const rentersWaiting = useRentersWaiting(groups.some((g) => g.links.some((l) => l.to === "/renters")));
 
-  const link = (l: OpsLink, kid: boolean) => (
+  const link = (l: OpsLink) => (
     <NavLink
       key={l.to}
       to={l.to}
       end={l.end ?? false}
-      style={({ isActive: on }) =>
-        kid
-          ? { ...C.navKidItem, minHeight: 44, background: on ? "#F1F3F6" : "transparent", color: on ? "#0F23A8" : "#333B4A", fontWeight: on ? 600 : 500 }
-          : { ...C.navItem, minHeight: 44, background: on ? "#F1F3F6" : "transparent", color: on ? "#0F23A8" : "#333B4A" }
-      }
+      style={({ isActive: on }) => ({ ...C.navKidItem, minHeight: 44, background: on ? "#F1F3F6" : "transparent", color: on ? "#0F23A8" : "#333B4A", fontWeight: on ? 600 : 500 })}
     >
       <span style={C.navLabel}>{me.role === "admin_super" && l.superLabel ? l.superLabel : l.label}</span>
       {l.to === "/renters" && rentersWaiting !== null && rentersWaiting > 0 && (
@@ -70,7 +68,7 @@ export function SideNav({ me }: { me: OpsMe }): JSX.Element {
             <button
               type="button"
               aria-expanded={isOpen}
-              aria-controls={kidsId}
+              aria-controls={isOpen ? kidsId : undefined}
               onClick={() => setOpenOverride((cur) => ({ ...cur, [g.id]: !isOpen }))}
               style={{
                 ...C.navItem,
@@ -89,7 +87,7 @@ export function SideNav({ me }: { me: OpsMe }): JSX.Element {
             </button>
             {isOpen && (
               <div id={kidsId} style={C.navKids}>
-                {g.links.map((l) => link(l, true))}
+                {g.links.map(link)}
               </div>
             )}
           </div>

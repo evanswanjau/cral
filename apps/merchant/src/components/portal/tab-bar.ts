@@ -100,18 +100,24 @@ export function merchantTabs(input: TabInput, counts: TabCounts): { tabs: Tab[];
     : { id: "payouts", label: "Payouts", to: "/payouts", icon: "wallet" };
   const tabs: Tab[] = [{ id: "today", label: "Today", to: "/", icon: "home" }, ...top, money, { id: "more", label: "More", icon: "more" }];
 
+  return { tabs, more: moreItems(input, counts, tabs) };
+}
+
+/**
+ * Everything not on a tab, for the More sheet. Badges here are waiting
+ * counts only: the vehicle total and the all-bookings total navSections
+ * carries are not things to act on. A seller's Fees tab replaces Payouts;
+ * Payouts stays reachable here.
+ */
+export function moreItems(input: TabInput, counts: TabCounts, tabs: Tab[]): NavItem[] {
   const covered = new Set(tabs.map((t) => t.to).filter(Boolean));
-  // A seller's Fees tab replaces Payouts; Payouts stays reachable under
-  // More. Badges here are waiting counts only: the vehicle total and the
-  // all-bookings total navSections carries are not things to act on.
-  const more = navSections(input, counts)
+  return navSections(input, counts)
     .filter((i) => i.key !== "dashboard" && !covered.has(i.to))
     .map((i): NavItem => {
       if (i.key === "vehicles") return { key: i.key, to: i.to, label: i.label };
       if (i.key === "bookings") return { key: i.key, to: i.to, label: i.label, ...(counts.bookingRequestCount ? { count: counts.bookingRequestCount } : {}) };
       return i;
     });
-  return { tabs, more };
 }
 
 /** The tab whose path the page sits under (longest match; `/` only exactly), else More. */

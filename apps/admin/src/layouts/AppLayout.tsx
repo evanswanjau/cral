@@ -34,6 +34,7 @@ export function AppLayout(): ReactNode {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        setLookup(null);
         setPaletteOpen(true);
       }
     };
@@ -77,7 +78,7 @@ export function AppLayout(): ReactNode {
 
   return (
     <div style={C.page}>
-      <Masthead name={me.full_name} email={me.email} role={me.role} onSearch={searchable ? () => setPaletteOpen(true) : undefined} />
+      <Masthead name={me.full_name} email={me.email} role={me.role} onSearch={searchable ? () => { setLookup(null); setPaletteOpen(true); } : undefined} />
       <div style={C.body}>
         <div style={C.bodyInner}>
           <SideNav me={me} />

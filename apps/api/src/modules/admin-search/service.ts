@@ -128,13 +128,23 @@ type MerchantRow = {
   owner_name: string | null;
   phone: string | null;
   approved_at: Date | null;
+  review_changes_requested_at: Date | null;
+  user_status: string;
 };
+
+/** The Merchants lens's own words (`admin-merchants` `reviewStateOf`), and a suspended account says so. */
+function merchantStatus(r: MerchantRow): string {
+  if (r.user_status === "suspended") return "suspended";
+  if (r.approved_at !== null) return "approved";
+  if (r.review_changes_requested_at !== null) return "changes_requested";
+  return "in_review";
+}
 
 async function merchantsWhere(where: (qb: Knex.QueryBuilder) => void): Promise<SearchHit[]> {
   const qb = db("merchants as m")
     .join("users as u", "u.id", "m.user_id")
     .whereNot("u.status", "deleted")
-    .select("m.id", "m.company_name", "m.first_name", "m.surname", "u.full_name as owner_name", "u.phone", "m.approved_at")
+    .select("m.id", "m.company_name", "m.first_name", "m.surname", "u.full_name as owner_name", "u.phone", "m.approved_at", "m.review_changes_requested_at", "u.status as user_status")
     .orderBy("m.created_at", "desc")
     .limit(PER_KIND);
   where(qb);
@@ -147,7 +157,7 @@ async function merchantsWhere(where: (qb: Knex.QueryBuilder) => void): Promise<S
       ref: null,
       title: r.company_name || person || r.owner_name || "Merchant",
       detail: r.phone,
-      status: r.approved_at ? "approved" : "pending",
+      status: merchantStatus(r),
     };
   });
 }
@@ -206,10 +216,9 @@ export async function adminSearch(admin: Searcher, rawQ: string): Promise<Search
       );
   }
 
-  const out: SearchHit[] = [];
-  for (const kind of KIND_ORDER) {
-    const p = found[kind];
-    if (p) out.push(...(await p));
-  }
-  return out;
+  // Await together: two started queries awaited one by one would leave the
+  // second's rejection unhandled if both fail.
+  const kinds = KIND_ORDER.filter((k) => found[k]);
+  const results = await Promise.all(kinds.map((k) => found[k]!));
+  return results.flat();
 }

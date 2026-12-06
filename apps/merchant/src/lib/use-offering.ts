@@ -35,11 +35,16 @@ export type Offering = OfferingInput & {
  * request. See `components/portal/nav-sections.ts`.
  */
 export function useOffering(): Offering {
-  const { data: draft } = useQuery({ queryKey: ["onboarding"], queryFn: loadDraftFromServer });
-  const { data: vehicles } = useVehicleList("all");
-  const { data: drivers } = useDriverList();
-  const { data: outlets } = useOutletList();
-  const { data: sales } = useSaleListingList();
+  const draftQ = useQuery({ queryKey: ["onboarding"], queryFn: loadDraftFromServer });
+  const vehiclesQ = useVehicleList("all");
+  const driversQ = useDriverList();
+  const outletsQ = useOutletList();
+  const salesQ = useSaleListingList();
+  const { data: draft } = draftQ;
+  const { data: vehicles } = vehiclesQ;
+  const { data: drivers } = driversQ;
+  const { data: outlets } = outletsQ;
+  const { data: sales } = salesQ;
   const launch = useLaunch();
   const hasPartsShop = (outlets?.data ?? []).some((o) => o.kind === "parts");
   const picked = pickedOffers();
@@ -83,6 +88,8 @@ export function useOffering(): Offering {
       (outlets?.data ?? []).some((o) => o.kind !== "parts") ||
       (picked.includes("garage") && launch.garage) ||
       (premises.showPremises && !showProducts),
-    ready: Boolean(draft && vehicles && drivers && outlets && sales),
+    // Landed means answered or failed: a failed list must not hold the
+    // tabs at Today and More for good.
+    ready: [draftQ, vehiclesQ, driversQ, outletsQ, salesQ].every((q) => q.status !== "pending"),
   };
 }
