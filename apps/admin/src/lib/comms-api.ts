@@ -24,7 +24,8 @@ export interface TemplateRow {
 
 export interface CommsRun {
   id: string;
-  audience_key: AudienceKey;
+  /** A merchant audience, or a "Notify me" list (`launch_<service>`, Phase 7 R3). */
+  audience_key: AudienceKey | "launch_garage" | "launch_parts" | "launch_towing";
   audience_label: string;
   channel: CommsChannel;
   subject: string | null;

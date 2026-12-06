@@ -2,7 +2,8 @@ import { useState, type CSSProperties } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiClientError } from "../../lib/api.js";
 import { getAdminClaims } from "../../lib/auth.js";
-import { fetchLaunch, saveLaunch, type LaunchServices } from "../../lib/launch-api.js";
+import { fetchLaunch, fetchLaunchInterest, saveLaunch, type LaunchServices } from "../../lib/launch-api.js";
+import { LaunchSendForm } from "./LaunchSendForm.js";
 
 /**
  * Settings -> Services: the launch switch (Phase 7 R2,
@@ -11,7 +12,11 @@ import { fetchLaunch, saveLaunch, type LaunchServices } from "../../lib/launch-a
  * browsing and requests; existing jobs, orders and Ops queues carry on.
  *
  * Every Ops role sees the state; only the owner (`admin_super`) can flip
- * it, and the API audits each change. Not from a canvas; built from
+ * it, and the API audits each change.
+ *
+ * "Notify me" (R3): each row shows how many people are waiting to hear
+ * (staff only, never public). Once a service is live the owner sends them
+ * the one launch message from here; it lands in Comms' log. Not from a canvas; built from
  * tokens.ts in the other Settings tabs' card style.
  */
 
@@ -25,6 +30,8 @@ export function ServicesTab(): JSX.Element {
   const qc = useQueryClient();
   const isOwner = getAdminClaims()?.role === "admin_super";
   const q = useQuery({ queryKey: ["admin", "launch"], queryFn: fetchLaunch });
+  const interest = useQuery({ queryKey: ["admin", "launch-interest"], queryFn: fetchLaunchInterest });
+  const [sending, setSending] = useState<keyof LaunchServices | null>(null);
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
 
   const save = useMutation({
@@ -62,11 +69,18 @@ export function ServicesTab(): JSX.Element {
       <div style={{ display: "grid", gap: 10, marginTop: 16 }}>
         {ROWS.map((r) => {
           const live = services[r.key];
+          const waiting = interest.data?.data.find((d) => d.service === r.key)?.waiting;
           return (
-            <div key={r.key} style={S.row}>
+            <div key={r.key} style={{ display: "grid", gap: 10 }}>
+            <div style={S.row}>
               <div style={{ minWidth: 0 }}>
                 <div style={S.label}>{r.label}</div>
                 <div style={S.note}>{r.note}</div>
+                {waiting !== undefined && (
+                  <div style={S.note}>
+                    {waiting === 1 ? "1 person waiting to hear" : `${waiting} people waiting to hear`}
+                  </div>
+                )}
               </div>
               <span style={{ ...S.state, color: live ? "#076945" : "#5A6373" }}>
                 <span aria-hidden="true">{live ? "●" : "○"}</span> {live ? "Live" : "Coming soon"}
@@ -82,6 +96,25 @@ export function ServicesTab(): JSX.Element {
                   {live ? "Close" : "Go live"}
                 </button>
               )}
+              {isOwner && live && (waiting ?? 0) > 0 && sending !== r.key && (
+                <button type="button" onClick={() => setSending(r.key)} style={S.button}>
+                  Send launch message
+                </button>
+              )}
+            </div>
+            {sending === r.key && (
+              <LaunchSendForm
+                service={r.key}
+                label={r.label}
+                waiting={waiting ?? 0}
+                onClose={() => setSending(null)}
+                onSent={(text) => {
+                  setSending(null);
+                  setMsg({ text, ok: true });
+                  void interest.refetch();
+                }}
+              />
+            )}
             </div>
           );
         })}

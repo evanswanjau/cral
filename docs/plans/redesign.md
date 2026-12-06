@@ -130,6 +130,10 @@ brand.
   - A duplicate contact is accepted quietly.
   - The rate limit holds.
   - The count is never public.
+- **Built (2026-12-06):** step plan
+  `docs/superpowers/plans/2026-12-06-r3-notify-me.md`; decisions in
+  `docs/decisions/services.md` "Notify me". Retention (deleting contacts
+  after the launch message or an opt-out) is not built yet: owner call.
 
 ### R4 - Share previews and head tags
 - **Listing URLs** (`/cars/:id`, `/trucks/:id`, `/machinery/:id`,
@@ -255,7 +259,8 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 |----|--------|
 | R1 | built (2026-12-06) |
 | R2 | built (2026-12-06) |
-| R3-R6 | not started |
+| R3 | built (2026-12-06) |
+| R4-R6 | not started |
 | C1-C7 | not started (after R5 approval) |
 | M1+ | not started |
 | O1+ | not started |

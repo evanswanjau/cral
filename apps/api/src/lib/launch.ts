@@ -81,6 +81,14 @@ export async function getLaunchServices(): Promise<LaunchServices> {
   return { ...value };
 }
 
+/**
+ * Straight from the database, no cache: for a decision that must match
+ * what Ops just saved (the R3 launch-day send), not a public page read.
+ */
+export async function readLaunchServicesUncached(): Promise<LaunchServices> {
+  return readRow();
+}
+
 export async function isLaunched(service: LaunchService): Promise<boolean> {
   return (await getLaunchServices())[service];
 }
