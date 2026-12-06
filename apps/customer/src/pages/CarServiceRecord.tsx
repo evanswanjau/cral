@@ -12,6 +12,7 @@ import {
 } from "../lib/garage-api.js";
 import { P } from "../components/garage/OrderParts.js";
 import { bodyText } from "../components/subsite/Section.js";
+import { useLaunch } from "../lib/launch.js";
 
 /**
  * `/my-cars/:id`: one car's service record (Phase 4 GS4). Every garage job
@@ -76,6 +77,7 @@ function Entry({ e }: { e: ServiceRecordEntry }): JSX.Element {
 }
 
 export function CarServiceRecord(): JSX.Element {
+  const garageOpen = useLaunch().services.garage;
   const { id } = useParams<{ id: string }>();
   const { data, isLoading, error, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
     queryKey: ["service-record", id],
@@ -127,9 +129,11 @@ export function CarServiceRecord(): JSX.Element {
             <p style={bodyText}>
               No finished jobs yet. When a garage job on this car is confirmed, it stays here.
             </p>
-            <p style={{ ...bodyText, marginTop: 8 }}>
-              <Link to="/garage" style={S.link}>Ask garages for a price</Link>
-            </p>
+            {garageOpen && (
+              <p style={{ ...bodyText, marginTop: 8 }}>
+                <Link to="/garage" style={S.link}>Ask garages for a price</Link>
+              </p>
+            )}
           </div>
         )}
         {entries.map((e) => (

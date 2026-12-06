@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { usePageTitle } from "../lib/use-page-title.js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -38,6 +38,7 @@ import {
   rememberPickedOffers,
   type Offer,
 } from "../lib/onboarding-offer.js";
+import { useLaunchState } from "../lib/launch.js";
 
 /** Step 3's label follows what the merchant offers (lib/onboarding-offer.ts). */
 function stepsFor(fleetLabel: string) {
@@ -75,6 +76,12 @@ export function Onboarding(): JSX.Element {
   // server-side (only Driving alone becomes `drivers_only`, and Garage
   // services alone `garage_only`).
   const [offers, setOffers] = useState<Offer[]>([]);
+  // Garage and parts aren't offered while the launch switch has them off (R2).
+  const { services: launch, ready: launchReady } = useLaunchState();
+  const closed = useMemo(
+    () => new Set<Offer>([...(launch.garage ? [] : ["garage" as const]), ...(launch.parts ? [] : ["parts" as const])]),
+    [launch.garage, launch.parts],
+  );
   const fleet = draft ? fleetKind(draft, offers) : "vehicles";
   const STEPS = stepsFor(FLEET_WORDS[fleet].step);
   usePageTitle(
@@ -85,12 +92,14 @@ export function Onboarding(): JSX.Element {
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
 
   useEffect(() => {
-    if (initialDraft && !draft) {
+    // Wait for the switch too, or a valid `?offer=garage` would be dropped
+    // as closed before `GET /launch` answers.
+    if (initialDraft && !draft && launchReady) {
       resuming.current = initialDraft.step > 1 || initialDraft.vehicles.length > 0;
-      setOffers(initialOffers(initialDraft));
+      setOffers(initialOffers(initialDraft, closed));
       setDraft(initialDraft);
     }
-  }, [initialDraft, draft]);
+  }, [initialDraft, draft, closed, launchReady]);
 
   // Fetch the account email once…
   useEffect(() => {
@@ -357,6 +366,7 @@ export function Onboarding(): JSX.Element {
           <WhatYouOffer
             offers={offers}
             locked={lockedOffers(draft)}
+            closed={closed}
             resuming={resuming.current}
             onChange={pickOffers}
             onContinue={continueFromOffer}

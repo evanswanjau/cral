@@ -3,6 +3,10 @@ info:
   title: Cruz Ride Auto - Customer Garage API
   version: "1.0.0"
   description: >
+    **Launch switch (R2):** while garage (and parts for `POST /me/parts-requests`) is switched off, its public
+    browse and create routes answer 404 `route_not_found` (openapi/launch.yaml
+    lists them). Existing requests and orders are unaffected.
+
     "My cars" and garage quote requests for a signed-in customer (Phase 4
     PR GS2, docs/decisions/garage.md).
 

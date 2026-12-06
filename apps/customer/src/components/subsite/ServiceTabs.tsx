@@ -1,10 +1,11 @@
 import { Link, useLocation } from "react-router-dom";
-import { LIVE_SERVICES, activeServiceKey } from "../../lib/services.js";
+import { activeServiceKey } from "../../lib/services.js";
+import { useServices } from "../../lib/launch.js";
 import { HireMenu } from "../site/HireMenu.js";
 
 /**
  * The masthead's second row: one tab per live service, from the registry
- * (lib/services.ts). Coming services are never tabs (proposal 4.5).
+ * (lib/services.ts) as the launch switch leaves it (R2). Coming services are never tabs (proposal 4.5).
  *
  * Not from a canvas; built from tokens.ts and
  * docs/plans/ui-services-proposal.md section 4.4.
@@ -19,7 +20,8 @@ import { HireMenu } from "../site/HireMenu.js";
  */
 export function ServiceTabs({ transparent = false }: { transparent?: boolean }): JSX.Element {
   const { pathname, search } = useLocation();
-  const active = activeServiceKey(pathname, search);
+  const { live } = useServices();
+  const active = activeServiceKey(pathname, search, live);
 
   return (
     <nav
@@ -27,7 +29,7 @@ export function ServiceTabs({ transparent = false }: { transparent?: boolean }):
       className="cral-rail"
       style={{ display: "flex", gap: 2, overflowX: "auto", minWidth: 0 }}
     >
-      {LIVE_SERVICES.map((s) => {
+      {live.map((s) => {
         const on = s.key === active;
         const Icon = s.icon;
         const fg = transparent

@@ -36,6 +36,10 @@ the Vercel project. Why it works this way:
   PR, which the `release` agent opens when the owner says "ship phase N".
 - New env keys go into `/srv/cral/.env` (and `/srv/cral-dev/.env`) before
   the release that needs them.
+- `LAUNCH_SERVICES_DEFAULT` (Phase 7 R2): `on` in `/srv/cral-dev/.env`
+  (dev runs `NODE_ENV=production`, so it would otherwise start with
+  garage, parts and towing closed); unset in `/srv/cral/.env`, so
+  production starts closed until the owner flips each in Ops.
 
 ## How a PR ships
 

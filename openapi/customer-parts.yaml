@@ -3,6 +3,10 @@ info:
   title: Cruz Ride Auto - Customer parts store
   version: "1.0.0"
   description: >
+    **Launch switch (R2):** while parts is switched off, its public
+    browse and create routes answer 404 `route_not_found` (openapi/launch.yaml
+    lists them). Existing requests and orders are unaffected.
+
     The customer side of the parts store (Phase 5, `docs/decisions/parts.md`).
     PT5 adds reporting a product; PT6 adds browsing and search; PT7 adds
     checkout.

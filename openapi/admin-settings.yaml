@@ -1,0 +1,73 @@
+openapi: 3.0.3
+info:
+  title: Cruz Ride Auto - Admin Settings API
+  version: "1.0.0"
+  description: >
+    Ops Settings that are not owned by one vertical. First entry: the
+    launch switch (Phase 7 R2, openapi/launch.yaml for what it closes).
+
+    Any active Ops role can read it. Only the owner (`admin_super`) can
+    change it; the change and an `audit_log` row
+    (`settings.launch_services_updated`, entity `platform_setting`) are
+    written in one transaction, and the API's cache is cleared. No
+    `Idempotency-Key`: it moves no money, and repeating the same PUT
+    changes nothing.
+  license:
+    name: Proprietary - Cruz Ride Auto Limited
+servers:
+  - url: https://api.cral.co.ke/v1
+    description: Production
+  - url: https://api.staging.cral.co.ke/v1
+    description: Staging
+
+tags:
+  - name: settings
+    description: Ops Settings
+
+paths:
+  /admin/settings/launch:
+    get:
+      tags: [settings]
+      summary: The launch switch (Settings -> Services)
+      operationId: adminGetLaunch
+      responses:
+        "200":
+          description: The switch.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LaunchSettings" }
+        "401": { description: No or expired admin token }
+    put:
+      tags: [settings]
+      summary: Replace the launch switch (owner only)
+      operationId: adminPutLaunch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LaunchSettings" }
+      responses:
+        "200":
+          description: The saved switch.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LaunchSettings" }
+        "401": { description: No or expired admin token }
+        "403": { description: Not the owner (`admin_super`) }
+        "422": { description: "`services` is not exactly three booleans" }
+
+components:
+  schemas:
+    LaunchSettings:
+      type: object
+      additionalProperties: false
+      required: [services]
+      properties:
+        services:
+          type: object
+          additionalProperties: false
+          required: [garage, parts, towing]
+          properties:
+            garage: { type: boolean }
+            parts: { type: boolean }
+            towing: { type: boolean }

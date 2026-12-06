@@ -19,6 +19,8 @@ import {
   type CheckoutProblem,
   type Fulfilment,
 } from "../../lib/parts-store-api.js";
+import { useLaunch } from "../../lib/launch.js";
+import { ComingSoon } from "../ComingSoon.js";
 
 /**
  * `/checkout` (Phase 5 PT7, signed in): the cart, priced by the server.
@@ -64,6 +66,9 @@ export function Checkout(): JSX.Element {
   const [county, setCounty] = useState("");
   const [phone, setPhone] = useState("");
   const [stage, setStage] = useState<Stage>({ kind: "form" });
+  // Parts switched off (R2): no new checkout. A checkout already paying or
+  // done keeps its screen, so the route itself isn't gated.
+  const launch = useLaunch();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -130,6 +135,8 @@ export function Checkout(): JSX.Element {
       setBusy(false);
     }
   }
+
+  if (stage.kind === "form" && launch.ready && !launch.services.parts) return <ComingSoon service="parts" />;
 
   if (stage.kind === "done" && c) {
     return (

@@ -1,0 +1,71 @@
+openapi: 3.0.3
+info:
+  title: Cruz Ride Auto - Launch API
+  version: "1.0.0"
+  description: >
+    The launch switch (Phase 7 R2, docs/decisions/services.md). Garage,
+    parts and towing each have an on/off flag, kept in `platform_settings`
+    as `launch.services`. Ops flips it (openapi/admin-settings.yaml).
+
+    **Off closes only the public browse and create routes** for that
+    service. Each answers the same 404 an unknown route gets
+    (`not_found` / `route_not_found`):
+
+    - garage: `POST /me/garage-requests`
+    - parts: `GET /parts/products`, `GET /parts/products/{productId}`,
+      `GET /parts/products/{productId}/reviews`, `POST /me/parts-requests`,
+      `POST /me/checkouts/preview`, `POST /me/checkouts`
+    - towing: `POST /services/towing`
+
+    Everything else stays open while a service is off: existing requests,
+    orders and checkouts (read, pay, accept, confirm, cancel, problem,
+    review), product photos, `POST /parts/products/{productId}/reports` (a buyer
+    may report a part they already bought), `/catalog/*`, `/me/cars`, every `/merchant/*`
+    and `/admin/*` route, and both payment callbacks.
+
+    A missing setting falls back to the server's default:
+    `LAUNCH_SERVICES_DEFAULT=on|off`, else off in production and on
+    everywhere else. Each API process caches the value for about 30
+    seconds; a change made in Ops clears that process's cache at once, and
+    reaches every visitor within about a minute.
+  license:
+    name: Proprietary - Cruz Ride Auto Limited
+servers:
+  - url: https://api.cral.co.ke/v1
+    description: Production
+  - url: https://api.staging.cral.co.ke/v1
+    description: Staging
+
+tags:
+  - name: launch
+    description: Which coming services are open
+
+paths:
+  /launch:
+    get:
+      tags: [launch]
+      summary: Which of garage, parts and towing are open
+      operationId: getLaunch
+      description: Public, no auth. `Cache-Control: no-store`.
+      security: []
+      responses:
+        "200":
+          description: The switch.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [services]
+                properties:
+                  services: { $ref: "#/components/schemas/LaunchServices" }
+
+components:
+  schemas:
+    LaunchServices:
+      type: object
+      additionalProperties: false
+      required: [garage, parts, towing]
+      properties:
+        garage: { type: boolean, description: "Garage services open to the public" }
+        parts: { type: boolean, description: "The parts store and parts requests open to the public" }
+        towing: { type: boolean, description: "New towing requests open" }

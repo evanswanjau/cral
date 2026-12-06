@@ -7,6 +7,7 @@ import { carName, createCar, deleteCar, listCars, updateCar, type Car } from "..
 import { CarFields, EMPTY_CAR, OTHER, carDraftProblem, toCarInput, type CarDraft } from "../components/garage/CarFields.js";
 import { VEHICLE_MAKES_KEY, listVehicleMakes, type VehicleMake } from "../lib/parts-catalog-api.js";
 import { bodyText } from "../components/subsite/Section.js";
+import { useLaunch } from "../lib/launch.js";
 
 /**
  * `/my-cars`: the customer's own cars (Phase 4 GS2). Every garage request
@@ -31,6 +32,7 @@ function toDraft(c: Car, makes: VehicleMake[]): CarDraft {
 }
 
 export function MyCars(): JSX.Element {
+  const garageOpen = useLaunch().services.garage;
   usePageTitle("My cars");
   const queryClient = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["my-cars"], queryFn: listCars });
@@ -129,9 +131,11 @@ export function MyCars(): JSX.Element {
         {error && editing === null && <p role="alert" style={{ ...bodyText, color: "#A50E22" }}>{error}</p>}
       </div>
 
-      <p style={{ ...bodyText, marginTop: 24 }}>
-        Need work done? <Link to="/garage" style={{ color: "#0F23A8", fontWeight: 600 }}>Ask garages for a price</Link>.
-      </p>
+      {garageOpen && (
+        <p style={{ ...bodyText, marginTop: 24 }}>
+          Need work done? <Link to="/garage" style={{ color: "#0F23A8", fontWeight: 600 }}>Ask garages for a price</Link>.
+        </p>
+      )}
     </div>
   );
 }

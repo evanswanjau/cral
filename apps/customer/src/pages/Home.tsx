@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useSeo } from "../lib/use-seo.js";
 import { prefetchHireFlow } from "../lib/prefetch-pages.js";
-import { LIVE_SERVICES } from "../lib/services.js";
+import { useServices } from "../lib/launch.js";
 import { ServiceDoors } from "../components/subsite/ServiceDoors.js";
 import { TrustStrip } from "../components/subsite/TrustStrip.js";
 import { Section } from "../components/subsite/Section.js";
@@ -43,9 +43,10 @@ const ORG_JSON_LD = {
   address: { "@type": "PostalAddress", addressLocality: "Nairobi", addressCountry: "KE" },
 };
 
-const OTHER_SERVICES = LIVE_SERVICES.filter((s) => !s.menu && s.key !== "selling");
-
 export function Home(): JSX.Element {
+  // Every live service but Hire (its search opens the page) and Buy and
+  // sell; garage, parts and towing only while the launch switch has them on.
+  const otherServices = useServices().live.filter((s) => !s.menu && s.key !== "selling");
   const signedIn = useAccessToken() !== null;
   useEffect(prefetchHireFlow, []);
   useSeo({
@@ -137,9 +138,11 @@ export function Home(): JSX.Element {
       </section>
 
       <TrustStrip />
-      <Section overline="ALSO ON CRAL" heading="More for your vehicle.">
-        <ServiceDoors services={OTHER_SERVICES} tone="light" heading={null} columns />
-      </Section>
+      {otherServices.length > 0 && (
+        <Section overline="ALSO ON CRAL" heading="More for your vehicle.">
+          <ServiceDoors services={otherServices} tone="light" heading={null} columns />
+        </Section>
+      )}
     </div>
   );
 }

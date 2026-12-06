@@ -22,6 +22,10 @@ import { Handshake } from "@phosphor-icons/react/dist/ssr/Handshake";
  *
  * No per-service colour (owner decision 4): services are told apart by
  * photo, icon and kicker only.
+ *
+ * Garage, parts and towing are also behind the launch switch (R2): screens
+ * read `useServices()` from `lib/launch.ts`, which turns a switched-off one
+ * into a "coming" entry. `LIVE_SERVICES` below ignores the switch.
  */
 
 export type ServiceKey = "hire" | "drivers" | "towing" | "garage" | "parts" | "selling";
@@ -192,11 +196,15 @@ function matchScore(pattern: string, pathname: string, params: URLSearchParams):
   return 2;
 }
 
-/** The live service whose tab is active at this location, if any. */
-export function activeServiceKey(pathname: string, search: string): ServiceKey | null {
+/**
+ * The live service whose tab is active at this location, if any. Pass the
+ * launch-aware list (`lib/launch.ts#useServices`); the static one counts
+ * garage, parts and towing as live whatever the switch says.
+ */
+export function activeServiceKey(pathname: string, search: string, live: LiveService[] = LIVE_SERVICES): ServiceKey | null {
   const params = new URLSearchParams(search);
   let best: { key: ServiceKey; score: number } | null = null;
-  for (const s of LIVE_SERVICES) {
+  for (const s of live) {
     for (const m of s.match) {
       const score = matchScore(m, pathname, params);
       if (score > (best?.score ?? 0)) best = { key: s.key, score };

@@ -48,6 +48,7 @@ const fmt = (n: number): string => n.toLocaleString("en-KE");
 export function WhatYouOffer({
   offers,
   locked,
+  closed,
   resuming,
   onChange,
   onContinue,
@@ -55,6 +56,8 @@ export function WhatYouOffer({
   offers: Offer[];
   /** Offers with a vehicle already added; they stay ticked. */
   locked: Set<Offer>;
+  /** Switched off by the launch switch (R2): hidden unless already ticked, so it can be unticked. */
+  closed: ReadonlySet<Offer>;
   resuming: boolean;
   onChange: (offers: Offer[]) => void;
   onContinue: () => void;
@@ -83,7 +86,7 @@ export function WhatYouOffer({
         <p style={O.stepLede}>Pick all that apply. You can add more later.</p>
 
         <div role="group" aria-label="What you offer" style={S.list}>
-          {OFFER_ORDER.map((t) => {
+          {OFFER_ORDER.filter((t) => !closed.has(t) || offers.includes(t)).map((t) => {
             const on = offers.includes(t);
             const isLocked = locked.has(t);
             const Icon = OFFER_ICONS[t];
