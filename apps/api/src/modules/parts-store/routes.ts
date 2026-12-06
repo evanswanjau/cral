@@ -10,6 +10,7 @@ import * as reviews from "./reviews.js";
 import { requireAdmin } from "../../middleware/require-admin.js";
 import { z } from "zod";
 import { PaginationQuerySchema } from "@cral/types";
+import { requireLaunched } from "../../middleware/require-launched.js";
 
 /** The customer side of the parts store - openapi/customer-parts.yaml (Phase 5). */
 export const partsStoreRouter = Router();
@@ -23,6 +24,7 @@ const browse = rateLimit({ bucket: "catalog", limit: 120, windowSeconds: 60 });
 // PT6: search and browse, public.
 partsStoreRouter.get(
   "/parts/products",
+  requireLaunched("parts"),
   browse,
   asyncHandler(async (req, res) => {
     res.status(200).json(await searchProducts(StoreSearchSchema.parse(req.query)));
@@ -31,6 +33,7 @@ partsStoreRouter.get(
 
 partsStoreRouter.get(
   "/parts/products/:productId",
+  requireLaunched("parts"),
   browse,
   asyncHandler(async (req, res) => {
     res.status(200).json(await getProduct(req.params.productId as string));
@@ -59,6 +62,7 @@ partsStoreRouter.post(
 
 partsStoreRouter.get(
   "/parts/products/:productId/reviews",
+  requireLaunched("parts"),
   browse,
   asyncHandler(async (req, res) => {
     res.status(200).json(await reviews.listProductReviews(req.params.productId as string, PaginationQuerySchema.parse(req.query)));

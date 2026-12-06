@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { merchantLandingUrl } from "../../lib/merchant-app.js";
-import { LIVE_SERVICES } from "../../lib/services.js";
+import type { LiveService } from "../../lib/services.js";
+import { useServices } from "../../lib/launch.js";
 
 /**
  * Public footer, reproduced from the "Cruz Ride Auto - Website" canvas.
@@ -14,16 +15,17 @@ import { LIVE_SERVICES } from "../../lib/services.js";
 // docs/plans/ui-services-proposal.md 1.1 F1-F9 and 4.5). Hire's menu is
 // spelled out (PR H4), so each type is one click from the footer too.
 // Coming services are never a link: they have no page yet, and the home
-// page no longer lists them (H4 cut its reading sections).
-const COLUMNS: Array<{ head: string; links: Array<[string, string]> }> = [
-  {
-    head: "SERVICES",
-    links: LIVE_SERVICES.flatMap((s): Array<[string, string]> =>
-      s.menu
-        ? s.menu.slice(1).map((m): [string, string] => [`${m.label} on hire`, m.href])
-        : [[s.label, s.href]],
-    ),
-  },
+// page no longer lists them (H4 cut its reading sections). A service the
+// launch switch has off (R2) is not live, so it drops out here too.
+function serviceLinks(live: LiveService[]): Array<[string, string]> {
+  return live.flatMap((s): Array<[string, string]> =>
+    s.menu
+      ? s.menu.slice(1).map((m): [string, string] => [`${m.label} on hire`, m.href])
+      : [[s.label, s.href]],
+  );
+}
+
+const OTHER_COLUMNS: Array<{ head: string; links: Array<[string, string]> }> = [
   {
     head: "HIRING WITH CRAL",
     links: [
@@ -50,6 +52,8 @@ const COLUMNS: Array<{ head: string; links: Array<[string, string]> }> = [
 ];
 
 export function Footer(): JSX.Element {
+  const { live } = useServices();
+  const columns = [{ head: "SERVICES", links: serviceLinks(live) }, ...OTHER_COLUMNS];
   return (
     <div
       style={{
@@ -155,7 +159,7 @@ export function Footer(): JSX.Element {
             </div>
           </div>
 
-          {COLUMNS.map((col) => (
+          {columns.map((col) => (
             <div key={col.head} style={{ flex: "0 1 170px", minWidth: 140 }}>
               <div
                 style={{

@@ -8,6 +8,7 @@ import { carName, createPartsRequest, listCars, listGarageRequests } from "../..
 import { Field, fieldInput } from "../../components/garage/CarFields.js";
 import { requestStatusLine } from "../../components/garage/YourGarageRequests.js";
 import { bodyText } from "../../components/subsite/Section.js";
+import { useLaunch } from "../../lib/launch.js";
 
 /**
  * `/my-parts`: ask parts dealers for a part, and the customer's parts
@@ -25,10 +26,12 @@ import { bodyText } from "../../components/subsite/Section.js";
 
 export function MyParts(): JSX.Element {
   usePageTitle("My parts");
+  // While parts is switched off (R2) the list stays, the request form goes.
+  const partsOpen = useLaunch().services.parts;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { data: cars, isLoading: carsLoading } = useQuery({ queryKey: ["my-cars"], queryFn: listCars });
-  const { data: requests } = useQuery({ queryKey: ["garage-requests", "list", "part"], queryFn: () => listGarageRequests("part") });
+  const { data: requests, isLoading: requestsLoading } = useQuery({ queryKey: ["garage-requests", "list", "part"], queryFn: () => listGarageRequests("part") });
   const withChassis = (cars?.data ?? []).filter((c) => c.chassis_number);
   const withoutChassis = (cars?.data ?? []).length - withChassis.length;
 
@@ -74,7 +77,8 @@ export function MyParts(): JSX.Element {
   return (
     <div style={S.wrap}>
       <div style={S.mono}>SPARE PARTS</div>
-      <h1 style={S.h1}>Ask for a part</h1>
+      <h1 style={S.h1}>{partsOpen ? "Ask for a part" : "Your part requests"}</h1>
+      {partsOpen && (<>
       <p style={{ ...bodyText, maxWidth: 640 }}>
         Up to 5 parts dealers CRAL has checked in your county quote against your car&rsquo;s chassis number: genuine, OEM
         or used, delivered to you or fitted at their premises. You pay CRAL, and the dealer is paid only after you confirm
@@ -147,6 +151,9 @@ export function MyParts(): JSX.Element {
           </p>
         </form>
       )}
+      </>)}
+
+      {!partsOpen && !requestsLoading && list.length === 0 && <p style={bodyText}>No part requests yet.</p>}
 
       {list.length > 0 && (
         <section style={{ marginTop: 32 }}>

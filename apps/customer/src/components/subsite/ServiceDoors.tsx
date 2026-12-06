@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { CaretRight } from "@phosphor-icons/react/dist/ssr/CaretRight";
-import { LIVE_SERVICES, type LiveService } from "../../lib/services.js";
+import type { LiveService } from "../../lib/services.js";
 
 /**
  * "What do you need?": one door per live service, each a single link at
@@ -19,13 +19,14 @@ import { LIVE_SERVICES, type LiveService } from "../../lib/services.js";
 export function ServiceDoors({
   heading = "WHAT DO YOU NEED?",
   tone = "dark",
-  services = LIVE_SERVICES,
+  services,
   columns = false,
 }: {
   /** `null` for none, when the section around it already says it. */
   heading?: string | null;
   tone?: "dark" | "light";
-  services?: LiveService[];
+  /** Launch-aware (`lib/launch.ts#useServices`), never the static list. */
+  services: LiveService[];
   columns?: boolean;
 }): JSX.Element {
   const dark = tone === "dark";

@@ -4,7 +4,9 @@ import { useVehicleList } from "./vehicles-api.js";
 import { useDriverList } from "./drivers-api.js";
 import { useOutletList } from "./outlets-api.js";
 import { useSaleListingList } from "./sales-api.js";
-import { offersGarage, offersParts, offersSelling } from "./onboarding-offer.js";
+import { offersSelling, pickedOffers } from "./onboarding-offer.js";
+import { useLaunch } from "./launch.js";
+import { premisesVisibility } from "./launch-offering.js";
 import { useProductCounts } from "./parts-products-api.js";
 import { FLEET_WORDS, fleetKind, isDriverOnly, type FleetWord, type OfferingInput } from "../components/portal/nav-sections.js";
 
@@ -34,10 +36,24 @@ export function useOffering(): Offering {
   const { data: drivers } = useDriverList();
   const { data: outlets } = useOutletList();
   const { data: sales } = useSaleListingList();
+  const launch = useLaunch();
   const hasPartsShop = (outlets?.data ?? []).some((o) => o.kind === "parts");
-  const showProducts = hasPartsShop || offersParts();
+  const picked = pickedOffers();
+  // Garage and parts picks count only while the launch switch has that
+  // service on (R2); real premises and parts shops always count.
+  const premises = premisesVisibility(
+    {
+      outletCount: outlets?.counts.all ?? 0,
+      hasPartsShop,
+      garageOnly: draft?.garageOnly ?? false,
+      pickedGarage: picked.includes("garage"),
+      pickedParts: picked.includes("parts"),
+    },
+    launch,
+  );
+  const showProducts = premises.showProducts;
   const { data: products } = useProductCounts(showProducts);
-  const garageOnly = draft?.garageOnly ?? false;
+  const garageOnly = premises.garageOnly;
   const sellsOnly = draft?.sellsOnly ?? false;
   const input: OfferingInput = {
     vehicleCount: vehicles?.counts.all ?? 0,
@@ -45,7 +61,7 @@ export function useOffering(): Offering {
     allTypesKnown: Boolean(vehicles) && !vehicles?.has_more,
     driversOnly: draft?.driversOnly ?? false,
     garageOnly,
-    showPremises: (outlets?.counts.all ?? 0) > 0 || offersGarage(garageOnly),
+    showPremises: premises.showPremises,
     sellsOnly,
     showSales: (sales?.counts.all ?? 0) > 0 || offersSelling(sellsOnly),
     showProducts,

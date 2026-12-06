@@ -19,6 +19,7 @@ import { SupplierDoors } from "../components/landing/SupplierDoors.js";
 import { EarningsSection } from "../components/landing/Estimator.js";
 import { LandingFaq } from "../components/landing/LandingFaq.js";
 import { IMG } from "../components/landing/landing-style.js";
+import { useLaunch } from "../lib/launch.js";
 
 /**
  * "Earn with CRAL": the merchant site's signed-out front door at `/`
@@ -115,9 +116,12 @@ function Hero(): JSX.Element {
 }
 
 function Coming(): JSX.Element {
+  // Each one only while the launch switch has it on (R2).
+  const launch = useLaunch();
   return (
     <>
     {/* Garages (GS4) and parts dealers (PT2): their own pages, not doors (no vehicle, no estimator). */}
+    {(launch.garage || launch.parts) && (
     <div className="ml-coming">
       <div className="ml-wrap ml-coming-inner">
         <span className="ml-kicker" style={{ margin: 0 }}>
@@ -125,25 +129,34 @@ function Coming(): JSX.Element {
           NOW OPEN
         </span>
         <div className="ml-coming-list">
-          <span className="ml-coming-chip" style={{ borderStyle: "solid" }}>
-            <Wrench size={16} weight="regular" />
-            Garages
-          </span>
-          <span className="ml-coming-chip" style={{ borderStyle: "solid" }}>
-            <Gear size={16} weight="regular" />
-            Parts dealers
-          </span>
+          {launch.garage && (
+            <span className="ml-coming-chip" style={{ borderStyle: "solid" }}>
+              <Wrench size={16} weight="regular" />
+              Garages
+            </span>
+          )}
+          {launch.parts && (
+            <span className="ml-coming-chip" style={{ borderStyle: "solid" }}>
+              <Gear size={16} weight="regular" />
+              Parts dealers
+            </span>
+          )}
         </div>
-        <Link className="ml-coming-link" to="/join/garages">
-          Join as a garage
-          <ArrowRight size={16} weight="bold" />
-        </Link>
-        <Link className="ml-coming-link" to="/join/parts">
-          Join as a parts dealer
-          <ArrowRight size={16} weight="bold" />
-        </Link>
+        {launch.garage && (
+          <Link className="ml-coming-link" to="/join/garages">
+            Join as a garage
+            <ArrowRight size={16} weight="bold" />
+          </Link>
+        )}
+        {launch.parts && (
+          <Link className="ml-coming-link" to="/join/parts">
+            Join as a parts dealer
+            <ArrowRight size={16} weight="bold" />
+          </Link>
+        )}
       </div>
     </div>
+    )}
     <div className="ml-coming">
       <div className="ml-wrap ml-coming-inner">
         <span className="ml-kicker" style={{ margin: 0 }}>

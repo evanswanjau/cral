@@ -7,6 +7,11 @@ any garage request, quote or order. Queue and design notes:
 `openapi/admin-outlets.yaml`, `openapi/customer-garage.yaml`,
 `openapi/merchant-garage.yaml`, `openapi/admin-garage-orders.yaml`.
 
+**Launch switch (Phase 7 R2):** while `launch.services.garage` is off,
+only `POST /me/garage-requests` closes (404) and the customer site shows
+Coming soon on `/garage`; existing requests and orders, merchant and Ops
+routes carry on. See [`services.md`](./services.md#launch-switch-phase-7-r2-2026-12-06).
+
 ## Owner decisions (2026-11-19, "use your recommendation")
 
 - **Paid upfront, held by CRAL.** The customer pays when they accept the

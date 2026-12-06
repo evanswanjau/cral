@@ -27,6 +27,10 @@ export default defineConfig({
       // link opens without depending on a local .env.
       MERCHANT_APP_URL: "https://merchant.example.test",
       CUSTOMER_APP_URL: "https://customer.example.test",
+      // The launch switch (R2) defaults on outside production; pin it so a
+      // local .env with LAUNCH_SERVICES_DEFAULT=off can't close garage,
+      // parts and towing under their own suites.
+      LAUNCH_SERVICES_DEFAULT: "on",
     },
     setupFiles: ["./src/lib/load-env.ts"],
     globalSetup: ["./src/test/global-setup.ts"],

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { baseCatalogQuery } from "../modules/catalog/service.js";
 import { basePublicSaleQuery } from "../modules/sale-listings/public.js";
+import { getLaunchServices, type LaunchService } from "../lib/launch.js";
 
 export const sitemapRouter = Router();
 
@@ -23,7 +24,11 @@ export const sitemapRouter = Router();
 
 const SITE_URL = process.env.CUSTOMER_SITE_URL ?? "https://cral.co.ke";
 
-const STATIC_PATHS: Array<{ path: string; changefreq: string; priority: string }> = [
+/**
+ * `service` marks a sub-site behind the launch switch (R2, `lib/launch.ts`):
+ * left out of the sitemap while that service is off.
+ */
+const STATIC_PATHS: Array<{ path: string; changefreq: string; priority: string; service?: LaunchService }> = [
   { path: "/", changefreq: "daily", priority: "1.0" },
   // The one hire search (PR H4) and its three typed views, each its own
   // canonical page. `/cars`, `/trucks`, `/machinery` and their `/search`
@@ -37,10 +42,10 @@ const STATIC_PATHS: Array<{ path: string; changefreq: string; priority: string }
   { path: "/hire?type=machinery", changefreq: "hourly", priority: "0.8" },
   // The other service sub-sites (Phase 2 UI rebuild).
   { path: "/drivers", changefreq: "daily", priority: "0.7" },
-  { path: "/towing", changefreq: "weekly", priority: "0.7" },
+  { path: "/towing", changefreq: "weekly", priority: "0.7", service: "towing" },
   // Garage services went live in Phase 4 GS4. `/services` only redirects.
-  { path: "/garage", changefreq: "weekly", priority: "0.7" },
-  { path: "/parts", changefreq: "weekly", priority: "0.7" },
+  { path: "/garage", changefreq: "weekly", priority: "0.7", service: "garage" },
+  { path: "/parts", changefreq: "weekly", priority: "0.7", service: "parts" },
   { path: "/how-it-works", changefreq: "monthly", priority: "0.5" },
   { path: "/how-we-protect-you", changefreq: "monthly", priority: "0.5" },
   { path: "/corporate", changefreq: "monthly", priority: "0.3" },
@@ -69,8 +74,11 @@ sitemapRouter.get("/sitemap.xml", async (_req, res) => {
     updated_at: Date;
   }>;
 
+  const launch = await getLaunchServices();
+  const staticPaths = STATIC_PATHS.filter((p) => !p.service || launch[p.service]);
+
   const urls = [
-    ...STATIC_PATHS.map(
+    ...staticPaths.map(
       (p) =>
         `<url><loc>${xmlEscape(SITE_URL + p.path)}</loc><changefreq>${p.changefreq}</changefreq><priority>${p.priority}</priority></url>`,
     ),

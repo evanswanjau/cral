@@ -253,6 +253,13 @@ idiom of `Renters.tsx`/`RenterFile.tsx` unless they need a checklist.
 - `/settings` is the canvas's six tabs: Review rules · Money ·
   Communication · Invoicing · Team · Audit log. **Only Team is built**;
   the rest show `Placeholder`. `/team` redirects to `?tab=team`.
+- **Services** (Phase 7 R2): the launch switch for garage, parts and
+  towing (`modules/admin-settings/`, `openapi/admin-settings.yaml`). Every
+  Ops role can read it; only `admin_super` flips it, which stands in for
+  "owner" (there is no owner role, so every `admin_super` on the team can
+  flip it). Audited in the same transaction. Ops queues for those
+  services stay visible while a service is off. See
+  [`services.md`](./services.md#launch-switch-phase-7-r2-2026-12-06).
 - Team (`modules/admin-team/`, `admin_super` only): list, invite, edit,
   deactivate (`admin_users.status = "disabled"`), reactivate, reset
   invite. A super admin can't edit their own role/queues or deactivate

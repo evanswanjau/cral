@@ -3,6 +3,10 @@ info:
   title: Cruz Ride Auto - Customer Services API
   version: "1.0.0"
   description: >
+    **Launch switch (R2):** while towing is switched off, its public
+    browse and create routes answer 404 `route_not_found` (openapi/launch.yaml
+    lists them). Existing requests and orders are unaffected.
+
     The "Services" umbrella (owner's call, 2026-09-23). The first real
     offering is towing/recovery - CRAL-run dispatch, not a vehicle-hire
     booking, so it is not a `bookings` row.

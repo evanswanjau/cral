@@ -106,8 +106,16 @@ brand.
     work.
   - The sitemap leaves out services that are off.
   - Only the owner role can change the switch, and the change is audited.
-- **Before shipping to production:** list any open garage or parts orders
-  and towing requests on production, and report them to the owner.
+- **Before shipping to production (owner step):** the build session never
+  queries production. The owner lists any open garage or parts orders and
+  towing requests on production before the release; they keep working
+  while the switch is off.
+- **Owner step for dev:** `LAUNCH_SERVICES_DEFAULT=on` in
+  `/srv/cral-dev/.env` (dev runs `NODE_ENV=production`), or flip the
+  switch in dev Ops.
+- **Built (2026-12-06):** step plan
+  `docs/superpowers/plans/2026-12-06-r2-launch-switch.md`; decisions in
+  `docs/decisions/services.md` "Launch switch".
 
 ### R3 - Notify me
 - **Data:** a table `launch_interest` (`lin_`) with service, phone or
@@ -246,7 +254,8 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | PR | Status |
 |----|--------|
 | R1 | built (2026-12-06) |
-| R2-R6 | not started |
+| R2 | built (2026-12-06) |
+| R3-R6 | not started |
 | C1-C7 | not started (after R5 approval) |
 | M1+ | not started |
 | O1+ | not started |

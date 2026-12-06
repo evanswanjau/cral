@@ -11,6 +11,7 @@ import { ResetPassword } from "./pages/ResetPassword.js";
 import { JoinPage } from "./pages/join/JoinPage.js";
 import { GarageJoinPage } from "./pages/join/GarageJoinPage.js";
 import { PartsJoinPage } from "./pages/join/PartsJoinPage.js";
+import { LaunchedOnly } from "./components/routing/LaunchedOnly.js";
 import { Assist } from "./pages/Assist.js";
 import { rememberAgentCode } from "./lib/agent-link.js";
 
@@ -59,8 +60,9 @@ const router = createBrowserRouter([
   { path: "/reset-password", element: <ResetPassword /> },
   // Supplier pages, public like the landing at `/` (UI4).
   // Garages (GS4) have their own page: no vehicle, no per-day estimator.
-  { path: "/join/garages", element: <GarageJoinPage /> },
-  { path: "/join/parts", element: <PartsJoinPage /> },
+  // Both behind the launch switch (R2): the landing page while off.
+  { path: "/join/garages", element: <LaunchedOnly service="garage"><GarageJoinPage /></LaunchedOnly> },
+  { path: "/join/parts", element: <LaunchedOnly service="parts"><PartsJoinPage /></LaunchedOnly> },
   { path: "/join/:type", element: <JoinPage /> },
   // A sales agent's assist session lands here from CRAL Ops (PR AG3).
   { path: "/assist", element: <Assist /> },

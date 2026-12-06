@@ -10,6 +10,14 @@ says otherwise. Contracts so far: `openapi/customer-garage.yaml`,
 `openapi/merchant-outlets.yaml` (each has a PT1 paragraph). The store PRs
 (PT3-PT10) add their own, contract first.
 
+**Launch switch (Phase 7 R2):** while `launch.services.parts` is off, the
+store's browse routes (`GET /parts/products`, a product, its reviews),
+`POST /me/parts-requests` and checkout create/preview answer 404, and the
+customer site shows Coming soon on `/parts*` and `/cart`. Paying an
+existing checkout, part orders, reviews of a bought item, product photos
+and reports, merchant and Ops routes carry on. See
+[`services.md`](./services.md#launch-switch-phase-7-r2-2026-12-06).
+
 Parts has two ways in:
 
 1. **The store** (decided 2026-12-01, not built yet): a multi-seller
