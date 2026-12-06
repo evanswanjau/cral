@@ -1,10 +1,10 @@
 /**
  * @cral/ui v2 - the Phase 7 redesign components (PR R5).
  *
- * Deliberately NOT re-exported from `src/index.ts`: the apps keep rendering
- * v1 until each screen is redesigned. R6 adds a `@cral/ui/v2` export when
- * the first app screen adopts these. Until the owner approves the preview,
- * `docs/decisions/design.md` still names the canvases as the source.
+ * Imported as `@cral/ui/v2` (R6: the app shells were the first users).
+ * Pages keep rendering v1 until each is redesigned. Until the owner
+ * approves the R5 preview, `docs/decisions/design.md` still names the
+ * canvases as the source.
  */
 import "./v2.css";
 
@@ -15,6 +15,7 @@ export * from "./Button.js";
 export * from "./Chip.js";
 export * from "./Field.js";
 export * from "./Tabs.js";
+export * from "./NavTabs.js";
 export * from "./BottomTabs.js";
 export * from "./StatusBadge.js";
 export * from "./PhotoStrip.js";
