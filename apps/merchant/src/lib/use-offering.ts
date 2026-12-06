@@ -23,6 +23,10 @@ export type Offering = OfferingInput & {
   saleActionCount: number;
   /** Products sent back, turned down or out of stock (PT4). */
   productActionCount: number;
+  /** Has a garage (not only a parts shop), or picked garage while launched (R6 tabs). */
+  showGarage: boolean;
+  /** Every query the offering reads has landed: the tab order is safe to draw (R6). */
+  ready: boolean;
 };
 
 /**
@@ -75,5 +79,10 @@ export function useOffering(): Offering {
     // Listings sent back, plus viewing requests waiting for an answer (CS3c).
     saleActionCount: (sales?.counts.needs_action ?? 0) + (sales?.counts.viewings_waiting ?? 0),
     productActionCount: (products?.counts.needs_action ?? 0) + (products?.counts.out_of_stock ?? 0),
+    showGarage:
+      (outlets?.data ?? []).some((o) => o.kind !== "parts") ||
+      (picked.includes("garage") && launch.garage) ||
+      (premises.showPremises && !showProducts),
+    ready: Boolean(draft && vehicles && drivers && outlets && sales),
   };
 }

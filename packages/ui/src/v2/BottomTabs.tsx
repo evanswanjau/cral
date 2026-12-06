@@ -28,6 +28,12 @@ export interface BottomTabItem {
   badge?: number | undefined;
   /** Navigate here; without one the item is a button calling `onChange`. */
   href?: string | undefined;
+  /**
+   * Set on a button that opens a dialog (More): it then carries
+   * `aria-haspopup="dialog"` and this as `aria-expanded`, and is shown as
+   * active without claiming `aria-current`.
+   */
+  expanded?: boolean | undefined;
 }
 
 export interface NavProps {
@@ -94,6 +100,13 @@ function NavButton({
       <L href={item.href} className={cls} {...(on ? { "aria-current": "page" as const } : {})}>
         {body}
       </L>
+    );
+  }
+  if (item.expanded != null) {
+    return (
+      <button type="button" className={cls} aria-haspopup="dialog" aria-expanded={item.expanded} onClick={onClick}>
+        {body}
+      </button>
     );
   }
   return (

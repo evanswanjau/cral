@@ -134,7 +134,7 @@ export function useNotificationList(filter: NotificationFilter) {
 }
 
 /**
- * The SideNav badge, so it mounts on every portal screen. Its own query key
+ * The nav badge (under More since R6), so it mounts on every portal screen. Its own query key
  * keeps it fresh independently of whichever filter the Notifications screen
  * is showing - but that also means it is a *second* request alongside that
  * screen's own feed, so it asks for `limit=1`: all it reads is the `unread`
