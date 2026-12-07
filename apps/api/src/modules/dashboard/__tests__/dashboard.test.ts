@@ -289,6 +289,43 @@ describe("merchant dashboard", () => {
     expect(res.body.tiles.on_hire.count).toBe(1);
   });
 
+  it("names the next handover from every booking: a late pickup or an overdue return beats a later one", async () => {
+    const merchant = await newMerchant();
+    const vehicle = await newVehicle(merchant.merchantId);
+    const hirer = await newHirer("Wanjiru Test");
+    const now = Date.now();
+
+    const empty = await request(app).get("/merchant/dashboard").set(auth(merchant.accessToken));
+    expect(empty.body.next_handover).toBeNull();
+
+    // A pickup three weeks out: outside the week list, still the next one.
+    const far = await newBooking(merchant.merchantId, vehicle.id, hirer.id, {
+      pickupAt: new Date(now + 21 * DAY_MS),
+      dropoffAt: new Date(now + 23 * DAY_MS),
+      status: "confirmed",
+    });
+    const first = await request(app).get("/merchant/dashboard").set(auth(merchant.accessToken));
+    expect(first.body.next_handover).toMatchObject({ booking_id: far.id, kind: "pickup", late: false, hirer_name: "Wanjiru Test", has_vehicle: true });
+    expect(first.body.next_handover.subject).toContain(vehicle.registration);
+
+    // An active hire due back ten days ago (before this week): overdue, and first.
+    const overdue = await newBooking(merchant.merchantId, vehicle.id, hirer.id, {
+      pickupAt: new Date(now - 14 * DAY_MS),
+      dropoffAt: new Date(now - 10 * DAY_MS),
+      status: "active",
+    });
+    // A confirmed pickup whose whole hire window passed is no handover now.
+    await newBooking(merchant.merchantId, vehicle.id, hirer.id, { pickupAt: new Date(now - 40 * DAY_MS), dropoffAt: new Date(now - 38 * DAY_MS), status: "confirmed" });
+    // Finished and cancelled bookings never count.
+    await newBooking(merchant.merchantId, vehicle.id, hirer.id, { pickupAt: new Date(now - 30 * DAY_MS), dropoffAt: new Date(now - 29 * DAY_MS), status: "completed" });
+    await newBooking(merchant.merchantId, vehicle.id, hirer.id, { pickupAt: new Date(now - 20 * DAY_MS), dropoffAt: new Date(now - 19 * DAY_MS), status: "cancelled" });
+
+    const res = await request(app).get("/merchant/dashboard").set(auth(merchant.accessToken));
+    expect(res.body.next_handover).toMatchObject({ booking_id: overdue.id, ref: overdue.ref, kind: "return", late: true });
+    // No money on it at all.
+    expect(Object.keys(res.body.next_handover).sort()).toEqual(["at", "booking_id", "has_vehicle", "hirer_name", "kind", "late", "ref", "subject"]);
+  });
+
   it("reports whole-set fleet counts while listing only the first four vehicles", async () => {
     const merchant = await newMerchant();
     for (let i = 0; i < 5; i++) await newVehicle(merchant.merchantId);

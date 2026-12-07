@@ -291,8 +291,9 @@ export interface SaleFeePaymentState {
   payment: { id: string; status: "pending" | "success" | "failed" | "expired"; failure_reason: string | null } | null;
 }
 
-export function useSaleFees() {
+export function useSaleFees(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ["sale-fees"],
     queryFn: () =>
       apiGet<{ data: SaleFeeInvoice[]; fee_bands: SaleFeeBands | null; boost_packages: BoostPackage[] | null; listing_fee: Money | null }>("/merchant/sale-fees"),

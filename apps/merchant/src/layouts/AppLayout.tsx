@@ -6,7 +6,6 @@ import { getMe } from "../lib/auth-api.js";
 import { AppHeader } from "../components/portal/AppHeader.js";
 import { AppNav } from "../components/portal/AppNav.js";
 import { useOffering } from "../lib/use-offering.js";
-import { MerchantStatusCard } from "../components/portal/MerchantStatusCard.js";
 import { ToastProvider } from "../components/portal/Toast.js";
 import { ErrorBoundary } from "../components/ErrorBoundary.js";
 import { P } from "../components/portal/styles.js";
@@ -27,10 +26,7 @@ export function AppLayout(): ReactNode {
   const { data: bookings } = useBookingList("all");
   const { data: drivers } = useDriverList();
   const { data: notificationUnread } = useNotificationUnread();
-  // The merchant-status card shows only on the dashboard. It reads the dashboard query the page has already
-  // fetched, so this costs no second request.
   const { pathname } = useLocation();
-  const onDashboard = pathname === "/";
   const { data: profile } = useProfile();
   const offering = useOffering();
   const { data: garageRequests } = useGarageRequests("to_quote", offering.showPremises);
@@ -77,13 +73,6 @@ export function AppLayout(): ReactNode {
                   <Outlet />
                 </Suspense>
               </ErrorBoundary>
-              {/* Sat under the old side nav; the slim rail has no room, so
-                  it closes the dashboard instead (R6). */}
-              {onDashboard && (
-                <div style={{ marginTop: 24, maxWidth: 360 }}>
-                  <MerchantStatusCard />
-                </div>
-              )}
             </div>
           </div>
         </div>

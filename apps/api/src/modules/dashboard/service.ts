@@ -174,6 +174,62 @@ export async function getDashboard(userId: string, now: Date = new Date()) {
     };
   });
 
+  // -------------------------------------------------------- next handover
+  // Phase 7 M1 (Today): the next pickup or return, from every confirmed and
+  // active booking - not the week list, which is capped and bounded by the
+  // week, so an overdue return or a late pickup would drop out of it. Late
+  // ones stay and sort first, because they are the most urgent. A confirmed
+  // pickup whose whole hire window has passed is no longer a handover (a
+  // no-show is a booking matter), so it can't hide every later one; an
+  // overdue return always stays, because the vehicle is still out.
+  const [nextPickup, nextReturn] = await Promise.all([
+    db<BookingRow>("bookings").where({ merchant_id: merchant.id, status: "confirmed" }).where("dropoff_at", ">", new Date()).orderBy("pickup_at", "asc").orderBy("id", "asc").first(),
+    db<BookingRow>("bookings").where({ merchant_id: merchant.id, status: "active" }).orderBy("dropoff_at", "asc").orderBy("id", "asc").first(),
+  ]);
+  const handoverRow =
+    nextPickup && nextReturn
+      ? nextPickup.pickup_at.getTime() <= nextReturn.dropoff_at.getTime()
+        ? { b: nextPickup, kind: "pickup" as const }
+        : { b: nextReturn, kind: "return" as const }
+      : nextPickup
+        ? { b: nextPickup, kind: "pickup" as const }
+        : nextReturn
+          ? { b: nextReturn, kind: "return" as const }
+          : null;
+  let nextHandover: {
+    booking_id: string;
+    ref: string;
+    kind: "pickup" | "return";
+    at: string;
+    late: boolean;
+    hirer_name: string;
+    subject: string;
+    has_vehicle: boolean;
+  } | null = null;
+  if (handoverRow) {
+    const { b, kind } = handoverRow;
+    const at = kind === "pickup" ? b.pickup_at : b.dropoff_at;
+    const [hirer, driver] = await Promise.all([
+      db("users").where({ id: b.hirer_id }).first("full_name"),
+      b.driver_id ? db("drivers").where({ id: b.driver_id }).first("full_name") : Promise.resolve(undefined),
+    ]);
+    const vehicle = b.vehicle_id ? vehicleById.get(b.vehicle_id) : undefined;
+    nextHandover = {
+      booking_id: b.id,
+      ref: b.ref,
+      kind,
+      at: at.toISOString(),
+      late: at.getTime() < now.getTime(),
+      hirer_name: (hirer?.full_name as string | undefined) ?? "Hirer",
+      subject: vehicle
+        ? [vehicleTitle(vehicle), vehicle.registration, driver ? `with ${driver.full_name as string}` : null].filter(Boolean).join(" · ")
+        : driver
+          ? `Driver ${driver.full_name as string} · renter's own car`
+          : b.pickup_location,
+      has_vehicle: b.vehicle_id !== null,
+    };
+  }
+
   // ---------------------------------------------------------------- fleet
   // Whole-set counts, page-sized list: the design's "7 VEHICLES · 4 DOCUMENTS
   // OUTSTANDING" describes the fleet, while only four rows are drawn.
@@ -396,6 +452,7 @@ export async function getDashboard(userId: string, now: Date = new Date()) {
       clearing: [...position.clearing.map(projectionLine), ...position.clearingOrders.map(orderLine)],
     },
     expiring,
+    next_handover: nextHandover,
     activity: activityRows.map((row) => {
       const full = serializeNotification(row);
       return {

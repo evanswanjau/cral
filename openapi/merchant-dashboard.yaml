@@ -125,6 +125,7 @@ components:
           fleet,
           next_payout,
           expiring,
+          next_handover,
           activity,
         ]
       properties:
@@ -140,6 +141,14 @@ components:
           allOf: [{ $ref: "#/components/schemas/ExpiringDocument" }]
           nullable: true
           description: The soonest vehicle document inside the expiry horizon, or null.
+        next_handover:
+          allOf: [{ $ref: "#/components/schemas/NextHandover" }]
+          nullable: true
+          description: >
+            Phase 7 M1 (Today). The next pickup (a confirmed booking) or
+            return (an active booking), whichever is due first, across all of
+            the merchant's bookings, late ones included. Null when there is
+            neither. Carries no money.
         activity:
           type: array
           description: >
@@ -149,6 +158,30 @@ components:
             record, not merchant-facing copy, and a second source would drift
             from the feed the merchant can actually open.
           items: { $ref: "#/components/schemas/ActivityItem" }
+
+    NextHandover:
+      type: object
+      required: [booking_id, ref, kind, at, late, hirer_name, subject, has_vehicle]
+      properties:
+        booking_id: { type: string, example: bkg_01J8... }
+        ref: { type: string, example: CB-1042 }
+        kind: { type: string, enum: [pickup, return] }
+        at:
+          type: string
+          format: date-time
+          description: The pickup time for a pickup, the drop-off time for a return (UTC).
+        late:
+          type: boolean
+          description: "`at` has passed and the handover hasn't happened."
+        hirer_name: { type: string }
+        subject:
+          type: string
+          description: What is handed over, in words (vehicle and plate, or the driver job).
+        has_vehicle:
+          type: boolean
+          description: >
+            False for a driver-only job (the renter's own car): there the
+            driver holds the pickup code, not the merchant.
 
     Greeting:
       type: object

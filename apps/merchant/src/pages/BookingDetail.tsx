@@ -1,7 +1,8 @@
 import { commissionOn } from "@cral/types";
 import { useEffect, useRef, useState } from "react";
 import { CodeInput } from "@cral/ui";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { handoverParam } from "../lib/today.js";
 import { usePageTitle } from "../lib/use-page-title.js";
 import { P } from "../components/portal/styles.js";
 import { BOOKING_STATUS, TONE, money } from "../components/portal/status.js";
@@ -631,11 +632,28 @@ export function BookingDetail(): JSX.Element {
   const { bookingId } = useParams<{ bookingId: string }>();
   const navigate = useNavigate();
   const flash = useToast();
-  const { data: b, isPending } = useBookingDetail(bookingId);
+  const { data: b, isPending, isFetching } = useBookingDetail(bookingId);
   const { data: hirerHistory } = useHirerHistory(bookingId);
   usePageTitle(b ? `Booking ${b.ref}` : "Booking");
   const [modal, setModal] = useState<ModalKind>(null);
   const [handoverKind, setHandoverKind] = useState<"pickup" | "return">("pickup");
+  // Today's "Enter pickup code" / "Mark returned" land here with
+  // ?handover=pickup|return. Open the same handover once, only after the
+  // booking has loaded and only when its status allows it (opening it sends
+  // the hirer a code), then drop the param so a reload or Back can't resend.
+  const { search } = useLocation();
+  const deepLinked = useRef<string | null>(null);
+  useEffect(() => {
+    // Wait for a fresh read: a cached status could open a handover the server refuses.
+    if (!b || isFetching || deepLinked.current === b.id || !new URLSearchParams(search).has("handover")) return;
+    deepLinked.current = b.id;
+    const kind = handoverParam(search, b.status);
+    if (kind) {
+      setHandoverKind(kind);
+      setModal("handover");
+    }
+    navigate({ search: "" }, { replace: true });
+  }, [b, isFetching, search, navigate]);
 
   if (isPending || !b) return <div />;
 
