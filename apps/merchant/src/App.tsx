@@ -18,7 +18,7 @@ import { rememberAgentCode } from "./lib/agent-link.js";
 // The portal's screens load on first visit (review #20: the app was one
 // ~1MB chunk). Sign-in, sign-up, onboarding and the public pages stay in
 // the first load. AppLayout wraps its outlet in Suspense.
-const Dashboard = lazy(() => import("./pages/Dashboard.js").then((m) => ({ default: m.Dashboard })));
+const Today = lazy(() => import("./pages/Today.js").then((m) => ({ default: m.Today })));
 const VehicleList = lazy(() => import("./pages/VehicleList.js").then((m) => ({ default: m.VehicleList })));
 const VehicleDetail = lazy(() => import("./pages/VehicleDetail.js").then((m) => ({ default: m.VehicleDetail })));
 const AddVehicle = lazy(() => import("./pages/AddVehicle.js").then((m) => ({ default: m.AddVehicle })));
@@ -84,7 +84,7 @@ const router = createBrowserRouter([
             path: "/",
             element: <AppLayout />,
             children: [
-              { index: true, element: <Dashboard /> },
+              { index: true, element: <Today /> },
               { path: "vehicles", element: <VehicleList /> },
               { path: "vehicles/new", element: <AddVehicle /> },
               { path: "vehicles/:vehicleId", element: <VehicleDetail /> },

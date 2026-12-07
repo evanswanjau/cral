@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { P } from "../components/portal/styles.js";
 import { BOOKING_FILTER_ORDER, BOOKING_STATUS, bookingFilterLabel, money } from "../components/portal/status.js";
 import { RatingBadge } from "../components/portal/RatingBadge.js";
@@ -155,7 +155,12 @@ export function BookingList(): JSX.Element {
   const { driverOnly, fleet } = useOffering();
   const navigate = useNavigate();
   const flash = useToast();
-  const [filter, setFilterState] = useState<BookingFilter>("all");
+  // Today links here with ?filter=requests|upcoming; only a known filter is taken.
+  const [params] = useSearchParams();
+  const asked = params.get("filter");
+  const [filter, setFilterState] = useState<BookingFilter>(
+    asked === "requests" || asked === "upcoming" || asked === "on_hire" || asked === "completed" || asked === "cancelled" ? asked : "all",
+  );
   const { data, isPending } = useBookingList(filter);
   const { data: requestsData } = useBookingList("requests");
   const { data: onHireData } = useBookingList("on_hire");

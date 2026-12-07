@@ -58,7 +58,8 @@ export interface DashboardWeekBooking {
   ref: string;
   status: BookingStatus;
   hirer_name: string;
-  vehicle_id: string;
+  /** Null on a driver-only job (the renter's own car). */
+  vehicle_id: string | null;
   vehicle_registration: string;
   vehicle_label: string;
   pickup_at: string;
@@ -109,6 +110,19 @@ export interface DashboardExpiring {
   expires_on: string;
 }
 
+/** Phase 7 M1: the next pickup or return across every booking, late ones included. No money. */
+export interface DashboardNextHandover {
+  booking_id: string;
+  ref: string;
+  kind: "pickup" | "return";
+  at: string;
+  late: boolean;
+  hirer_name: string;
+  subject: string;
+  /** False on a driver-only job: the driver holds the pickup code there. */
+  has_vehicle: boolean;
+}
+
 export interface DashboardActivityItem {
   id: string;
   title: string;
@@ -136,6 +150,7 @@ export interface Dashboard {
   fleet: { vehicle_count: number; outstanding_document_count: number; vehicles: DashboardFleetVehicle[] };
   next_payout: DashboardNextPayout;
   expiring: DashboardExpiring | null;
+  next_handover: DashboardNextHandover | null;
   activity: DashboardActivityItem[];
 }
 

@@ -1,0 +1,165 @@
+/*
+ * Merchant Today (Phase 7 M1), ported from the approved R5 preview
+ * (`packages/ui/preview/preview.css`: pv-earn, pv-card, pv-next,
+ * pv-row--fix), `pv-` renamed `m-today`. v2 tokens. No skew.
+ */
+.m-today {
+  display: grid;
+  gap: 14px;
+  max-width: 760px;
+  min-width: 0;
+  padding-bottom: 24px;
+}
+.m-today p {
+  margin: 0;
+}
+.m-today__head {
+  padding: 4px 0 0;
+}
+.m-today__h {
+  margin: 4px 0 0;
+  font-size: 32px;
+}
+.m-today__money {
+  display: grid;
+  gap: 6px;
+  padding: 20px;
+  border-radius: 18px;
+  background: radial-gradient(120% 120% at 100% 0%, rgba(91, 111, 224, 0.35), transparent 55%), var(--cr-night);
+  color: #fff;
+}
+.m-today__money-label {
+  margin: 0;
+  font: 400 13px/1.4 var(--cr-sans);
+  color: var(--cr-n300);
+}
+.m-today__money-sum {
+  font-size: 38px;
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.m-today__money-sub {
+  font-size: 14px;
+  color: var(--cr-n300);
+}
+.m-today__money-sub .cr-money {
+  color: #fff;
+  margin-left: 4px;
+}
+.m-today__money-link {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  font: 600 14px/1 var(--cr-sans);
+  color: #fff;
+  text-decoration: none;
+}
+.m-today__money-link:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.m-today__offline {
+  margin: 0 0 12px;
+  max-width: 760px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--cr-pending-tint);
+  color: var(--cr-pending-text);
+  font: 500 14px/1.4 var(--cr-sans);
+}
+.m-today__card {
+  padding: 16px;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid var(--cr-n200);
+  min-width: 0;
+}
+.m-today__card-h {
+  margin: 0 0 8px;
+  font: 600 15px/20px var(--cr-sans);
+  color: var(--cr-ink);
+}
+.m-today__muted {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--cr-n600);
+}
+.m-today__next {
+  display: grid;
+  gap: 6px;
+}
+.m-today__next-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.m-today__next-h {
+  margin: 0;
+}
+.m-today__next-when {
+  margin-top: 6px !important;
+}
+.m-today__next-day {
+  font: 600 15px/1 var(--cr-sans);
+  color: var(--cr-n600);
+}
+.m-today__next-time {
+  font-size: 44px;
+  line-height: 1;
+  color: var(--cr-ink);
+}
+.m-today__next-what {
+  font-weight: 600;
+  color: var(--cr-ink);
+  overflow-wrap: anywhere;
+}
+.m-today__next .cr-btn {
+  margin-top: 8px;
+}
+.m-today__rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.m-today__rows > li + li {
+  border-top: 1px solid var(--cr-n100);
+}
+.m-today__row-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  font: 500 15px/1.35 var(--cr-sans);
+  color: var(--cr-ink);
+  text-decoration: none;
+}
+.m-today__row-link:hover {
+  color: var(--cr-blue);
+}
+.m-today__row-link:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 2px;
+}
+.m-today__fix {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 0;
+}
+.m-today__fix-text {
+  grid-column: 1 / -1;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--cr-ink);
+  overflow-wrap: anywhere;
+}
+.m-today__fix .cr-status {
+  justify-self: start;
+}

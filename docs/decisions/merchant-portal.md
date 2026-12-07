@@ -245,7 +245,7 @@ Styles live under a `set*` prefix in `components/portal/styles.ts`.
 
 ## Dashboard
 
-`/` renders `pages/Dashboard.tsx`, the Today tab, no badge.
+`/` renders `pages/Today.tsx` (Phase 7 M1; was `pages/Dashboard.tsx`), the Today tab, no badge.
 Contract `openapi/merchant-dashboard.yaml`, module
 `apps/api/src/modules/dashboard/`. Plan:
 `docs/plans/merchant-dashboard.md`.
@@ -271,11 +271,53 @@ Contract `openapi/merchant-dashboard.yaml`, module
   isn't there.
 - **"Bookings this week"** is Monday-Sunday Nairobi, by overlap, not
   containment.
-- The MERCHANT STATUS card sits at the foot of the dashboard only on `/`
-  (since R6; it hung under the old side nav, and the slim rail has no
-  room), reading the same `["dashboard"]` query.
+- The MERCHANT STATUS card is gone (M1): owner documents show once, as a
+  "Needs fixing" row on Today, and "in review" is a plain line, never a
+  tick.
 - Omitted: the canvas's `chartMonths` toggle, `density` switch and
   `hideAmounts` toggle - design-preview props, not product features.
+
+### Today (Phase 7 M1)
+
+`pages/Today.tsx` (queries and states) over `components/today/TodayView.tsx`
+(props only, markup-tested) and `lib/today.ts` (pure rules, tested).
+
+- **Money is net shillings only: "Next payout" with its date, and "Paid
+  out this month".** Both are the dashboard's `awaiting_payout` and
+  `paid_this_month` (from `payoutPosition`). No gross beside net, no
+  commission line, never a percentage, never a hirer's deposit.
+  **"Earned today" has no API figure** and defining it (hires ended
+  today? paid today?) is a money call: open for the owner. A seller with
+  no vehicles and no drivers gets no money block; their sale fees are a
+  fix row.
+- **`next_handover` (new in M1, `merchant-dashboard.yaml`)**: the earliest
+  confirmed pickup or active return over all the merchant's bookings, no
+  week bound, so a late pickup or an overdue return is never missed
+  (`late` flags it). A confirmed pickup whose whole hire window has
+  passed drops out (a no-show is a booking matter, and it must not hide
+  every later handover); an overdue return always stays. No money in it. `week_bookings` stays capped and
+  week-bounded and Today no longer reads it.
+- **The pickup code flow is reused, not copied.** "Enter pickup code" and
+  "Mark returned" link to `/bookings/:id?handover=pickup|return`;
+  BookingDetail opens its own `HandoverModal` once, after the booking
+  loads, only when the status allows it (pickup on confirmed, return on
+  active; opening it texts the hirer a code), then strips the param with
+  `replace`. A driver-only job reads "Open the job": the driver holds the
+  code.
+- **One primary action**, in this order: answer booking requests (they
+  expire); the handover due today or late; the next waiting item; the
+  first fix; "Add your first vehicle" (only once the offering lists have
+  loaded, never for driver-, garage- or sells-only); else "See bookings".
+- **Next viewing has no merchant-wide read**: viewings are per listing, so
+  Today shows "Answer N viewing requests" from `viewings_waiting`, not a
+  time.
+- **Dropped from the old dashboard**: the six-month net chart, the week
+  list, the activity list. Activity lives in Notifications; the chart is
+  for the Payouts tab's own PR. The API still returns them.
+- Bookings and Vehicles read `?filter=` on first load (known values
+  only), so Today's "Answer N booking requests" lands on Requests.
+- Booking mutations invalidate `["dashboard"]` so Today's handover and
+  counts follow a confirm or handover.
 
 ## Notifications
 
@@ -327,5 +369,5 @@ Contract `openapi/merchant-notifications.yaml`; code
 - Documents: kinds in `DocumentKind` + both upload schemas; `OWNER_DOC_KINDS`; `serializeState.owner_docs`; uploads via `POST /merchant/onboarding/documents`. Vehicle docs re-upload via `uploadVehicleDocument` bumps `action`/`rejected` back to `review`.
 - Vehicles: `EditVehicleDetailsSchema` / `updateVehicleDetails`; RateField segmented control `List price / What I keep`.
 - Page titles: `apps/merchant/src/lib/use-page-title.ts` (`usePageTitle("<page>")`).
-- Dashboard: `buildSummary` sits on `payoutPosition`, so `next_payout` (payouts) equals `awaiting_payout` (dashboard); `hire_days` is the week's share. `AppLayout` renders `MerchantStatusCard` under the page on `/`. The company/ratings chips live in `ProfileMenu`.
+- Dashboard: `buildSummary` sits on `payoutPosition`, so `next_payout` (payouts) equals `awaiting_payout` (dashboard); `hire_days` is the week's share. Today (M1) replaced the dashboard page and `MerchantStatusCard`. The company/ratings chips live in `ProfileMenu`.
 - Notification generators today: `submitVehicle`, `completeHandover` (return), `cutPayoutRun`, `settleDisbursement`, booking events (both sides), Ops review decisions, the `vehicles.insurance_expiry` sweep. `notify` mirrors `writeAuditEntry`'s shape. Stalled-job redelivery happens on any ungraceful restart (`tsx watch` reload, crash, redeploy), independent of `attempts`.

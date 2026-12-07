@@ -290,6 +290,8 @@ function useInvalidateBookings() {
   const queryClient = useQueryClient();
   return (id?: string) => {
     void queryClient.invalidateQueries({ queryKey: ["bookings"] });
+    // Today's next handover and counts read the dashboard.
+    void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     if (id) void queryClient.invalidateQueries({ queryKey: ["booking", id] });
   };
 }

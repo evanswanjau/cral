@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { P } from "../components/portal/styles.js";
 import { FILTER_ORDER, STATUS, filterLabel, money } from "../components/portal/status.js";
 import { useVehicleList, type VehicleFilter, type VehicleSummary, listingRate } from "../lib/vehicles-api.js";
@@ -136,7 +136,10 @@ function Row({ v, onOpen }: { v: VehicleSummary; onOpen: () => void }): JSX.Elem
 export function VehicleList(): JSX.Element {
   usePageTitle("Your vehicles");
   const navigate = useNavigate();
-  const [filter, setFilter] = useState<VehicleFilter>("all");
+  // Today links here with ?filter=needs_action; only a known filter is taken.
+  const [params] = useSearchParams();
+  const asked = params.get("filter");
+  const [filter, setFilter] = useState<VehicleFilter>(asked === "awaiting_approval" || asked === "needs_action" || asked === "live" || asked === "draft" ? asked : "all");
   const { data, isPending } = useVehicleList(filter);
 
   const needsAction = data?.data.filter((v) => v.status === "action" || v.status === "rejected") ?? [];
