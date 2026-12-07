@@ -727,6 +727,9 @@ components:
                 itself, and never a semantic claim ("ownership verified")
                 beyond what was actually reviewed - there is no OCR in
                 this product, so a name-match check is never reported.
+                `cleared` is true only while the accepted document is not
+                past its expiry date (a Nairobi day); an expired one reads
+                false.
               items:
                 type: object
                 required: [kind, label, cleared]

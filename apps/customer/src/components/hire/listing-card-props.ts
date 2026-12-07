@@ -2,6 +2,7 @@ import type { Photo } from "@cral/ui/v2";
 import { formatMoney, photoSrc, type CatalogVehicleSummary } from "../../lib/catalog-api.js";
 import { HIRING_UNIT_LABEL, unitRate } from "../../lib/hiring-units.js";
 import { crewNote, specLine } from "../../lib/vehicle-categories.js";
+import { listingTitle } from "../../lib/listing-detail.js";
 
 export interface HireCardProps {
   title: string;
@@ -27,8 +28,7 @@ export interface HireCardProps {
  * card: the preview's card carries checked listing fields only.
  */
 export function listingCardProps(v: CatalogVehicleSummary): HireCardProps {
-  const isMachine = v.category === "machinery";
-  const title = `${v.make} ${v.model}${isMachine ? "" : ` ${v.year}`}`.trim();
+  const title = listingTitle(v);
   const facts = [...specLine(v).split(" · "), crewNote(v)].filter(Boolean);
   const unit = HIRING_UNIT_LABEL[v.hiring_unit];
   const guide = v.quoted ? (v.hiring_unit === "km" ? v.km_rate : v.hiring_unit === "tonne" ? v.tonne_rate : null) : null;

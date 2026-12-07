@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { X } from "@phosphor-icons/react/dist/ssr/X";
@@ -27,6 +27,7 @@ import {
 import { Dropdown } from "../site/Dropdown.js";
 import { SampleTag } from "../site/SampleTag.js";
 import { CardSkeleton } from "../site/CardSkeleton.js";
+import { useSlow } from "../../lib/use-slow.js";
 import { ALL_SORT_OPTIONS, HIRE_TYPES, SORT_OPTIONS, hireTypeInfo, type ActiveTag, type HireType } from "./hire-params.js";
 import { COUNTY_CHIPS, countyChips, pickCounty, typeChipHref, withCounty } from "./hire-chips.js";
 import { listingCardProps } from "./listing-card-props.js";
@@ -313,18 +314,4 @@ export function HireListingLayout({
       </Sheet>
     </div>
   );
-}
-
-/** True once a load has run past 3 s (spec 7: a slow-network state). */
-function useSlow(loading: boolean): boolean {
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    if (!loading) {
-      setSlow(false);
-      return;
-    }
-    const t = window.setTimeout(() => setSlow(true), 3000);
-    return () => window.clearTimeout(t);
-  }, [loading]);
-  return slow;
 }
