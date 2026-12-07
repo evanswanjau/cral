@@ -417,5 +417,20 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | M1 | built (2026-12-07): `/` is Today on v2; `next_handover` added to `GET /merchant/dashboard`; "earned today" has no API figure (owner money call), shows net next payout and paid this month |
 | M2 | built (2026-12-07): Bookings and Jobs (`/bookings`, `/bookings/:id`) on v2; every page through the cursor; driver-only reads as jobs; no API change |
 | M3a | built (2026-12-07): Vehicles list and Add a vehicle frame on v2; every page through the cursor; "Verified" only from `verification_badge` |
-| M3b+ | not started (M3b: the vehicle page) |
+| M3b | built (2026-12-07): the vehicle page (`/vehicles/:id`) on v2; the API's seven submit checks; take-home from `netFromGross`; the unbacked badge request hidden |
+| M4+ | not started |
 | O1+ | not started |
+
+**Owner items from the merchant PRs (not blockers):**
+
+- "Earned today" has no API figure: Today shows the next payout and
+  paid this month instead (M1). A money call.
+- `counts.requests` includes `quoted` (waiting on the hirer), so Today's
+  "Answer N booking requests" and the Bookings tab badge overstate (M1).
+- The rate field says "per day" for trucks and machines: the API needs
+  `daily_rate` on every listing whatever its unit (M3a, M3b).
+- The verified badge request records intent only (no payment, no Ops
+  queue), and its review-history event says "M-Pesa request sent"; the
+  page hides the request until it is built (M3b).
+- Deleting a listing that has had bookings fails (`ON DELETE RESTRICT`)
+  with a server error, not a clear 409 (M3b).

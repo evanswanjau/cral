@@ -1,3 +1,4 @@
+import { MAX_PHOTOS } from "../../lib/vehicle-view.js";
 import { useRef, useState } from "react";
 import { ImageSquare } from "@phosphor-icons/react/dist/ssr/ImageSquare";
 import { O } from "./styles.js";
@@ -50,7 +51,8 @@ function PhotoTile({
 
 /** At least 3 to save a vehicle, up to 8 (F28: "at least 3", not "exactly 3" - PR H6). Mirrors the API. */
 export const MIN_PHOTOS = 3;
-export const MAX_PHOTOS = 8;
+// The API's cap, kept once in lib/vehicle-view.ts.
+export { MAX_PHOTOS };
 export const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const ACCEPTED_LABEL = "JPG, PNG or WEBP";

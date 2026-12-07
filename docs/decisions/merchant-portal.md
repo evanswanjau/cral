@@ -387,6 +387,44 @@ vehicle page. Not from a canvas or preview screen: v2 tokens.
   until the Onboarding PR. Known gap kept: the rate field says "per day"
   for trucks and machines too (`daily_rate` is required).
 
+### Vehicle page on v2 (Phase 7 M3b)
+
+`pages/VehicleDetail.tsx` on `@cral/ui/v2`; rows in
+`components/vehicles/VehicleParts.tsx`, sheets (price, details, message,
+delete) in `components/vehicles/VehicleSheets.tsx`, rules in
+`lib/vehicle-view.ts` (tested). Same calls and gates as before. Not from
+a canvas or preview screen: v2 tokens.
+
+- **Submit checks are the API's seven**, in words: registration, truck
+  type and payload, machine type, a daily rate (the API needs one on
+  every unit), three documents, the insurance expiry, three photos.
+- **Take-home from `netFromGross`**, per day or per trip only (it
+  replaced a hard-coded `* 0.9`). None per km, per tonne, per hour or
+  when the merchant quotes first. The price card shows the listing's own
+  unit: per-km and per-tonne as guides with the minimum charge; minimum
+  hire only per day.
+- **The verified badge request is hidden.** `POST .../verification`
+  records intent only: no M-Pesa call, no Ops queue, and nothing sets the
+  badge active outside seeds. The page shows "Verified" with its expiry
+  only from `verification_badge === "active"`, and a pending request as
+  "on record, nothing charged". Dropped as unbacked: "M-Pesa request
+  sent", "enter your PIN", "resend" (the API 409s), "an agent confirmed
+  it in person", "sit higher in search", "booked more often", "we will
+  remind you", the Swahili kicker.
+- **Reviewer messages** say they go to CRAL's review team with the
+  listing reference; "replies come by SMS and email" and "one working
+  day" dropped (the API only emails Ops).
+- **Delete**: "completed bookings stay in your payout records" dropped
+  (`bookings.vehicle_id` is `ON DELETE RESTRICT`, so a listing with
+  bookings fails to delete); a failure says to take it down instead.
+- Dropped: "Commission is taken from completed bookings only" (a late
+  cancellation fee carries commission), the approved strip naming
+  company documents (the API holds the ID and KRA PIN only) and its
+  upload date shown as an acceptance date.
+- Photos: every photo the API holds, up to its eight; three to submit.
+- Logbook rows by kind: payload for a truck, machine type and serial for
+  a machine, seats only for a car, no transmission for a machine.
+
 ## Notifications
 
 Contract `openapi/merchant-notifications.yaml`; code
