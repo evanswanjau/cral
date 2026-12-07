@@ -3,11 +3,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatKes, useOnline } from "@cral/ui/v2";
 import { ApiClientError } from "../../lib/api.js";
 import { getMe } from "../../lib/auth-api.js";
-import { bookingTitle, ownerName, type BookingDetail } from "../../lib/bookings-api.js";
+import { bookingTitle, type BookingDetail } from "../../lib/bookings-api.js";
 import { getPaymentState, payForBooking, type PaymentState } from "../../lib/payments-api.js";
 import { createKeyedAttempt, type KeyedAttempt } from "../../lib/keyed-attempt.js";
 import { isTerminalFailure, paymentPollMs, payView, type PayView } from "../../lib/pay-state.js";
-import { vehicleNoun } from "../../lib/vehicle-categories.js";
+import { payTips } from "../../lib/pay-tips.js";
 import { PAY_PHONE_ID, PayStage } from "./PayStage.js";
 
 /**
@@ -161,19 +161,7 @@ export function PayPanel({ booking }: { booking: BookingDetail }): JSX.Element {
     }
   };
 
-  const v = booking.vehicle;
-  const tips =
-    booking.status === "requested"
-      ? []
-      : v
-        ? [
-            `Match the plate on the ${vehicleNoun(v.category)} to ${v.registration}.`,
-            "Your pickup code comes by email.",
-          ]
-        : [
-            `Your driver is ${booking.driver?.display_name ?? "named on this booking"}, from ${ownerName(booking)}.`,
-            "Your driver reads you a 4-digit code. Enter it on this page to start.",
-          ];
+  const tips = payTips(booking);
 
   return (
     <PayStage

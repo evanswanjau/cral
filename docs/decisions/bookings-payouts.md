@@ -130,8 +130,10 @@ a unit to a category. Trucks add `km` and `tonne` (`trucks.md`).
   gross per leg and a total equal to the `total_due` the booking(s) get,
   and never commission. It does not check availability: the request may
   still 409 `dates_unavailable`. The client formats cents only; the old
-  `hiring-units.ts#quoteTotal` is gone. Driver-only booking (`DriverBook`)
-  still shows `drivers-api.ts#driverQuote` until C4. The unit label
+  `hiring-units.ts#quoteTotal` is gone. A driver alone is priced the same
+  way by `GET /catalog/drivers/{id}/quote` (`quoteDriver`, Phase 7 C4: the
+  unit the renter picked, `driver_unavailable` left to the request);
+  `drivers-api.ts#driverQuote` is gone. The unit label
   (`KES X / trip`) follows the listing everywhere.
 - The public catalog's price sort/filter uses `daily_rate_amount` across
   units: an approximate signal, not a price claim.

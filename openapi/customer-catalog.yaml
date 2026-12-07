@@ -442,6 +442,66 @@ paths:
               schema: { $ref: "#/components/schemas/CatalogDriver" }
         "404": { description: "`driver_not_found` - not live, licence lapsed, or merchant not approved." }
 
+  /catalog/drivers/{id}/quote:
+    get:
+      tags: [catalog]
+      summary: What hiring this driver for your own car would cost, before the request (Phase 7 C4)
+      operationId: quoteDriver
+      security: []
+      description: >
+        The driver page's price slip. `quoteHire` with no car: the same
+        checks and pricing functions as `POST /bookings` with `driver_id`
+        and `driver_unit` (`resolveHire`, `priceHireLegs`,
+        `computeBookingPricing`), so the total is the `total_due` the
+        booking is written with. One `driver` line, gross; nothing about
+        commission. `unit` is `driver_unit`; left out, the driver's first
+        offered rate (day, hour, trip), as the request does. Whether the
+        driver is free is not checked: the request may still be 409
+        `driver_unavailable`.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - name: pickup_at
+          in: query
+          required: true
+          schema: { type: string, format: date-time }
+        - name: dropoff_at
+          in: query
+          required: true
+          schema: { type: string, format: date-time }
+        - name: unit
+          in: query
+          required: false
+          schema: { type: string, enum: [day, hour, trip] }
+      responses:
+        "200":
+          description: The priced line and total.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HireQuote" }
+        "404":
+          description: "`driver_not_found` - not a live driver."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+        "409":
+          description: "`sample_listing`: a sample is never bookable."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+        "422":
+          description: >
+            The request's own refusals: `invalid_dates`,
+            `driver_rate_unavailable`; a malformed query is
+            `invalid_request`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+        "429":
+          description: The public catalog's per-IP rate limit.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+
   /catalog/drivers/{id}/photo/{photoId}:
     get:
       tags: [catalog]

@@ -216,3 +216,9 @@ portals.
     waiting (the API returns the live prompt), no "Share trip details".
     Not restyled yet: `TruckRouteFields`, `PhoneVerify`, and the rest of
     the trip page (C6).
+- **Drivers on v2** (Phase 7 C4, 2026-12-07; plan
+  `docs/superpowers/plans/2026-12-07-c4-drivers.md`; decisions in
+  `drivers.md` "C4 on v2"). `/drivers` and `/drivers/:id` follow the
+  preview's HireSearch and Car detail (it has no driver screen); the
+  driver's price slip is `GET /catalog/drivers/{id}/quote`; paying is the
+  C3 trip page.

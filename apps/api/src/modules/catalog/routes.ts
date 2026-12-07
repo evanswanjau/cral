@@ -5,7 +5,7 @@ import { safeContentType, safeDisposition } from "../../lib/uploads.js";
 import { CatalogSearchQuerySchema, CountiesQuerySchema } from "./schemas.js";
 import * as catalog from "./service.js";
 import * as drivers from "./drivers.js";
-import { quoteHire } from "../customer-bookings/service.js";
+import { quoteDriver, quoteHire } from "../customer-bookings/service.js";
 import { z } from "zod";
 import { PaginationQuerySchema } from "@cral/types";
 
@@ -143,6 +143,23 @@ catalogRouter.get(
   browse,
   asyncHandler(async (req, res) => {
     res.status(200).json(await drivers.getPublicDriver(req.params.id as string));
+  }),
+);
+
+// A driver's price slip (Phase 7 C4): `quoteHire`'s twin with no car,
+// priced by `createBooking`'s own functions. Public, like the driver.
+const DriverQuoteQuerySchema = z.object({
+  pickup_at: z.string().datetime({ offset: true }),
+  dropoff_at: z.string().datetime({ offset: true }),
+  unit: z.enum(["day", "hour", "trip"]).optional(),
+});
+
+catalogRouter.get(
+  "/catalog/drivers/:id/quote",
+  browse,
+  asyncHandler(async (req, res) => {
+    const q = DriverQuoteQuerySchema.parse(req.query);
+    res.status(200).json(await quoteDriver({ driver_id: req.params.id as string, ...q }));
   }),
 );
 

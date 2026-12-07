@@ -1026,6 +1026,47 @@ export async function quoteHire(input: {
   };
 }
 
+/**
+ * `GET /catalog/drivers/{id}/quote` (Phase 7 C4): what a driver for the
+ * renter's own car would cost, before the request. `quoteHire`'s twin for a
+ * booking with no car: `resolveHire` and `priceHireLegs` with the driver
+ * alone and the unit the renter picked, then `assertNotSample` - the order
+ * `createBooking` runs them in. Gross only, never commission; `total` is
+ * the `total_due` the booking is written with (its deposit is zero).
+ * Whether the driver is free is not checked here: the request may still be
+ * 409 `driver_unavailable`.
+ */
+export async function quoteDriver(input: {
+  driver_id: string;
+  unit?: "day" | "hour" | "trip" | undefined;
+  pickup_at: string;
+  dropoff_at: string;
+}): Promise<{ quoted: boolean; lines: HireQuoteLine[]; total: Money | null }> {
+  const { pickupAt, dropoffAt, driver } = await resolveHire({
+    driver_id: input.driver_id,
+    pickup_at: input.pickup_at,
+    dropoff_at: input.dropoff_at,
+  });
+  const { driverLeg } = priceHireLegs(null, driver, input.unit, pickupAt, dropoffAt);
+  await assertNotSample([driver!.merchant_id]);
+
+  const amount = computeBookingPricing(driverLeg!.rateAmountCents, driverLeg!.quantity).gross;
+  return {
+    quoted: false,
+    lines: [
+      {
+        id: "driver",
+        unit: driverLeg!.unit,
+        quantity: driverLeg!.quantity,
+        rate: kes(driverLeg!.rateAmountCents),
+        amount,
+        separate: false,
+      },
+    ],
+    total: kes(amount.amount),
+  };
+}
+
 export async function listMyBookings(userId: string, query: ListMyBookingsQuery) {
   const all = await db<BookingRow>("bookings").where({ hirer_id: userId }).select("status");
   const counts: Record<string, number> = {

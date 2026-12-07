@@ -269,10 +269,19 @@ brand.
   - First-route JS (gz, Baseline method): `/cars/:id/book` 132.5 KB,
     `/cars/:id` 125.0 KB (C2: 123.8), `/bookings/:id` 130.5 KB.
   - Open: `POST /bookings/{id}/pay` doesn't store its keyed response (owner's
-    call, `payments.md`); driver-only booking keeps a client total until C4;
+    call, `payments.md`);
     `TruckRouteFields` and `PhoneVerify` not restyled.
 - **C4 - Drivers.** The driver list, detail and booking, in the new
   components.
+  - **Built (2026-12-07):** step plan
+    `docs/superpowers/plans/2026-12-07-c4-drivers.md` (with Fable's plan
+    review); decisions in `drivers.md` "C4 on v2". New public
+    `GET /catalog/drivers/{id}/quote`, priced by `createBooking`'s own
+    functions; the client's `driverQuote` is gone.
+  - First-route JS (gz, Baseline method): `/drivers` 128.1 KB,
+    `/drivers/:id` 128.4 KB.
+  - Open: no phone bar on the driver's page; the date, time and Sort
+    pills not restyled.
 - **C5 - Buy and sell.**
   - Buying: Carvana-style steps that end at "Book a viewing".
   - Selling: "sell your car" links into the merchant portal (one login).
@@ -380,6 +389,7 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | C2 | built (2026-12-07); `/cars/:id` first-route JS 123.8 KB gz |
 | P1 | built (2026-12-07): font preload (measured) and API preconnect (unmeasured); Home LCP slow 4G 3.71 s to 3.49 s, still over budget, see Baseline |
 | C3 | built (2026-12-07); `/cars/:id/book` first-route JS 132.5 KB gz |
-| C4-C7 | not started |
+| C4 | built (2026-12-07); `/drivers/:id` first-route JS 128.4 KB gz |
+| C5-C7 | not started |
 | M1+ | not started |
 | O1+ | not started |
