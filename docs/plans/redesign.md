@@ -285,6 +285,13 @@ brand.
 - **C5 - Buy and sell.**
   - Buying: Carvana-style steps that end at "Book a viewing".
   - Selling: "sell your car" links into the merchant portal (one login).
+  - **Built (2026-12-07):** step plan
+    `docs/superpowers/plans/2026-12-07-c5-buy-sell.md` (with Fable's plan
+    review); decisions in `car-sales.md` "Buy pages on v2". Client only:
+    the steps post the existing viewing endpoint.
+  - First-route JS (gz, Baseline method): `/buy` 130.8 KB,
+    `/buy/:id` 131.3 KB.
+  - Open: old `.cral-buy-*` rules left in `index.css`; `/viewings` is C6.
 - **C6 - Account area.** Trips, viewings, documents, notifications and
   the account page.
 - **C7 - Garage, parts and towing.** Redesigned, live on local and dev,
@@ -390,6 +397,7 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | P1 | built (2026-12-07): font preload (measured) and API preconnect (unmeasured); Home LCP slow 4G 3.71 s to 3.49 s, still over budget, see Baseline |
 | C3 | built (2026-12-07); `/cars/:id/book` first-route JS 132.5 KB gz |
 | C4 | built (2026-12-07); `/drivers/:id` first-route JS 128.4 KB gz |
-| C5-C7 | not started |
+| C5 | built (2026-12-07); `/buy` 130.8 KB, `/buy/:id` 131.3 KB first-route JS gz |
+| C6-C7 | not started |
 | M1+ | not started |
 | O1+ | not started |

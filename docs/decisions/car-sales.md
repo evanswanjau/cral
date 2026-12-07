@@ -197,7 +197,7 @@ Table `sale_viewings` (`svw_`), module
 `apps/api/src/modules/sale-viewings/`, sweep
 `jobs/sale-viewing-sweep.ts` (hourly). Contracts: buyer in
 `customer-sales.yaml`, seller in `merchant-sales.yaml`, Ops in
-`admin-sales.yaml`. Screens: customer `components/buy/AskToView.tsx` on
+`admin-sales.yaml`. Screens: customer `components/buy/BuySteps.tsx` (C5; was `AskToView.tsx`) on
 `/buy/:id` and `pages/buy/MyViewings.tsx` (`/viewings`, account menu "My
 viewings"); merchant `components/sale/SaleViewings.tsx` on `/sales/:id`;
 admin `pages/sales/Viewings.tsx` (`/sales/viewings`).
@@ -347,6 +347,41 @@ two more cards in Ops Settings -> Invoicing.
   paid or waived; once per listing (a resubmission after changes doesn't
   charge again). Set by `admin_super` (audited). It stays 0 until the
   owner decides otherwise.
+
+## Buy pages on v2 (Phase 7 C5, built 2026-12-07)
+
+Plan: `docs/superpowers/plans/2026-12-07-c5-buy-sell.md` (with Fable's
+plan review). Client only: no API, contract, fee or boost change.
+
+- **`/buy`** is on `@cral/ui/v2`: county chips (busiest first; the
+  facets endpoint orders by name) with "All counties", the make, price,
+  year, gearbox, body and Sort pills kept, removable tags, v2 one-photo
+  `ListingCard`s (no unit after the price). URL keys and query are
+  CS3b's. The boosted strip ("Boosted · paid placement") shows only cars
+  with `boosted` and not `is_sample`; only those are skewed.
+- **`/buy/:id`** is on C2's detail frame: hero photos, the sale ref as a
+  `Plate` with a visible "CRAL ref" caption (so it never reads as the
+  registration), price, "The car" as plain rows (never "Listing reviewed
+  by CRAL"), "Declared by the seller", `CHECKED_LINE` verbatim, report,
+  "Before you buy", "Sell your car". No boost mark on the car's page:
+  paid placement is a list thing.
+- **Buying steps** (the preview's "Look it over, Ask, Book a viewing"),
+  ending at a viewing request, never a checkout. They post the existing
+  CS3c `POST /sale-listings/{id}/viewings`: the picked questions and the
+  buyer's note go in `message` joined with "; " (the note's limit leaves
+  room, so nothing is cut at 500); the day is a list of the next 14
+  Nairobi days (the server takes up to 30), default tomorrow. The choices
+  ride a per-car session draft (`cral.buy-steps.<id>`) through sign-in
+  and the phone check; it is cleared once sent or on
+  `viewing_already_requested`.
+- **A sample car**: tagged, no steps, no share, no check line, no
+  "Report"; its SEO description drops the logbook clause and its JSON-LD
+  has no `offers`.
+- **Selling** stays a link into the merchant portal (`sellYourCarHref`);
+  there is no selling flow in the customer app.
+- Open: `index.css` still holds the old `.cral-buy-*` rules (owned by the
+  perf work; unused now); the gallery's thumbnail row is gone (the hero
+  strip swipes); `/viewings` is restyled in C6.
 
 ## Rules that carry on
 

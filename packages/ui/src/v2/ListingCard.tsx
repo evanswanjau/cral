@@ -12,8 +12,8 @@ export interface ListingCardProps {
   facts: string[];
   /** null for a listing the owner prices by quote: it reads "Price by quote", never a rate. */
   priceCents: number | null;
-  /** e.g. "day", "trip", "km". */
-  priceUnit: string;
+  /** e.g. "day", "trip", "km". Left out (a car for sale), the price stands alone. */
+  priceUnit?: string | undefined;
   /** A small line under the price, e.g. a quote-first truck's "from KES 150 / km" guide rate. */
   priceNote?: string | undefined;
   /** A small tag on the photo, top right (e.g. "Sample"). Never a trust claim. */
@@ -69,7 +69,7 @@ export function ListingCard({
           ) : (
             <>
               <span className="cr-money">{formatKes(priceCents)}</span>
-              <span className="cr-card__unit"> / {priceUnit}</span>
+              {priceUnit && <span className="cr-card__unit"> / {priceUnit}</span>}
             </>
           )}
         </p>

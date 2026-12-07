@@ -1,0 +1,186 @@
+/*
+ * Buy a car on v2 (Phase 7 C5), from the approved preview's BuyCar screen
+ * (`pv-buy`), on the C2 detail frame (`pages/detail.css`). v2 tokens only.
+ */
+
+/* Summary, then the steps, then the details on a phone; steps beside both from 900px. */
+.cral-sale {
+  display: grid;
+  gap: 16px;
+  padding: 12px 16px 24px;
+}
+.cral-sale__sum,
+.cral-sale__details,
+.cral-sale__book {
+  min-width: 0;
+}
+.cral-sale__book {
+  scroll-margin-top: calc(var(--cral-mast-h, 66px) + 12px);
+}
+@media (min-width: 900px) {
+  .cral-sale {
+    max-width: 1100px;
+    margin: 0 auto;
+    grid-template-columns: minmax(0, 1fr) 380px;
+    grid-template-areas: "sum book" "details book";
+    grid-template-rows: auto 1fr;
+    gap: 24px 48px;
+    padding: 24px 32px 48px;
+  }
+  .cral-sale__sum { grid-area: sum; }
+  .cral-sale__details { grid-area: details; }
+  .cral-sale__book {
+    grid-area: book;
+    align-self: start;
+    position: sticky;
+    top: calc(var(--cral-mast-h, 66px) + 16px);
+  }
+}
+
+.cral-sale__ref {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--cr-n600);
+}
+.cral-sale__price {
+  margin: 8px 0 2px;
+  font-size: 28px;
+  font-weight: 700;
+}
+.cral-sale__sub {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: var(--cr-n600);
+}
+.cral-sale__block {
+  margin-top: 24px;
+}
+.cral-sale__block h2 {
+  margin: 0 0 8px;
+  font: 600 17px/1.3 var(--cr-display);
+  color: var(--cr-ink);
+}
+.cral-sale__rows {
+  margin: 0;
+  display: grid;
+}
+.cral-sale__rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--cr-n100);
+  font-size: 14px;
+}
+.cral-sale__rows dt {
+  color: var(--cr-n600);
+}
+.cral-sale__rows dd {
+  margin: 0;
+  text-align: right;
+  color: var(--cr-ink);
+}
+.cral-sale__text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--cr-n700);
+  white-space: pre-line;
+}
+.cral-sale__note {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 12px;
+  border-radius: var(--cr-r-md);
+  background: var(--cr-n50);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--cr-n700);
+}
+.cral-sale__list {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--cr-n700);
+}
+.cral-sale__sell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--cr-n200);
+}
+
+/* The steps (the preview's pv-buy__flow). */
+.cral-steps {
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid var(--cr-n200);
+  border-radius: var(--cr-r-lg);
+  background: var(--cr-white, #fff);
+}
+.cral-steps__panel,
+.cral-steps__form {
+  display: grid;
+  gap: 14px;
+}
+.cral-steps__h {
+  margin: 0;
+  font: 600 18px/1.3 var(--cr-display);
+  color: var(--cr-ink);
+}
+.cral-steps__h:focus {
+  outline: none;
+}
+.cral-steps__text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--cr-n700);
+}
+.cral-steps__done {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+/* The boosted strip on /buy: the label says paid. */
+.cral-buy-boosted {
+  margin-bottom: 24px;
+}
+.cral-buy-boosted__label {
+  margin: 0 16px 10px;
+  font: 500 11px/1.4 var(--cr-mono, "IBM Plex Mono", monospace);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--cr-n600);
+}
+@media (min-width: 900px) {
+  .cral-buy-boosted__label {
+    margin: 0 32px 10px;
+  }
+}
+
+/* `/buy` heading: the title and lede, "Sell your car" beside them (under them on a phone). */
+.cral-buy-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+.cral-buy-head > div {
+  flex: 1 1 320px;
+  min-width: 0;
+}

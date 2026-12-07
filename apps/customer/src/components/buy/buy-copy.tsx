@@ -1,5 +1,5 @@
-import { Tag } from "@phosphor-icons/react/dist/ssr/Tag";
-import { color, font } from "@cral/ui";
+import { Icon } from "@cral/ui/v2";
+import { color } from "@cral/ui";
 import { sellYourCarHref } from "../../lib/merchant-app.js";
 import { Section, bodyText } from "../subsite/Section.js";
 import { FaqList, type Faq } from "../subsite/FaqList.js";
@@ -17,28 +17,14 @@ import { FaqList, type Faq } from "../subsite/FaqList.js";
 
 export { sellYourCarHref };
 
-export function SellYourCarButton(): JSX.Element {
+/** "Sell your car": into the merchant portal's selling sign-up; there is no selling flow in this app. */
+export function SellYourCarLink(): JSX.Element {
   return (
-    <a
-      href={sellYourCarHref()}
-      style={{
-        height: 44,
-        padding: "0 18px",
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 8,
-        flex: "none",
-        background: "#FFFFFF",
-        color: color.ink,
-        border: `1px solid ${color.neutral[300]}`,
-        borderRadius: 8,
-        font: `600 14px/1 ${font.sans}`,
-        textDecoration: "none",
-        whiteSpace: "nowrap",
-      }}
-    >
-      <Tag size={17} aria-hidden="true" />
-      Sell your car
+    <a className="cr-btn cr-btn--secondary cr-btn--md" href={sellYourCarHref()}>
+      <span className="cr-btn__face">
+        <Icon name="tag" size={18} />
+        <span className="cr-btn__label">Sell your car</span>
+      </span>
     </a>
   );
 }
