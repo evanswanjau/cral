@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Icon } from "../src/v2/icons.js";
 import { ErrorState, OfflineState, Skeleton, SlowBar } from "../src/v2/States.js";
 import { useFrame } from "./frame.js";
@@ -23,46 +23,8 @@ export function SiteHeader({ back }: { back?: string }): JSX.Element {
   );
 }
 
-/**
- * Rolls text vertically when it changes: the old word slides up and out,
- * the new one comes up from below, and the box eases to the new width.
- * Screen readers just read the current text (no live region).
- */
-export function RollText({ text, className }: { text: string; className?: string }): JSX.Element {
-  const [items, setItems] = useState<{ t: string; k: number; out?: boolean }[]>([{ t: text, k: 0 }]);
-  const [w, setW] = useState<number | null>(null);
-  const measure = useRef<HTMLSpanElement>(null);
-  const n = useRef(0);
-
-  useLayoutEffect(() => {
-    if (measure.current) setW(measure.current.offsetWidth);
-    setItems((cur) => {
-      const last = cur[cur.length - 1];
-      if (last && last.t === text) return cur;
-      n.current += 1;
-      return [...cur.filter((i) => !i.out).map((i) => ({ ...i, out: true })), { t: text, k: n.current }];
-    });
-  }, [text]);
-
-  return (
-    <span className={["pv-roll", className].filter(Boolean).join(" ")} style={w != null ? { width: w } : undefined}>
-      <span ref={measure} className="pv-roll__measure" aria-hidden="true">
-        {text}
-      </span>
-      <span className="cr-visually-hidden">{text}</span>
-      {items.map((i) => (
-        <span
-          key={i.k}
-          aria-hidden="true"
-          className={i.out ? "pv-roll__item is-out" : i.k === 0 ? "pv-roll__item is-first" : "pv-roll__item"}
-          onAnimationEnd={() => i.out && setItems((cur) => cur.filter((x) => x.k !== i.k))}
-        >
-          {i.t}
-        </span>
-      ))}
-    </span>
-  );
-}
+// RollText moved to v2 in C1 (the Home hero uses it); re-exported for the screens.
+export { RollText } from "../src/v2/RollText.js";
 
 /**
  * Wraps a data region with the shell's Data toggle: draws loading, error,

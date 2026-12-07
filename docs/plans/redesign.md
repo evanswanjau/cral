@@ -241,7 +241,8 @@ brand.
   - The search hero, with the morphing tabs for Cars, Trucks, Machinery,
     Drivers, Buy and Sell.
   - Coming-soon services in one quiet row below the fold.
-  - County, town and type chips. No map.
+  - County, town and type chips. No map. (Built without town chips: the
+    catalog has no town field. A data PR first.)
   - Boosted results carry the skew.
 - **C2 - Car, truck and machinery detail.** Big photos, checked facts
   only, and a WhatsApp share button.
@@ -300,6 +301,17 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
     KB gz, first-route JS about 117 KB. Entry CSS grows from about 5 to
     10.5 KB gz (`v2.css`, render-blocking); C1 should split it if LCP
     needs the room.
+  - **After C1 (2026-12-07, same method, no API):** Home JS 113 KB gz
+    (entry 35.6 + `vendor` 77.5), `/hire` 127 KB; entry CSS 11.2 KB gz.
+    LCP slow 4G median **5.22 s** (LCP element: the hero headline), against
+    **5.14 s** for `develop` at R6 measured the same day the same way (3G:
+    6.69 s on `develop`). So C1 is level with R6 (within run noise); the
+    3.27 s R1 figure predates R6's render-blocking `v2.css` and is not
+    comparable. FCP equals LCP: the time goes to the render-blocking entry
+    CSS, then the fonts (Archivo 90 KB) and JS it leads to. `v2.css` was
+    not split in C1: Lighthouse puts the saving at about 0.3 s, far short
+    of the 2.5 s budget. A perf PR owns it (critical CSS inline, the rest
+    deferred, preload the hero font).
   - Not measured: a dev customer site (`dev-app.cral.co.ke` isn't up), so
     the real-site after-number waits for R1 to reach production.
 
@@ -313,7 +325,7 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | R4 | built (2026-12-06) |
 | R5 | built (2026-12-06), owner-approved 2026-12-07 |
 | R6 | built (2026-12-06), follows the approved R5 preview |
-| C1 | next (R5 approved 2026-12-07) |
+| C1 | built (2026-12-07); LCP over budget since R6, see Baseline |
 | C2-C7 | not started |
 | M1+ | not started |
 | O1+ | not started |

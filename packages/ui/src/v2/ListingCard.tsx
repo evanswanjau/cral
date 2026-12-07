@@ -1,4 +1,4 @@
-import { useRef, type MouseEvent } from "react";
+import { useRef, type MouseEvent, type ReactNode } from "react";
 import { formatKes } from "./money.js";
 import { PhotoStrip, type Photo } from "./PhotoStrip.js";
 
@@ -10,9 +10,14 @@ export interface ListingCardProps {
   place: string;
   /** Checked listing fields only: "Automatic", "5 seats", "Petrol". */
   facts: string[];
-  priceCents: number;
+  /** null for a listing the owner prices by quote: it reads "Price by quote", never a rate. */
+  priceCents: number | null;
   /** e.g. "day", "trip", "km". */
   priceUnit: string;
+  /** A small line under the price, e.g. a quote-first truck's "from KES 150 / km" guide rate. */
+  priceNote?: string | undefined;
+  /** A small tag on the photo, top right (e.g. "Sample"). Never a trust claim. */
+  badge?: ReactNode;
   /** Paid placement: the one skewed element in a results list. */
   boosted?: boolean;
   priority?: boolean;
@@ -34,6 +39,8 @@ export function ListingCard({
   priceUnit,
   boosted = false,
   priority = false,
+  priceNote,
+  badge,
   onOpen,
 }: ListingCardProps): JSX.Element {
   const link = useRef<HTMLAnchorElement>(null);
@@ -41,6 +48,7 @@ export function ListingCard({
     <article className={boosted ? "cr-card is-boosted" : "cr-card"}>
       <div className="cr-card__media">
         <PhotoStrip photos={photos} label={`${title} photos`} priority={priority} onOpen={() => link.current?.click()} />
+        {badge && <span className="cr-card__badge">{badge}</span>}
         {boosted && (
           <span className="cr-card__boost">
             <span>Boosted</span>
@@ -56,9 +64,16 @@ export function ListingCard({
         <p className="cr-card__place">{place}</p>
         <p className="cr-card__facts">{facts.join("  ·  ")}</p>
         <p className="cr-card__price">
-          <span className="cr-money">{formatKes(priceCents)}</span>
-          <span className="cr-card__unit"> / {priceUnit}</span>
+          {priceCents === null ? (
+            <span className="cr-money">Price by quote</span>
+          ) : (
+            <>
+              <span className="cr-money">{formatKes(priceCents)}</span>
+              <span className="cr-card__unit"> / {priceUnit}</span>
+            </>
+          )}
         </p>
+        {priceNote && <p className="cr-card__note">{priceNote}</p>}
       </div>
     </article>
   );

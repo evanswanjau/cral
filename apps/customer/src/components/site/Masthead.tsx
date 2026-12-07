@@ -1,7 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import logo from "../../assets/cral-logo.png";
-import logoWhite from "../../assets/cral-white-logo.png";
 import { useIsAuthenticated } from "../../lib/auth.js";
 import { merchantLandingUrl } from "../../lib/merchant-app.js";
 import { NavTabs, type LinkLike } from "@cral/ui/v2";
@@ -18,7 +17,7 @@ import { AccountMenu } from "./AccountMenu.js";
  * Phase 7 R6 (redesign spec 5.1): the tabs row is the v2 `NavTabs` over
  * `headerTabs()` - Cars, Trucks, Machinery, Drivers, Buy a car, Sell your
  * car, then towing, garage and parts while launched. It follows the R5
- * preview, which the owner has not approved yet.
+ * preview, approved by the owner 2026-12-07.
  *
  * Before R6: UI1a (docs/plans/ui-services-proposal.md 4.4, 5.1, 5.2) replaced the
  * canvas's car-only nav (Find a car / Find parts / Find services) with
@@ -34,15 +33,12 @@ import { AccountMenu } from "./AccountMenu.js";
  * Account, sign-in, notifications and everything else live in the avatar
  * dropdown (see AccountMenu.tsx).
  *
- * On the home page only, the masthead starts transparent (white wordmark,
- * white nav text) floating over the hero's dark background, and reveals
- * its solid white bar once the page scrolls past it - the hero is the only
- * public page dark enough at the top for a transparent nav to read. Every
- * other page keeps the always-solid bar, sitting in flow rather than
- * floating over content that was never designed to sit under it.
+ * The bar is solid and sticky on every page. Until C1 it started
+ * transparent over Home's dark hero; the v2 Home hero is light (the
+ * approved R5 preview), so that mode went. Its height (two rows on a
+ * phone, one from 960px) is published as `--cral-mast-h`, so a sticky
+ * block below it (the `/hire` chips) sits right under it.
  */
-
-const SCROLL_REVEAL_PX = 24;
 
 const RouterLink: LinkLike = ({ href, children, ...rest }) => (
   <Link to={href} {...rest}>
@@ -55,35 +51,31 @@ export function Masthead(): JSX.Element {
   const location = useLocation();
   const { pathname } = location;
   const isAuthenticated = useIsAuthenticated();
-  const isHome = pathname === "/";
   const { live } = useServices();
+  const bar = useRef<HTMLDivElement>(null);
 
-  const [scrolled, setScrolled] = useState(!isHome);
   useEffect(() => {
-    if (!isHome) {
-      setScrolled(true);
-      return;
-    }
-    const onScroll = () => setScrolled(window.scrollY > SCROLL_REVEAL_PX);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, [isHome]);
-
-  const transparent = isHome && !scrolled;
+    const el = bar.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const publish = () => document.documentElement.style.setProperty("--cral-mast-h", `${el.offsetHeight}px`);
+    publish();
+    const ro = new ResizeObserver(publish);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   return (
     <div
+      ref={bar}
       style={{
-        position: isHome ? "fixed" : "sticky",
+        position: "sticky",
         top: 0,
         left: 0,
         right: 0,
         zIndex: 40,
-        background: transparent ? "transparent" : "rgba(255,255,255,.94)",
-        backdropFilter: transparent ? "none" : "blur(10px)",
-        borderBottom: transparent ? "1px solid transparent" : "1px solid #E4E7EC",
-        transition: "background .2s ease, border-color .2s ease",
+        background: "rgba(255,255,255,.94)",
+        backdropFilter: "blur(10px)",
+        borderBottom: "1px solid #E4E7EC",
       }}
     >
       <div
@@ -97,7 +89,7 @@ export function Masthead(): JSX.Element {
       >
         <Link to="/" className="cral-mast-logo" style={{ display: "flex", alignItems: "center", height: 66 }}>
           <img
-            src={transparent ? logoWhite : logo}
+            src={logo}
             alt="Cruz Ride Auto Limited"
             style={{ display: "block", height: 46, width: "auto" }}
           />
@@ -109,7 +101,7 @@ export function Masthead(): JSX.Element {
             value={activeHeaderTab(pathname, location.search)}
             label="Services"
             linkAs={RouterLink}
-            tone={transparent ? "dark" : "light"}
+            tone="light"
           />
         </div>
 
@@ -129,7 +121,7 @@ export function Masthead(): JSX.Element {
                 height: 44,
                 padding: "0 10px",
                 background: "none",
-                color: transparent ? "#FFFFFF" : "#333B4A",
+                color: "#333B4A",
                 border: "none",
                 borderRadius: 8,
                 font: "600 14px/1 'Instrument Sans',sans-serif",

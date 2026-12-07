@@ -1,18 +1,17 @@
 import { useMemo } from "react";
-import { useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import { getGroupCounties, type CatalogSearchParams } from "../../lib/catalog-api.js";
+import type { CatalogSearchParams } from "../../lib/catalog-api.js";
 import { earliestPickupDay } from "../../lib/hire-dates.js";
 import {
   HIRE_GROUPS,
   VEHICLE_CATEGORY_LABEL,
   type VehicleCategory,
 } from "../../lib/vehicle-categories.js";
-import { Dropdown, PIN_ICON, type DropdownOption } from "../site/Dropdown.js";
+import type { DropdownOption } from "../site/Dropdown.js";
 import { DatePill } from "../site/DatePill.js";
 import { ChoiceRow } from "../site/Popover.js";
 import { HireListingLayout } from "./HireListingLayout.js";
 import { FilterSheet, SheetGroup } from "./FilterSheet.js";
+import { windowQuery } from "./hire-chips.js";
 import { pick, tagsFor, useHireParams } from "./hire-params.js";
 
 /**
@@ -21,7 +20,7 @@ import { pick, tagsFor, useHireParams } from "./hire-params.js";
  * asks the catalog for `group=cars` (sedan + SUV + van), so a truck or an
  * excavator never shows here; the type chips narrow inside the group.
  *
- * In the bar: county, from, until (what a renter arrives with). Behind
+ * County is a chip row in the layout (C1). In the bar: from, until. Behind
  * Filters: type, gearbox, seats, who drives, price ceiling - each set one
  * restated as a removable tag. Every filter is in the querystring and
  * survives a reload; the dates travel with the click onto the car page.
@@ -71,8 +70,7 @@ const SHEET_KEYS = ["category", "transmission", "seats_min", "chauffeured", "max
 const ALL_KEYS = ["county", "from", "to", ...SHEET_KEYS] as const;
 
 export function CarResults(): JSX.Element {
-  const navigate = useNavigate();
-  const { params, get, set, clear, sort, type, changeType } = useHireParams();
+  const { get, set, clear, sort, type } = useHireParams();
 
   const county = get("county");
   const from = get("from");
@@ -85,26 +83,9 @@ export function CarResults(): JSX.Element {
   const maxPrice = pick(get("max_price"), PRICE_OPTIONS);
   const minDay = earliestPickupDay();
 
-  // Counties with a live car in them, so the menu never offers a
-  // county that only has trucks.
-  const { data: countyData } = useQuery({
-    queryKey: ["catalog", "counties", "cars"],
-    queryFn: () => getGroupCounties("cars"),
-  });
-  const countyOptions: DropdownOption[] = [
-    { value: "", label: "Any county" },
-    ...(countyData?.counties ?? []).map((c) => ({ value: c.county, label: c.county })),
-  ];
-
   const query = useMemo<CatalogSearchParams>(() => {
-    const q: CatalogSearchParams = { group: "cars", sort, limit: 24 };
+    const q: CatalogSearchParams = { group: "cars", sort, limit: 24, ...windowQuery(new URLSearchParams({ county, from, to })) };
     if (category) q.category = category as VehicleCategory;
-    if (county) q.county = county;
-    // The catalog takes a window or nothing: `from` alone is a 422.
-    if (from && to) {
-      q.from = from;
-      q.to = to;
-    }
     if (transmission === "automatic" || transmission === "manual") q.transmission = transmission;
     if (seatsMin) q.seats_min = Number(seatsMin);
     if (chauffeured) q.chauffeured = chauffeured === "true";
@@ -128,8 +109,7 @@ export function CarResults(): JSX.Element {
   return (
     <HireListingLayout
       type={type}
-      onType={changeType}
-      lede="Every car is checked by a person before it is listed."
+      lede="Self-drive or with a driver."
       emptyHint="Try another county, other dates, or clear a filter or two."
       query={query}
       sort={sort}
@@ -137,21 +117,9 @@ export function CarResults(): JSX.Element {
       tags={tags}
       onClearAll={() => clear(ALL_KEYS)}
       note={!!from !== !!to ? "Pick both dates to see what's free." : undefined}
-      onOpen={(car) =>
-        navigate(`/cars/${car.id}${carry}`, { state: { hireSearch: params.toString() } })
-      }
+      hrefFor={(car) => `/cars/${car.id}${carry}`}
       bar={
         <>
-          <Dropdown
-            variant="pill"
-            label="County"
-            icon={PIN_ICON}
-            value={county}
-            placeholder="Anywhere"
-            disabled={countyOptions.length <= 1}
-            options={countyOptions}
-            onChange={(v) => set({ county: v || undefined })}
-          />
           <DatePill
             label="From"
             value={from}

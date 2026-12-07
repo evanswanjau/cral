@@ -27,7 +27,9 @@ Read before building or changing any screen in any of the three portals.
   heights 52/44/36, radii 4/8/12, text ink `#1A1F2B`, no skewed red
   masthead rule on v2 screens (the only skew is paid placement). A screen
   the preview does not show is built from v2 components and tokens and
-  flagged in its PR, not invented from memory.
+  flagged in its PR, not invented from memory. C1 moved the preview's
+  `RollText` into v2 and gave `ListingCard` a "Price by quote" state, a
+  `priceNote` line and a `badge` slot (a sample tag, never a trust mark).
 
 ## Fonts
 

@@ -55,8 +55,8 @@ portals.
 - **One hire search at `/hire`** (PR H4, 2026-11-26,
   `docs/plans/hire-search-first.md`; replaces H3's three listing pages).
   `?type=cars|trucks|machinery`, none = All; titles "Vehicles / Cars /
-  Trucks / Machinery on hire". A Type dropdown (not tabs) opens the filter
-  bar; each type keeps H3's filters, and All has county and dates only.
+  Trucks / Machinery on hire". A Type dropdown (not tabs) opened the filter
+  bar (type chips since C1, below); each type keeps H3's filters, and All has county and dates only.
   Changing type keeps `county`, `from`, `to` and a sort the type offers,
   and drops the rest. The county is `county` for every type (a truck's
   "from"), sent to `/trucks/:id` as `from_county`.
@@ -85,9 +85,8 @@ portals.
   `/buy` (the `/hire` page's shape: count, one filter bar of make, price
   band, year, county, gearbox, body and sort, removable tags, "Show 24
   more" on the cursor, a paragraph and three questions below) and
-  `/buy/:id`. Home opens with a "Buy and sell cars" block on the hero's
-  ink above the hire search (the four newest cars, two on a phone), so
-  the transparent masthead still reads; it is not also a door below.
+  `/buy/:id`. Home's "Buy and sell cars" block went in C1: buying is
+  Home's "Buy a car" tab now.
   "Sell your car" goes to the merchant app's
   `/create-account?offer=selling`, which pre-picks "Cars for sale".
   **Viewings** (CS3c, 2026-12-03): "Ask to view this car" under the
@@ -104,10 +103,27 @@ portals.
   and five questions became a paragraph and three questions below the
   results; "Drive for a living?" is last. Drivers stays its own masthead
   tab right after Hire. Server rules in `docs/decisions/drivers.md`.
-- **Home opens with the hire search** (Type, County, dates, Search; dates
-  hide for Trucks) and submits to `/hire`. Below it only the trust strip
-  and the other services' doors; "How CRAL works", "Coming to CRAL" and
-  the earn band were cut, and the footer's "What's coming" link with them.
+- **Home opens with the hire search** (Phase 7 C1, 2026-12-07, from the
+  approved R5 preview; replaces H4's Type/County/dates box). Six service
+  tabs (Cars, Trucks, Machinery, Drivers, Buy a car, Sell your car) morph
+  the search in place: the headline word rolls and only the fields that
+  change slide in (`lib/home-search.ts`). "Where" is a county with a live
+  listing, not free text; Trucks ask Load from and Deliver to (no date);
+  Machinery asks Where, Machine and a date window; Drivers' "For" sets the
+  end date; Sell your car is a link to the merchant sign-up. Below: "New
+  on CRAL" (the three newest of the tab's kind; the preview's "Ready this
+  week" isn't backed) and one quiet "Coming soon" row of the services the
+  launch switch has off, each a button opening a Notify me sheet, never a
+  link (`lib/coming-soon.ts`). The buy block, trust strip, service doors
+  and merchant link went; the masthead is solid on Home too.
+- **`/hire` on v2** (C1): county chips (the six busiest, then "All
+  counties" in a sheet) and type chips (one at a time; tap again for All)
+  stick under the masthead; v2 one-photo cards; each type's own filters,
+  Sort and tags stay below, not yet restyled. No town chips: the catalog
+  has county only. No hire card is skewed: hire has no paid placement.
+  Quote-first listings read "Price by quote"; samples keep their tag.
+  States: card skeletons, a slow bar after 3 s, offline, error, and an
+  empty state that says "No X match" when a filter narrowed it.
 - **Pages load on demand** (Phase 7 PR R1, 2026-12-06). Every route but
   Home is `React.lazy` in `apps/customer/src/routes.tsx`; `SiteShell`'s
   outlet and `App.tsx` (for the auth screens) are wrapped in `Suspense`.
