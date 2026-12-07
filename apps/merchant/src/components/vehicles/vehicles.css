@@ -1,0 +1,132 @@
+/*
+ * Merchant Vehicles on v2 (Phase 7 M3a). Not from a canvas file or a
+ * preview screen: v2 tokens, the list idiom of Bookings
+ * (`components/bookings/bookings.css`). No skew.
+ */
+.m-vh {
+  display: grid;
+  gap: 14px;
+  max-width: 880px;
+  min-width: 0;
+  padding-bottom: 24px;
+}
+.m-vh p {
+  margin: 0;
+}
+.m-vh__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+.m-vh__h {
+  margin: 0;
+  font-size: 32px;
+}
+.m-vh__muted {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--cr-n600);
+}
+.m-vh__offline {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--cr-pending-tint);
+  color: var(--cr-pending-text);
+  font: 500 14px/1.4 var(--cr-sans);
+}
+.m-vh__alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--cr-rejected-tint);
+  color: var(--cr-rejected-text);
+  font: 600 15px/1.35 var(--cr-sans);
+}
+.m-vh__rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid var(--cr-n200);
+  overflow: hidden;
+}
+.m-vh__rows > li + li {
+  border-top: 1px solid var(--cr-n100);
+}
+.m-vh__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  padding: 14px 16px;
+  min-height: 52px;
+  color: var(--cr-ink);
+  text-decoration: none;
+}
+.m-vh__row:hover {
+  background: var(--cr-n50);
+}
+.m-vh__row:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: -2px;
+}
+.m-vh__row-title {
+  font: 600 15px/1.35 var(--cr-sans);
+  overflow-wrap: anywhere;
+}
+.m-vh__row-status {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  justify-self: end;
+  align-self: start;
+  display: grid;
+  gap: 6px;
+  justify-items: end;
+}
+.m-vh__row-line {
+  grid-column: 1;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--cr-n600);
+  overflow-wrap: anywhere;
+}
+.m-vh__row-line--warn {
+  color: var(--cr-rejected-text);
+}
+.m-vh__more {
+  justify-self: center;
+}
+.m-vh__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  font: 500 14px/1 var(--cr-sans);
+  color: var(--cr-n600);
+  text-decoration: none;
+  justify-self: start;
+}
+.m-vh__back:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 2px;
+}
+.m-vh__error {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--cr-rejected-tint);
+  color: var(--cr-rejected-text);
+  font: 600 14px/1.4 var(--cr-sans);
+}
+.m-vh__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
