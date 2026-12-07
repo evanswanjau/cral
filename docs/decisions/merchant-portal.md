@@ -357,6 +357,36 @@ screen: v2 tokens.
 - Payout card reads the method from `payout_method`, not a fixed
   "M-Pesa".
 
+### Vehicles on v2 (Phase 7 M3a)
+
+`pages/VehicleList.tsx` and the `pages/AddVehicle.tsx` frame on
+`@cral/ui/v2`, rules in `lib/vehicle-view.ts` (tested). M3b moves the
+vehicle page. Not from a canvas or preview screen: v2 tokens.
+
+- **Status words** (five tones, never review or verified for draft or
+  paused): Draft and Waiting for review (pending), In review (review,
+  set when an admin claims it), Sent back and Turned down (rejected),
+  Live (verified), Paused (pending: hirers can't see it).
+- **"Verified" only from `verification_badge === "active"`.** Documents
+  read "N of 3 documents" (every listing needs three) and "needs
+  attention" when one is missing or sent back; never "accepted" or
+  "checked" (pending and expiring count).
+- Rates are the API's shillings per unit; per-km and per-tonne say
+  "guide"; "quote first" when the merchant always quotes.
+- The "Live" chip reads "Live and paused": the API's live bucket holds
+  both.
+- The sent-back alert counts over the whole set (`counts.needs_action`,
+  action and rejected), opens the vehicle when there is one, else the
+  filter. Dropped as unbacked: "the reviewer left you a note" (the list
+  has no note) and "Reviews take up to two working days" (no SLA
+  enforces it; the API's event and notification copy still says it).
+- Dropped: the submitted date and "NOT SENT" column, the footer count.
+- Every page through the cursor ("Show more").
+- Add a vehicle: v2 frame; the fields, `RateField` and `Earnings` stay
+  the shared onboarding components (v1 look, shilling amounts, no %)
+  until the Onboarding PR. Known gap kept: the rate field says "per day"
+  for trucks and machines too (`daily_rate` is required).
+
 ## Notifications
 
 Contract `openapi/merchant-notifications.yaml`; code

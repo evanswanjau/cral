@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { Button, Icon } from "@cral/ui/v2";
 import { Earnings } from "../components/onboarding/steps/Vehicles.js";
 import { RateField } from "../components/onboarding/RateField.js";
 import {
@@ -12,12 +13,14 @@ import {
   type VehicleDetailsValue,
 } from "../components/vehicle/VehicleDetailsFields.js";
 import { COUNTIES } from "../lib/kenya.js";
-import { BackButton, FormField, PrimaryButton, Select, TextInput } from "../components/onboarding/primitives.js";
+import { FormField, Select, TextInput } from "../components/onboarding/primitives.js";
 import { O } from "../components/onboarding/styles.js";
 import { P } from "../components/portal/styles.js";
 import { useToast } from "../components/portal/Toast.js";
 import { createVehicle } from "../lib/vehicles-api.js";
 import { usePageTitle } from "../lib/use-page-title.js";
+import { useOffering } from "../lib/use-offering.js";
+import "../components/vehicles/vehicles.css";
 
 /**
  * A standalone "add a vehicle to an already-submitted fleet" screen - the
@@ -28,9 +31,15 @@ import { usePageTitle } from "../lib/use-page-title.js";
  * vehicles module rather than the onboarding draft. The logbook fields
  * are the shared `VehicleDetailsFields` (also used by the edit modal on
  * VehicleDetail).
+ *
+ * Phase 7 M3a: the frame (back link, head, error, buttons) is v2; the
+ * fields, `RateField` and `Earnings` stay the shared onboarding
+ * components (v1 look, shilling amounts only, no percentage) until the
+ * Onboarding PR moves them, as C6 kept v1 `CodeInput`.
  */
 export function AddVehicle(): JSX.Element {
-  usePageTitle("Add a vehicle");
+  const { fleet } = useOffering();
+  usePageTitle(`Add a ${fleet.one}`);
   const navigate = useNavigate();
   const flash = useToast();
   const [showErrors, setShowErrors] = useState(false);
@@ -78,28 +87,26 @@ export function AddVehicle(): JSX.Element {
         daily_rate: dailyRate.trim(),
         rate_mode: rateMode,
       });
-      flash("Draft created - add its documents and photos next.", "#6FC8F0");
+      flash("Draft created. Add its documents and photos next.", "#6FC8F0");
       navigate(`/vehicles/${created.id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't add that vehicle. Try again.");
+      setError(err instanceof Error ? err.message : `Couldn't add that ${fleet.one}. Try again.`);
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <div>
-      <BackButton onClick={() => navigate("/vehicles")}>← All vehicles</BackButton>
-      <h1 style={P.h1}>Add a vehicle</h1>
-      <p style={{ ...P.lede, marginBottom: 20 }}>
-        Copy the make, model and registration straight from the logbook. Documents and photos come next.
-      </p>
+    <div className="m-vh" style={{ maxWidth: 1080 }}>
+      <Link to="/vehicles" className="m-vh__back">
+        <Icon name="chevron-left" size={18} /> All {fleet.many}
+      </Link>
+      <header>
+        <h1 className="cr-title m-vh__h">Add a {fleet.one}</h1>
+        <p className="m-vh__muted">Copy the make, model and registration straight from the logbook. Documents and photos come next.</p>
+      </header>
 
-      {error && (
-        <div style={{ marginBottom: 16, padding: "12px 14px", background: "#FDE7EA", border: "1px solid #F7BDC5", borderRadius: 8, color: "#A50E22", font: "600 13px/1.4 'Instrument Sans',sans-serif" }}>
-          {error}
-        </div>
-      )}
+      <div role="alert">{error && <p className="m-vh__error">{error}</p>}</div>
 
       <div style={O.formRow}>
         <div style={O.formMain}>
@@ -131,15 +138,15 @@ export function AddVehicle(): JSX.Element {
         </div>
       </div>
 
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 16 }}>
-        <BackButton onClick={() => navigate("/vehicles")}>Cancel</BackButton>
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          {showErrors && !requiredFilled && (
-            <span style={{ font: "600 13px/1 'Instrument Sans',sans-serif", color: "#D81E32" }}>Check the highlighted fields.</span>
-          )}
-          <PrimaryButton onClick={() => void handleSave()} disabled={saving}>
-            {saving ? "Saving…" : "Save vehicle"}
-          </PrimaryButton>
+      <div className="m-vh__foot" style={{ marginTop: 16 }}>
+        <Button variant="secondary" onClick={() => navigate("/vehicles")}>
+          Cancel
+        </Button>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
+          {showErrors && !requiredFilled && <span className="m-vh__error" style={{ padding: "8px 12px" }}>Check the highlighted fields.</span>}
+          <Button loading={saving} onClick={() => void handleSave()}>
+            Save {fleet.one}
+          </Button>
         </div>
       </div>
         </div>
