@@ -1,93 +1,111 @@
-import { useNavigate } from "react-router-dom";
-import { P } from "../components/portal/styles.js";
-import { STATUS } from "../components/portal/status.js";
-import { driverRateLine, useDriverList, type Driver } from "../lib/drivers-api.js";
+import { useRef } from "react";
+import { Link } from "react-router-dom";
+import { Button, EmptyState, ErrorState, OfflineState, Skeleton, SlowBar, useOnline } from "@cral/ui/v2";
+import { DriverRows } from "../components/drivers/DriverRows.js";
+import { useDriverPages } from "../lib/drivers-api.js";
 import { usePageTitle } from "../lib/use-page-title.js";
-import { DriverAvatar } from "../components/driver/DriverPhoto.js";
+import { useSlow } from "../lib/use-slow.js";
+import "../components/drivers/drivers.css";
+import "../components/vehicles/vehicles.css";
 
-function fmtDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }).toUpperCase();
-}
-
-function Row({ d, onOpen }: { d: Driver; onOpen: () => void }): JSX.Element {
-  const meta = STATUS[d.status];
+function AddLink({ secondary = false }: { secondary?: boolean }): JSX.Element {
   return (
-    <div
-      className="m-trow"
-      style={{ ...P.row, gridTemplateColumns: "minmax(0,2fr) 150px 90px minmax(0,1.4fr) 120px 20px" }}
-      onClick={onOpen}
-      onMouseEnter={(e) => (e.currentTarget.style.background = "#FAFBFC")}
-      onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
-    >
-      <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
-        <DriverAvatar driverId={d.id} photoId={d.photo_id} name={d.full_name} size={40} />
-        <div style={{ ...P.rowTitleWrap, minWidth: 0 }}>
-          <div style={P.rowTitleLine}>
-            <span style={P.rowTitle}>{d.full_name}</span>
-            {d.is_account_holder && <span style={{ ...P.verifiedTag, color: "#0F23A8", background: "#EDEFFC", borderColor: "#C3CBF5" }}>YOU</span>}
-          </div>
-          <div style={P.rowMeta}>{d.county} · Licence {d.licence_number}</div>
-        </div>
-      </div>
-      <span style={{ ...P.statusTag, background: meta.tint, border: `1px solid ${meta.border}`, color: meta.text }}>
-        <span style={{ ...P.statusDot, background: meta.core }} />
-        {meta.label}
+    <Link to="/drivers/new" className={`cr-btn cr-btn--${secondary ? "secondary" : "primary"} cr-btn--md`}>
+      <span className="cr-btn__face">
+        <span className="cr-btn__label">Add a driver</span>
       </span>
-      <span style={{ ...P.docsLabel, color: d.doc_count === 3 ? "#5A6373" : "#8A5200" }}>{d.doc_count}/3 docs</span>
-      <span style={{ ...P.rateLabel, textAlign: "left", color: "#0B0F1A" }}>{driverRateLine(d) || "No rate yet"}</span>
-      <span style={{ ...P.dateLabel, color: d.licence_expired ? "#A50E22" : undefined }}>
-        {d.licence_expired ? "LICENCE EXPIRED" : `TO ${fmtDate(d.licence_expiry)}`}
-      </span>
-      <span style={P.chevron}>›</span>
-    </div>
+    </Link>
   );
 }
 
-/** Drivers a merchant lists for hire (owner's call, 2026-10-18). Built from portal tokens - no canvas. */
+/**
+ * `/drivers` on v2 (Phase 7 M4): who needs something first, then every
+ * driver through the cursor. Not from a canvas file: v2 tokens.
+ */
 export function DriverList(): JSX.Element {
   usePageTitle("Your drivers");
-  const navigate = useNavigate();
-  const { data, isPending } = useDriverList();
+  const online = useOnline();
+  const q = useDriverPages();
+  const loading = !q.data && q.fetchStatus === "fetching";
+  const slow = useSlow(loading);
+
+  const lastCounts = useRef(q.data?.pages[0]?.counts);
+  if (q.data?.pages[0]) lastCounts.current = q.data.pages[0].counts;
+  const counts = lastCounts.current;
+  const rows = q.data?.pages.flatMap((p) => p.data) ?? [];
+  const sentBack = counts?.needs_action ?? 0;
+  const onlyOne = sentBack === 1 ? rows.find((d) => d.status === "action" || d.status === "rejected") : undefined;
+
+  let body: JSX.Element;
+  if (!q.data) {
+    if (loading && online) {
+      body = (
+        <>
+          {slow && <SlowBar />}
+          {Array.from({ length: 3 }).map((_, i) => (
+            <Skeleton key={i} h={88} r={12} />
+          ))}
+        </>
+      );
+    } else if (online && !q.isPending) {
+      body = <ErrorState onRetry={() => void q.refetch()} />;
+    } else {
+      body = <OfflineState onRetry={() => void q.refetch()} />;
+    }
+  } else if (rows.length === 0) {
+    body = (
+      <EmptyState title="No drivers yet" action={<AddLink />}>
+        Add yourself or someone who drives for you. You need their licence, national ID and KRA PIN.
+      </EmptyState>
+    );
+  } else {
+    body = (
+      <>
+        <DriverRows rows={rows} />
+        {q.isFetchNextPageError && (
+          <p className="m-vh__error" role="alert">
+            Couldn't load more drivers. Try again.
+          </p>
+        )}
+        {q.hasNextPage && (
+          <Button variant="secondary" className="m-vh__more" loading={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
+            Show more
+          </Button>
+        )}
+      </>
+    );
+  }
 
   return (
-    <div>
-      <div style={P.listHead}>
+    <div className="m-dr" aria-busy={loading || undefined}>
+      <header className="m-vh__head">
         <div>
-          <h1 style={P.h1}>Your drivers</h1>
-          <p style={P.lede}>
-            Drivers hirers can book with one of your cars, or to drive their own. Each one is checked by our reviewers before they can be booked.
-          </p>
+          <h1 className="cr-title m-vh__h">Your drivers</h1>
+          <p className="m-vh__muted">Drivers hirers can book with one of your cars, or to drive their own. Reviewers check each one before they can be booked.</p>
         </div>
-        <button type="button" style={P.addButton} onClick={() => navigate("/drivers/new")}>
-          Add a driver
-        </button>
-      </div>
-
-      <div style={P.table}>
-        {isPending || !data ? (
-          <div style={{ ...P.emptyWrap, color: "#838C9B" }}>Loading…</div>
-        ) : data.data.length === 0 ? (
-          <div style={P.emptyWrap}>
-            <div style={P.emptyTitle}>No drivers yet</div>
-            <p style={P.emptyBody}>Add yourself or someone who drives for you. You need their licence, national ID and KRA PIN.</p>
-            <button type="button" style={P.addButton} onClick={() => navigate("/drivers/new")}>
-              Add a driver
-            </button>
-          </div>
-        ) : (
-          <>
-            {data.data.map((d) => (
-              <Row key={d.id} d={d} onOpen={() => navigate(`/drivers/${d.id}`)} />
-            ))}
-            <div style={P.tableFooter}>
-              <span style={P.tableFooterLeft}>
-                {data.counts.all} {data.counts.all === 1 ? "DRIVER" : "DRIVERS"} · {data.counts.live} LIVE
+        {/* One primary per view: the empty state carries its own when there is nothing yet. */}
+        <AddLink secondary={counts?.all === 0} />
+      </header>
+      {!online && q.data && (
+        <p className="m-vh__offline" role="status">
+          You're offline. This is what we last saw.
+        </p>
+      )}
+      {sentBack > 0 && (
+        <div className="m-vh__alert" role="status">
+          <span>
+            {sentBack} {sentBack === 1 ? "driver needs" : "drivers need"} something from you
+          </span>
+          {onlyOne && (
+            <Link to={`/drivers/${onlyOne.id}`} className="cr-btn cr-btn--secondary cr-btn--sm">
+              <span className="cr-btn__face">
+                <span className="cr-btn__label">Open {onlyOne.full_name}</span>
               </span>
-              <span style={P.tableFooterRight}>Reviews take up to two working days.</span>
-            </div>
-          </>
-        )}
-      </div>
+            </Link>
+          )}
+        </div>
+      )}
+      {body}
     </div>
   );
 }

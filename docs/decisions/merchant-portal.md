@@ -425,6 +425,41 @@ a canvas or preview screen: v2 tokens.
 - Logbook rows by kind: payload for a truck, machine type and serial for
   a machine, seats only for a car, no transmission for a machine.
 
+### Drivers on v2 (Phase 7 M4)
+
+`pages/DriverList.tsx`, `pages/DriverDetail.tsx` and the
+`pages/AddDriver.tsx` frame on `@cral/ui/v2`; rows, the document row and
+the edit and remove sheets in `components/drivers/`, rules in
+`lib/driver-view.ts` (tested). Same calls. Not from a canvas or preview
+screen: v2 tokens.
+
+- **Status words are the Vehicles ones**, except a live driver whose
+  licence has run out: the catalog hides them, so it reads "Not bookable
+  - licence expired", never the verified tone.
+- **The licence upload asks for the expiry on the new copy** while the
+  details are editable (draft, sent back, turned down); the API patches
+  `licence_expiry` from it. On a live or paused driver the stored date
+  goes, as before: a new date there would put an expired licence back in
+  the catalog before a reviewer sees the copy. So a live driver can't
+  renew an expired licence from the portal (owner item).
+- **Send for review** (draft only) is blocked with the API's checks in
+  words, naming each missing or sent-back document; the account holder's
+  ID and KRA PIN point to Settings - My profile, where they are fixed.
+- A sent-back driver goes back to review only on a document upload; the
+  reviewer note says so.
+- Edit sends everything while editable, only county and rates after
+  (`driverEditBody`). Remove shows the API's own reason; for the account
+  holder it says the account ID and KRA PIN stay.
+- Every page through the cursor ("Show more"); the old list stopped at
+  100. The sent-back alert counts over the whole set.
+- Dropped as unbacked: "Reviews take up to two working days" (the API's
+  submit notification still says it) and "hirers pick drivers they can
+  see". Kept: reviewers check each driver before booking; the photo shows
+  on the hirer's driver card. The photo is not reviewed, so nothing calls
+  it verified.
+- The fields, "This is me" toggle and photo tile stay the shared
+  components (v1 look) until the Onboarding PR.
+
 ## Notifications
 
 Contract `openapi/merchant-notifications.yaml`; code

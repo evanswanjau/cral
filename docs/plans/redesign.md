@@ -418,7 +418,8 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | M2 | built (2026-12-07): Bookings and Jobs (`/bookings`, `/bookings/:id`) on v2; every page through the cursor; driver-only reads as jobs; no API change |
 | M3a | built (2026-12-07): Vehicles list and Add a vehicle frame on v2; every page through the cursor; "Verified" only from `verification_badge` |
 | M3b | built (2026-12-07): the vehicle page (`/vehicles/:id`) on v2; the API's seven submit checks; take-home from `netFromGross`; the unbacked badge request hidden |
-| M4+ | not started |
+| M4 | built (2026-12-07): Drivers (`/drivers`, `/drivers/:id`, `/drivers/new` frame) on v2; every page through the cursor; licence expiry asked on upload while editable; live-with-expired-licence never verified |
+| M5+ | not started |
 | O1+ | not started |
 
 **Owner items from the merchant PRs (not blockers):**
@@ -434,3 +435,9 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
   page hides the request until it is built (M3b).
 - Deleting a listing that has had bookings fails (`ON DELETE RESTRICT`)
   with a server error, not a clear 409 (M3b).
+- The driver submit notification still says "Reviews take up to two
+  working days" (no SLA enforces it), as the vehicle copy does (M3a, M4).
+- A live driver can't renew an expired licence from the portal: the API
+  would patch `licence_expiry` on upload and return them to the catalog
+  before review. Needs an API review gate (M4).
+- "This is me" on Add a driver reads only the first 100 drivers (M4).
