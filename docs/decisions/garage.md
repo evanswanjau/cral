@@ -256,3 +256,39 @@ merchant `components/garage/YourWorkOnThisCar.tsx`,
   (GS2's "garage listing pages" in the roadmap's PR detail table) needs
   public outlet pages and was left out: the owner's GS4 brief named the
   service record, the sub-site and the Ops screen.
+
+## Garage pages on v2 (Phase 7 C7a, 2026-12-07)
+
+Plan `docs/superpowers/plans/2026-12-07-c7-garage-parts-towing.md`.
+Client only; no API, money or fee change. Not from a canvas or preview
+screen (none exists for garage); v2 tokens with the C6 account and trip
+frames.
+
+- **Pages:** `/garage` (plain v2 head and the request form on top, no hero
+  photo; the sub-site sections below as before), `/garage/requests/:id`,
+  `/garage/orders/:id`, `/my-cars`, `/my-cars/:id` and `/my-parts`. The
+  request and order pages serve parts requests too (PT1), so `/my-parts`
+  moved here from C7b; they say dealer and part for those, never garage or
+  job (`PART_ORDER_LABELS`, tested).
+- **Rules in `lib/garage-status.ts`**, all tested: status words and tones,
+  what happens next, which extra-work answers show, cancel and report
+  windows, `garagePayView` and `garagePollMs`.
+- **Paying is the C3 money moment** (`PayStage`), driven by the order:
+  a reload mid-prompt reads "waiting", never a fresh Pay; a success on the
+  due quote before the order catches up reads "waiting" too. The order is
+  read every 4 s while a prompt is live and every 10 s for two minutes
+  after one ends without money, so a late M-Pesa callback lands. Pay uses
+  one Idempotency-Key per attempt (`lib/keyed-attempt.ts`; the key is now
+  a required argument of `payGarageOrder`). `PayStage`'s "paid" view is
+  never used here: the order's own status says paid.
+- **Lost answers:** the garage routes don't store a response for a key,
+  so a retry after a lost response is refused. After any failed accept,
+  confirm, cancel or extra-work answer the page reads the order again; if
+  it moved (`actionLanded`), it went through and no error shows.
+- **Quotes** sit on the v2 `PriceSlip` with the API's own `total`, never
+  the lines summed on the client. "Visited by CRAL on" shows only from a
+  real `visited_on`. Removing a car now asks first.
+- **Launch switch:** `/garage` stays behind it; the request, order, car
+  and `/my-parts` pages never are (R2). `lib/service-routes.ts` holds the
+  table, `routes.tsx` gates from it, and `service-routes.test.ts` checks
+  every garage, parts and towing route against it.

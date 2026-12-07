@@ -242,8 +242,9 @@ export const acceptQuote = (requestId: string, quoteId: string) =>
 export const listGarageOrders = (kind: RequestKind = "service") =>
   apiGet<{ data: GarageOrder[] }>(`/me/garage-orders?limit=50&kind=${kind}`);
 export const getGarageOrder = (id: string) => apiGet<GarageOrder>(`/me/garage-orders/${id}`);
-export const payGarageOrder = (id: string, phone: string) =>
-  apiPost<{ payment_request_id: string; status: string }>(`/me/garage-orders/${id}/pay`, { phone }, idempotent());
+/** `key`: one attempt's Idempotency-Key (`lib/keyed-attempt.ts`), kept across a retry. */
+export const payGarageOrder = (id: string, phone: string, key: string) =>
+  apiPost<{ payment_request_id: string; status: string }>(`/me/garage-orders/${id}/pay`, { phone }, { headers: { "Idempotency-Key": key } });
 export const cancelGarageOrder = (id: string) => apiPost<GarageOrder>(`/me/garage-orders/${id}/cancel`, undefined, idempotent());
 export const acceptExtraQuote = (id: string, quoteId: string) =>
   apiPost<GarageOrder>(`/me/garage-orders/${id}/extras/${quoteId}/accept`, undefined, idempotent());

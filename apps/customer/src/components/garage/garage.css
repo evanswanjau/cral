@@ -1,0 +1,133 @@
+/*
+ * Garage pages on v2 (Phase 7 C7a): the request form, quotes, the job or
+ * part order, My cars and the service record. Not from a canvas file:
+ * the approved preview has no garage screen, so this is v2 tokens with
+ * the account (`account/account.css`) and trip (`trip/trip.css`) frames.
+ * No skew: the only skewed thing in v2 is paid placement.
+ */
+
+/* The request form card on /garage. */
+.cral-gar-form {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--cr-n200), var(--cr-shadow-1);
+  min-width: 0;
+}
+.cral-gar-form__h {
+  margin: 0;
+  font: 600 20px/1.25 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.cral-gar-form__foot {
+  margin: 0;
+  font: 400 13px/1.5 var(--cr-sans);
+  color: var(--cr-n600);
+}
+.cral-gar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+.cral-gar-grid__full {
+  grid-column: 1 / -1;
+}
+
+/* The /garage top: heading and lede, then the form. */
+.cral-gar-top {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 20px 16px 8px;
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* A textarea in the v2 field shell. */
+.cral-gar-area .cr-field__box {
+  height: auto;
+  align-items: stretch;
+}
+.cral-gar-area textarea.cr-field__input {
+  min-height: 112px;
+  padding: 12px 14px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+/* A quote: who, then the slip, then the action. */
+.cral-quote {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--cr-n200);
+  min-width: 0;
+}
+.cral-quote--best {
+  box-shadow: 0 0 0 2px var(--cr-blue);
+}
+.cral-quote--old {
+  background: var(--cr-n50);
+}
+.cral-quote__top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px 12px;
+}
+.cral-quote__kicker {
+  margin: 0 0 4px;
+  font: 500 11px/1 var(--cr-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cr-n600);
+}
+.cral-quote__h {
+  margin: 0;
+  font: 600 18px/1.3 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.cral-quote__meta {
+  margin: 2px 0 0;
+  font: 400 13px/1.5 var(--cr-sans);
+  color: var(--cr-n600);
+}
+.cral-quote__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cral-quote__chip {
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--cr-n50);
+  box-shadow: inset 0 0 0 1px var(--cr-n200);
+  font: 500 12px/1.2 var(--cr-sans);
+  color: var(--cr-n700);
+}
+.cral-quote__note {
+  margin: 0;
+  font: 400 14px/1.55 var(--cr-sans);
+  color: var(--cr-n700);
+}
+.cral-quote__valid {
+  margin: 0;
+  font: 400 13px/1.45 var(--cr-sans);
+  color: var(--cr-n600);
+}
+.cral-quote__valid.is-late {
+  color: var(--cr-rejected-text);
+}
+
+/* My cars: a car row's plate and its actions. */
+.cral-car__plate {
+  font: 500 13px/1.4 var(--cr-mono);
+  letter-spacing: 0.04em;
+  color: var(--cr-n700);
+}

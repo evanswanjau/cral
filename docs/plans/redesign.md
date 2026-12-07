@@ -304,6 +304,12 @@ brand.
     still used (no v2 code field).
 - **C7 - Garage, parts and towing.** Redesigned, live on local and dev,
   Coming soon on production through R2.
+  - Split into C7a garage (with `/my-parts` and the request and order
+    pages parts requests share), C7b parts store, C7c towing; plan
+    `docs/superpowers/plans/2026-12-07-c7-garage-parts-towing.md`.
+  - Launch switch: public browse and start pages are gated; a customer's
+    own request, order, car and checkout pages never are (R2). Table in
+    `lib/service-routes.ts`, tested against `routes.tsx`.
 
 ## Merchant
 
@@ -407,6 +413,6 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | C4 | built (2026-12-07); `/drivers/:id` first-route JS 128.4 KB gz |
 | C5 | built (2026-12-07); `/buy` 130.8 KB, `/buy/:id` 131.3 KB first-route JS gz |
 | C6 | built (2026-12-07); `/bookings` 119.5 KB, `/bookings/:id` 128.3 KB, `/account` 117.8 KB first-route JS gz |
-| C7 | not started |
+| C7 | in progress: C7a garage built (2026-12-07); `/garage` 128.9 KB, `/garage/requests/:id` 125.1 KB, `/garage/orders/:id` 129.1 KB, `/my-parts` 123.6 KB first-route JS gz; C7b parts and C7c towing next |
 | M1+ | not started |
 | O1+ | not started |

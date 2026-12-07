@@ -7,6 +7,7 @@ import { LegacyBrowseRedirect } from "./components/routing/LegacyBrowseRedirect.
 import { LegacyBookRedirect } from "./components/routing/LegacyBookRedirect.js";
 import { RequireAuth } from "./components/RequireAuth.js";
 import { LaunchGate } from "./components/routing/LaunchGate.js";
+import { gatedService } from "./lib/service-routes.js";
 
 // Every page but Home loads on demand (R1, docs/plans/redesign.md), the
 // merchant app's pattern. SiteShell wraps its outlet in Suspense; the four
@@ -76,6 +77,16 @@ const BuyCar = lazy(() => import("./pages/buy/BuyCar.js").then((m) => ({ default
  * `Cruz Customer Portal.dc.html` (trips/account's own canvas file) still
  * hasn't been pulled this session; swap this for its copy once it is.
  */
+/**
+ * A garage, parts or towing page, behind the launch switch exactly when
+ * `lib/service-routes.ts` says so (R2); tested in `service-routes.test.ts`.
+ * The path stays a literal in each route: `tools/check-links.mjs` reads it.
+ */
+function gate(path: string, element: JSX.Element): JSX.Element {
+  const service = gatedService(path);
+  return service ? <LaunchGate service={service}>{element}</LaunchGate> : element;
+}
+
 export const routes: RouteObject[] = [
   {
     element: <SiteShell />,
@@ -112,10 +123,10 @@ export const routes: RouteObject[] = [
       // garage is live (GS4). `/parts` is the parts store since PT6 (the
       // PT2 landing follows its results), with category and product pages
       // and the cart, all public; checkout signs in.
-      { path: "/parts", element: <LaunchGate service="parts"><PartsShop /></LaunchGate> },
-      { path: "/parts/c/:slug", element: <LaunchGate service="parts"><PartsShop /></LaunchGate> },
-      { path: "/parts/p/:id", element: <LaunchGate service="parts"><ProductPage /></LaunchGate> },
-      { path: "/cart", element: <LaunchGate service="parts"><Cart /></LaunchGate> },
+      { path: "/parts", element: gate("/parts", <PartsShop />) },
+      { path: "/parts/c/:slug", element: gate("/parts/c/:slug", <PartsShop />) },
+      { path: "/parts/p/:id", element: gate("/parts/p/:id", <ProductPage />) },
+      { path: "/cart", element: gate("/cart", <Cart />) },
       { path: "/services", element: <Navigate to="/garage" replace /> },
       { path: "/cars/:id", element: <CarDetail /> },
       // Not behind RequireAuth: see the note on the booking route below.
@@ -126,10 +137,10 @@ export const routes: RouteObject[] = [
       // email's "View request" button pointed there.
       { path: "/drivers", element: <Drivers /> },
       { path: "/drivers/:id", element: <DriverBook /> },
-      { path: "/towing", element: <LaunchGate service="towing"><TowingHome /></LaunchGate> },
+      { path: "/towing", element: gate("/towing", <TowingHome />) },
       // Garage services (Phase 4): public like towing. A live sub-site
       // since GS4 (tab, door, footer, sitemap).
-      { path: "/garage", element: <LaunchGate service="garage"><GarageHome /></LaunchGate> },
+      { path: "/garage", element: gate("/garage", <GarageHome />) },
       { path: "/services/towing", element: <Navigate to="/towing" replace /> },
       { path: "/how-it-works", element: <HowItWorks /> },
       { path: "/how-we-protect-you", element: <HowWeProtectYou /> },

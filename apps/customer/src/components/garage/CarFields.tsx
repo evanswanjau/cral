@@ -1,14 +1,16 @@
-import type { CSSProperties, ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Field, Select } from "@cral/ui/v2";
 import type { CarInput } from "../../lib/garage-api.js";
 import { VEHICLE_MAKES_KEY, listVehicleMakes } from "../../lib/parts-catalog-api.js";
+import "../account/account.css";
+import "./garage.css";
 
 /**
  * The car form (Phase 4 GS2), shared by "My cars" and the garage request
  * form's "another car" fields. The chassis number is optional here and is
  * shown only to a garage asked to quote, never publicly.
  *
- * Not from a canvas; built from tokens.ts and the towing form's fields.
+ * On v2 fields in Phase 7 C7a. Not from a canvas file.
  */
 
 /**
@@ -32,39 +34,6 @@ export const OTHER = "other";
 export const EMPTY_CAR: CarDraft = { make_id: "", model_id: "", make: "", model: "", year: "", plate: "", chassis_number: "" };
 
 const isListed = (id: string | undefined) => !!id && id !== OTHER;
-
-export const fieldInput: CSSProperties = {
-  width: "100%",
-  height: 46,
-  padding: "0 13px",
-  border: "1px solid #CDD2DA",
-  borderRadius: 8,
-  font: "400 15px/1 'Instrument Sans',sans-serif",
-  color: "#0B0F1A",
-  background: "#FFFFFF",
-  boxSizing: "border-box",
-};
-
-const linkBtn: CSSProperties = {
-  padding: 0,
-  background: "none",
-  border: "none",
-  font: "600 13px/1.4 'Instrument Sans',sans-serif",
-  color: "#0F23A8",
-  cursor: "pointer",
-};
-
-export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }): JSX.Element {
-  return (
-    <label style={{ display: "block", minWidth: 0 }}>
-      <span style={{ display: "block", marginBottom: 6, font: "600 12.5px/1.3 'Instrument Sans',sans-serif", color: "#333B4A" }}>
-        {label}
-      </span>
-      {children}
-      {hint && <span style={{ display: "block", marginTop: 4, font: "400 12px/1.4 'Instrument Sans',sans-serif", color: "#838C9B" }}>{hint}</span>}
-    </label>
-  );
-}
 
 /** Null when the draft is ready to send; otherwise what to fix. */
 export function carDraftProblem(d: CarDraft): string | null {
@@ -102,59 +71,48 @@ export function CarFields({ value, onChange }: { value: CarDraft; onChange: (nex
     onChange({ ...value, model_id: id, make: make?.name ?? value.make, model: m ? m.name : "" });
   }
 
+  const makeOptions = [{ value: "", label: "Pick the make" }, ...makes.map((m) => ({ value: m.id, label: m.name })), { value: OTHER, label: "Not listed" }];
+  const modelOptions = [
+    { value: "", label: make ? "Pick the model" : "Pick the make first" },
+    ...(make?.models ?? []).map((m) => ({ value: m.id, label: m.name })),
+    { value: OTHER, label: "Not listed" },
+  ];
+
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,150px),1fr))", gap: 12 }}>
+    <div className="cral-gar-grid">
       {typedMake ? (
-        <Field label="Make">
-          <input style={fieldInput} value={value.make} onChange={set("make")} placeholder="Toyota" autoComplete="off" />
-        </Field>
+        <Field label="Make" value={value.make} onChange={set("make")} placeholder="Toyota" autoComplete="off" />
       ) : (
-        <Field label="Make">
-          <select style={fieldInput} value={makeId} onChange={(e) => pickMake(e.target.value)}>
-            <option value="">Pick the make</option>
-            {makes.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-            <option value={OTHER}>Not listed</option>
-          </select>
-        </Field>
+        <Select label="Make" value={makeId} onChange={(e) => pickMake(e.target.value)} options={makeOptions} />
       )}
       {typedModel ? (
-        <Field label="Model">
-          <input style={fieldInput} value={value.model} onChange={set("model")} placeholder="Fielder" autoComplete="off" />
-        </Field>
+        <Field label="Model" value={value.model} onChange={set("model")} placeholder="Fielder" autoComplete="off" />
       ) : (
-        <Field label="Model">
-          <select style={fieldInput} value={modelId} disabled={!make} onChange={(e) => pickModel(e.target.value)}>
-            <option value="">{make ? "Pick the model" : "Pick the make first"}</option>
-            {make?.models.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-            <option value={OTHER}>Not listed</option>
-          </select>
-        </Field>
+        <Select label="Model" value={modelId} disabled={!make} onChange={(e) => pickModel(e.target.value)} options={modelOptions} />
       )}
       {(makeId === OTHER || modelId === OTHER) && makes.length > 0 && (
-        <div style={{ gridColumn: "1 / -1" }}>
-          <button type="button" style={linkBtn} onClick={() => (makeId === OTHER ? pickMake("") : pickModel(""))}>
+        <div className="cral-gar-grid__full">
+          <button type="button" className="cral-textbtn" onClick={() => (makeId === OTHER ? pickMake("") : pickModel(""))}>
             Back to the list
           </button>
         </div>
       )}
-      <Field label="Year">
-        <input style={fieldInput} value={value.year} onChange={(e) => onChange({ ...value, year: e.target.value.replace(/\D/g, "").slice(0, 4) })} inputMode="numeric" placeholder="2014" />
-      </Field>
-      <Field label="Number plate">
-        <input style={fieldInput} value={value.plate} onChange={set("plate")} placeholder="KDA 123B" autoComplete="off" />
-      </Field>
-      <div style={{ gridColumn: "1 / -1" }}>
-        <Field label="Chassis number (optional)" hint="From the logbook. Only garages you ask see it, so they quote for your exact car.">
-          <input style={fieldInput} value={value.chassis_number} onChange={set("chassis_number")} autoComplete="off" />
-        </Field>
+      <Field
+        label="Year"
+        value={value.year}
+        onChange={(e) => onChange({ ...value, year: e.target.value.replace(/\D/g, "").slice(0, 4) })}
+        inputMode="numeric"
+        placeholder="2014"
+      />
+      <Field label="Number plate" value={value.plate} onChange={set("plate")} placeholder="KDA 123B" autoComplete="off" />
+      <div className="cral-gar-grid__full">
+        <Field
+          label="Chassis number (optional)"
+          hint="From the logbook. Only garages you ask see it, so they quote for your exact car."
+          value={value.chassis_number}
+          onChange={set("chassis_number")}
+          autoComplete="off"
+        />
       </div>
     </div>
   );

@@ -242,3 +242,8 @@ portals.
     app (they are in the merchant portal's Security tab); a customer
     account pending deletion sees no banner here. Owner's call whether
     the customer site gets them.
+- **Garage pages on v2** (Phase 7 C7a, 2026-12-07): `/garage`, the
+  request and order pages (garage and parts requests), `/my-cars`,
+  `/my-cars/:id` and `/my-parts`. Rules in `garage.md` "Garage pages on
+  v2". The launch switch table is `lib/service-routes.ts`, checked
+  against `routes.tsx` by a test.
