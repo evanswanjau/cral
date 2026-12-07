@@ -1,0 +1,364 @@
+/*
+ * Booking and pay (Phase 7 C3). Ported from the approved R5 preview
+ * (`packages/ui/preview/preview.css`: pv-detail__book, pv-book*, pv-dates,
+ * pv-pay*, pv-spin), `pv-` renamed `cral-`; the preview's 900px container
+ * query is a media query here. Values are the preview's; colours are v2
+ * tokens. Imported by the booking components, so it ships with the routes
+ * that use them, not the entry CSS.
+ */
+
+/* ---------- the booking panel (detail pages) ---------- */
+.cral-book {
+  display: grid;
+  gap: 14px;
+}
+.cral-book__h {
+  margin: 0;
+  font: 600 20px/1.2 var(--cr-sans);
+}
+.cral-book__dates {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+.cral-book__note {
+  margin: 0;
+  font: 400 14px/1.5 var(--cr-sans);
+  color: var(--cr-n700);
+}
+.cral-book__note--warn {
+  color: var(--cr-pending-text);
+}
+.cral-book__retry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+@media (min-width: 900px) {
+  .cral-detail__book .cral-book {
+    position: sticky;
+    top: calc(var(--cral-mast-h, 66px) + 10px);
+    padding: 20px;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: var(--cr-shadow-2), 0 0 0 1px var(--cr-n200);
+  }
+}
+
+/* ---------- the pay panel ---------- */
+.cral-pay {
+  display: grid;
+  gap: 24px;
+  padding: 24px 20px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--cr-n200);
+}
+.cral-pay__stage {
+  display: grid;
+  place-items: center;
+  min-height: 200px;
+  text-align: center;
+}
+.cral-pay__amount,
+.cral-pay__paid {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  animation: cral-pop 260ms var(--cr-ease) both;
+}
+.cral-pay__paid {
+  width: 100%;
+}
+.cral-pay__paid .cr-plate-wrap {
+  width: min(360px, 100%);
+}
+@keyframes cral-pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.cral-pay__phone {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--cr-blue-50);
+  color: var(--cr-blue);
+}
+.cral-pay__phone.is-late {
+  background: var(--cr-pending-tint);
+  color: var(--cr-pending-text);
+}
+.cral-pay__phone.is-breathing::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 2px solid var(--cr-blue-200);
+  animation: cral-breathe 2.4s ease-in-out infinite;
+}
+@keyframes cral-breathe {
+  0%,
+  100% {
+    transform: scale(0.92);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.18);
+    opacity: 0.2;
+  }
+}
+.cral-pay__sum {
+  margin: 6px 0 0;
+  font-size: 44px;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.cral-pay__line {
+  margin: 0;
+  font-size: 16px;
+  color: var(--cr-n700);
+}
+.cral-pay__line:focus,
+.cral-pay__kicker:focus {
+  outline: none;
+}
+.cral-pay__line:focus-visible,
+.cral-pay__kicker:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 4px;
+}
+.cral-pay__wait {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.cral-pay__spin {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid var(--cr-blue-200);
+  border-top-color: var(--cr-blue);
+  animation: cr-spin 800ms linear infinite;
+}
+.cral-pay__kicker {
+  margin: 0 0 8px;
+  font: 600 18px/1.2 var(--cr-sans);
+  color: var(--cr-verified-text);
+}
+.cral-pay__small {
+  margin: 10px 0 0;
+  font-size: 14px;
+}
+.cral-pay__receipt {
+  margin: 0;
+  font: 500 14px/1.4 var(--cr-mono);
+  color: var(--cr-n700);
+}
+.cral-pay__link {
+  min-height: 44px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  font: 600 15px/1 var(--cr-sans);
+  color: var(--cr-blue);
+  text-decoration: underline;
+  cursor: pointer;
+  border-radius: var(--cr-r-sm);
+}
+.cral-pay__link:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 2px;
+}
+.cral-pay__actions {
+  display: grid;
+  gap: 8px;
+}
+.cral-pay__error {
+  margin: 0;
+  font: 500 14px/1.5 var(--cr-sans);
+  color: var(--cr-rejected-text);
+}
+.cral-pay__tips {
+  margin: 0;
+  padding: 14px 16px;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  border-radius: 12px;
+  background: var(--cr-n50);
+  font: 400 14px/1.5 var(--cr-sans);
+  color: var(--cr-n700);
+  text-align: left;
+}
+.cral-pay__tips li {
+  display: flex;
+  gap: 8px;
+}
+
+/* ---------- the trip's road ---------- */
+.cral-trip-road {
+  margin: 0 0 20px;
+}
+
+/* ---------- the booking page ---------- */
+.cral-bk {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 16px 16px 56px;
+}
+.cral-bk__grid {
+  display: grid;
+  gap: 20px;
+  margin-top: 20px;
+}
+.cral-bk__card {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--cr-n200);
+  min-width: 0;
+}
+.cral-bk__h {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.15;
+}
+.cral-bk__lede {
+  margin: -8px 0 0;
+  color: var(--cr-n700);
+}
+.cral-bk__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+.cral-bk__alert {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--cr-rejected-tint);
+  font: 500 14px/1.5 var(--cr-sans);
+  color: var(--cr-rejected-text);
+}
+.cral-bk__alert a,
+.cral-bk__alert button {
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.cral-bk__small {
+  margin: 0;
+  font: 400 13px/1.5 var(--cr-sans);
+  color: var(--cr-n600);
+  text-align: center;
+}
+.cral-bk__textarea {
+  width: 100%;
+  min-height: 88px;
+  padding: 12px 14px;
+  border: 1px solid var(--cr-n300);
+  border-radius: var(--cr-r-md);
+  font: 400 16px/1.5 var(--cr-sans);
+  color: var(--cr-ink);
+  resize: vertical;
+}
+.cral-bk__textarea:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 1px;
+}
+.cral-bk__label {
+  display: block;
+  margin-bottom: 6px;
+  font: 600 14px/1.3 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.cral-bk__doc {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 12px 14px;
+  border: 1.5px dashed var(--cr-n300);
+  border-radius: 12px;
+  background: var(--cr-n50);
+  font: 600 14px/1.35 var(--cr-sans);
+  color: var(--cr-ink);
+  text-align: left;
+  cursor: pointer;
+}
+.cral-bk__doc.is-set {
+  border-color: var(--cr-verified-text);
+  background: var(--cr-verified-tint);
+}
+.cral-bk__doc:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 2px;
+}
+.cral-bk__car {
+  display: grid;
+  gap: 6px;
+}
+.cral-bk__car img {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  border-radius: 12px;
+  background: var(--cr-n100);
+}
+.cral-bk__car-name {
+  margin: 0;
+  font: 600 16px/1.3 var(--cr-sans);
+}
+@media (min-width: 900px) {
+  /* The aside comes first in the page (a phone sees the hire and its price
+     before the form); on a wide screen it sits on the right. */
+  .cral-bk__main {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .cral-bk__aside {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .cral-bk {
+    padding: 24px 32px 72px;
+  }
+  .cral-bk__grid {
+    grid-template-columns: minmax(0, 1fr) 360px;
+    align-items: start;
+    gap: 32px;
+  }
+  .cral-bk__aside {
+    position: sticky;
+    top: calc(var(--cral-mast-h, 66px) + 10px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cral-pay__amount,
+  .cral-pay__paid,
+  .cral-pay__phone.is-breathing::after,
+  .cral-pay__spin {
+    animation: none;
+  }
+}

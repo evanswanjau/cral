@@ -5,6 +5,7 @@ import { safeContentType, safeDisposition } from "../../lib/uploads.js";
 import { CatalogSearchQuerySchema, CountiesQuerySchema } from "./schemas.js";
 import * as catalog from "./service.js";
 import * as drivers from "./drivers.js";
+import { quoteHire } from "../customer-bookings/service.js";
 import { z } from "zod";
 import { PaginationQuerySchema } from "@cral/types";
 
@@ -55,6 +56,23 @@ catalogRouter.get(
   browse,
   asyncHandler(async (req, res) => {
     res.status(200).json(await catalog.getCatalogVehicle(req.params.id as string));
+  }),
+);
+
+// The live price slip (Phase 7 C3): what these dates would cost, priced by
+// `createBooking`'s own functions. Public, like the listing it prices.
+const HireQuoteQuerySchema = z.object({
+  pickup_at: z.string().datetime({ offset: true }),
+  dropoff_at: z.string().datetime({ offset: true }),
+  driver_id: z.string().min(1).optional(),
+});
+
+catalogRouter.get(
+  "/catalog/vehicles/:id/quote",
+  browse,
+  asyncHandler(async (req, res) => {
+    const q = HireQuoteQuerySchema.parse(req.query);
+    res.status(200).json(await quoteHire({ vehicle_id: req.params.id as string, ...q }));
   }),
 );
 

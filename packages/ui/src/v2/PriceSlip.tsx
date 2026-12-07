@@ -16,6 +16,13 @@ export interface PriceSlipProps {
   /** A short line under the total, e.g. a link to the terms. */
   footnote?: ReactNode;
   title?: string;
+  /**
+   * The total to show, when an API priced it (C3: the hire quote's own
+   * `total`). Without it the slip sums its lines, as the preview does.
+   */
+  totalCents?: number;
+  /** The figures shown are being replaced (a newer quote is loading). */
+  busy?: boolean;
 }
 
 /** Tweens an integer-cents value toward `to` over `ms` (rounded every frame). */
@@ -51,8 +58,8 @@ function useCountTo(to: number, ms = 280): number {
  * Screen readers hear the final total once (a hidden live node), never the
  * rolling digits.
  */
-export function PriceSlip({ lines, totalLabel = "Total", footnote, title = "Your price" }: PriceSlipProps): JSX.Element {
-  const total = lines.reduce((s, l) => s + l.cents, 0);
+export function PriceSlip({ lines, totalLabel = "Total", footnote, title = "Your price", totalCents, busy = false }: PriceSlipProps): JSX.Element {
+  const total = totalCents ?? lines.reduce((s, l) => s + l.cents, 0);
   const rolling = useCountTo(total);
   const [announce, setAnnounce] = useState("");
   useEffect(() => {
@@ -61,7 +68,7 @@ export function PriceSlip({ lines, totalLabel = "Total", footnote, title = "Your
   }, [total, totalLabel]);
 
   return (
-    <section className="cr-slip" aria-label={title}>
+    <section className={busy ? "cr-slip is-busy" : "cr-slip"} aria-label={title} aria-busy={busy || undefined}>
       <div className="cr-slip__paper">
         <p className="cr-slip__title">{title}</p>
         <ul className="cr-slip__lines">

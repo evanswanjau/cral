@@ -13,8 +13,12 @@ import {
   type BookingDetail,
   type HandoverStatus,
 } from "../lib/bookings-api.js";
-import { getPaymentState, payForBooking } from "../lib/payments-api.js";
-import { BookingSteps, bookingSteps } from "../components/site/BookingSteps.js";
+import { getPaymentState } from "../lib/payments-api.js";
+import { ErrorState, EmptyState, OfflineState, Skeleton, SlowBar, useOnline } from "@cral/ui/v2";
+import { useSlow } from "../lib/use-slow.js";
+import { detailState } from "../lib/listing-detail.js";
+import { PayPanel } from "../components/booking/PayPanel.js";
+import { TripRoad } from "../components/booking/TripRoad.js";
 import { formatMoney, photoSrc } from "../lib/catalog-api.js";
 import {
   VEHICLE_CATEGORY_LABEL,
@@ -142,23 +146,6 @@ function Pill({ tone, children }: { tone: "amber" | "green" | "blue" | "red"; ch
       <span style={{ width: 7, height: 7, borderRadius: 999, background: tones.fg }} />
       {children}
     </span>
-  );
-}
-
-/** A small spinning ring - the STK-push wait is the one place this app asks someone to sit and watch. */
-function Spinner({ size = 22 }: { size?: number }): JSX.Element {
-  return (
-    <svg
-      className="cral-spin"
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      style={{ flex: "none" }}
-    >
-      <circle cx="12" cy="12" r="10" stroke="#DCE1FA" strokeWidth="3" />
-      <path d="M12 2a10 10 0 0 1 10 10" stroke="#0F23A8" strokeWidth="3" strokeLinecap="round" />
-    </svg>
   );
 }
 
@@ -423,369 +410,6 @@ function DriverCodeCard({ booking, onStarted }: { booking: BookingDetail; onStar
   );
 }
 
-/**
- * The paying half of a confirmed booking. Everything it renders comes from
- * `GET /bookings/{id}/payment`, so a reload mid-prompt picks up exactly
- * where it was rather than offering to charge the renter a second time.
- */
-function PaymentCard({ booking }: { booking: BookingDetail }): JSX.Element {
-  const [phone, setPhone] = useState("");
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const { data: payment, refetch } = useQuery({
-    queryKey: ["bookings", booking.id, "payment"],
-    queryFn: () => getPaymentState(booking.id),
-    // While a prompt is live the renter is looking at their phone, not at
-    // us - poll so the confirmation lands on its own.
-    refetchInterval: (query) => (query.state.data?.status === "pending" ? 3000 : false),
-    retry: false,
-  });
-
-  // A reload after a failed prompt would otherwise show an empty number
-  // field for a booking that already has one on file - pre-fill it once,
-  // so "try again" genuinely offers the number that just failed.
-  useEffect(() => {
-    if (payment?.phone && !phone) setPhone(payment.phone);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [payment?.phone]);
-
-  const send = async () => {
-    setError(null);
-    if (!phone.trim()) {
-      setError("Enter the M-Pesa number the prompt should go to.");
-      return;
-    }
-    setSending(true);
-    try {
-      await payForBooking(booking.id, phone.trim());
-      await refetch();
-    } catch (e) {
-      setError(e instanceof ApiClientError ? e.message : "Couldn't send the prompt. Try again.");
-    } finally {
-      setSending(false);
-    }
-  };
-
-  if (payment?.status === "success") {
-    const ownerFirst = ownerName(booking).split(" ")[0] ?? "the owner";
-    // Only reachable for a booking paid under the old pay-first flow
-    // (2026-09-20 to 2026-09-21) whose owner never answered.
-    const waitingOnOwner = booking.status === "requested";
-    /*
-     * The canvas's `collectTips` (`Cruz Ride Auto - Website.dc.html`,
-     * `bkDone`), minus its third line - "more than three hours late costs
-     * you half a day's rate" is a policy nothing in this product
-     * implements, and inventing a charge is worse than omitting one. The
-     * pickup-code line replaces it: that one is real (`confirmBooking`
-     * already promises it by email, and HandoverCard below shows its
-     * state).
-     */
-    const tips = [
-      ...(booking.vehicle
-        ? [
-            `Match the plate on the ${vehicleNoun(booking.vehicle.category)} to ${booking.vehicle.registration} before anything else.`,
-            `Walk around the ${vehicleNoun(booking.vehicle.category)} together and make sure you're both happy with its condition before it leaves.`,
-          ]
-        : [`Your driver is ${booking.driver?.display_name ?? "named on this booking"}, from ${ownerName(booking)}. Check that's who turns up.`]),
-      booking.vehicle
-        ? "We email you a pickup code when the handover starts - read it to the owner, and never send it to anyone who asks for it first."
-        : "When you meet, your driver reads you a 4-digit code. Enter it on this page to start the job - never give a code to anyone yourself.",
-    ];
-
-    return (
-      <div style={CARD}>
-        <Pill tone={waitingOnOwner ? "blue" : "green"}>
-          {waitingOnOwner ? "Paid - waiting for " + ownerFirst : "Paid and confirmed"}
-        </Pill>
-        <div
-          style={{
-            font: "700 19px/1.25 Archivo,sans-serif",
-            fontVariationSettings: "'wdth' 108",
-            color: "#0B0F1A",
-            marginBottom: 6,
-          }}
-        >
-          {waitingOnOwner ? "Paid. The clock is on the owner now." : booking.vehicle ? `The ${vehicleNoun(booking.vehicle.category)} is yours for those dates.` : "Your driver is booked for those dates."}
-        </div>
-        <p style={{ margin: "0 0 20px", font: "400 14px/1.6 'Instrument Sans',sans-serif", color: "#5A6373" }}>
-          {/*
-           * The design says the owner's number is on the booking from now
-           * on. It is not - no endpoint gives a renter the owner's phone
-           * (see customer-bookings' own note), so claiming it here would
-           * send someone looking for something that isn't there.
-           */}
-          {waitingOnOwner
-            ? `${ownerFirst} has twelve hours to answer. Declined or unanswered, you are refunded in full.`
-            : "A confirmation is on its way to your email, with everything below in it."}
-        </p>
-
-        {/* The canvas's two fact tiles: the booking's own reference, and
-            the M-Pesa receipt a renter can match to their SMS. */}
-        <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginBottom: 20 }}>
-          <div style={{ flex: "1 1 150px", padding: "15px 17px", background: "#F8F9FB", borderRadius: 8 }}>
-            <div
-              style={{
-                font: "500 10px/1 'IBM Plex Mono',monospace",
-                letterSpacing: ".1em",
-                color: "#9AA2B0",
-                marginBottom: 8,
-              }}
-            >
-              BOOKING
-            </div>
-            <div style={{ font: "600 18px/1.2 'IBM Plex Mono',monospace", letterSpacing: ".04em", color: "#0B0F1A" }}>
-              {booking.ref}
-            </div>
-          </div>
-          {payment.receipt && (
-            <div style={{ flex: "1 1 150px", padding: "15px 17px", background: "#F8F9FB", borderRadius: 8 }}>
-              <div
-                style={{
-                  font: "500 10px/1 'IBM Plex Mono',monospace",
-                  letterSpacing: ".1em",
-                  color: "#9AA2B0",
-                  marginBottom: 8,
-                }}
-              >
-                M-PESA
-              </div>
-              <div style={{ font: "600 18px/1.2 'IBM Plex Mono',monospace", letterSpacing: ".04em", color: "#0B0F1A" }}>
-                {payment.receipt}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* "Before you drive off" - only once the hire is actually on. While
-            the owner is still deciding there is nothing to prepare for. */}
-        {!waitingOnOwner && (
-          <div
-            style={{
-              background: "#FBF8F2",
-              border: "1px solid #E4E7EC",
-              borderRadius: 10,
-              padding: "18px 20px",
-            }}
-          >
-            <div style={{ font: "600 14px/1.3 'Instrument Sans',sans-serif", color: "#0B0F1A", marginBottom: 12 }}>
-              Before you drive off
-            </div>
-            <div style={{ display: "grid", gap: 9 }}>
-              {tips.map((t) => (
-                <div key={t} style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
-                  <span
-                    style={{
-                      flex: "none",
-                      width: 6,
-                      height: 6,
-                      borderRadius: 999,
-                      background: "#D81E32",
-                      marginTop: 7,
-                    }}
-                  />
-                  <span style={{ font: "400 14px/1.55 'Instrument Sans',sans-serif", color: "#333B4A" }}>{t}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  const live = payment?.status === "pending";
-  const accepted = booking.status === "confirmed" || booking.status === "active";
-  const failed =
-    payment && (payment.status === "failed" || payment.status === "expired" || payment.status === "cancelled");
-
-  return (
-    <div style={CARD}>
-      {/*
-       * The pill states `booking.status`, never an assumption: this card
-       * is normally reached only once the owner has accepted, but a
-       * legacy pay-first booking can still render it while `requested`,
-       * and announcing "<Owner> accepted" over a request they have not
-       * seen is exactly the falsehood this replaced.
-       */}
-      <Pill tone={live ? "amber" : accepted ? "green" : "blue"}>
-        {live
-          ? "Waiting for your PIN"
-          : accepted
-            ? ownerName(booking) + " accepted"
-            : "Request sent"}
-      </Pill>
-      <div
-        style={{
-          font: "700 19px/1.25 Archivo,sans-serif",
-          fontVariationSettings: "'wdth' 108",
-          color: "#0B0F1A",
-          marginBottom: 6,
-        }}
-      >
-        {live ? "Check your phone for the prompt." : "Pay by M-Pesa to lock in the dates."}
-      </div>
-      <p style={{ margin: "0 0 16px", font: "400 14px/1.6 'Instrument Sans',sans-serif", color: "#5A6373" }}>
-        {live
-          ? "A Safaricom prompt for " +
-            formatMoney(booking.total_due) +
-            " is on its way to " +
-            (payment?.phone ?? "your phone") +
-            ". Enter your M-Pesa PIN there and nowhere else."
-          : booking.vehicle
-            ? `${ownerName(booking)} has accepted. One prompt, the owner's rate for your dates, nothing on top - and the ${vehicleNoun(booking.vehicle.category)} is yours for them.`
-            : `${ownerName(booking)} has accepted. One prompt, the driver's rate for your dates, nothing on top.`}
-      </p>
-
-      {/*
-       * A live prompt polls on its own (the `refetchInterval` above) and
-       * this card swaps to the paid layout the moment that lands - nobody
-       * has to refresh or click anything. The spinner is just so "waiting"
-       * doesn't read as "stuck".
-       */}
-      {live && (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 14,
-            padding: "16px 18px",
-            background: "#F8F9FB",
-            borderRadius: 10,
-            marginBottom: 16,
-          }}
-        >
-          <Spinner />
-          <div>
-            <div style={{ font: "600 13.5px/1.3 'Instrument Sans',sans-serif", color: "#0B0F1A" }}>
-              Waiting for your confirmation
-            </div>
-            <div style={{ font: "400 12.5px/1.5 'Instrument Sans',sans-serif", color: "#5A6373" }}>
-              This page moves on by itself the moment you enter your PIN - no need to refresh.
-            </div>
-          </div>
-        </div>
-      )}
-
-      {failed && (
-        <div
-          style={{
-            marginBottom: 14,
-            padding: "12px 14px",
-            background: "#FFF3DB",
-            border: "1px solid #F5D9A3",
-            borderRadius: 8,
-            font: "400 13px/1.55 'Instrument Sans',sans-serif",
-            color: "#8A5200",
-          }}
-        >
-          {payment?.status === "expired"
-            ? `That prompt timed out. Nothing was charged and the ${booking.vehicle ? vehicleNoun(booking.vehicle.category) : "driver"} is still held for you.`
-            : (payment?.failure_reason ?? "That prompt didn't go through. Nothing was charged.")}
-          {" "}Try again below, or use a different M-Pesa number if this one isn't working.
-        </div>
-      )}
-
-      {!live && (
-        <>
-          <label style={{ display: "block", marginBottom: 14 }}>
-            <span
-              style={{
-                display: "block",
-                font: "600 12px/1 'Instrument Sans',sans-serif",
-                color: "#5A6373",
-                marginBottom: 7,
-              }}
-            >
-              {failed ? "Try again with this number, or enter a different one" : "Number the prompt goes to"}
-            </span>
-            <input
-              type="tel"
-              inputMode="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="0722 000 000"
-              style={{
-                width: "100%",
-                height: 48,
-                padding: "0 13px",
-                border: "1px solid #CDD2DA",
-                borderRadius: 8,
-                font: "500 16px/1 'IBM Plex Mono',monospace",
-                color: "#0B0F1A",
-                background: "#FFFFFF",
-              }}
-            />
-          </label>
-
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              gap: 12,
-              alignItems: "baseline",
-              padding: "16px 18px",
-              background: "#0B0F1A",
-              borderRadius: 10,
-              marginBottom: 14,
-              flexWrap: "wrap",
-            }}
-          >
-            <span style={{ font: "500 13px/1.4 'Instrument Sans',sans-serif", color: "#A7B0BE" }}>
-              Prompt will ask for
-            </span>
-            <span
-              style={{
-                font: "700 22px/1 Archivo,sans-serif",
-                fontVariationSettings: "'wdth' 106",
-                color: "#FFFFFF",
-                fontVariantNumeric: "tabular-nums",
-              }}
-            >
-              {formatMoney(booking.total_due)}
-            </span>
-          </div>
-        </>
-      )}
-
-      {error && (
-        <div
-          style={{
-            marginBottom: 14,
-            padding: "12px 14px",
-            background: "#FDE7EA",
-            border: "1px solid #F7BDC5",
-            borderRadius: 8,
-            font: "500 13px/1.5 'Instrument Sans',sans-serif",
-            color: "#A50E22",
-          }}
-        >
-          {error}
-        </div>
-      )}
-
-      <button
-        type="button"
-        onClick={send}
-        disabled={sending}
-        style={{
-          width: "100%",
-          height: 50,
-          background: "#0F23A8",
-          color: "#FFFFFF",
-          border: "none",
-          borderRadius: 8,
-          font: "600 16px/1 'Instrument Sans',sans-serif",
-          cursor: sending ? "default" : "pointer",
-          opacity: sending ? 0.7 : 1,
-        }}
-      >
-        {sending ? "Sending…" : live ? "Send the prompt again" : failed ? "Try again" : "Send the STK push"}
-      </button>
-    </div>
-  );
-}
-
 export function TripDetail(): JSX.Element {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -800,7 +424,8 @@ export function TripDetail(): JSX.Element {
    * screen advances to the next step on its own the moment the owner
    * answers. Polling stops as soon as there is nothing left to wait for.
    */
-  const { data: booking, isLoading } = useQuery({
+  const online = useOnline();
+  const bq = useQuery({
     queryKey: ["bookings", id],
     queryFn: () => getMyBooking(id!),
     enabled: !!id,
@@ -830,9 +455,9 @@ export function TripDetail(): JSX.Element {
   });
 
   /**
-   * Read at page level, not only inside `PaymentCard`: the step rail and
-   * the choice between "pay" and "wait" both turn on whether the money
-   * has landed. Same query key the card uses, so it is one request.
+   * Read at page level, not only inside `PayPanel`: the road and the
+   * choice between "pay" and "wait" both turn on whether the money has
+   * landed. Same query key the panel polls, so it is one request.
    */
   const { data: pagePayment } = useQuery({
     queryKey: ["bookings", id, "payment"],
@@ -841,28 +466,44 @@ export function TripDetail(): JSX.Element {
     retry: false,
   });
 
+  const booking = bq.data;
   usePageTitle(booking ? booking.ref : "Trip");
+  // Loading, offline, not found and error, the detail page's rules (C2).
+  const screen = detailState({ hasData: !!booking, isPending: bq.isPending, fetchStatus: bq.fetchStatus, error: bq.error, online });
+  const slow = useSlow(screen === "loading");
 
-  if (isLoading || !booking) {
+  if (screen !== "ready" || !booking) {
+    const retry = () => void bq.refetch();
     return (
-      <div style={{ maxWidth: 640, margin: "0 auto", padding: "60px 24px" }}>
-        <p style={{ font: "400 15px/1.6 'Instrument Sans',sans-serif", color: "#5A6373" }}>Loading…</p>
+      <div style={{ maxWidth: 640, margin: "0 auto", padding: "40px 20px 60px" }} aria-busy={screen === "loading" || undefined}>
+        {screen === "loading" ? (
+          <>
+            {slow && <SlowBar />}
+            <Skeleton w="60%" h={30} />
+            <Skeleton h={90} style={{ margin: "20px 0" }} />
+            <Skeleton h={220} r={16} />
+          </>
+        ) : screen === "offline" ? (
+          <OfflineState onRetry={retry} />
+        ) : screen === "not-found" ? (
+          <EmptyState
+            title="That booking isn't here"
+            action={
+              <Link to="/bookings" className="cr-btn cr-btn--secondary cr-btn--md">
+                <span className="cr-btn__face">
+                  <span className="cr-btn__label">My bookings</span>
+                </span>
+              </Link>
+            }
+          />
+        ) : (
+          <ErrorState onRetry={retry} />
+        )}
       </div>
     );
   }
 
   const paid = pagePayment?.status === "success";
-  const accepted =
-    booking.status === "confirmed" || booking.status === "active" || booking.status === "completed";
-  /**
-   * How far along the rail this booking is, in the restored order
-   * (Request -> Owner accepts -> Pay -> Confirmed, 2026-09-21). A
-   * `requested` booking is still on step 1, waiting on the owner; once
-   * accepted it moves to Pay, and paying is what completes it. Request
-   * is always behind us by the time a booking exists, so the floor is 0.
-   */
-  const stepIndex = accepted ? (paid ? 3 : 2) : booking.status === "quoted" ? 1 : 0;
-
   // Anything still waiting on an answer is a withdrawal; "no thanks" to a quote is one too (PR T3).
   const open = booking.status === "requested" || booking.status === "quote_requested" || booking.status === "quoted";
   const canCancel = open || booking.status === "confirmed";
@@ -948,13 +589,10 @@ export function TripDetail(): JSX.Element {
       )}
 
       {/*
-       * The same rail `/book/:vehicleId` shows, continued. The booking
-       * moved to its own URL so a reload cannot lose it (2026-09-19),
-       * but to the renter this is still the journey they started - the
-       * rail is what says so, instead of the trip page reading as an
-       * unrelated screen they were dumped on.
+       * The booking as a road (Phase 7 C3): the same journey the request
+       * started, now at its own URL so a reload cannot lose it.
        */}
-      <BookingSteps steps={bookingSteps(booking.route ? (booking.quote || booking.status === "quote_requested" ? "quote" : "truck") : "car", false)} doneIndex={stepIndex} />
+      <TripRoad booking={booking} paid={paid} />
 
       {/*
        * Two columns, the same shape as `/book/:vehicleId`: what to do now
@@ -976,7 +614,7 @@ export function TripDetail(): JSX.Element {
        * handled because bookings paid under the old one exist.
        */}
       {booking.status === "requested" &&
-        (paid ? <PaymentCard booking={booking} /> : <WaitingCard booking={booking} />)}
+        (paid ? <PayPanel booking={booking} /> : <WaitingCard booking={booking} />)}
       {/* While the owner decides, say early which papers are still being
           read - the renter can't pay until they're cleared (H5). */}
       {open && !booking.documents.cleared && (
@@ -1000,7 +638,7 @@ export function TripDetail(): JSX.Element {
           already paid still shows its receipt. */}
       {(booking.status === "confirmed" || booking.status === "active") &&
         (paid || booking.documents.cleared ? (
-          <PaymentCard booking={booking} />
+          <PayPanel booking={booking} />
         ) : (
           <PapersBeingChecked
             items={booking.documents.items}

@@ -187,3 +187,32 @@ portals.
     the CATEGORY and MIN. HIRE cells (the date panel enforces the
     minimum). The tab title keeps "Make Model Year" for every kind, as the
     share preview; the h1 drops a machine's year, as its card.
+- **Booking and pay on v2** (Phase 7 C3, 2026-12-07, from the approved R5
+  preview's Car detail and Pay screens; plan
+  `docs/superpowers/plans/2026-12-07-c3-booking-pay.md`).
+  - **The live price slip is the API's quote** (`lib/hire-quote.ts`,
+    `bookings-payouts.md`): the detail panel, the phone bar, the booking
+    page and the sign-in brand panel all read it; the client formats cents
+    and never adds a price. Another owner's driver reads "Driver (separate
+    payment)" and "Total, 2 payments". A stale figure (a newer quote
+    loading) is dimmed and can't be booked against; a refusal shows the
+    API's words; a price that didn't load still lets the request go ("You'll
+    see it before you pay").
+  - **The choice lives in the address** (`from`, `to`, `driver`;
+    `lib/booking-params.ts`), so the panel and the phone bar share one
+    query. The phone bar shows the quote's total and "Request to book" once
+    priced; a truck's bar still goes to its panel (the route is there).
+  - **The booking road** (`lib/booking-road.ts`) replaces `BookingSteps`:
+    hire, quote and driver-alone stop names; "Paid" is never ticked on an
+    unpaid booking; no road for a declined, expired or cancelled one.
+  - **Pay** (`components/booking/PayPanel.tsx`, `PayStage.tsx`): ready,
+    sent, still waiting (after 20 s), timed out, failed, cancelled and paid,
+    from `GET /bookings/{id}/payment` (`payments.md`); no Pay button until
+    that read succeeds. The prompt goes to the last prompted number, else
+    the account's phone, with "Change number". Paid stamps the `CB-` ref
+    on as a plate with the M-Pesa receipt. "Send request" and Pay are keyed
+    attempts (`lib/keyed-attempt.ts`): a double tap is one request.
+  - Flagged deviations from the preview: no "Send the prompt again" while
+    waiting (the API returns the live prompt), no "Share trip details".
+    Not restyled yet: `TruckRouteFields`, `PhoneVerify`, and the rest of
+    the trip page (C6).

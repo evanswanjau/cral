@@ -123,10 +123,16 @@ a unit to a category. Trucks add `km` and `tonne` (`trucks.md`).
   quantity 1 whatever the dates.
 - `bookings.rate_unit` / `rate_quantity` are a **display-only snapshot**
   ("8 hours"). `BookingSummary.days` stays the calendar-day span.
-- Pre-submit totals are shown only where honest
-  (`apps/customer/src/lib/hiring-units.ts#quoteTotal`): day = rate ×
-  inclusive days, trip = the flat rate. The unit label (`KES X / trip`)
-  follows the listing everywhere.
+- **Pre-submit totals are the API's own quote** (Phase 7 C3,
+  `GET /catalog/vehicles/{id}/quote`, `customer-bookings/service.ts#quoteHire`).
+  It runs `createBooking`'s own checks and pricing (`resolveHire`,
+  `priceHireLegs`, `computeBookingPricing`, extracted, not copied), returns
+  gross per leg and a total equal to the `total_due` the booking(s) get,
+  and never commission. It does not check availability: the request may
+  still 409 `dates_unavailable`. The client formats cents only; the old
+  `hiring-units.ts#quoteTotal` is gone. Driver-only booking (`DriverBook`)
+  still shows `drivers-api.ts#driverQuote` until C4. The unit label
+  (`KES X / trip`) follows the listing everywhere.
 - The public catalog's price sort/filter uses `daily_rate_amount` across
   units: an approximate signal, not a price claim.
 
