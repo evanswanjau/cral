@@ -256,7 +256,7 @@ export function SaleViewings({
           sub={`They asked for ${dayLabel(dialog.v.preferred_day)}, ${SLOT_LABELS[dialog.v.preferred_slot]}. Once you confirm, you each get the other's phone number.`}
           onClose={() => setDialog(null)}
           onConfirm={go}
-          ctaLabel={answer.isPending ? "Confirming…" : "Confirm viewing"}
+          ctaLabel={answer.isPending ? "Confirming" : "Confirm viewing"}
           ctaDisabled={answer.isPending}
         >
           <label style={{ display: "block", marginBottom: 14 }}>
@@ -277,7 +277,7 @@ export function SaleViewings({
           sub={dialog.kind === "decline" ? "The buyer reads your reason and can ask again." : "The buyer is told, and the phone numbers stop showing."}
           onClose={() => setDialog(null)}
           onConfirm={go}
-          ctaLabel={answer.isPending ? "Saving…" : dialog.kind === "decline" ? "Decline" : "Cancel viewing"}
+          ctaLabel={answer.isPending ? "Saving" : dialog.kind === "decline" ? "Decline" : "Cancel viewing"}
           ctaBg="#D81E32"
           ctaDisabled={answer.isPending}
         >

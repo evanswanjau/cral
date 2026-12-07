@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiBlob, apiDelete, apiGet, apiPatch, apiPost, apiUpload } from "./api.js";
 import type { SaleStatus } from "../components/portal/status.js";
 
@@ -94,6 +94,24 @@ export const listSaleListings = () =>
   apiGet<{ data: SaleListing[]; counts: { all: number; needs_action: number; live: number; viewings_waiting: number } }>("/merchant/sale-listings?limit=100");
 export const createSaleListing = (input: SaleListingInput) => apiPost<SaleListing>("/merchant/sale-listings", input);
 export const saleFileBlob = (listingId: string, fileId: string) => apiBlob(`/merchant/sale-listings/${listingId}/files/${fileId}`);
+
+interface SalePage {
+  data: SaleListing[];
+  next_cursor: string | null;
+  has_more: boolean;
+  counts: { all: number; needs_action: number; live: number; viewings_waiting: number };
+}
+
+/** Every page of the merchant's cars for sale (Phase 7 M5a): the old list stopped at the first 100. Under "sale-listings", so mutations refresh it. */
+export function useSalePages() {
+  return useInfiniteQuery({
+    queryKey: ["sale-listings", "pages"],
+    queryFn: ({ pageParam }: { pageParam: string | undefined }) =>
+      apiGet<SalePage>(`/merchant/sale-listings?limit=50${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ""}`),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => (last.has_more && last.next_cursor ? last.next_cursor : undefined),
+  });
+}
 
 export function useSaleListingList(enabled = true) {
   return useQuery({ queryKey: ["sale-listings"], queryFn: listSaleListings, enabled });

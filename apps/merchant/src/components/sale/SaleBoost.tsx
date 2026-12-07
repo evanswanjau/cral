@@ -113,7 +113,7 @@ export function SaleBoost({ l, flash }: { l: SaleListing; flash: (text: string) 
               inputMode="tel"
             />
             <button type="button" style={P.addButton} disabled={buy.isPending || days === null || phone.trim().length < 9} onClick={start}>
-              {buy.isPending ? "Starting…" : `Pay ${fmtKes(packages.find((p) => p.days === days)?.price ?? packages[0]!.price)}`}
+              {buy.isPending ? "Starting" : `Pay ${fmtKes(packages.find((p) => p.days === days)?.price ?? packages[0]!.price)}`}
             </button>
           </div>
         )}

@@ -419,7 +419,8 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | M3a | built (2026-12-07): Vehicles list and Add a vehicle frame on v2; every page through the cursor; "Verified" only from `verification_badge` |
 | M3b | built (2026-12-07): the vehicle page (`/vehicles/:id`) on v2; the API's seven submit checks; take-home from `netFromGross`; the unbacked badge request hidden |
 | M4 | built (2026-12-07): Drivers (`/drivers`, `/drivers/:id`, `/drivers/new` frame) on v2; every page through the cursor; licence expiry asked on upload while editable; live-with-expired-licence never verified |
-| M5+ | not started |
+| M5a | built (2026-12-07): Cars for sale list, listing page frame and sheets, add frame, Fees on v2; listing fee from the API, never assumed free |
+| M5b+ | not started (M5b: the sale listing's files, boost and viewing requests) |
 | O1+ | not started |
 
 **Owner items from the merchant PRs (not blockers):**

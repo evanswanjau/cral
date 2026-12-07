@@ -460,6 +460,49 @@ screen: v2 tokens.
 - The fields, "This is me" toggle and photo tile stay the shared
   components (v1 look) until the Onboarding PR.
 
+### Cars for sale on v2 (Phase 7 M5a)
+
+`pages/SaleList.tsx`, `pages/SaleDetail.tsx` (frame, facts, note,
+sheets), `pages/SaleFees.tsx` and the `pages/AddSaleListing.tsx` frame on
+`@cral/ui/v2`; rows and sheets in `components/sales/`, rules in
+`lib/sale-view.ts` (tested). M5b moves the listing page's sections (files,
+boost, viewing requests, the sold picker), still v1. Not from a canvas or
+preview screen: v2 tokens.
+
+- **Status words**: the Vehicles ones, plus For sale and Sold
+  (verified), Withdrawn (pending), On hold (review: a disputed sale,
+  hidden from buyers until CRAL decides).
+- **Actions mirror the API's moves** (`saleActions`): send on draft,
+  action, rejected; pause and resume, mark sold on live and paused;
+  withdraw from pending, review, action, rejected, live, paused; delete
+  a draft. Nothing on held, sold or withdrawn.
+- **Live or paused edit** sends only price, negotiable, viewing area and
+  description (`saleEditBody`); CRAL checked the rest against the
+  logbook.
+- **The listing fee comes from the API** (`listing_fee`): "Listing is
+  free" only while it is null or 0, on the list and in the form. The old
+  copy said free always, but Ops can switch a fee on. The Fees lede says
+  each fee only once CRAL has set it (`fee_bands.agreed`,
+  `boost_packages`, `listing_fee`).
+- **The overdue lock shows** on the list, the listing and the add page
+  with a link to Fees: an overdue sale fee hides every car for sale.
+- **Send** names the API's checks (four photos, the logbook); a 409
+  `listing_fee_due` refreshes Fees, where its invoice now is.
+- **Mark sold** waits for the viewers to load, says the named buyer is
+  told and shows CRAL's fee for the price when the bands are agreed.
+  Withdraw says open viewing requests close; "CRAL stops checking it"
+  only while pending or in review.
+- Boost and listing-fee invoices read "Lapses if not paid within 24
+  hours" (they never go overdue). Withdrawn and Waived use the pending
+  and review tones: v2 has no neutral tone (recorded choice).
+- Held reads hidden from buyers, CRAL will call both sides
+  (`car-sales.md`).
+- **Fees**: the payment flow is unchanged (one M-Pesa prompt per tap with
+  an Idempotency-Key, then the invoice polled every 3 s). Shillings only.
+- Every page of listings through the cursor; the old list stopped at 100.
+- The "never pay or take a deposit to hold a car" line is a safety
+  warning to sellers, not a hirer's deposit.
+
 ## Notifications
 
 Contract `openapi/merchant-notifications.yaml`; code

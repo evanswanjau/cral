@@ -313,6 +313,14 @@ sale".
   (`invoice.waived`, the merchant is told the reason).
 - CS4's listing fees and boosts reuse `invoices` with their own `kind`.
 
+## Merchant screens on v2 (Phase 7 M5a, 2026-12-07)
+
+The list, listing page frame and sheets, add frame and Fees moved to
+`@cral/ui/v2` (`docs/decisions/merchant-portal.md` "Cars for sale on
+v2"). No rule changed. The listing fee is read from the API everywhere
+("free" only at 0); the overdue lock is shown to the seller; fee payment
+keeps its flow (`pollOutcome` is the old poll, extracted and tested).
+
 ## Listing fees and boosts (CS4, built 2026-12-06)
 
 Migration `20261213090000_sale_boosts`; `apps/api/src/modules/sale-fees/boosts.ts`;

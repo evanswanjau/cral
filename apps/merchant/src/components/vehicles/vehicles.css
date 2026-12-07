@@ -476,3 +476,23 @@
   font: 400 15px/1.45 var(--cr-sans);
   resize: vertical;
 }
+
+/* ------------------------------------------------ Fees (Phase 7 M5a) */
+.m-fee {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+}
+.m-fee__pay {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 220px) auto;
+  align-items: end;
+  margin-top: 4px;
+}
+.m-fee__pay > [role="alert"] {
+  grid-column: 1 / -1;
+}
+.m-fee__ref {
+  color: var(--cr-blue);
+}
