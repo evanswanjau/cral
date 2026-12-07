@@ -739,6 +739,29 @@ and flagged "not from a canvas".
 - The customer never sees the commission. The merchant never sees the
   rate or the customer's phone.
 
+## Cart, checkout and store orders on v2 (Phase 7 C7b1, 2026-12-07)
+
+Client only; no API, money or fee change. Not from a canvas file.
+
+- `/cart`, `/checkout`, `/parts-orders`, `/parts-orders/:id` on v2. Rules
+  in `lib/parts-checkout.ts`, tested.
+- Checkout is two steps, so one checkout can never become two payments:
+  the form only creates the checkout ("Continue to pay", one keyed
+  attempt; the API replays it) and moves to `?checkout=<id>`; every
+  M-Pesa prompt is sent from that screen, for that checkout, through the
+  shared `MpesaPay` panel (the C3 money moment). A reload mid-prompt
+  reads "waiting" on the same checkout. A late callback still lands (10 s
+  reads for two minutes after a prompt ends or the hold runs out), and a
+  closed checkout says what happened to the money, never "nothing was
+  charged" when money came.
+- Every total, fee and the M-Pesa limit are the API's (`PriceSlip` with
+  the API total). The cart's own sum is labelled "Parts" and delivery is
+  added at checkout, as before.
+- Cancelling a store order after 3 days now asks first; confirm, problem
+  and cancel re-read the order after a failed call.
+- `/checkout` and the order pages stay outside the launch switch (R2);
+  `/cart` stays behind it.
+
 ## Found in review, 2026-12-01
 
 - **A delivering seller sees the customer's phone** (owner's call,
