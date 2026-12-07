@@ -79,16 +79,3 @@ export function rateLine(d: PublicDriver): string {
     .map((u) => `${fmt(d.rates[u]!)} / ${UNIT_WORD[u]}`)
     .join(" · ");
 }
-
-/**
- * The driver's part of a quote, in cents - the same rules the server
- * prices on (inclusive days, hours rounded up, a flat trip). Shown before
- * sending; the server's own figure is what is charged.
- */
-export function driverQuote(d: PublicDriver, unit: DriverUnit, days: number, hours: number): number | null {
-  const rate = d.rates[unit];
-  if (!rate) return null;
-  if (unit === "trip") return rate.amount;
-  if (unit === "hour") return hours > 0 ? rate.amount * hours : null;
-  return days > 0 ? rate.amount * days : null;
-}
