@@ -1,217 +1,240 @@
-import { useState, type CSSProperties } from "react";
+import { useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button, Icon, Plate, StatusBadge, useOnline } from "@cral/ui/v2";
 import { ApiClientError } from "../../lib/api.js";
 import { usePageTitle } from "../../lib/use-page-title.js";
-import {
-  CONDITION_LABELS,
-  FULFILMENT_LABELS,
-  LINE_LABELS,
-  ORDER_STATUS_LABELS,
-  acceptQuote,
-  cancelGarageRequest,
-  carName,
-  getGarageRequest,
-  kesText,
-  requestTitle,
-  type GarageQuote,
-} from "../../lib/garage-api.js";
-import { requestStatusLine } from "../../components/garage/YourGarageRequests.js";
-import { bodyText } from "../../components/subsite/Section.js";
+import { detailState } from "../../lib/listing-detail.js";
+import { ORDER_STATUS_LABELS, acceptQuote, cancelGarageRequest, carName, getGarageRequest, requestTitle, type GarageRequest } from "../../lib/garage-api.js";
+import { PART_ORDER_LABELS, requestStatusLine, requestTone } from "../../lib/garage-status.js";
+import { QuoteCard } from "../../components/garage/QuoteCard.js";
+import { PageState } from "../../components/garage/PageState.js";
+import "../../components/trip/trip.css";
+import "../../components/account/account.css";
 
 /**
- * `/garage/requests/:id`: one garage request and its quotes side by side,
- * cheapest first (Phase 4 GS2). Accepting one (GS3) creates the job and
- * opens its page, where the customer pays CRAL by M-Pesa. A parts request
- * (PT1) reads the same, with each quote's condition and fitted/delivered.
+ * `/garage/requests/:id`: one garage request and its quotes, cheapest
+ * first (Phase 4 GS2), on v2 in Phase 7 C7a. Accepting one (GS3) creates
+ * the job and opens its page, where the customer pays CRAL by M-Pesa. A
+ * parts request (PT1) reads the same, in dealer and part words. Never
+ * behind the launch switch: it's the customer's own (R2).
  *
- * Not from a canvas; built from tokens.ts and the sub-site's Section idiom.
+ * Accept is keyed per call and the API doesn't replay a key, so a retry
+ * after a lost response is refused: on any accept error the request is
+ * read again, and if it now has an order the page goes there. Not from a
+ * canvas file.
  */
-
-function fmtDateTime(iso: string): string {
-  return new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Nairobi" });
-}
-
-function fmtDay(iso: string): string {
-  return new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-}
-
-function QuoteCard({ q, rank, onAccept, busy }: { q: GarageQuote; rank: number; onAccept?: () => void; busy?: boolean }): JSX.Element {
-  const isPart = q.part_condition !== null;
-  return (
-    <article style={{ ...S.card, opacity: q.expired ? 0.7 : 1 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "flex-start" }}>
-        <div style={{ minWidth: 0 }}>
-          <div style={S.mono}>{rank === 0 && !q.expired ? "LOWEST PRICE" : `QUOTE ${rank + 1}`}</div>
-          <h3 style={S.h3}>{q.outlet?.name ?? (isPart ? "A parts dealer" : "A garage")}</h3>
-          <p style={{ ...bodyText, fontSize: 13 }}>
-            {q.outlet ? `${q.outlet.address}, ${q.outlet.county}` : ""}
-          </p>
-          {q.outlet?.visited_on && <p style={{ ...bodyText, fontSize: 13 }}>Visited by CRAL on {fmtDay(q.outlet.visited_on)}</p>}
-        </div>
-        <div style={{ textAlign: "right" }}>
-          <div style={S.total}>{kesText(q.total)}</div>
-          <div style={{ ...bodyText, fontSize: 13 }}>
-            {isPart
-              ? `Within ${q.days_needed} ${q.days_needed === 1 ? "day" : "days"}`
-              : `${q.days_needed} ${q.days_needed === 1 ? "day" : "days"} of work`}
-          </div>
-        </div>
-      </div>
-
-      {q.part_condition && q.fulfilment && (
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
-          <span style={S.chip}>{CONDITION_LABELS[q.part_condition]}</span>
-          <span style={S.chip}>{FULFILMENT_LABELS[q.fulfilment]}</span>
-        </div>
-      )}
-      <table style={S.table}>
-        <tbody>
-          {q.lines.map((l, i) => (
-            <tr key={i}>
-              <td style={{ ...S.td, ...S.mono, width: 80 }}>{(LINE_LABELS[l.kind] ?? l.kind).toUpperCase()}</td>
-              <td style={{ ...S.td, overflowWrap: "anywhere" }}>{l.description}</td>
-              <td style={{ ...S.td, textAlign: "right", whiteSpace: "nowrap" }}>{kesText(l.amount)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {q.note && <p style={{ ...bodyText, fontSize: 13, marginTop: 10 }}>&ldquo;{q.note}&rdquo;</p>}
-      <p style={{ ...bodyText, fontSize: 12, marginTop: 10, color: q.expired ? "#A50E22" : "#5A6373" }}>
-        {q.expired
-          ? `Expired ${fmtDateTime(q.valid_until)}. The ${isPart ? "dealer" : "garage"} can send a new price.`
-          : `Price valid until ${fmtDateTime(q.valid_until)}.`}
-      </p>
-      {onAccept && !q.expired && (
-        <button type="button" onClick={onAccept} disabled={busy} style={S.primary}>
-          {busy ? "Accepting…" : `Accept and pay ${kesText(q.total)}`}
-        </button>
-      )}
-    </article>
-  );
-}
-
 export function GarageRequestPage(): JSX.Element {
   const { id } = useParams<{ id: string }>();
-  const queryClient = useQueryClient();
-  const { data: r, isLoading, error } = useQuery({ queryKey: ["garage-requests", id], queryFn: () => getGarageRequest(id!), enabled: !!id });
-  usePageTitle(r ? `${requestTitle(r)} request` : "Garage request");
-  const [closing, setClosing] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [accepting, setAccepting] = useState<string | null>(null);
+  const online = useOnline();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const q = useQuery({ queryKey: ["garage-requests", id], queryFn: () => getGarageRequest(id!), enabled: !!id });
+  const r = q.data;
+  usePageTitle(r ? `${requestTitle(r)} request` : "Your request");
+  const [accepting, setAccepting] = useState<string | null>(null);
+  const [closing, setClosing] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const inFlight = useRef(false);
 
-  if (isLoading) return <div style={S.wrap}><p style={bodyText}>Loading…</p></div>;
-  if (error || !r) {
+  const screen = detailState({ hasData: !!r, isPending: q.isPending, fetchStatus: q.fetchStatus, error: q.error, online });
+  if (screen !== "ready" || !r) {
     return (
-      <div style={S.wrap}>
-        <p style={bodyText}>That request isn't on your account.</p>
-        <Link to="/garage" style={S.link}>Back to garage service</Link>
-        {" "}
-        <Link to="/my-parts" style={S.link}>Your parts requests</Link>
-      </div>
+      <PageState
+        state={screen === "ready" ? "loading" : screen}
+        onRetry={() => void q.refetch()}
+        notFound="That request isn't on your account"
+        back={
+          <span style={{ display: "flex", flexWrap: "wrap", gap: 16 }}>
+            <Link to="/my-cars" className="cral-trip__back">
+              <Icon name="chevron-left" size={18} /> My cars
+            </Link>
+            <Link to="/my-parts" className="cral-trip__back">
+              My parts
+            </Link>
+          </span>
+        }
+      />
     );
   }
 
-  async function close() {
-    setProblem(null);
-    setClosing(true);
-    try {
-      queryClient.setQueryData(["garage-requests", id], await cancelGarageRequest(id!));
-      await queryClient.invalidateQueries({ queryKey: ["garage-requests"] });
-    } catch (err) {
-      setProblem(err instanceof ApiClientError ? err.message : "Couldn't close it. Try again.");
-    } finally {
-      setClosing(false);
-    }
-  }
+  const isPart = r.kind === "part";
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["garage-requests"] });
 
   async function accept(quoteId: string) {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setProblem(null);
     setAccepting(quoteId);
     try {
       const order = await acceptQuote(id!, quoteId);
-      await queryClient.invalidateQueries({ queryKey: ["garage-requests"] });
+      await refresh();
       navigate(`/garage/orders/${order.id}`);
     } catch (err) {
-      setProblem(err instanceof ApiClientError ? err.message : "Couldn't accept that quote. Try again.");
-      setAccepting(null);
+      // It may have gone through before the answer was lost.
+      const now = await q.refetch().catch(() => null);
+      const order = now?.data?.order;
+      if (order) {
+        navigate(`/garage/orders/${order.id}`);
+      } else {
+        setProblem(err instanceof ApiClientError ? err.message : "Couldn't accept that quote. Try again.");
+        setAccepting(null);
+      }
+    } finally {
+      inFlight.current = false;
+    }
+  }
+
+  async function close() {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setProblem(null);
+    setClosing(true);
+    try {
+      queryClient.setQueryData<GarageRequest>(["garage-requests", id], await cancelGarageRequest(id!));
+      await refresh();
+      setConfirmClose(false);
+    } catch (err) {
+      // It may have closed before the answer was lost.
+      const now = await q.refetch().catch(() => null);
+      if (now?.data?.status === "cancelled") setConfirmClose(false);
+      else setProblem(err instanceof ApiClientError ? err.message : "Couldn't close it. Try again.");
+    } finally {
+      inFlight.current = false;
+      setClosing(false);
     }
   }
 
   const quotes = r.quotes ?? [];
-  const isPart = r.kind === "part";
+  // "Lowest price" only when there's a choice: the cheapest still valid.
+  const live = quotes.filter((x) => !x.expired);
+  const bestId = live.length >= 2 ? live[0]?.id : undefined;
+  const open = r.status === "open";
+  const back = isPart ? (
+    <Link to="/my-parts" className="cral-trip__back">
+      <Icon name="chevron-left" size={18} /> My parts
+    </Link>
+  ) : (
+    <Link to="/my-cars" className="cral-trip__back">
+      <Icon name="chevron-left" size={18} /> My cars
+    </Link>
+  );
+
   return (
-    <div style={S.wrap}>
-      {isPart ? <Link to="/my-parts" style={S.link}>← Your parts requests</Link> : <Link to="/garage" style={S.link}>← Garage service</Link>}
-      <div style={{ ...S.mono, marginTop: 18 }}>{requestTitle(r).toUpperCase()} · {r.county.toUpperCase()}</div>
-      <h1 style={S.h1}>{r.car ? `${carName(r.car)} · ${r.car.plate}` : "Your car"}</h1>
-      {isPart && r.car?.chassis_number && (
-        <p style={{ ...bodyText, fontSize: 13 }}>Quoted against chassis {r.car.chassis_number}</p>
-      )}
-      <p style={{ ...bodyText, maxWidth: 640 }}>{r.description}</p>
-      {isPart && r.delivery_address && <p style={{ ...bodyText, fontSize: 13 }}>Deliver to: {r.delivery_address}</p>}
-      <p style={{ ...bodyText, fontWeight: 600, color: "#0B0F1A", marginTop: 10 }}>
-        {requestStatusLine(r)}
-        {r.garages_declined > 0 ? ` · ${r.garages_declined} said they can't do it` : ""}
-      </p>
-
-      {r.order && (
-        <div style={S.notice}>
-          {isPart ? "Order" : "Job"} <span style={{ fontFamily: "'IBM Plex Mono',monospace" }}>{r.order.ref}</span>: {ORDER_STATUS_LABELS[r.order.status]}.{" "}
-          <Link to={`/garage/orders/${r.order.id}`} style={{ color: "#0F23A8", fontWeight: 600 }}>{isPart ? "Open the order" : "Open the job"}</Link>
+    <div className="cral-trip">
+      {back}
+      <header className="cral-trip__head">
+        <p className="cral-trip__ref">
+          {requestTitle(r)} · {r.county}
+        </p>
+        <h1 className="cr-title cral-trip__h">{r.car ? carName(r.car) : "Your car"}</h1>
+        {r.car && <p className="cral-car__plate">{r.car.plate}</p>}
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 10 }}>
+          <StatusBadge tone={requestTone(r)} label={requestStatusLine(r)} />
+          {r.garages_declined > 0 && (
+            <span className="cral-row__meta">
+              {r.garages_declined} said they can't do it
+            </span>
+          )}
         </div>
-      )}
-      {r.status === "open" && quotes.length > 0 && (
-        <div style={S.notice}>
-          {isPart
-            ? "Accepting a quote orders the part from that dealer. You pay CRAL by M-Pesa, CRAL holds it, and the dealer is paid only after you confirm it's the right part."
-            : "Accepting a quote books that garage. You pay CRAL by M-Pesa, CRAL holds it, and the garage is paid only after you confirm the work is done."}
-        </div>
-      )}
+      </header>
 
-      <div style={{ display: "grid", gap: 14, marginTop: 20 }}>
-        {quotes.length === 0 && r.status === "open" && (
-          <p style={bodyText}>
-            No quotes yet. You'll see each one here and in your notifications as it comes in.
+      <div className="cral-trip__main">
+        <section className="cral-trip__card" aria-labelledby="req-what">
+          <h2 id="req-what" className="cral-trip__card-h">
+            What you asked for
+          </h2>
+          <p className="cral-trip__text">{r.description}</p>
+          {isPart && r.car?.chassis_number && <p className="cral-row__meta">Quoted against chassis {r.car.chassis_number}</p>}
+          {isPart && r.delivery_address && <p className="cral-row__meta">Deliver to: {r.delivery_address}</p>}
+        </section>
+
+        {r.order && (
+          <section className="cral-trip__card" aria-labelledby="req-order">
+            <h2 id="req-order" className="cral-trip__card-h">
+              {isPart ? "Your order" : "Your job"}
+            </h2>
+            <Plate value={r.order.ref} kind={isPart ? "Order" : "Job"} />
+            <p className="cral-trip__text">{(isPart ? PART_ORDER_LABELS : ORDER_STATUS_LABELS)[r.order.status]}</p>
+            <div className="cral-trip__actions">
+              <Link to={`/garage/orders/${r.order.id}`} className="cr-btn cr-btn--primary cr-btn--md">
+                <span className="cr-btn__face">
+                  <span className="cr-btn__label">{isPart ? "Open the order" : "Open the job"}</span>
+                  <Icon name="arrow-right" size={18} />
+                </span>
+              </Link>
+            </div>
+          </section>
+        )}
+
+        {open && quotes.length > 0 && (
+          <p className="cral-acct__note">
+            <Icon name="shield" size={18} />
+            <span>
+              {isPart
+                ? "You pay CRAL by M-Pesa. CRAL holds it, and the dealer is paid only after you confirm it's the right part."
+                : "You pay CRAL by M-Pesa. CRAL holds it, and the garage is paid only after you confirm the work is done."}
+            </span>
           </p>
         )}
-        {quotes.map((q, i) => (
-          <QuoteCard
-            key={q.id}
-            q={q}
-            rank={i}
-            busy={accepting === q.id}
-            {...(r.status === "open" ? { onAccept: () => void accept(q.id) } : {})}
-          />
-        ))}
-      </div>
 
-      {r.status === "open" && (
-        <div style={{ marginTop: 24 }}>
-          <button type="button" onClick={() => void close()} disabled={closing} style={S.secondary}>
-            {closing ? "Closing…" : "Close this request"}
-          </button>
-          <p style={{ ...bodyText, fontSize: 12, marginTop: 6 }}>{isPart ? "Dealers" : "Garages"} can no longer quote once it's closed.</p>
-          {problem && <p role="alert" style={{ ...bodyText, color: "#A50E22" }}>{problem}</p>}
-        </div>
-      )}
+        {quotes.length === 0 && open && (
+          <section className="cral-trip__card">
+            <StatusBadge tone="pending" label="Waiting for quotes" />
+            <p className="cral-trip__text">No quotes yet. Each one shows here and in your notifications as it comes in.</p>
+          </section>
+        )}
+
+        {quotes.length > 0 && (
+          <section className="cral-acct__section" aria-labelledby="req-quotes">
+            <h2 id="req-quotes" className="cral-acct__sub" style={{ color: "var(--cr-ink)" }}>
+              {quotes.length === 1 ? "1 quote" : `${quotes.length} quotes, cheapest first`}
+            </h2>
+            {quotes.map((quote, i) => (
+              <QuoteCard
+                key={quote.id}
+                q={quote}
+                rank={i}
+                best={quote.id === bestId}
+                headingLevel="h3"
+                busy={accepting === quote.id}
+                disabled={!online || (accepting !== null && accepting !== quote.id)}
+                onAccept={open ? () => void accept(quote.id) : undefined}
+              />
+            ))}
+          </section>
+        )}
+
+        {problem && (
+          <p className="cral-trip__error" role="alert">
+            {problem}
+          </p>
+        )}
+
+        {open &&
+          (confirmClose ? (
+            <div className="cral-row__ask">
+              <p className="cral-row__strong">
+                Close this request? {isPart ? "Dealers" : "Garages"} can't quote on it after that.
+              </p>
+              <div className="cral-row__actions">
+                <Button variant="danger" loading={closing} disabled={closing || !online} onClick={() => void close()}>
+                  Yes, close it
+                </Button>
+                <Button variant="ghost" disabled={closing} onClick={() => setConfirmClose(false)}>
+                  Keep it open
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <button type="button" className="cral-textbtn" onClick={() => setConfirmClose(true)}>
+                Close this request
+              </button>
+            </div>
+          ))}
+      </div>
     </div>
   );
 }
-
-const S = {
-  wrap: { maxWidth: 880, margin: "0 auto", padding: "clamp(24px,4vw,48px) clamp(16px,4vw,40px)" },
-  link: { display: "inline-flex", alignItems: "center", minHeight: 44, font: "600 13px/1 'Instrument Sans',sans-serif", color: "#0F23A8", textDecoration: "none" },
-  mono: { font: "500 10px/1.4 'IBM Plex Mono',monospace", letterSpacing: ".1em", color: "#838C9B" },
-  h1: { margin: "6px 0 10px", font: "700 clamp(24px,3.4vw,34px)/1.1 Archivo,sans-serif", fontVariationSettings: "'wdth' 108", letterSpacing: "-.02em", color: "#0B0F1A" },
-  h3: { margin: "4px 0 4px", font: "600 18px/1.25 Archivo,sans-serif", fontVariationSettings: "'wdth' 106", color: "#0B0F1A" },
-  total: { font: "700 22px/1.1 Archivo,sans-serif", color: "#0B0F1A", fontVariantNumeric: "tabular-nums" },
-  card: { padding: 18, background: "#FFFFFF", border: "1px solid #E4E7EC", borderRadius: 12 },
-  chip: { padding: "4px 8px", border: "1px solid #CDD2DA", borderRadius: 6, font: "500 11px/1.2 'IBM Plex Mono',monospace", letterSpacing: ".06em", color: "#333B4A", textTransform: "uppercase" },
-  table: { width: "100%", borderCollapse: "collapse", marginTop: 14, font: "400 14px/1.45 'Instrument Sans',sans-serif", color: "#333B4A" },
-  td: { padding: "8px 0", borderTop: "1px solid #F1F3F6", verticalAlign: "top", paddingRight: 10 },
-  notice: { marginTop: 18, padding: "12px 14px", background: "#EDEFFC", border: "1px solid #C3CBF5", borderRadius: 8, font: "400 13px/1.5 'Instrument Sans',sans-serif", color: "#0F23A8" },
-  primary: { marginTop: 12, height: 44, padding: "0 18px", background: "#0F23A8", border: "none", borderRadius: 8, font: "600 14px/1 'Instrument Sans',sans-serif", color: "#FFFFFF", cursor: "pointer" },
-  secondary: { height: 44, padding: "0 16px", background: "#FFFFFF", border: "1px solid #CDD2DA", borderRadius: 8, font: "600 14px/1 'Instrument Sans',sans-serif", color: "#A50E22", cursor: "pointer" },
-} satisfies Record<string, CSSProperties>;

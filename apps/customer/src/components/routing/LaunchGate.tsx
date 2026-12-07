@@ -1,5 +1,6 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { useLaunch, type LaunchKey } from "../../lib/launch.js";
+import { gateView } from "../../lib/service-routes.js";
 
 // Lazy, so the eager route table doesn't pull the Coming soon page (and
 // the request lists it shows) into the Home chunk.
@@ -15,8 +16,9 @@ const HOLD = <div role="status" aria-live="polite" style={{ minHeight: "60vh" }}
  */
 export function LaunchGate({ service, children }: { service: LaunchKey; children: ReactNode }): JSX.Element {
   const { services, ready } = useLaunch();
-  if (!ready) return HOLD;
-  if (!services[service])
+  const view = gateView({ ready, open: services[service] });
+  if (view === "hold") return HOLD;
+  if (view === "coming-soon")
     return (
       <Suspense fallback={HOLD}>
         <ComingSoon service={service} />

@@ -1,13 +1,13 @@
 import { useSeo } from "../../lib/use-seo.js";
 import { useIsAuthenticated } from "../../lib/auth.js";
 import { getService, type LiveService } from "../../lib/services.js";
-import { SubsiteHero } from "../../components/subsite/SubsiteHero.js";
 import { HowItWorksSteps, type Step } from "../../components/subsite/HowItWorksSteps.js";
 import { PriceExplainer, type PriceRow } from "../../components/subsite/PriceExplainer.js";
 import { FaqList, type Faq } from "../../components/subsite/FaqList.js";
 import { EarnBand } from "../../components/subsite/EarnBand.js";
 import { GarageRequestForm } from "../../components/garage/GarageRequestForm.js";
 import { YourGarageRequests } from "../../components/garage/YourGarageRequests.js";
+import "../../components/garage/garage.css";
 
 /**
  * `/garage`: the garage services sub-site (Phase 4). GS2 built the request
@@ -26,8 +26,9 @@ import { YourGarageRequests } from "../../components/garage/YourGarageRequests.j
  * support who release or refund. Naming one garage is not built, so it is
  * not promised. No count of garages is shown.
  *
- * Not from a canvas; built from tokens.ts and docs/plans/ui-services-proposal.md
- * section 4.3. Hero photo is an Unsplash placeholder (public/images/services/CREDITS.txt).
+ * On v2 in Phase 7 C7a: a plain head and the request form on top (no hero
+ * photo), the sub-site sections below as C4 kept them on `/drivers`. Not
+ * from a canvas file.
  */
 
 const STEPS: Step[] = [
@@ -115,9 +116,13 @@ export function GarageHome(): JSX.Element {
 
   return (
     <div>
-      <SubsiteHero service={service}>
+      <div className="cral-gar-top">
+        <div>
+          <h1 className="cr-title cral-acct__h">{service.h1}</h1>
+          <p className="cral-acct__lede">{service.lede}</p>
+        </div>
         <GarageRequestForm />
-      </SubsiteHero>
+      </div>
       {isAuthenticated && <YourGarageRequests />}
       <HowItWorksSteps heading="From a problem to a fixed car in four steps." steps={STEPS} />
       <PriceExplainer heading="A written price before any spanner moves." rows={PRICES} />

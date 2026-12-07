@@ -1,61 +1,102 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ORDER_STATUS_LABELS, carName, listGarageRequests, requestTitle, type GarageRequest } from "../../lib/garage-api.js";
-import { Section, bodyText } from "../subsite/Section.js";
+import { EmptyState, ErrorState, OfflineState, Skeleton, StatusBadge, useOnline } from "@cral/ui/v2";
+import { carName, listGarageRequests, requestTitle, type GarageRequest, type RequestKind } from "../../lib/garage-api.js";
+import { requestStatusLine, requestTone } from "../../lib/garage-status.js";
+import "../account/account.css";
 
 /**
- * A signed-in customer's garage requests under the garage hero (Phase 4
- * GS2). Status in words, never by colour alone. Renders nothing until
- * there is at least one.
+ * A customer's garage or parts requests as C6 account rows (Phase 7 C7a).
+ * Status in a badge with its word, never by colour alone.
  *
- * Not from a canvas; built from tokens.ts and YourTowRequests.
+ * `quiet` (under the garage form, and on its Coming soon page): nothing
+ * until there is at least one, no loading or error of its own. Otherwise
+ * (`/my-parts`) the list is the page, with every state.
  */
 
-export function requestStatusLine(r: GarageRequest): string {
-  if (r.status === "cancelled") return "Closed by you";
-  const part = r.kind === "part";
-  if (r.order) return `${part ? "Order" : "Job"} ${r.order.ref} · ${ORDER_STATUS_LABELS[r.order.status]}`;
-  if (r.status === "accepted") return "Quote accepted";
-  if (r.quote_count > 0) return `${r.quote_count} ${r.quote_count === 1 ? "quote" : "quotes"} to compare`;
-  const who = part ? (r.garages_asked === 1 ? "dealer" : "dealers") : r.garages_asked === 1 ? "garage" : "garages";
-  return `Waiting on quotes from ${r.garages_asked} ${who}`;
+function requestBadge(r: GarageRequest): string {
+  if (r.status === "cancelled") return "Closed";
+  if (r.order) return r.kind === "part" ? "Ordered" : "Booked";
+  return r.quote_count > 0 ? "Quotes in" : "Asked";
 }
 
-export function YourGarageRequests(): JSX.Element | null {
-  const { data } = useQuery({ queryKey: ["garage-requests", "list", "service"], queryFn: () => listGarageRequests("service") });
-  const requests = data?.data ?? [];
-  if (requests.length === 0) return null;
+export function RequestRow({ r }: { r: GarageRequest }): JSX.Element {
   return (
-    <Section id="your-requests" overline="YOUR REQUESTS" heading="Your garage requests">
-      <div style={{ display: "grid", gap: 10 }}>
-        {requests.map((r) => (
-          <Link
-            key={r.id}
-            to={`/garage/requests/${r.id}`}
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: 12,
-              flexWrap: "wrap",
-              minHeight: 44,
-              padding: "14px 18px",
-              background: "#FFFFFF",
-              border: "1px solid #E4E7EC",
-              borderRadius: 12,
-              textDecoration: "none",
-            }}
-          >
-            <div style={{ flex: "1 1 220px", minWidth: 0 }}>
-              <div style={{ font: "600 14px/1.4 'Instrument Sans',sans-serif", color: "#0B0F1A", overflowWrap: "anywhere" }}>
-                {requestTitle(r)} · {r.car ? carName(r.car) : "Your car"}
-              </div>
-              <p style={{ ...bodyText, fontSize: 13 }}>{requestStatusLine(r)}</p>
-            </div>
-            <span style={{ font: "600 13px/1 'Instrument Sans',sans-serif", color: "#0F23A8" }}>Open ›</span>
-          </Link>
-        ))}
+    <li className="cral-row cral-row--link">
+      <div className="cral-row__top">
+        <div className="cral-row__main">
+          <h3 className="cral-row__title">
+            <Link to={`/garage/requests/${r.id}`}>
+              {requestTitle(r)} · {r.car ? carName(r.car) : "Your car"}
+            </Link>
+          </h3>
+          <p className="cral-row__meta">{requestStatusLine(r)}</p>
+        </div>
+        <StatusBadge tone={requestTone(r)} label={requestBadge(r)} />
       </div>
-    </Section>
+    </li>
   );
 }
+
+export function YourRequests({
+  kind,
+  heading,
+  quiet = false,
+  framed = false,
+  empty,
+}: {
+  kind: RequestKind;
+  heading: string;
+  quiet?: boolean;
+  /** In its own page-width frame (under the garage form). */
+  framed?: boolean;
+  empty?: ReactNode;
+}): JSX.Element | null {
+  const online = useOnline();
+  const q = useQuery({ queryKey: ["garage-requests", "list", kind], queryFn: () => listGarageRequests(kind) });
+  const rows = q.data?.data ?? [];
+  const retry = () => void q.refetch();
+  if (quiet && rows.length === 0) return null;
+
+  let body: ReactNode;
+  if (rows.length > 0) {
+    body = (
+      <ul className="cral-acct__list">
+        {rows.map((r) => (
+          <RequestRow key={r.id} r={r} />
+        ))}
+      </ul>
+    );
+  } else if (q.isPending && q.fetchStatus === "paused") {
+    body = <OfflineState onRetry={retry} />;
+  } else if (q.isError) {
+    body = online ? <ErrorState onRetry={retry} /> : <OfflineState onRetry={retry} />;
+  } else if (q.isPending) {
+    body = (
+      <div className="cral-acct__list" aria-busy="true">
+        <Skeleton h={76} r={12} />
+        <Skeleton h={76} r={12} />
+      </div>
+    );
+  } else {
+    body = empty ?? <EmptyState title="No requests yet" />;
+  }
+
+  const section = (
+    <section className="cral-acct__section" aria-labelledby={`your-${kind}-requests`}>
+      <h2 id={`your-${kind}-requests`} className="cral-acct__sub" style={{ color: "var(--cr-ink)" }}>
+        {heading}
+      </h2>
+      {body}
+    </section>
+  );
+  return framed ? <div className="cral-acct">{section}</div> : section;
+}
+
+/** Under the garage form and on its Coming soon page. */
+export function YourGarageRequests({ framed = true }: { framed?: boolean }): JSX.Element | null {
+  return <YourRequests kind="service" heading="Your garage requests" quiet framed={framed} />;
+}
+
+

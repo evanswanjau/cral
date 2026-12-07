@@ -14,7 +14,10 @@ import {
   listCars,
   type ServiceType,
 } from "../../lib/garage-api.js";
-import { CarFields, EMPTY_CAR, Field, carDraftProblem, fieldInput, toCarInput, type CarDraft } from "./CarFields.js";
+import { Button, Select, useOnline } from "@cral/ui/v2";
+import { CarFields, EMPTY_CAR, carDraftProblem, toCarInput, type CarDraft } from "./CarFields.js";
+import { TextArea } from "./TextArea.js";
+import "./garage.css";
 
 /**
  * The garage request, in the garage hero (Phase 4 GS2). Public to fill
@@ -23,7 +26,8 @@ import { CarFields, EMPTY_CAR, Field, carDraftProblem, fieldInput, toCarInput, t
  * they land back. A signed-in customer picks one of My cars or adds
  * another here; a new car is saved to My cars first.
  *
- * Not from a canvas; built from tokens.ts and the towing form.
+ * On v2 in Phase 7 C7a (same rules, same draft key). Not from a canvas
+ * file.
  */
 
 const DRAFT_KEY = "cral.garage-request";
@@ -57,6 +61,8 @@ export function GarageRequestForm(): JSX.Element {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const resumed = useRef(false);
+  const inFlight = useRef(false);
+  const online = useOnline();
 
   // A signed-in customer with cars starts on their newest one.
   useEffect(() => {
@@ -64,6 +70,8 @@ export function GarageRequestForm(): JSX.Element {
   }, [myCars.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function send(d: Draft) {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setError(null);
     setSending(true);
     try {
@@ -88,6 +96,7 @@ export function GarageRequestForm(): JSX.Element {
       clearSessionDraft(DRAFT_KEY);
       setError(err instanceof ApiClientError ? err.message : "Couldn't send that. Try again.");
     } finally {
+      inFlight.current = false;
       setSending(false);
     }
   }
@@ -116,73 +125,45 @@ export function GarageRequestForm(): JSX.Element {
     void send(draft);
   }
 
+  const carOptions = [...myCars.map((c) => ({ value: c.id, label: `${carName(c)} · ${c.plate}` })), { value: NEW_CAR, label: "Another car" }];
   return (
-    <div style={{ background: "#FFFFFF", borderRadius: 12, padding: "18px 18px 16px", boxShadow: "0 12px 32px rgba(11,15,26,.28)" }}>
-      <form onSubmit={onSubmit} style={{ display: "grid", gap: 12 }}>
-        {isAuthenticated && myCars.length > 0 && (
-          <Field label="Your car">
-            <select style={fieldInput} value={carId} onChange={(e) => setCarId(e.target.value)}>
-              {myCars.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {carName(c)} · {c.plate}
-                </option>
-              ))}
-              <option value={NEW_CAR}>Another car</option>
-            </select>
-          </Field>
-        )}
-        {carId === NEW_CAR && <CarFields value={car} onChange={setCar} />}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,150px),1fr))", gap: 12 }}>
-          <Field label="What it needs">
-            <select style={fieldInput} value={service} onChange={(e) => setService(e.target.value as ServiceType)}>
-              {SERVICE_TYPES.map((t) => (
-                <option key={t} value={t}>{SERVICE_LABELS[t]}</option>
-              ))}
-            </select>
-          </Field>
-          <Field label="County">
-            <select style={fieldInput} value={county} onChange={(e) => setCounty(e.target.value)}>
-              <option value="">Select a county</option>
-              {COUNTIES.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
-          </Field>
-        </div>
-        <Field label="Describe the problem">
-          <textarea
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            rows={3}
-            placeholder="Full service due, and a squeak from the front left when braking."
-            style={{ ...fieldInput, height: "auto", padding: 12, lineHeight: 1.5, resize: "vertical" }}
-          />
-        </Field>
-        {error && (
-          <p role="alert" style={{ margin: 0, font: "500 13px/1.5 'Instrument Sans',sans-serif", color: "#A50E22" }}>
-            {error}
-          </p>
-        )}
-        <button
-          type="submit"
-          disabled={sending}
-          style={{
-            height: 48,
-            border: "none",
-            borderRadius: 8,
-            background: "#0F23A8",
-            color: "#FFFFFF",
-            font: "600 15px/1 'Instrument Sans',sans-serif",
-            cursor: sending ? "default" : "pointer",
-            opacity: sending ? 0.7 : 1,
-          }}
-        >
-          {sending ? "Sending…" : "Ask garages for a price"}
-        </button>
-        <p style={{ margin: 0, font: "400 12px/1.5 'Instrument Sans',sans-serif", color: "#5A6373" }}>
-          Up to 5 garages CRAL has visited in your county get your request. Asking is free.
+    <form onSubmit={onSubmit} className="cral-gar-form" noValidate>
+      <h2 className="cral-gar-form__h">Ask garages for a price</h2>
+      {isAuthenticated && myCars.length > 0 && <Select label="Your car" value={carId} onChange={(e) => setCarId(e.target.value)} options={carOptions} />}
+      {carId === NEW_CAR && <CarFields value={car} onChange={setCar} />}
+      <div className="cral-gar-grid">
+        <Select
+          label="What it needs"
+          value={service}
+          onChange={(e) => setService(e.target.value as ServiceType)}
+          options={SERVICE_TYPES.map((t) => ({ value: t, label: SERVICE_LABELS[t] }))}
+        />
+        <Select
+          label="County"
+          icon="pin"
+          value={county}
+          onChange={(e) => setCounty(e.target.value)}
+          options={[{ value: "", label: "Select a county" }, ...COUNTIES.map((c) => ({ value: c, label: c }))]}
+        />
+      </div>
+      <TextArea
+        label="Describe the problem"
+        value={description}
+        onChange={(e) => setDescription(e.target.value)}
+        rows={3}
+        maxLength={2000}
+        placeholder="Full service due, and a squeak from the front left when braking."
+      />
+      {error && (
+        <p className="cral-acct__error" role="alert">
+          {error}
         </p>
-      </form>
-    </div>
+      )}
+      <Button type="submit" size="lg" block loading={sending} disabled={sending || !online}>
+        Ask garages for a price
+      </Button>
+      {!online && <p className="cral-gar-form__foot">You're offline. Send it once you're back.</p>}
+      <p className="cral-gar-form__foot">Up to 5 garages CRAL has visited in your county get your request. Asking is free.</p>
+    </form>
   );
 }
