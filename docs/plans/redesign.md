@@ -241,7 +241,8 @@ brand.
   - The search hero, with the morphing tabs for Cars, Trucks, Machinery,
     Drivers, Buy and Sell.
   - Coming-soon services in one quiet row below the fold.
-  - County, town and type chips. No map.
+  - County, town and type chips. No map. (Built without town chips: the
+    catalog has no town field. A data PR first.)
   - Boosted results carry the skew.
 - **C2 - Car, truck and machinery detail.** Big photos, checked facts
   only, and a WhatsApp share button.

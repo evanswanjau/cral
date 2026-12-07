@@ -70,18 +70,18 @@ function build(path: string, pairs: Array<[string, string | undefined]>): string
  * lone date with a 422).
  */
 export function homeSearchHref(svc: HomeService, v: HomeValues): string {
-  const window = v.from && v.until ? { from: v.from, to: v.until } : { from: undefined, to: undefined };
+  const span = v.from && v.until ? { from: v.from, to: v.until } : { from: undefined, to: undefined };
   switch (svc) {
     case "cars":
-      return build("/hire", [["type", "cars"], ["county", v.where], ["from", window.from], ["to", window.to]]);
+      return build("/hire", [["type", "cars"], ["county", v.where], ["from", span.from], ["to", span.to]]);
     case "trucks":
       return build("/hire", [["type", "trucks"], ["county", v.pickup], ["to_county", v.drop]]);
     case "machinery":
       return build("/hire", [
         ["type", "machinery"],
         ["county", v.where],
-        ["from", window.from],
-        ["to", window.to],
+        ["from", span.from],
+        ["to", span.to],
         ["machine_type", v.machine],
       ]);
     case "drivers": {

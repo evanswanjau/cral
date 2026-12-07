@@ -54,8 +54,6 @@ export function NotifyMeForm({ service }: { service: LaunchKey }): JSX.Element {
         onChange={(e) => setContact(e.target.value)}
         maxLength={254}
         placeholder="0712 345 678 or you@example.com"
-        inputMode="email"
-        autoComplete="email"
         data-autofocus
         error={error ?? undefined}
       />

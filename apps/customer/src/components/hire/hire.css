@@ -47,6 +47,10 @@
   background: #fff;
   border-bottom: 1px solid var(--cr-n100);
 }
+/* Held at a chip's height while the counties load, so nothing below jumps. */
+.cral-hire__chips .cr-chiprow__track {
+  min-height: 48px;
+}
 
 .cral-hire__bar {
   display: flex;

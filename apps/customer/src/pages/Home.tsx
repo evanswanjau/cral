@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Button, DateField, Icon, ListingCard, RollText, Select, Tabs, prefersReducedMotion } from "@cral/ui/v2";
 import { useSeo } from "../lib/use-seo.js";
 import { MARKETING_PAGES } from "../lib/seo-pages.js";
@@ -53,14 +53,15 @@ const ORG_JSON_LD = {
 
 type Option = { value: string; label: string };
 
-/** The listing row follows the tab, so it never shows cars under "Machinery". */
-const ROW_GROUP: Record<HomeService, HireGroup> = {
+/**
+ * The listing row follows the tab, so it never shows cars under
+ * "Machinery"; on Drivers, Buy and Sell there is no row (hire cars priced
+ * per day would read as drivers or cars for sale).
+ */
+const ROW_GROUP: Partial<Record<HomeService, HireGroup>> = {
   cars: "cars",
   trucks: "trucks",
   machinery: "machinery",
-  drivers: "cars",
-  buy: "cars",
-  sell: "cars",
 };
 
 const MACHINE_OPTIONS: Option[] = [{ value: "", label: "Any machine" }, ...MACHINE_TYPES.map((t) => ({ value: t.value, label: t.label }))];
@@ -91,6 +92,7 @@ export function Home(): JSX.Element {
   useSeo({ ...MARKETING_PAGES["/"], path: "/", jsonLd: ORG_JSON_LD });
 
   const s = HOME_SERVICES[svc];
+  const rowGroup = ROW_GROUP[svc];
   const has = (k: FieldKey) => s.fields.includes(k);
   const set = (k: FieldKey, v: string) => setValues((cur) => ({ ...cur, [k]: v }));
 
@@ -136,9 +138,8 @@ export function Home(): JSX.Element {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const href = homeSearchHref(svc, effective);
-    if (svc === "sell") window.location.assign(href);
-    else navigate(href);
+    // Sell has no fields and its CTA is a link, so it never submits.
+    if (svc !== "sell") navigate(homeSearchHref(svc, effective));
   };
 
   const options = (first: string, list: string[]): Option[] => [{ value: "", label: first }, ...list.map((c) => ({ value: c, label: c }))];
@@ -206,57 +207,61 @@ export function Home(): JSX.Element {
   return (
     <div className="cral-home">
       <section className="cral-home__hero">
-        <div className="cral-home__tabs">
-          <Tabs
-            label="Services"
-            idBase="home"
-            items={HOME_ORDER.map((id) => ({ id, label: HOME_SERVICES[id].tab, icon: HOME_SERVICES[id].icon }))}
-            value={svc}
-            onChange={(id) => {
-              setSvc(id as HomeService);
-              // Six tabs overflow a small phone: bring the picked one into view.
-              document
-                .getElementById(`home-tab-${id}`)
-                ?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
-            }}
-          />
-        </div>
-        <h1 className="cr-display cral-home__h">
-          <RollText text={s.lead} /> <RollText text={s.word} className="cral-home__word" />
-        </h1>
-        <form className="cral-home__search" id={`home-panel-${svc}`} role="tabpanel" aria-labelledby={`home-tab-${svc}`} onSubmit={submit}>
-          <div className="cral-home__fields" data-count={s.fields.length}>
-            {s.fields.map((k) => (
-              <FieldSlot key={k} animate={settled.current} wide={k === "where" && s.fields.length === 3}>
-                {fieldFor(k)}
-              </FieldSlot>
-            ))}
-            {svc === "sell" && (
-              <FieldSlot key="sell" animate={settled.current} wide>
-                <p className="cral-home__note">List it in the merchant portal. Same login.</p>
-              </FieldSlot>
-            )}
+        <div className="cral-home__in">
+          <div className="cral-home__tabs">
+            <Tabs
+              label="Services"
+              idBase="home"
+              items={HOME_ORDER.map((id) => ({ id, label: HOME_SERVICES[id].tab, icon: HOME_SERVICES[id].icon }))}
+              value={svc}
+              onChange={(id) => {
+                setSvc(id as HomeService);
+                // Six tabs overflow a small phone: bring the picked one into view.
+                document
+                  .getElementById(`home-tab-${id}`)
+                  ?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+              }}
+            />
           </div>
-          {svc === "sell" ? (
-            // A real link: it leaves for the merchant portal, and can open in a new tab.
-            <a className="cr-btn cr-btn--primary cr-btn--lg cr-btn--block cral-home__cta-link" href={homeSearchHref("sell", {})}>
-              <span className="cr-btn__face">
-                <span className="cr-btn__label">{s.cta}</span>
-                <Icon name="arrow-right" size={20} />
-              </span>
-            </a>
-          ) : (
-            <Button type="submit" size="lg" block icon="search">
-              {s.cta}
-            </Button>
-          )}
-        </form>
-        {/* A lone date isn't sent: say so rather than drop it quietly. */}
-        {has("until") && !!values.from !== !!values.until && <p className="cral-home__hint">Pick both dates to see what's free.</p>}
+          <h1 className="cr-display cral-home__h">
+            <RollText text={s.lead} /> <RollText text={s.word} className="cral-home__word" />
+          </h1>
+          <form className="cral-home__search" id={`home-panel-${svc}`} role="tabpanel" aria-labelledby={`home-tab-${svc}`} onSubmit={submit}>
+            <div className="cral-home__fields" data-count={s.fields.length}>
+              {s.fields.map((k) => (
+                <FieldSlot key={k} animate={settled.current} wide={k === "where" && s.fields.length === 3}>
+                  {fieldFor(k)}
+                </FieldSlot>
+              ))}
+              {svc === "sell" && (
+                <FieldSlot key="sell" animate={settled.current} wide>
+                  <p className="cral-home__note">List it in the merchant portal. Same login.</p>
+                </FieldSlot>
+              )}
+            </div>
+            {svc === "sell" ? (
+              // A real link: it leaves for the merchant portal, and can open in a new tab.
+              <a className="cr-btn cr-btn--primary cr-btn--lg cr-btn--block cral-home__cta-link" href={homeSearchHref("sell", {})}>
+                <span className="cr-btn__face">
+                  <span className="cr-btn__label">{s.cta}</span>
+                  <Icon name="arrow-right" size={20} />
+                </span>
+              </a>
+            ) : (
+              <Button type="submit" size="lg" block icon="search">
+                {s.cta}
+              </Button>
+            )}
+          </form>
+          {/* A lone date isn't sent: say so rather than drop it quietly. */}
+          {has("until") && !!values.from !== !!values.until && <p className="cral-home__hint">Pick both dates to see what's free.</p>}
+        </div>
       </section>
 
-      <NewListings group={ROW_GROUP[svc]} />
-      <ComingSoonRow />
+      <div className="cral-home__in">
+        {rowGroup && <NewListings group={rowGroup} />}
+        <ComingSoonRow />
+      </div>
     </div>
   );
 }
@@ -274,6 +279,8 @@ function NewListings({ group }: { group: HireGroup }): JSX.Element | null {
     queryKey: ["catalog", "search", { group, sort: "newest", limit: 3 }],
     queryFn: () => searchCatalog({ group, sort: "newest", limit: 3 }),
     staleTime: 60_000,
+    // A tab change keeps the last row up until the next arrives.
+    placeholderData: keepPreviousData,
   });
   const rows = list.data?.data ?? [];
   if (list.isError || (list.data && rows.length === 0)) return null;

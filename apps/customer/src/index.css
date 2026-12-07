@@ -103,26 +103,10 @@ input::placeholder {
 }
 
 /*
- * Hero search bar: segmented fields with real hover/focus affordance.
- * Inline styles (used everywhere else on this page) can't express
- * :hover/:focus-within/::-webkit-calendar-picker-indicator, so this one
- * piece of hero chrome is the exception, styled via a real class.
+ * Segmented search fields with real hover/focus affordance: the
+ * `Dropdown variant="field"` look (parts shop). The home hero search that
+ * first used them moved to v2 in Phase 7 C1.
  */
-.cral-search-kicker {
-  font: 700 clamp(20px, 2.4vw, 26px) / 1 Archivo, sans-serif;
-  font-variation-settings: "wdth" 108;
-  letter-spacing: -0.01em;
-  color: #fff;
-  margin-bottom: 14px;
-}
-.cral-search {
-  display: flex;
-  align-items: stretch;
-  flex-wrap: wrap;
-  background: #fff;
-  border-radius: 18px;
-  box-shadow: 0 24px 60px rgba(11, 15, 26, 0.35);
-}
 .cral-search-field {
   position: relative;
   flex: 1 1 140px;
@@ -502,36 +486,11 @@ input::placeholder {
     animation: none;
   }
 }
-.cral-search-submit {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  padding: 0 clamp(20px, 2.8vw, 30px);
-  white-space: nowrap;
-  background: #0f23a8;
-  color: #fff;
-  border: 2px solid #0f23a8;
-  border-radius: 0 18px 18px 0;
-  font: 600 16px/1 "Instrument Sans", sans-serif;
-  cursor: pointer;
-  transition: background-color 0.15s ease;
-}
-.cral-search-submit:hover {
-  background: #0b1b85;
-  border-color: #0b1b85;
-}
 @media (max-width: 640px) {
   .cral-search-field {
     flex: 1 1 100%;
     border-right: none;
     border-bottom: 1px solid #edeff2;
-  }
-  .cral-search-submit {
-    flex: 1 1 100%;
-    height: 52px;
-    border-radius: 0 0 18px 18px;
   }
 }
 
@@ -711,10 +670,4 @@ input::placeholder {
   .cral-buy-g { grid-area: g; }
   .cral-buy-p { grid-area: p; }
   .cral-buy-d { grid-area: d; }
-}
-/* Home's "Buy and sell cars" (CS3b): two cars on a phone, four wider. */
-@media (max-width: 640px) {
-  .cral-buy-home-grid > :nth-child(n + 3) {
-    display: none;
-  }
 }

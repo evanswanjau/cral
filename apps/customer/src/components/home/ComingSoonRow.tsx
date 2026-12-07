@@ -1,9 +1,8 @@
-import { lazy, Suspense, useState } from "react";
+import { useState } from "react";
 import { comingSoonRow, type ComingSoonItem } from "../../lib/coming-soon.js";
 import { useLaunch } from "../../lib/launch.js";
 import { ComingSoonButtons } from "./ComingSoonButtons.js";
-
-const NotifySheet = lazy(() => import("./NotifySheet.js").then((m) => ({ default: m.NotifySheet })));
+import { NotifySheet } from "./NotifySheet.js";
 
 /**
  * Garage, parts and towing while the launch switch (R2) has them off: one
@@ -30,11 +29,7 @@ export function ComingSoonRow(): JSX.Element | null {
           setOpen(true);
         }}
       />
-      {item && (
-        <Suspense fallback={null}>
-          <NotifySheet open={open} item={item} onClose={() => setOpen(false)} />
-        </Suspense>
-      )}
+      {item && <NotifySheet open={open} item={item} onClose={() => setOpen(false)} />}
     </section>
   );
 }

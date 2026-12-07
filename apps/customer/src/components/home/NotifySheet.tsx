@@ -3,9 +3,9 @@ import type { ComingSoonItem } from "../../lib/coming-soon.js";
 import { NotifyMeForm } from "../launch/NotifyMeForm.js";
 
 /**
- * The Coming soon sheet: what the service is and Notify me (R3). Loaded on
- * the first tap (`ComingSoonRow`), so Home's first load carries neither the
- * sheet's form nor the sign-up call.
+ * The Coming soon sheet: what the service is and Notify me (R3). Bundled
+ * with Home, not loaded on tap: a few KB, and a lazy chunk failing on a
+ * flaky connection would have taken Home down with it.
  */
 export function NotifySheet({ open, item, onClose }: { open: boolean; item: ComingSoonItem; onClose: () => void }): JSX.Element {
   return (

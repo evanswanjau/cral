@@ -242,3 +242,13 @@ it("the selected county stays visible", () =>
 13. The Coming soon row is tested as markup: buttons, and no `href` to `/garage`, `/parts` or `/towing`.
 14. The Notify me sheet's content loads on first tap (`React.lazy`). `sales-api` stays static on Home (it was there before C1 via `BuyHomeSection`; no regression).
 15. The selected hero tab scrolls into view on a phone, the tab row fades at its edges, and the Sell CTA is a real link.
+
+## Fable diff review (2026-12-07) - what changed
+
+- Offline first load on `/hire` (a paused query) shows the offline state, not "nothing listed"; the empty title names the type ("No cars listed in Kenya yet").
+- The Notify me sheet is bundled with Home after all (plan fix 14 reversed): a lazy chunk failing on a flaky line would have replaced Home with the error screen.
+- v2 `Field` errors carry `role="alert"`; the Notify me field drops the email-only keyboard hint.
+- Home: content centred in a 1200px inner box with the hero tint full width; the h1 eases from 44px to fit "Hire a machine" on a 360px phone; the tab fade is phone-only and right edge only; "New on CRAL" shows only on Cars, Trucks and Machinery and keeps the last row while the next loads.
+- `/hire`: the chip row holds its height while counties load; a truck search with only Load from says "Loading from X."
+- Dead code: `TYPE_OPTIONS` and `changeType` in `hire-params.ts`; the old hero search and buy-block CSS in `index.css`.
+- Not done (NIT): scrolling to the top of results on a county change.

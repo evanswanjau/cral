@@ -100,7 +100,9 @@ export function TruckResults(): JSX.Element {
       lede={
         fromCounty && toCounty
           ? `From ${fromCounty} to ${toCounty}. Open a truck to ask for a price.`
-          : "Open a truck to send your route and ask for a price."
+          : fromCounty
+            ? `Loading from ${fromCounty}. Open a truck to ask for a price.`
+            : "Open a truck to send your route and ask for a price."
       }
       emptyHint="Clear the truck type, try a smaller load, or a nearby county."
       query={query}

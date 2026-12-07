@@ -12,18 +12,27 @@
     radial-gradient(120% 70% at 100% 0%, var(--cr-blue-50), transparent 60%),
     #fff;
 }
+/* The hero's tint runs full width; its content, the row and Coming soon centre at 1200px. */
+.cral-home__in {
+  max-width: 1200px;
+  margin: 0 auto;
+}
 .cral-home__tabs {
   padding: 0 8px;
 }
-/* Six tabs overflow a small phone: the row scrolls, and fades at its edges so it reads as more. */
-.cral-home__tabs .cr-tabs__list {
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 24px), transparent 100%);
-  mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 24px), transparent 100%);
+/* Six tabs overflow a small phone: the row scrolls, and fades at its right edge so it reads as more. */
+@media (max-width: 899px) {
+  .cral-home__tabs .cr-tabs__list {
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent 100%);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent 100%);
+  }
 }
 .cral-home__h {
   margin: 28px 16px 20px;
-  font-size: 44px;
+  /* The preview's 44px, eased down on a 360px phone so "Hire a machine" stays one line. */
+  font-size: clamp(32px, 10.5vw, 44px);
   line-height: 1.02;
+  white-space: nowrap;
   min-height: 1.04em; /* held across tabs, so nothing below jumps */
 }
 .cral-home__word {
@@ -110,15 +119,6 @@ a.cral-home__cta-link {
   }
   .cral-home__hint {
     margin: 12px 32px 0;
-  }
-}
-@media (min-width: 1200px) {
-  .cral-home__hero,
-  .cral-home__section,
-  .cral-soon {
-    max-width: 1200px;
-    margin-left: auto;
-    margin-right: auto;
   }
 }
 

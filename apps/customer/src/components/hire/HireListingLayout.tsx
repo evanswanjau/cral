@@ -118,7 +118,11 @@ export function HireListingLayout({
     getNextPageParam: (last) => (last.has_more ? (last.next_cursor ?? undefined) : undefined),
   });
   const results = list.data?.pages.flatMap((p) => p.data) ?? [];
-  const { isLoading, isError, hasNextPage, isFetchingNextPage } = list;
+  const { isError, hasNextPage, isFetchingNextPage } = list;
+  // Pending, not isLoading: offline, TanStack pauses the first request
+  // (not loading, not failed), and that must not read as "nothing listed".
+  const isLoading = list.isPending && list.fetchStatus === "fetching";
+  const paused = list.isPending && list.fetchStatus === "paused";
   const slow = useSlow(isLoading);
   const retry = () => void list.refetch();
 
@@ -127,10 +131,12 @@ export function HireListingLayout({
   const place = county || "Kenya";
 
   let body: ReactNode;
-  if (isError && results.length === 0) {
+  if (results.length === 0 && (paused || (!online && list.isPending))) {
+    body = <OfflineState onRetry={retry} />;
+  } else if (isError && results.length === 0) {
     // The first page failed: nothing to show, so the state takes the grid's place.
     body = online ? <ErrorState onRetry={retry} /> : <OfflineState onRetry={retry} />;
-  } else if (!isLoading && results.length === 0) {
+  } else if (!list.isPending && results.length === 0) {
     body = narrowed ? (
       <EmptyState
         title={`No ${noun} match`}
@@ -144,7 +150,7 @@ export function HireListingLayout({
       </EmptyState>
     ) : (
       <EmptyState
-        title={`Nothing listed in ${place} yet`}
+        title={`No ${noun} listed in ${place} yet`}
         action={
           (type !== "all" || county) && (
             <>

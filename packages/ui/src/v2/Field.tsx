@@ -21,7 +21,7 @@ function FieldShell({ label, icon, hint, error, id, children }: FieldShellProps)
         {children}
       </div>
       {error ? (
-        <p className="cr-field__msg cr-field__msg--error" id={`${id}-msg`}>
+        <p className="cr-field__msg cr-field__msg--error" id={`${id}-msg`} role="alert">
           <Icon name="alert" size={14} /> {error}
         </p>
       ) : hint ? (
