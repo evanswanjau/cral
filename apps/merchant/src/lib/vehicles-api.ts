@@ -354,7 +354,7 @@ export function useUploadVehicleDocument(id: string) {
 
 // Photos go through the onboarding documents endpoint (kind=vehicle_photo)
 // rather than the vehicles module's own document endpoint - it already
-// handles the 3-photo cap and works for any vehicle the caller owns,
+// handles the 8-photo cap and works for any vehicle the caller owns,
 // onboarding or not, so there's no reason to duplicate it here.
 export function useUploadVehiclePhoto(id: string) {
   const invalidate = useInvalidateVehicles();
