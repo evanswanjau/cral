@@ -19,7 +19,8 @@ C7 ships as three PRs, one after another, each off fresh `develop`:
 | PR | Branch | Pages |
 |----|--------|-------|
 | C7a garage | `feature/redesign-c7-services` | `/garage` (request form, your requests), `/garage/requests/:id` (quotes, accept), `/garage/orders/:id` (pay, extra work, confirm, problem), `/my-cars`, `/my-cars/:id`, `/my-parts` |
-| C7b parts | `feature/redesign-c7b-parts` | `/parts`, `/parts/c/:slug`, `/parts/p/:id`, `/cart`, `/checkout`, `/parts-orders`, `/parts-orders/:id` |
+| C7b1 parts money path | `feature/redesign-c7b-parts` | `/cart`, `/checkout`, `/parts-orders`, `/parts-orders/:id` |
+| C7b2 parts shop | `feature/redesign-c7b2-parts-shop` | `/parts`, `/parts/c/:slug`, `/parts/p/:id`, reviews |
 | C7c towing | `feature/redesign-c7c-towing` | `/towing` (request, quote, track) |
 
 `/garage/requests/:id` and `/garage/orders/:id` also serve a parts
@@ -201,3 +202,39 @@ tests, v2 pieces, pages, docs, measure, ship.
 - Not done: per-field `aria-invalid` and focus on the request forms (one
   form-level alert, as before). The `routes.tsx` import in a node test
   passed the measure run.
+
+## C7b1 - parts cart, checkout and store orders (2026-12-07)
+
+The parts store split again (about 1,900 lines): C7b1 the money path,
+C7b2 the shop browse and product pages with reviews.
+
+- `components/pay/MpesaPay.tsx`: the C7a pay panel made generic
+  (`send(phone, key)`, `attemptFor`, `holdLine`); `OrderPay` wraps it.
+- `lib/parts-checkout.ts` (tested): `checkoutScreen`, `checkoutPayView`,
+  `checkoutPollMs` / `checkoutEndedAt`, `problemText`, `feeWords`,
+  `STORE_STATUS`, `storeTone`, `storeNext`, `canCancelStore`,
+  `storeActionLanded`.
+- `/checkout`: the checkout id goes in the address (`?checkout=`), so a
+  reload mid-prompt returns to the same payment. Create and pay each take
+  one attempt's key (`createCheckout(input, key)`, `payCheckout(id, phone,
+  key)`); the parts routes replay a key, so a lost create is one checkout.
+- Store order page: v2 trip frame, the API's lines on `PriceSlip`,
+  confirm / problem / cancel re-read after a failed call; cancel asks
+  first. `ReviewItems` keeps its v1 look until C7b2.
+
+### C7b1 diff review (Fable) - applied
+
+1. Two steps, so one checkout can't become two payments: the form only
+   creates the checkout ("Continue to pay", one keyed attempt) and moves
+   to `?checkout=`; every prompt is sent from there.
+2. Fixed by 1: no pay panel on the form, so preview reads can't remount it.
+3. A closed checkout says what happened to the money (`closedWords`,
+   tested): never "nothing was charged" when money came; it keeps reading
+   while a prompt is live and for two minutes after.
+4. The form's fields lock while the checkout is being created.
+5. The checkout screen has offline and not-found states (`PageState`).
+6. "Paid" takes focus and is a status.
+7. A missing delivery address shows on the address field after Continue,
+   not as a cart alert.
+8. Store order items link to the product while parts is open.
+9. Fixed by 1: one offline line.

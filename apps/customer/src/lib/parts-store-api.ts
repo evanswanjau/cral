@@ -300,9 +300,11 @@ export interface StoreOrder {
 const idem = () => ({ headers: { "Idempotency-Key": `cus-${crypto.randomUUID()}` } });
 
 export const previewCheckout = (input: CheckoutInput) => apiPost<CheckoutPreview>("/me/checkouts/preview", input);
-export const createCheckout = (input: CheckoutInput) => apiPost<Checkout>("/me/checkouts", input, idem());
+/** `key`: one attempt's Idempotency-Key (`lib/keyed-attempt.ts`), kept across a retry; `POST /me/checkouts` replays it. */
+export const createCheckout = (input: CheckoutInput, key: string) => apiPost<Checkout>("/me/checkouts", input, { headers: { "Idempotency-Key": key } });
 export const getCheckout = (id: string) => apiGet<Checkout>(`/me/checkouts/${id}`);
-export const payCheckout = (id: string, phone: string) => apiPost<{ payment_request_id: string; status: string }>(`/me/checkouts/${id}/pay`, { phone }, idem());
+export const payCheckout = (id: string, phone: string, key: string) =>
+  apiPost<{ payment_request_id: string; status: string }>(`/me/checkouts/${id}/pay`, { phone }, { headers: { "Idempotency-Key": key } });
 export const cancelCheckout = (id: string) => apiPost<Checkout>(`/me/checkouts/${id}/cancel`, {}, idem());
 export const listStoreOrders = () => apiGet<{ data: StoreOrder[]; next_cursor: string | null; has_more: boolean }>("/me/parts-orders?limit=50");
 export const getStoreOrder = (id: string) => apiGet<StoreOrder>(`/me/parts-orders/${id}`);
