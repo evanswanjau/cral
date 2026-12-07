@@ -437,45 +437,6 @@ body {
 .pv-hero__word {
   color: var(--cr-blue);
 }
-.pv-roll {
-  position: relative;
-  display: inline-block;
-  height: 1.06em;
-  overflow: hidden;
-  vertical-align: bottom;
-  white-space: nowrap;
-  transition: width 220ms var(--cr-ease);
-}
-.pv-roll__measure {
-  position: absolute;
-  visibility: hidden;
-  white-space: nowrap;
-}
-.pv-roll__item {
-  position: absolute;
-  left: 0;
-  top: 0;
-  white-space: nowrap;
-  animation: pv-roll-in 220ms var(--cr-ease) both;
-}
-.pv-roll__item.is-first {
-  animation: none;
-}
-.pv-roll__item.is-out {
-  animation: pv-roll-out 220ms var(--cr-ease) both;
-}
-@keyframes pv-roll-in {
-  from {
-    transform: translateY(100%);
-    opacity: 0;
-  }
-}
-@keyframes pv-roll-out {
-  to {
-    transform: translateY(-100%);
-    opacity: 0;
-  }
-}
 .pv-search {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
