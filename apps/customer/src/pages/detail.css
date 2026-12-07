@@ -1,0 +1,221 @@
+/*
+ * Hire listing detail (Phase 7 C2). Ported from the approved R5 preview
+ * (`packages/ui/preview/preview.css`: pv-detail*, pv-ref, pv-facts,
+ * pv-share, pv-owner, pv-stickybar), `pv-` renamed `cral-`; the preview's
+ * 900px container query is a media query here. Values are the preview's;
+ * colours are v2 tokens. Imported by `CarDetail.tsx`, so it ships in the
+ * route's chunk, not the entry CSS.
+ */
+
+.cral-detail {
+  min-width: 0;
+}
+.cral-detail__top {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 4px 8px 0;
+}
+.cral-detail__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 8px;
+  font: 600 14px/1 var(--cr-sans);
+  color: var(--cr-n700);
+  text-decoration: none;
+  border-radius: var(--cr-r-md);
+}
+.cral-detail__back:hover {
+  color: var(--cr-ink);
+}
+.cral-detail__back:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 2px;
+}
+
+.cral-detail__hero {
+  margin: 0 0 4px;
+}
+.cral-detail__hero-skel {
+  display: grid;
+  aspect-ratio: 4 / 3;
+}
+.cral-detail__hero-skel > .cr-skel {
+  height: 100% !important;
+}
+
+.cral-detail__grid {
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px 24px;
+}
+.cral-detail__main {
+  min-width: 0;
+}
+.cral-detail__ref {
+  margin: 0;
+  font-size: 12px;
+  color: var(--cr-n600);
+}
+.cral-detail__h {
+  margin: 2px 0 4px;
+  font-size: 28px;
+  line-height: 1.1;
+}
+.cral-detail__place {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.cral-facts {
+  list-style: none;
+  margin: 16px 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 14px;
+}
+.cral-facts li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.cral-facts .cr-icon {
+  flex: none;
+  color: var(--cr-n600);
+}
+
+.cral-detail__share {
+  text-decoration: none;
+}
+
+/* Built from the pv-owner rule (the preview has no papers block). */
+.cral-detail__block {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--cr-n200);
+}
+.cral-detail__block h2 {
+  margin: 0;
+}
+.cral-detail__block p {
+  margin: 2px 0;
+}
+.cral-detail__owner-name {
+  font-weight: 600;
+  font-size: 16px;
+}
+.cral-detail__papers {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.cral-detail__papers li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.cral-detail__papers .cr-icon {
+  flex: none;
+  color: var(--cr-verified);
+}
+.cral-detail__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font: 600 14px/1 var(--cr-sans);
+  color: var(--cr-blue);
+}
+
+/*
+ * The booking panel's column. No chrome of its own: today's panels carry
+ * their border, shadow and `position: sticky` until C3. The aside spans
+ * the grid row so the panel has room to stick.
+ */
+.cral-detail__book {
+  margin-top: 16px;
+  min-width: 0;
+  scroll-margin-top: calc(var(--cral-mast-h, 66px) + 12px);
+}
+/* Today's panels set an inline 290px floor; a 320px phone has 288px. */
+.cral-detail__book > * {
+  min-width: 0 !important;
+}
+
+.cral-detail__state {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+}
+
+.cral-detail__skel-facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 14px;
+  margin: 16px 0;
+}
+
+/* The phone's sticky bar: the rate and the way to the panel. */
+.cral-detail__bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  background: #fff;
+  border-top: 1px solid var(--cr-n200);
+  box-shadow: 0 -8px 24px rgba(11, 15, 26, 0.06);
+}
+.cral-detail__bar.is-hidden {
+  visibility: hidden;
+}
+.cral-detail__sum {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+@media (min-width: 900px) {
+  .cral-detail__hero {
+    max-width: 1100px;
+    margin: 8px auto 0;
+    padding: 0 32px;
+  }
+  .cral-detail__hero .cr-strip {
+    border-radius: 16px;
+    aspect-ratio: 21 / 9 !important;
+  }
+  .cral-detail__hero-skel {
+    aspect-ratio: 21 / 9;
+    border-radius: 16px;
+    overflow: hidden;
+  }
+  .cral-detail__top {
+    padding: 8px 24px 0;
+  }
+  .cral-detail__grid {
+    max-width: 1100px;
+    margin: 0 auto;
+    grid-template-columns: minmax(0, 1fr) 380px;
+    gap: 48px;
+    padding: 24px 32px 48px;
+  }
+  .cral-detail__h {
+    font-size: 36px;
+  }
+  .cral-detail__book {
+    margin-top: 0;
+  }
+  .cral-detail__bar {
+    display: none;
+  }
+}
