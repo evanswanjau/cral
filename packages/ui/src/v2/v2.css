@@ -936,6 +936,12 @@
 .cr-card.is-boosted .cr-strip {
   box-shadow: 0 0 0 2px var(--cr-boost);
 }
+.cr-card__note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--cr-n600);
+}
 /* A plain tag on the photo (a sample listing), opposite the boost. */
 .cr-card__badge {
   position: absolute;

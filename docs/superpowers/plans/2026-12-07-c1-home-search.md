@@ -225,3 +225,20 @@ it("the selected county stays visible", () =>
 - [ ] **Step 1:** A sub-agent builds `apps/customer` with `--manifest`, sums gzip -9 of entry + statics + route chunk for `/` and `/hire`, and runs Lighthouse 12 mobile x3 on `vite preview` of `/` (slow 4G and 3G), then stops the server and deletes nothing but its own temp files.
 - [ ] **Step 2:** If Home LCP is worse than 3.27 s slow 4G and the CSS is the cause, split `v2.css` so the Home route's rules load first; otherwise record the numbers and leave it.
 - [ ] **Step 3:** Write the docs. Commit `C1: docs - status, baseline after C1, customer-portal decisions`.
+
+## Fable plan review (2026-12-07) - what changed
+
+1. Sticky on `/hire`: only the two chip rows stick, under the masthead (111 px below 960 px, 67 px from 960 px); the h1, the type's bar, Sort and tags scroll away.
+2. Kept from H3/H4: removable tags and "Clear all", the "Pick both dates to see what's free." note, the "N+ matches" line under cursor paging (never a total).
+3. `RollText` re-measures on `document.fonts.ready` and with a `ResizeObserver` on its measure span (Archivo swaps in after first paint).
+4. Empty `/hire`: with a filter beyond county and type set, "No {noun} match" with "Clear filters" and the type's own hint; else "Nothing listed in {county or Kenya} yet" with "Show all types" / "Search all counties".
+5. The "All counties" sheet sets the county (`pickCounty`), never toggles; tested.
+6. Drivers "For" defaults to 1 day when unset (`homeSearchHref` treats a missing `days` as "1"); tested.
+7. `home.css` and `hire.css` carry their own reduced-motion block (v2's off-switch matches `cr-` only); fields there at first paint never slide.
+8. The first "New on CRAL" card has `priority` (on a phone it is in view); Task 6 measures with the API up.
+10. `/hire` links: trucks keep `routeQuery` with `from_county`, All keeps its per-type carry; `onOpen` leaves ctrl/meta/shift/middle clicks to the browser; the layout reads `params` for `state.hireSearch`.
+11. `ListingCard` gets `priceNote` ("from KES x / km" under "Price by quote" for a km or tonne truck).
+12. County chips: `getCounties()` for All, `getGroupCounties(type)` otherwise, same query keys as before.
+13. The Coming soon row is tested as markup: buttons, and no `href` to `/garage`, `/parts` or `/towing`.
+14. The Notify me sheet's content loads on first tap (`React.lazy`). `sales-api` stays static on Home (it was there before C1 via `BuyHomeSection`; no regression).
+15. The selected hero tab scrolls into view on a phone, the tab row fades at its edges, and the Sell CTA is a real link.

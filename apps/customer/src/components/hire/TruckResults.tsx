@@ -1,7 +1,5 @@
 import { useMemo } from "react";
-import { useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import { getGroupCounties, type CatalogSearchParams } from "../../lib/catalog-api.js";
+import type { CatalogSearchParams } from "../../lib/catalog-api.js";
 import { COUNTIES } from "../../lib/kenya.js";
 import { TRUCK_TYPES } from "../../lib/vehicle-categories.js";
 import { routeQuery } from "../../lib/truck-route.js";
@@ -51,8 +49,7 @@ const SHEET_KEYS = ["to_county", "truck_type", "priced"] as const;
 const ALL_KEYS = ["county", "tonnes", ...SHEET_KEYS] as const;
 
 export function TruckResults(): JSX.Element {
-  const navigate = useNavigate();
-  const { params, get, set, clear, sort, type, changeType } = useHireParams();
+  const { params, get, set, clear, sort, type } = useHireParams();
 
   const fromCounty = get("county");
   const toCounty = (COUNTIES as readonly string[]).includes(get("to_county"))
@@ -65,16 +62,6 @@ export function TruckResults(): JSX.Element {
   const priced = PRICED_OPTIONS.some((o) => o.value === get("priced")) ? get("priced") : "";
   const loadKg = tonnesToKg(tonnes);
   const validLoad = loadKg !== null && Number.isFinite(loadKg) ? loadKg : null;
-
-  // Counties with a live truck in them.
-  const { data: countyData } = useQuery({
-    queryKey: ["catalog", "counties", "trucks"],
-    queryFn: () => getGroupCounties("trucks"),
-  });
-  const fromOptions: DropdownOption[] = [
-    { value: "", label: "Any county" },
-    ...(countyData?.counties ?? []).map((c) => ({ value: c.county, label: c.county })),
-  ];
 
   // A load typed on `/trucks` ("8.5") joins the list so the pill can show it.
   const loads = validLoad && !LOADS.includes(tonnes) ? [tonnes, ...LOADS] : LOADS;
@@ -109,11 +96,11 @@ export function TruckResults(): JSX.Element {
   return (
     <HireListingLayout
       type={type}
-      onType={changeType}
+      countyLabel="Load from"
       lede={
         fromCounty && toCounty
-          ? `For a load from ${fromCounty} to ${toCounty}. Open a truck to send the route and ask for a price.`
-          : "Every truck is checked by a person before it is listed. Open one to send the route and ask for a price."
+          ? `From ${fromCounty} to ${toCounty}. Open a truck to ask for a price.`
+          : "Open a truck to send your route and ask for a price."
       }
       emptyHint="Clear the truck type, try a smaller load, or a nearby county."
       query={query}
@@ -121,21 +108,9 @@ export function TruckResults(): JSX.Element {
       onSort={(v) => set({ sort: v || undefined })}
       tags={tags}
       onClearAll={() => clear(ALL_KEYS)}
-      onOpen={(truck) =>
-        navigate(`/trucks/${truck.id}${carry}`, { state: { hireSearch: params.toString() } })
-      }
+      hrefFor={(truck) => `/trucks/${truck.id}${carry}`}
       bar={
         <>
-          <Dropdown
-            variant="pill"
-            label="From"
-            icon={PIN_ICON}
-            value={fromCounty}
-            placeholder="Any county"
-            disabled={fromOptions.length <= 1}
-            options={fromOptions}
-            onChange={(v) => set({ county: v || undefined })}
-          />
           <Dropdown
             variant="pill"
             label="Load"

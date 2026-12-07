@@ -1,17 +1,19 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
+import { Button, Field, Icon } from "@cral/ui/v2";
 // The zod-free file, not the @cral/types barrel: keeps zod out of this chunk.
 import { LAUNCH_CONSENT } from "@cral/types/src/launch";
 import { ApiClientError } from "../../lib/api.js";
 import { addLaunchInterest } from "../../lib/launch-interest-api.js";
 import type { LaunchKey } from "../../lib/launch.js";
-import { fieldInput, fieldLabel } from "../subsite/field-styles.js";
+import "./notify.css";
 
 /**
- * "Notify me" on the Coming soon page (Phase 7 R3). One field, phone or
- * email, and the one consent line, word for word from
- * `@cral/types#LAUNCH_CONSENT` (its version is stored with the sign-up).
- * Not from a canvas; built from tokens.ts and the subsite form styles.
+ * "Notify me" (Phase 7 R3). One field, phone or email, and the one consent
+ * line, word for word from `@cral/types#LAUNCH_CONSENT` (its version is
+ * stored with the sign-up). C1 rebuilt it on v2 `Field` and `Button`, from
+ * the approved preview's Home sheet; it serves that sheet and the Coming
+ * soon page.
  */
 export function NotifyMeForm({ service }: { service: LaunchKey }): JSX.Element {
   const [contact, setContact] = useState("");
@@ -38,61 +40,32 @@ export function NotifyMeForm({ service }: { service: LaunchKey }): JSX.Element {
 
   if (state === "done") {
     return (
-      <p role="status" style={S.done}>
-        Thanks. We'll be in touch.
+      <p role="status" className="cral-notify__done">
+        <Icon name="check" size={20} /> Thanks. We'll be in touch.
       </p>
     );
   }
 
   return (
-    <form onSubmit={(e) => void onSubmit(e)} style={S.form} noValidate>
-      <label htmlFor="notify-contact" style={fieldLabel}>
-        PHONE OR EMAIL
-      </label>
-      <div style={S.row}>
-        <input
-          id="notify-contact"
-          style={{ ...fieldInput, flex: "1 1 220px", height: 48 }}
-          value={contact}
-          onChange={(e) => setContact(e.target.value)}
-          maxLength={254}
-          placeholder="0712 345 678 or you@example.com"
-          aria-describedby="notify-consent"
-          aria-invalid={error ? true : undefined}
-        />
-        <button type="submit" disabled={state === "sending"} style={S.button}>
-          {state === "sending" ? "Sending…" : "Notify me"}
-        </button>
-      </div>
-      <p id="notify-consent" style={S.consent}>
-        {LAUNCH_CONSENT.text}.{" "}
-        <Link to="/legal" style={{ color: "#5A6373" }}>
-          Privacy
-        </Link>
+    <form onSubmit={(e) => void onSubmit(e)} className="cral-notify" noValidate>
+      <Field
+        label="Phone or email"
+        value={contact}
+        onChange={(e) => setContact(e.target.value)}
+        maxLength={254}
+        placeholder="0712 345 678 or you@example.com"
+        inputMode="email"
+        autoComplete="email"
+        data-autofocus
+        error={error ?? undefined}
+      />
+      <Button type="submit" block loading={state === "sending"}>
+        Notify me
+      </Button>
+      {/* Always shown, error or not: it is what the person agrees to. */}
+      <p className="cral-notify__legal">
+        {LAUNCH_CONSENT.text}. <Link to="/legal">Privacy</Link>
       </p>
-      {error && (
-        <p role="alert" style={S.error}>
-          {error}
-        </p>
-      )}
     </form>
   );
 }
-
-const S = {
-  form: { display: "grid", gap: 8, maxWidth: 520 },
-  row: { display: "flex", gap: 8, flexWrap: "wrap" },
-  button: {
-    minHeight: 48,
-    padding: "0 20px",
-    border: "none",
-    borderRadius: 8,
-    background: "#0F23A8",
-    color: "#FFFFFF",
-    font: "600 15px/1 'Instrument Sans',sans-serif",
-    cursor: "pointer",
-  },
-  consent: { margin: 0, font: "400 13px/1.5 'Instrument Sans',sans-serif", color: "#5A6373" },
-  error: { margin: 0, font: "500 13px/1.5 'Instrument Sans',sans-serif", color: "#A50E22" },
-  done: { margin: 0, font: "500 15px/1.5 'Instrument Sans',sans-serif", color: "#076945" },
-} as const;

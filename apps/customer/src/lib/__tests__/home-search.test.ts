@@ -31,6 +31,9 @@ describe("homeSearchHref", () => {
   it("drivers: For 1 day ends the day it starts", () =>
     expect(homeSearchHref("drivers", { from: "2026-12-10", days: "1" })).toBe("/drivers?from=2026-12-10&to=2026-12-10"));
 
+  it("drivers: For left at its first option is one day", () =>
+    expect(homeSearchHref("drivers", { from: "2026-12-10" })).toBe("/drivers?from=2026-12-10&to=2026-12-10"));
+
   it("drivers: For without From sends no dates", () => expect(homeSearchHref("drivers", { days: "7" })).toBe("/drivers"));
 
   it("buy: make and budget band", () =>

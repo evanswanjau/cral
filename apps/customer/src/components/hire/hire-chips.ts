@@ -30,6 +30,14 @@ export function withCounty(params: URLSearchParams, county: string): URLSearchPa
   return next;
 }
 
+/** The "All counties" pick list: sets the county, never toggles it off. */
+export function pickCounty(params: URLSearchParams, county: string): URLSearchParams {
+  const next = new URLSearchParams(params);
+  if (county) next.set("county", county);
+  else next.delete("county");
+  return next;
+}
+
 /** A type chip: a new list keeping where and when. Tapping the picked type goes back to All. */
 export function typeChipHref(current: HireType, tapped: Exclude<HireType, "all">, params: URLSearchParams): string {
   return typeChangeHref(tapped === current ? "all" : tapped, params);

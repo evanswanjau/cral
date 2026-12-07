@@ -1,5 +1,5 @@
 import type { Photo } from "@cral/ui/v2";
-import { photoSrc, type CatalogVehicleSummary } from "../../lib/catalog-api.js";
+import { formatMoney, photoSrc, type CatalogVehicleSummary } from "../../lib/catalog-api.js";
 import { HIRING_UNIT_LABEL, unitRate } from "../../lib/hiring-units.js";
 import { crewNote, specLine } from "../../lib/vehicle-categories.js";
 
@@ -10,6 +10,8 @@ export interface HireCardProps {
   /** null: the owner prices it by quote, so no rate is shown. */
   priceCents: number | null;
   priceUnit: string;
+  /** A quote-first km or tonne truck's guide rate, as `VehicleCard` showed it. */
+  priceNote: string | undefined;
   /** One photo: the rest load only on the detail page (data costs money). */
   photos: Photo[];
   /** Hire listings have no paid placement, so nothing on `/hire` is skewed. */
@@ -28,12 +30,15 @@ export function listingCardProps(v: CatalogVehicleSummary): HireCardProps {
   const isMachine = v.category === "machinery";
   const title = `${v.make} ${v.model}${isMachine ? "" : ` ${v.year}`}`.trim();
   const facts = [...specLine(v).split(" · "), crewNote(v)].filter(Boolean);
+  const unit = HIRING_UNIT_LABEL[v.hiring_unit];
+  const guide = v.quoted ? (v.hiring_unit === "km" ? v.km_rate : v.hiring_unit === "tonne" ? v.tonne_rate : null) : null;
   return {
     title,
     place: v.county ?? "Kenya",
     facts,
     priceCents: v.quoted ? null : unitRate(v).amount,
-    priceUnit: HIRING_UNIT_LABEL[v.hiring_unit],
+    priceUnit: unit,
+    priceNote: guide ? `from ${formatMoney(guide)} / ${unit}` : undefined,
     photos: v.primary_photo_url ? [{ src: photoSrc(v.primary_photo_url), alt: title }] : [],
     boosted: false,
     sample: v.sample,

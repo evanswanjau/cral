@@ -14,6 +14,8 @@ export interface ListingCardProps {
   priceCents: number | null;
   /** e.g. "day", "trip", "km". */
   priceUnit: string;
+  /** A small line under the price, e.g. a quote-first truck's "from KES 150 / km" guide rate. */
+  priceNote?: string | undefined;
   /** A small tag on the photo, top right (e.g. "Sample"). Never a trust claim. */
   badge?: ReactNode;
   /** Paid placement: the one skewed element in a results list. */
@@ -37,6 +39,7 @@ export function ListingCard({
   priceUnit,
   boosted = false,
   priority = false,
+  priceNote,
   badge,
   onOpen,
 }: ListingCardProps): JSX.Element {
@@ -70,6 +73,7 @@ export function ListingCard({
             </>
           )}
         </p>
+        {priceNote && <p className="cr-card__note">{priceNote}</p>}
       </div>
     </article>
   );

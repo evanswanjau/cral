@@ -61,12 +61,18 @@ const base: ListingCardProps = {
 
 describe("listingCardProps", () => {
   it("no catalog listing is boosted: hire has no paid placement", () => {
-    expect(listingCardProps(vehicle({})).boosted).toBe(false);
-    expect(listingCardProps(vehicle({ verified: true, sample: false })).boosted).toBe(false);
+    for (const category of ["sedan", "suv", "van", "truck", "machinery"] as const) {
+      expect(listingCardProps(vehicle({ category })).boosted).toBe(false);
+    }
   });
 
   it("a quote-first truck has no price", () =>
     expect(listingCardProps(vehicle({ category: "truck", quoted: true, hiring_unit: "km", km_rate: KES(15000) })).priceCents).toBeNull());
+
+  it("a quote-first km truck keeps its guide rate as a note", () =>
+    expect(listingCardProps(vehicle({ category: "truck", quoted: true, hiring_unit: "km", km_rate: KES(15000) })).priceNote).toBe(
+      "from KES 150 / km",
+    ));
 
   it("a per-trip listing is priced at its trip rate", () =>
     expect(listingCardProps(vehicle({ hiring_unit: "trip", trip_rate: KES(900000) }))).toMatchObject({

@@ -1,0 +1,225 @@
+/*
+ * Home (Phase 7 C1). Ported from the approved R5 preview's Home rules
+ * (`packages/ui/preview/preview.css`: pv-hero, pv-search, pv-section,
+ * pv-soon, pv-grid), `pv-` renamed `cral-home`, and the preview's
+ * container queries turned into media queries at the same widths. Values
+ * are the preview's; colours and radii are v2 tokens (`v2.css`).
+ */
+
+.cral-home__hero {
+  padding: 4px 0 28px;
+  background:
+    radial-gradient(120% 70% at 100% 0%, var(--cr-blue-50), transparent 60%),
+    #fff;
+}
+.cral-home__tabs {
+  padding: 0 8px;
+}
+/* Six tabs overflow a small phone: the row scrolls, and fades at its edges so it reads as more. */
+.cral-home__tabs .cr-tabs__list {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 24px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 24px), transparent 100%);
+}
+.cral-home__h {
+  margin: 28px 16px 20px;
+  font-size: 44px;
+  line-height: 1.02;
+  min-height: 1.04em; /* held across tabs, so nothing below jumps */
+}
+.cral-home__word {
+  color: var(--cr-blue);
+}
+.cral-home__search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  margin: 0 16px;
+  padding: 16px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: var(--cr-shadow-2), 0 0 0 1px var(--cr-n200);
+}
+.cral-home__fields {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  min-height: 160px; /* two rows of fields held across tabs */
+  align-content: start;
+}
+/* Two to a row on a phone; a field marked wide (a lone "Where" over two dates) takes the row. */
+.cral-home__field {
+  grid-column: span 1;
+  min-width: 0;
+}
+.cral-home__field.is-wide {
+  grid-column: 1 / -1;
+}
+/* Only a field that arrives with a tab change slides in. */
+.cral-home__field.is-entering {
+  animation: cral-home-field-in 220ms var(--cr-ease) both;
+}
+@keyframes cral-home-field-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+.cral-home__note {
+  margin: 0;
+  align-self: center;
+  color: var(--cr-n600);
+}
+.cral-home__hint {
+  margin: 10px 16px 0;
+  font-size: 14px;
+  color: var(--cr-n600);
+}
+a.cral-home__cta-link {
+  text-decoration: none;
+}
+
+@media (min-width: 900px) {
+  .cral-home__hero {
+    padding: 8px 0 48px;
+  }
+  .cral-home__tabs {
+    padding: 0 24px;
+  }
+  .cral-home__h {
+    margin: 48px 32px 28px;
+    font-size: 72px;
+    min-height: 1.02em;
+  }
+  .cral-home__search {
+    margin: 0 32px;
+    grid-template-columns: minmax(0, 1fr) 220px;
+    align-items: end;
+  }
+  .cral-home__fields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    min-height: 74px;
+  }
+  .cral-home__fields[data-count="4"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .cral-home__field.is-wide {
+    grid-column: span 1;
+  }
+  .cral-home__fields[data-count="0"] .cral-home__field.is-wide {
+    grid-column: 1 / -1;
+  }
+  .cral-home__hint {
+    margin: 12px 32px 0;
+  }
+}
+@media (min-width: 1200px) {
+  .cral-home__hero,
+  .cral-home__section,
+  .cral-soon {
+    max-width: 1200px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+
+/* ---------- New on CRAL ---------- */
+.cral-home__section {
+  padding: 28px 0 8px;
+}
+.cral-home__section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 16px 12px;
+}
+.cral-home__section-h {
+  margin: 0;
+  font-size: 24px;
+}
+.cral-home__link {
+  color: var(--cr-blue);
+  font-weight: 600;
+  text-decoration: none;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+/* The v2 card grid; `/hire` uses it too (Home is eager, so this file is always loaded). */
+.cral-grid {
+  display: grid;
+  gap: 24px 16px;
+  grid-template-columns: 1fr;
+  padding: 0 16px;
+}
+.cral-card-skel {
+  display: grid;
+  gap: 8px;
+}
+@media (min-width: 600px) {
+  .cral-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (min-width: 900px) {
+  .cral-grid {
+    grid-template-columns: repeat(3, 1fr);
+    padding: 0 32px;
+  }
+  .cral-home__section-head {
+    padding: 0 32px 12px;
+  }
+}
+
+/* ---------- Coming soon ---------- */
+.cral-soon {
+  margin: 28px 16px 0;
+  padding: 16px 0 32px;
+  border-top: 1px solid var(--cr-n200);
+}
+.cral-soon h2 {
+  margin: 0 0 8px;
+}
+.cral-soon__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.cral-soon__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--cr-n700);
+  font: 500 15px/1 var(--cr-sans);
+  cursor: pointer;
+}
+.cral-soon__item:hover {
+  background: var(--cr-n100);
+}
+.cral-soon__item:focus-visible,
+.cral-home__link:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 2px;
+}
+@media (min-width: 900px) {
+  .cral-soon {
+    margin: 28px 32px 0;
+  }
+}
+
+/*
+ * Reduced motion: v2's own off-switch matches `cr-` classes only, so these
+ * rules carry theirs. Fields and words swap at once.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .cral-home__field.is-entering {
+    animation: none;
+  }
+}
+.cr-reduce .cral-home__field.is-entering {
+  animation: none;
+}

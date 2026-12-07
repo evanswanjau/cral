@@ -1,0 +1,27 @@
+/*
+ * "Notify me" (R3) on v2, C1: the Home sheet and the Coming soon page.
+ */
+.cral-notify {
+  display: grid;
+  gap: 14px;
+}
+.cral-notify__legal {
+  margin: 0;
+  font-size: 13px;
+  color: var(--cr-n600);
+}
+.cral-notify__legal a {
+  color: var(--cr-n600);
+}
+.cral-notify__done {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--cr-verified-tint);
+  color: var(--cr-verified-text);
+  font-weight: 600;
+}
+

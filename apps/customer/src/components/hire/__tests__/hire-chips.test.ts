@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countyChips, typeChipHref, windowQuery, withCounty } from "../hire-chips.js";
+import { countyChips, pickCounty, typeChipHref, windowQuery, withCounty } from "../hire-chips.js";
 
 /**
  * Phase 7 C1: the `/hire` chips map to the search API's existing params
@@ -16,6 +16,9 @@ describe("county chips", () => {
 
   it("a different county replaces the first", () =>
     expect(withCounty(new URLSearchParams("county=Nairobi"), "Kiambu").get("county")).toBe("Kiambu"));
+
+  it("the All counties list sets, never clears, the county it shows as picked", () =>
+    expect(pickCounty(new URLSearchParams("county=Nairobi&type=cars"), "Nairobi").toString()).toBe("county=Nairobi&type=cars"));
 
   it("keep the selected county visible", () =>
     expect(countyChips(["Nairobi", "Mombasa", "Kiambu", "Nakuru", "Kisumu", "Machakos", "Kajiado"], "Kajiado")).toEqual([

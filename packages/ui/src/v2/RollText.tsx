@@ -1,10 +1,14 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 /**
  * Rolls text vertically when it changes: the old word slides up and out,
  * the new one comes up from below, and the box eases to the new width.
  * Screen readers just read the current text (no live region). Moved from
  * the R5 preview's `bits.tsx` in C1 so the Home hero uses the same piece.
+ *
+ * The width is measured again once the web fonts are in and whenever the
+ * measured text resizes: the display font swaps in after first paint, and
+ * a width taken from the fallback font would clip the word.
  */
 export function RollText({ text, className }: { text: string; className?: string }): JSX.Element {
   const [items, setItems] = useState<{ t: string; k: number; out?: boolean }[]>([{ t: text, k: 0 }]);
@@ -21,6 +25,20 @@ export function RollText({ text, className }: { text: string; className?: string
       return [...cur.filter((i) => !i.out).map((i) => ({ ...i, out: true })), { t: text, k: n.current }];
     });
   }, [text]);
+
+  useEffect(() => {
+    const el = measure.current;
+    if (!el) return;
+    let alive = true;
+    const remeasure = () => alive && setW(el.offsetWidth);
+    void document.fonts?.ready.then(remeasure);
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(remeasure);
+    ro?.observe(el);
+    return () => {
+      alive = false;
+      ro?.disconnect();
+    };
+  }, []);
 
   return (
     <span className={["cr-roll", className].filter(Boolean).join(" ")} style={w != null ? { width: w } : undefined}>

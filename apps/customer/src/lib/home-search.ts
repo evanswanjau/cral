@@ -85,7 +85,8 @@ export function homeSearchHref(svc: HomeService, v: HomeValues): string {
         ["machine_type", v.machine],
       ]);
     case "drivers": {
-      const days = Number(v.days);
+      // "For" shows "1 day" until changed, so unset means one day.
+      const days = Number(v.days || "1");
       // Inclusive, as `hireDays` counts: 1 day ends the day it starts.
       const to = v.from && days >= 1 ? addDays(v.from, days - 1) : undefined;
       return build("/drivers", [["county", v.where], ["from", to ? v.from : undefined], ["to", to]]);
