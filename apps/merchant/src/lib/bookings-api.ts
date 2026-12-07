@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiGet, apiPost, apiUpload } from "./api.js";
 
 export type BookingFilter = "all" | "requests" | "upcoming" | "on_hire" | "completed" | "cancelled";
@@ -108,9 +108,12 @@ export interface BookingListResult {
   counts: Record<BookingFilter, number>;
 }
 
-export function listBookings(filter: BookingFilter) {
-  const q = filter === "all" ? "" : `?filter=${filter}`;
-  return apiGet<BookingListResult>(`/merchant/bookings${q}`);
+export function listBookings(filter: BookingFilter, cursor?: string) {
+  const q = new URLSearchParams();
+  if (filter !== "all") q.set("filter", filter);
+  if (cursor) q.set("cursor", cursor);
+  const qs = q.toString();
+  return apiGet<BookingListResult>(`/merchant/bookings${qs ? `?${qs}` : ""}`);
 }
 
 export function getBooking(id: string) {
@@ -257,6 +260,8 @@ export interface HirerHistory {
   late_return_count: number;
   cancellation_count: number;
   licence_valid_to: string | null;
+  /** Ops has cleared the papers this hire needs (ID; licence too when the renter drives). The pickup is refused until then. */
+  id_verified: boolean;
 }
 
 export function getHirerHistory(bookingId: string) {
@@ -276,6 +281,16 @@ export function rateHirer(bookingId: string, input: RateHirerInput) {
 
 export function useBookingList(filter: BookingFilter) {
   return useQuery({ queryKey: ["bookings", filter], queryFn: () => listBookings(filter) });
+}
+
+/** Phase 7 M2: every page of a filter, over the API's cursor ("Show more"); the first page alone stopped at 20. */
+export function useBookingPages(filter: BookingFilter) {
+  return useInfiniteQuery({
+    queryKey: ["bookings", filter, "pages"],
+    queryFn: ({ pageParam }) => listBookings(filter, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => (last.has_more && last.next_cursor ? last.next_cursor : undefined),
+  });
 }
 
 export function useBookingDetail(id: string | undefined) {
