@@ -762,6 +762,28 @@ Client only; no API, money or fee change. Not from a canvas file.
 - `/checkout` and the order pages stay outside the launch switch (R2);
   `/cart` stays behind it.
 
+## Parts shop and product pages on v2 (Phase 7 C7b2, 2026-12-07)
+
+Client only; no API, money or fee change. Not from a canvas file.
+
+- `/parts`, `/parts/c/:slug` on the `/hire` and `/buy` search frame:
+  search box, category chips (a second row for a category's own parts),
+  "Fits my car", Filters, county and sort pills, removable tags, v2
+  `ListingCard`s, "Show 24 more", every state (loading, slow, offline,
+  error, empty, filtered-empty). "Can't find the part?" links to
+  `/my-parts`.
+- A card's facts are brand, the seller's condition and fit, and a rating
+  only with its real count; stock shows only when low ("Only N left") or
+  gone. Words in `lib/parts-shop.ts`, tested.
+- `/parts/p/:id`: `detailState` screens, the seller's claims labelled as
+  such, stock from the live count, "Premises visited by CRAL on <date>"
+  only from `visited_on`, delivery fees as the shop set them, add to cart
+  with the same cap as the cart, report, reviews.
+- Reviews and "Rate what you bought" on v2; stars are a drawn icon. A
+  failed review re-reads what the account has.
+- `/parts`, `/parts/c/:slug`, `/parts/p/:id` stay behind the launch switch
+  (R2).
+
 ## Found in review, 2026-12-01
 
 - **A delivering seller sees the customer's phone** (owner's call,
