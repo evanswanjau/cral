@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CodeInput } from "@cral/ui";
+import { Button, Field } from "@cral/ui/v2";
 import { startPhoneVerification, confirmPhoneVerification, updateMyPhone } from "../../lib/auth-api.js";
 import { ApiClientError } from "../../lib/api.js";
+import "./phone-verify.css";
 
 /**
  * Prove the account's phone with an SMS code, in place (UI3, proposal 1.1
@@ -15,54 +17,15 @@ import { ApiClientError } from "../../lib/api.js";
  * accepted. `startEditing` opens on "Use a different number", for an
  * account with no phone on it at all.
  *
- * Not from a canvas; the markup is Booking.tsx's verify stage, built from
- * tokens.ts.
+ * On v2 since Phase 7 C6 (v2 `Field` and `Button`; v1 `CodeInput` stays,
+ * v2 has no code field). Not from a canvas file.
  */
-
-const label = {
-  display: "block",
-  font: "600 12px/1 'Instrument Sans',sans-serif",
-  color: "#5A6373",
-  marginBottom: 7,
-} as const;
-
-const monoField = {
-  width: "100%",
-  height: 46,
-  padding: "0 13px",
-  border: "1px solid #CDD2DA",
-  borderRadius: 8,
-  font: "500 15px/1 'IBM Plex Mono',monospace",
-  color: "#0B0F1A",
-  background: "#FFFFFF",
-  boxSizing: "border-box",
-} as const;
-
-const linkButton = {
-  background: "none",
-  border: "none",
-  minHeight: 44,
-  padding: "0 4px",
-  font: "500 13px/1 'Instrument Sans',sans-serif",
-  cursor: "pointer",
-} as const;
 
 function ErrorNote({ children }: { children: ReactNode }): JSX.Element {
   return (
-    <div
-      role="alert"
-      style={{
-        marginBottom: 16,
-        padding: "13px 15px",
-        background: "#FDE7EA",
-        border: "1px solid #F7BDC5",
-        borderRadius: 8,
-        font: "500 13.5px/1.5 'Instrument Sans',sans-serif",
-        color: "#A50E22",
-      }}
-    >
+    <p role="alert" className="cral-phone__error">
       {children}
-    </div>
+    </p>
   );
 }
 
@@ -136,110 +99,72 @@ export function PhoneVerify({
     }
   };
 
-  const primaryButton = {
-    width: "100%",
-    height: 50,
-    background: "#0F23A8",
-    color: "#FFFFFF",
-    border: "none",
-    borderRadius: 8,
-    font: "600 16px/1 'Instrument Sans',sans-serif",
-    cursor: submitting ? "default" : "pointer",
-    opacity: submitting ? 0.7 : 1,
-  } as const;
-
   const Heading = headingLevel;
 
   return (
-    <div>
-      <Heading
-        style={{
-          margin: "0 0 8px",
-          font: "700 clamp(22px,2.8vw,29px)/1.12 Archivo,sans-serif",
-          fontVariationSettings: "'wdth' 108",
-          letterSpacing: "-.025em",
-          color: "#0B0F1A",
-        }}
-      >
-        Confirm your phone number.
-      </Heading>
-      <p style={{ margin: "0 0 20px", font: "400 15px/1.6 'Instrument Sans',sans-serif", color: "#5A6373" }}>
+    <div className="cral-phone">
+      <Heading className="cral-phone__h">Confirm your phone number</Heading>
+      <p className="cral-phone__text">
         {editingPhone
           ? "Add the number we should text a code to."
           : maskedPhone
-            ? `We've sent an SMS code to ${maskedPhone}. Enter it below to continue.`
-            : "We've sent you an SMS code. Enter it below to continue."}
+            ? `We've sent a code to ${maskedPhone}.`
+            : "We've sent you a code by SMS."}
       </p>
 
       {editingPhone ? (
-        <div style={{ display: "grid", gap: 12, marginBottom: 18 }}>
-          <label style={{ display: "block" }}>
-            <span style={label}>Your phone number</span>
-            <input
-              type="tel"
-              autoComplete="tel"
-              value={newPhone}
-              onChange={(e) => setNewPhone(e.target.value)}
-              placeholder="0722 000 000"
-              style={monoField}
-            />
-          </label>
+        <>
+          <Field
+            label="Your phone number"
+            icon="phone"
+            type="tel"
+            autoComplete="tel"
+            inputMode="tel"
+            value={newPhone}
+            onChange={(e) => setNewPhone(e.target.value)}
+            placeholder="0722 000 000"
+          />
           {error && <ErrorNote>{error}</ErrorNote>}
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <button
-              type="button"
-              onClick={savePhone}
-              disabled={submitting || !newPhone}
-              style={{ ...primaryButton, width: "auto", padding: "0 20px" }}
-            >
-              {submitting ? "Saving…" : "Save and send a code"}
-            </button>
+          <div className="cral-phone__actions">
+            <Button loading={submitting} disabled={submitting || !newPhone} onClick={() => void savePhone()}>
+              Save and send a code
+            </Button>
             {!startEditing && (
-              <button
-                type="button"
+              <Button
+                variant="secondary"
                 onClick={() => {
                   setEditingPhone(false);
                   setError(null);
                 }}
-                style={{
-                  height: 50,
-                  padding: "0 20px",
-                  background: "#FFFFFF",
-                  color: "#333B4A",
-                  border: "1px solid #E4E7EC",
-                  borderRadius: 8,
-                  font: "600 15px/1 'Instrument Sans',sans-serif",
-                  cursor: "pointer",
-                }}
               >
                 Cancel
-              </button>
+              </Button>
             )}
           </div>
-        </div>
+        </>
       ) : (
         <>
-          <div style={{ marginBottom: 18 }}>
-            <span style={label}>The six-digit code</span>
+          <div>
+            <span className="cral-phone__label">The six-digit code</span>
             <CodeInput label="The six-digit code" value={code} onChange={setCode} autoFocus />
           </div>
 
           {error && <ErrorNote>{error}</ErrorNote>}
 
-          <button type="button" onClick={confirmCode} disabled={submitting} style={primaryButton}>
-            {submitting ? "Checking…" : "Confirm and continue"}
-          </button>
-          <div style={{ display: "flex", gap: 14, justifyContent: "center", flexWrap: "wrap", marginTop: 6 }}>
-            <button type="button" onClick={sendCode} style={{ ...linkButton, color: "#0F23A8" }}>
+          <Button size="lg" block loading={submitting} disabled={submitting} onClick={() => void confirmCode()}>
+            Confirm and continue
+          </Button>
+          <div className="cral-phone__links">
+            <button type="button" className="cral-phone__link" onClick={() => void sendCode()}>
               Send it again
             </button>
             <button
               type="button"
+              className="cral-phone__link cral-phone__link--quiet"
               onClick={() => {
                 setEditingPhone(true);
                 setError(null);
               }}
-              style={{ ...linkButton, color: "#5A6373" }}
             >
               Use a different number
             </button>

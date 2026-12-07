@@ -1,0 +1,52 @@
+/* The in-place phone check (UI3) on v2, Phase 7 C6. Not from a canvas file. */
+.cral-phone {
+  display: grid;
+  gap: 14px;
+}
+.cral-phone__h {
+  margin: 0;
+  font: 600 20px/1.25 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.cral-phone__text {
+  margin: 0;
+  font: 400 14px/1.55 var(--cr-sans);
+  color: var(--cr-n700);
+}
+.cral-phone__label {
+  display: block;
+  margin-bottom: 8px;
+  font: 600 13px/1.2 var(--cr-sans);
+  color: var(--cr-n700);
+}
+.cral-phone__error {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--cr-r-md, 8px);
+  background: var(--cr-rejected-tint);
+  font: 500 14px/1.5 var(--cr-sans);
+  color: var(--cr-rejected-text);
+}
+.cral-phone__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.cral-phone__links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+}
+.cral-phone__link {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  font: 500 14px/1 var(--cr-sans);
+  color: var(--cr-blue);
+  cursor: pointer;
+}
+.cral-phone__link--quiet {
+  color: var(--cr-n600);
+}

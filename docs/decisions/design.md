@@ -106,7 +106,8 @@ const html = new TextDecoder().decode(Uint8Array.from(atob(j.content), c => c.ch
 ## Screens built without a canvas file
 
 Flagged in their own file comments, for a swap once a canvas exists: the
-customer marketing pages, trips/account/notifications (C8), the towing
+customer marketing pages, trips/account/notifications (C8; on v2 tokens
+since Phase 7 C6, still no canvas or preview screen), the towing
 page, the truck route form and quote screens, the Ops login, the Ops
 payouts screens, and the review UI's checklist layout (a deliberate
 departure the owner asked for, in console tokens). The functionality is

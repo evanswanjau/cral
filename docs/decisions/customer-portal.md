@@ -227,3 +227,18 @@ portals.
   `car-sales.md` "Buy pages on v2"). `/buy` and `/buy/:id` follow the
   preview's BuyCar; the car page's steps end at "Book a viewing" on the
   existing viewing endpoint. "Sell your car" links to the merchant portal.
+- **Account area on v2** (Phase 7 C6, 2026-12-07; plan
+  `docs/superpowers/plans/2026-12-07-c6-account.md`). `/bookings`,
+  `/bookings/:id`, `/viewings`, `/documents`, `/notifications` and
+  `/account` on v2 tokens, not from a canvas or preview screen. Client
+  only. The trip page's cards come from `lib/trip-status.ts`
+  (`tripStage`, `tripPollMs`, `cancelCopy`, `handoverLine`, all tested);
+  a handover still shows a code's state, never the code; no deposit line.
+  `PhoneVerify` and `RenterPapers` are v2 too (same props). Lists page on
+  the API cursor under a `"list"` key segment, so they don't share a
+  cache entry with `Booking.tsx` or the account menu. `/account` is
+  "Where you're signed in" only.
+  - Open: 2FA settings and closing an account are not in the customer
+    app (they are in the merchant portal's Security tab); a customer
+    account pending deletion sees no banner here. Owner's call whether
+    the customer site gets them.

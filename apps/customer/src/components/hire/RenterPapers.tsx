@@ -1,8 +1,8 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { IdentificationCard } from "@phosphor-icons/react/dist/ssr/IdentificationCard";
-import { SteeringWheel } from "@phosphor-icons/react/dist/ssr/SteeringWheel";
+import { Icon, StatusBadge, type StatusTone } from "@cral/ui/v2";
 import { getRenterDocuments, type DocumentState, type RenterDocKind } from "../../lib/documents-api.js";
+import "./papers.css";
 
 /**
  * The renter's papers for one hire (H5, owner's decision 3, 2026-11-26):
@@ -12,7 +12,7 @@ import { getRenterDocuments, type DocumentState, type RenterDocKind } from "../.
  *
  * Every state here is the server's (`documents` on the booking, or
  * `/me/documents` before one exists). Nothing says "cleared" that Ops
- * didn't clear.
+ * didn't clear. On v2 since Phase 7 C6 (not from a canvas file).
  */
 
 export interface PaperItem {
@@ -23,12 +23,13 @@ export interface PaperItem {
 
 const NAME: Record<RenterDocKind, string> = { national_id: "National ID", driving_licence: "Driving licence" };
 
-const STATE: Record<DocumentState, { label: string; fg: string; bg: string }> = {
-  ok: { label: "Cleared", fg: "#076945", bg: "#DDF3E9" },
-  pending: { label: "Being checked", fg: "#075D93", bg: "#E1F1FA" },
-  rejected: { label: "Upload again", fg: "#A50E22", bg: "#FDE7EA" },
-  expiring: { label: "Renew it", fg: "#8A5200", bg: "#FFF3DB" },
-  missing: { label: "Not added", fg: "#5A6373", bg: "#F1F3F6" },
+/** Glyph + word (v2 `StatusBadge`). "Cleared" only when Ops cleared it. */
+export const PAPER_STATE: Record<DocumentState, { tone: StatusTone; label: string }> = {
+  ok: { tone: "verified", label: "Cleared" },
+  pending: { tone: "review", label: "Being checked" },
+  rejected: { tone: "rejected", label: "Upload again" },
+  expiring: { tone: "pending", label: "Renew it" },
+  missing: { tone: "pending", label: "Not added" },
 };
 
 /** The papers a hire needs - the same rule the API applies (`lib/renter-papers.ts`). */
@@ -43,63 +44,29 @@ export function documentsLink(here: string, needs: RenterDocKind[]): string {
 
 function PaperRows({ items }: { items: PaperItem[] }): JSX.Element {
   return (
-    <div style={{ display: "grid", gap: 8 }}>
+    <ul className="cral-papers__list">
       {items.map((item) => {
-        const tone = STATE[item.state];
-        const Icon = item.kind === "national_id" ? IdentificationCard : SteeringWheel;
+        const tone = PAPER_STATE[item.state];
         return (
-          <div key={item.kind}>
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 11,
-                minHeight: 44,
-                padding: "8px 12px",
-                background: "#F8F9FB",
-                borderRadius: 8,
-              }}
-            >
-              <Icon size={20} color="#5A6373" aria-hidden="true" />
-              <span style={{ flex: 1, minWidth: 0, font: "600 14px/1.3 'Instrument Sans',sans-serif", color: "#0B0F1A" }}>
-                {NAME[item.kind]}
-              </span>
-              <span
-                style={{
-                  flex: "none",
-                  padding: "4px 9px",
-                  borderRadius: 999,
-                  background: tone.bg,
-                  color: tone.fg,
-                  font: "600 12px/1.2 'Instrument Sans',sans-serif",
-                }}
-              >
-                {tone.label}
-              </span>
+          <li key={item.kind}>
+            <div className="cral-papers__row">
+              <Icon name={item.kind === "national_id" ? "doc" : "car"} size={20} />
+              <span className="cral-papers__name">{NAME[item.kind]}</span>
+              <StatusBadge tone={tone.tone} label={tone.label} />
             </div>
             {item.review_note && (item.state === "rejected" || item.state === "expiring") && (
-              <p style={{ margin: "6px 2px 0", font: "400 13px/1.5 'Instrument Sans',sans-serif", color: "#A50E22" }}>
-                {item.review_note}
-              </p>
+              <p className="cral-papers__note">{item.review_note}</p>
             )}
-          </div>
+          </li>
         );
       })}
-    </div>
+    </ul>
   );
 }
 
 function needsUpload(items: PaperItem[]): boolean {
   return items.some((i) => i.state === "missing" || i.state === "rejected" || i.state === "expiring");
 }
-
-const linkStyle = {
-  display: "inline-flex",
-  alignItems: "center",
-  minHeight: 44,
-  font: "600 14px/1.3 'Instrument Sans',sans-serif",
-  color: "#0F23A8",
-} as const;
 
 /**
  * Before the request goes out: which papers this hire needs and where
@@ -115,20 +82,18 @@ export function PapersBeforeRequest({ needs, here }: { needs: RenterDocKind[]; h
   const cleared = items.every((i) => i.state === "ok");
 
   return (
-    <div style={{ marginBottom: 18, padding: "14px 15px", border: "1px solid #E4E7EC", borderRadius: 10 }}>
-      <div style={{ font: "600 14px/1.3 'Instrument Sans',sans-serif", color: "#0B0F1A", marginBottom: 4 }}>
-        Your papers for this hire
-      </div>
-      <p style={{ margin: "0 0 12px", font: "400 13.5px/1.55 'Instrument Sans',sans-serif", color: "#5A6373" }}>
+    <div className="cral-papers cral-papers--inline">
+      <p className="cral-papers__h">Your papers for this hire</p>
+      <p className="cral-papers__text">
         {cleared
-          ? "Cleared by CRAL. You can pay as soon as the owner accepts."
+          ? "Cleared by CRAL. You can pay once the owner accepts."
           : needs.length === 1
-            ? "A driver or operator comes with this hire, so CRAL only needs your ID. You can send the request now and pay once it's cleared."
-            : "You drive this one yourself, so CRAL needs your ID and licence. You can send the request now and pay once they're cleared."}
+            ? "CRAL needs your ID. Send the request now; you pay once it's cleared."
+            : "You drive this one, so CRAL needs your ID and licence. Send the request now; you pay once they're cleared."}
       </p>
       <PaperRows items={items} />
       {needsUpload(items) && (
-        <Link to={documentsLink(here, needs)} style={linkStyle}>
+        <Link to={documentsLink(here, needs)} className="cral-papers__link">
           Add or replace your papers
         </Link>
       )}
@@ -154,38 +119,23 @@ export function PapersBeingChecked({
 }): JSX.Element {
   const upload = needsUpload(items);
   return (
-    <div
-      style={{
-        background: "#FFFFFF",
-        border: "1px solid #E4E7EC",
-        borderRadius: 12,
-        padding: "clamp(18px,2.4vw,24px)",
-        marginBottom: 16,
-      }}
-    >
-      <div
-        style={{
-          font: "700 19px/1.25 Archivo,sans-serif",
-          fontVariationSettings: "'wdth' 108",
-          color: "#0B0F1A",
-          marginBottom: 6,
-        }}
-      >
-        {upload ? "Your papers need another look" : "Papers being checked - pay once cleared"}
-      </div>
-      <p style={{ margin: "0 0 14px", font: "400 14px/1.6 'Instrument Sans',sans-serif", color: "#5A6373" }}>
+    <section className="cral-papers" aria-labelledby="papers-h">
+      <h2 id="papers-h" className="cral-papers__title">
+        {upload ? "Your papers need another look" : "Papers being checked"}
+      </h2>
+      <p className="cral-papers__text">
         {upload
-          ? "CRAL can't clear what's below yet. Add or replace it, and the M-Pesa prompt opens here once it's cleared."
+          ? "Add or replace what's below. You can pay here once it's cleared."
           : accepted
-            ? `${ownerName} has accepted. CRAL is reading your papers - the M-Pesa prompt opens here the moment they're cleared, so pickup never waits on them.`
-            : "CRAL is reading your papers while the owner decides. You pay once they're cleared, so pickup never waits on them."}
+            ? `${ownerName} has accepted. You can pay here once CRAL clears your papers.`
+            : "CRAL is reading your papers while the owner decides. You pay once they're cleared."}
       </p>
       <PaperRows items={items} />
       {upload && (
-        <Link to={documentsLink(here, items.map((i) => i.kind))} style={linkStyle}>
+        <Link to={documentsLink(here, items.map((i) => i.kind))} className="cral-papers__link">
           Add or replace your papers
         </Link>
       )}
-    </div>
+    </section>
   );
 }
