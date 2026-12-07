@@ -294,6 +294,14 @@ brand.
   - Open: old `.cral-buy-*` rules left in `index.css`; `/viewings` is C6.
 - **C6 - Account area.** Trips, viewings, documents, notifications and
   the account page.
+  - **Built (2026-12-07):** step plan
+    `docs/superpowers/plans/2026-12-07-c6-account.md` (with Fable's plan
+    review); decisions in `customer-portal.md` "Account area on v2".
+    Client only.
+  - First-route JS (gz, Baseline method): `/bookings` 119.5 KB,
+    `/bookings/:id` 128.3 KB, `/account` 117.8 KB.
+  - Open: no 2FA or close-account on the customer site; v1 `CodeInput`
+    still used (no v2 code field).
 - **C7 - Garage, parts and towing.** Redesigned, live on local and dev,
   Coming soon on production through R2.
 
@@ -398,6 +406,7 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | C3 | built (2026-12-07); `/cars/:id/book` first-route JS 132.5 KB gz |
 | C4 | built (2026-12-07); `/drivers/:id` first-route JS 128.4 KB gz |
 | C5 | built (2026-12-07); `/buy` 130.8 KB, `/buy/:id` 131.3 KB first-route JS gz |
-| C6-C7 | not started |
+| C6 | built (2026-12-07); `/bookings` 119.5 KB, `/bookings/:id` 128.3 KB, `/account` 117.8 KB first-route JS gz |
+| C7 | not started |
 | M1+ | not started |
 | O1+ | not started |

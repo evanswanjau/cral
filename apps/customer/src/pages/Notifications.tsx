@@ -1,7 +1,10 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { Button, Chip, ChipRow, EmptyState, ErrorState, Icon, OfflineState, Skeleton, SlowBar, useOnline } from "@cral/ui/v2";
 import { usePageTitle } from "../lib/use-page-title.js";
+import { useSlow } from "../lib/use-slow.js";
+import { timeAgo } from "../lib/time-ago.js";
 import {
   listMyNotifications,
   markAllMyNotificationsRead,
@@ -9,198 +12,151 @@ import {
   type NotificationFilter,
   type NotificationRow,
 } from "../lib/notifications-api.js";
+import "../components/account/account.css";
 
 /**
- * `/notifications` - a renter's own feed (C8, Migration B). Not pulled
- * from a canvas file (the merchant portal's own Notifications screen has
- * one; the customer portal's equivalent - "Cruz Customer Portal.dc.html" -
- * hasn't been pulled this session). Built in the same visual idiom as
- * Trips.tsx, which this screen most resembles.
+ * `/notifications` - a renter's own feed (C8, Migration B), on v2 in
+ * Phase 7 C6. Not from a canvas file. A row with somewhere to go is a
+ * link and marks itself read on the way; one without is a button that
+ * marks it read. Pages on the API's cursor.
  */
 
 const FILTERS: Array<{ key: NotificationFilter; label: string }> = [
   { key: "all", label: "All" },
   { key: "unread", label: "Unread" },
 ];
-
-function timeAgo(iso: string): string {
-  const ms = Date.now() - new Date(iso).getTime();
-  const mins = Math.round(ms / 60_000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.round(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.round(hours / 24);
-  return `${days}d ago`;
-}
+const PAGE = 20;
 
 function Row({ row, onRead }: { row: NotificationRow; onRead: (id: string) => void }): JSX.Element {
-  const content = (
-    <div
-      style={{
-        display: "flex",
-        gap: 14,
-        alignItems: "flex-start",
-        padding: "16px 18px",
-        background: row.read ? "#FFFFFF" : "#F5F7FE",
-        border: "1px solid #E4E7EC",
-        borderRadius: 12,
-      }}
-    >
-      <span
-        style={{
-          flex: "none",
-          width: 8,
-          height: 8,
-          borderRadius: 999,
-          marginTop: 6,
-          background: row.read ? "transparent" : "#0F23A8",
-        }}
-      />
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
-          <div style={{ font: "600 14.5px/1.35 'Instrument Sans',sans-serif", color: "#0B0F1A" }}>
+  const read = () => {
+    if (!row.read) onRead(row.id);
+  };
+  const inner = (
+    <>
+      <span className="cral-row__top">
+        <span className="cral-row__main">
+          <span className="cral-row__title" style={{ display: "block" }}>
+            {!row.read && <span className="cral-row__new">New</span>}
             {row.title}
-          </div>
-          <span style={{ flex: "none", font: "400 12px/1.4 'Instrument Sans',sans-serif", color: "#9AA2B0" }}>
-            {timeAgo(row.occurred_at)}
           </span>
-        </div>
-        <p style={{ margin: "4px 0 0", font: "400 13.5px/1.5 'Instrument Sans',sans-serif", color: "#5A6373" }}>
-          {row.body}
-        </p>
-        {row.cta && row.cta_href && (
-          <span style={{ display: "inline-block", marginTop: 8, font: "600 13px/1.4 'Instrument Sans',sans-serif", color: "#0F23A8" }}>
-            {row.cta} →
+          <span className="cral-row__text" style={{ display: "block", marginTop: 4 }}>
+            {row.body}
           </span>
-        )}
-      </div>
-    </div>
+        </span>
+        <span className="cral-row__meta">{timeAgo(row.occurred_at)}</span>
+      </span>
+      {row.cta && row.cta_href && (
+        <span className="cral-row__link">
+          {row.cta}
+          <Icon name="arrow-right" size={18} />
+        </span>
+      )}
+    </>
   );
-
-  if (!row.cta_href) {
-    return (
-      <button
-        type="button"
-        onClick={() => !row.read && onRead(row.id)}
-        style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", padding: 0, cursor: row.read ? "default" : "pointer" }}
-      >
-        {content}
-      </button>
-    );
-  }
-
+  const cls = `cral-row cral-row--link${row.read ? "" : " cral-row--unread"}`;
   return (
-    <Link to={row.cta_href} onClick={() => !row.read && onRead(row.id)} style={{ display: "block", textDecoration: "none" }}>
-      {content}
-    </Link>
+    <li>
+      {row.cta_href ? (
+        <Link to={row.cta_href} onClick={read} className={cls} style={{ textDecoration: "none" }}>
+          {inner}
+        </Link>
+      ) : row.read ? (
+        // Read, and nowhere to go: nothing to press.
+        <div className="cral-row">{inner}</div>
+      ) : (
+        <button type="button" onClick={read} className={cls} style={{ width: "100%", textAlign: "left", border: 0, cursor: "pointer" }}>
+          {inner}
+        </button>
+      )}
+    </li>
   );
 }
 
 export function Notifications(): JSX.Element {
   usePageTitle("Notifications");
+  const online = useOnline();
   const [filter, setFilter] = useState<NotificationFilter>("all");
   const queryClient = useQueryClient();
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["notifications", "mine", filter],
-    queryFn: () => listMyNotifications({ filter }),
+  const list = useInfiniteQuery({
+    // "list": the account menu's unread count lives under ["notifications","mine"] too.
+    queryKey: ["notifications", "mine", "list", filter],
+    queryFn: ({ pageParam }) => listMyNotifications(pageParam ? { filter, cursor: pageParam, limit: PAGE } : { filter, limit: PAGE }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => (last.has_more ? (last.next_cursor ?? undefined) : undefined),
   });
+  // The prefix, so the account menu's unread badge refreshes too.
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["notifications", "mine"] });
+  const markRead = useMutation({ mutationFn: markMyNotificationRead, onSuccess: refresh });
+  const markAll = useMutation({ mutationFn: markAllMyNotificationsRead, onSuccess: refresh });
 
-  const markReadMutation = useMutation({
-    mutationFn: markMyNotificationRead,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["notifications", "mine"] }),
-  });
-  const markAllMutation = useMutation({
-    mutationFn: markAllMyNotificationsRead,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["notifications", "mine"] }),
-  });
+  const rows = list.data?.pages.flatMap((p) => p.data) ?? [];
+  const first = list.data?.pages[0];
+  const unread = first?.unread ?? 0;
+  const loading = list.isPending && list.fetchStatus === "fetching";
+  const paused = list.isPending && list.fetchStatus === "paused";
+  const slow = useSlow(loading);
+  const retry = () => void list.refetch();
 
-  return (
-    <div style={{ maxWidth: 720, margin: "0 auto", padding: "clamp(28px,4vw,44px) 20px clamp(50px,7vw,80px)" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 18, flexWrap: "wrap" }}>
-        <h1
-          style={{
-            margin: 0,
-            font: "700 clamp(26px,3.4vw,34px)/1.12 Archivo,sans-serif",
-            fontVariationSettings: "'wdth' 108",
-            letterSpacing: "-.026em",
-            color: "#0B0F1A",
-          }}
-        >
-          Notifications
-        </h1>
-        {(data?.unread ?? 0) > 0 && (
-          <button
-            type="button"
-            onClick={() => markAllMutation.mutate()}
-            disabled={markAllMutation.isPending}
-            style={{
-              height: 34,
-              padding: "0 13px",
-              background: "#FFFFFF",
-              color: "#0F23A8",
-              border: "1px solid #B6C0F4",
-              borderRadius: 8,
-              font: "600 13px/1 'Instrument Sans',sans-serif",
-              cursor: "pointer",
-            }}
-          >
-            Mark all read
-          </button>
-        )}
-      </div>
-
-      <div style={{ display: "flex", gap: 7, marginBottom: 20 }}>
-        {FILTERS.map((f) => {
-          const on = filter === f.key;
-          const count = f.key === "unread" ? data?.unread : data?.counts.all;
-          return (
-            <button
-              key={f.key}
-              type="button"
-              onClick={() => setFilter(f.key)}
-              style={{
-                height: 34,
-                padding: "0 13px",
-                background: on ? "#0B0F1A" : "#FFFFFF",
-                color: on ? "#FFFFFF" : "#333B4A",
-                border: `1px solid ${on ? "#0B0F1A" : "#E4E7EC"}`,
-                borderRadius: 999,
-                font: "600 13px/1 'Instrument Sans',sans-serif",
-                cursor: "pointer",
-              }}
-            >
-              {f.label}
-              {count !== undefined && count > 0 ? ` (${count})` : ""}
-            </button>
-          );
-        })}
-      </div>
-
-      {isLoading && <p style={{ font: "400 15px/1.6 'Instrument Sans',sans-serif", color: "#5A6373" }}>Loading…</p>}
-
-      {!isLoading && (data?.data.length ?? 0) === 0 && (
-        <div
-          style={{
-            background: "#FFFFFF",
-            border: "1px dashed #CDD2DA",
-            borderRadius: 12,
-            padding: "40px 24px",
-            textAlign: "center",
-            font: "600 15px/1.4 'Instrument Sans',sans-serif",
-            color: "#0B0F1A",
-          }}
-        >
-          {filter === "unread" ? "Nothing unread." : "No notifications yet."}
-        </div>
-      )}
-
-      <div style={{ display: "grid", gap: 10 }}>
-        {data?.data.map((row) => (
-          <Row key={row.id} row={row} onRead={(id) => markReadMutation.mutate(id)} />
+  let body: ReactNode;
+  if (rows.length === 0 && (paused || (!online && list.isPending))) {
+    body = <OfflineState onRetry={retry} />;
+  } else if (list.isError && rows.length === 0) {
+    body = online ? <ErrorState onRetry={retry} /> : <OfflineState onRetry={retry} />;
+  } else if (loading) {
+    body = (
+      <div className="cral-acct__list" aria-busy="true">
+        {[0, 1, 2].map((i) => (
+          <Skeleton key={i} h={88} r={12} />
         ))}
       </div>
+    );
+  } else if (rows.length === 0) {
+    body = <EmptyState title={filter === "unread" ? "Nothing unread" : "No notifications yet"}>{filter === "unread" ? "You're up to date." : "Updates on your bookings show here."}</EmptyState>;
+  } else {
+    body = (
+      <ul className="cral-acct__list">
+        {rows.map((row) => (
+          <Row key={row.id} row={row} onRead={(id) => markRead.mutate(id)} />
+        ))}
+      </ul>
+    );
+  }
+
+  return (
+    <div className="cral-acct">
+      <div className="cral-acct__head">
+        <h1 className="cr-title cral-acct__h">Notifications</h1>
+        {unread > 0 && (
+          <Button variant="secondary" size="sm" icon="check" loading={markAll.isPending} disabled={markAll.isPending} onClick={() => markAll.mutate()}>
+            Mark all read
+          </Button>
+        )}
+      </div>
+      <ChipRow label="Show">
+        {FILTERS.map((f) => {
+          const n = f.key === "unread" ? first?.unread : first?.counts.all;
+          return (
+            <Chip key={f.key} selected={filter === f.key} onClick={() => setFilter(f.key)}>
+              {n ? `${f.label} (${n})` : f.label}
+            </Chip>
+          );
+        })}
+      </ChipRow>
+      {slow && <SlowBar />}
+      {body}
+      {list.isFetchNextPageError && !list.isFetchingNextPage && (
+        <div className="cral-acct__more">
+          {online ? <ErrorState onRetry={() => void list.fetchNextPage()} /> : <OfflineState onRetry={() => void list.fetchNextPage()} />}
+        </div>
+      )}
+      {list.hasNextPage && !list.isFetchNextPageError && (
+        <div className="cral-acct__more">
+          <Button variant="secondary" loading={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
+            Show more
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

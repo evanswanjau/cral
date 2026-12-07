@@ -1,66 +1,52 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button, DateField, ErrorState, Icon, OfflineState, Skeleton, SlowBar, StatusBadge, useOnline } from "@cral/ui/v2";
 import { usePageTitle } from "../lib/use-page-title.js";
-import {
-  getRenterDocuments,
-  uploadRenterDocument,
-  type RenterDocKind,
-  type DocumentState,
-} from "../lib/documents-api.js";
+import { useSlow } from "../lib/use-slow.js";
+import { safeNext } from "../lib/safe-next.js";
+import { detailState } from "../lib/listing-detail.js";
+import { getRenterDocuments, uploadRenterDocument, type RenterDocKind, type RenterVerification } from "../lib/documents-api.js";
+import { PAPER_STATE } from "../components/hire/RenterPapers.js";
+import "../components/account/account.css";
 
 /**
- * `/documents` - upload the two identity documents a booking request
- * needs. Reachable from the booking flow's "documents_required" error and
- * from the account menu once accounts exist. Ops accepts these in the
- * admin renters queue (a later phase); this page only ever shows what is
- * actually true - "in review" until a human decides, never a fabricated
- * "verified".
+ * `/documents` - the two papers a hire can need: the national ID always,
+ * the driving licence only to drive yourself (H5). On v2 in Phase 7 C6;
+ * not from a canvas file. Every state is the server's: "Being checked"
+ * until a person at CRAL decides, never a made-up "cleared".
+ *
+ * Arriving mid-booking, `next` is the page that sent them here (followed
+ * as a same-site path only, `safeNext`) and `needs` which papers that hire
+ * wants.
  */
 
 const LABELS: Record<RenterDocKind, { label: string; note: string }> = {
   national_id: { label: "National ID", note: "Both sides in one photo, or the clearer side." },
-  driving_licence: {
-    label: "Driving licence",
-    note: "Only to drive a car or machine yourself. The card, not a learner's permit.",
-  },
+  driving_licence: { label: "Driving licence", note: "Only to drive yourself. The card, not a learner's permit." },
 };
-
 const KINDS: RenterDocKind[] = ["national_id", "driving_licence"];
+const ACCEPT = "image/jpeg,image/png,image/webp,application/pdf";
 
-function stateChip(state: DocumentState): { label: string; bg: string; fg: string; border: string } {
-  switch (state) {
-    case "ok":
-      return { label: "ACCEPTED", bg: "#DDF3E9", fg: "#076945", border: "#A8DEC7" };
-    case "rejected":
-      return { label: "REJECTED", bg: "#FDE7EA", fg: "#A50E22", border: "#F7BDC5" };
-    case "expiring":
-      return { label: "EXPIRING", bg: "#FFF3DB", fg: "#8A5200", border: "#F5D9A3" };
-    case "pending":
-      return { label: "IN REVIEW", bg: "#E1F1FA", fg: "#075D93", border: "#A9D6EE" };
-    default:
-      return { label: "NOT UPLOADED", bg: "#F1F3F6", fg: "#5A6373", border: "#E4E7EC" };
-  }
-}
+const todayNairobi = () => new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Nairobi" });
 
-function DocRow({ kind }: { kind: RenterDocKind }): JSX.Element {
+function DocRow({ kind, verification }: { kind: RenterDocKind; verification: RenterVerification }): JSX.Element {
   const meta = LABELS[kind];
   const queryClient = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // A licence upload carries its expiry; the API rejects one without it.
+  // A licence upload carries its expiry; the API refuses one without it.
   const needsExpiry = kind === "driving_licence";
   const [expiry, setExpiry] = useState("");
 
-  const { data } = useQuery({ queryKey: ["me", "documents"], queryFn: getRenterDocuments });
-  const doc = data?.verification.documents.find((d) => d.kind === kind);
+  const doc = verification.documents.find((d) => d.kind === kind);
   const state = doc?.state ?? "missing";
-  const chip = stateChip(state);
+  const badge = PAPER_STATE[state];
 
   const onPick = () => {
     if (needsExpiry && !expiry) {
-      setError("Enter the expiry date shown on your licence first.");
+      setError("Enter the expiry date on your licence first.");
       return;
     }
     setError(null);
@@ -83,205 +69,95 @@ function DocRow({ kind }: { kind: RenterDocKind }): JSX.Element {
   };
 
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 16,
-        padding: "16px 18px",
-        background: "#FFFFFF",
-        border: "1px solid #E4E7EC",
-        borderRadius: 12,
-        flexWrap: "wrap",
-      }}
-    >
-      <div style={{ flex: "1 1 220px" }}>
-        <div style={{ font: "600 15px/1.35 'Instrument Sans',sans-serif", color: "#0B0F1A", marginBottom: 3 }}>
-          {meta.label}
+    <li className="cral-row">
+      <div className="cral-row__top">
+        <div className="cral-row__main">
+          <h2 className="cral-row__title">{meta.label}</h2>
+          <p className="cral-row__meta">{meta.note}</p>
         </div>
-        <div style={{ font: "400 12.5px/1.45 'Instrument Sans',sans-serif", color: "#5A6373" }}>{meta.note}</div>
-        {needsExpiry && (
-          <label style={{ display: "block", marginTop: 8 }}>
-            <span
-              style={{
-                display: "block",
-                font: "600 11px/1 'Instrument Sans',sans-serif",
-                color: "#5A6373",
-                marginBottom: 5,
-              }}
-            >
-              Licence expiry date
-            </span>
-            <input
-              type="date"
-              min={new Date().toISOString().slice(0, 10)}
-              value={expiry}
-              onChange={(e) => setExpiry(e.target.value)}
-              style={{
-                height: 38,
-                padding: "0 11px",
-                border: "1px solid #CDD2DA",
-                borderRadius: 8,
-                font: "500 14px/1 'IBM Plex Mono',monospace",
-                color: "#0B0F1A",
-                background: "#FFFFFF",
-              }}
-            />
-          </label>
-        )}
-        {state === "rejected" && doc?.review_note && (
-          <div style={{ marginTop: 6, font: "500 12.5px/1.45 'Instrument Sans',sans-serif", color: "#A50E22" }}>
-            {doc.review_note}
-          </div>
-        )}
-        {error && (
-          <div style={{ marginTop: 6, font: "500 12.5px/1.45 'Instrument Sans',sans-serif", color: "#A50E22" }}>
-            {error}
-          </div>
-        )}
+        <StatusBadge tone={badge.tone} label={badge.label} />
       </div>
-      <span
-        style={{
-          padding: "5px 11px",
-          background: chip.bg,
-          color: chip.fg,
-          border: `1px solid ${chip.border}`,
-          borderRadius: 999,
-          font: "600 11px/1.4 'IBM Plex Mono',monospace",
-          letterSpacing: ".05em",
-          flex: "none",
-        }}
-      >
-        {chip.label}
-      </span>
-      <button
-        type="button"
-        onClick={onPick}
-        disabled={uploading}
-        style={{
-          flex: "none",
-          height: 40,
-          padding: "0 16px",
-          background: state === "missing" ? "#0F23A8" : "#FFFFFF",
-          color: state === "missing" ? "#FFFFFF" : "#0B0F1A",
-          border: state === "missing" ? "none" : "1px solid #CDD2DA",
-          borderRadius: 8,
-          font: "600 13px/1 'Instrument Sans',sans-serif",
-          cursor: uploading ? "default" : "pointer",
-          opacity: uploading ? 0.6 : 1,
-        }}
-      >
-        {uploading ? "Uploading…" : state === "missing" ? "Upload" : "Replace"}
-      </button>
-      <input
-        ref={inputRef}
-        type="file"
-        accept="image/jpeg,image/png,image/webp,application/pdf"
-        onChange={onChange}
-        style={{ display: "none" }}
-      />
-    </div>
+      {state === "rejected" && doc?.review_note && <p className="cral-acct__error">{doc.review_note}</p>}
+      {needsExpiry && <DateField label="Licence expiry date" min={todayNairobi()} value={expiry} onChange={(e) => setExpiry(e.target.value)} />}
+      {error && (
+        <p className="cral-acct__error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="cral-row__actions">
+        <Button variant={state === "missing" ? "primary" : "secondary"} icon="camera" loading={uploading} disabled={uploading} onClick={onPick}>
+          {state === "missing" ? "Upload" : "Replace"}
+        </Button>
+      </div>
+      <input ref={inputRef} type="file" accept={ACCEPT} onChange={(e) => void onChange(e)} hidden />
+    </li>
   );
 }
 
 export function Documents(): JSX.Element {
   usePageTitle("Your documents");
+  const online = useOnline();
   const [params] = useSearchParams();
-  const { data } = useQuery({ queryKey: ["me", "documents"], queryFn: getRenterDocuments });
-  const verified = data?.verification.verified ?? false;
+  const q = useQuery({ queryKey: ["me", "documents"], queryFn: getRenterDocuments });
+  const verification = q.data?.verification;
+  const screen = detailState({ hasData: !!verification, isPending: q.isPending, fetchStatus: q.fetchStatus, error: q.error, online });
+  const slow = useSlow(screen === "loading");
 
-  // Arriving mid-booking, `next` is the booking that sent them here. It is
-  // only ever followed as a same-site path - an absolute URL in a query
-  // string is an open redirect, not a resume.
-  const rawNext = params.get("next") ?? "";
-  const next = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "";
-  // Which papers the booking that sent them here needs (H5): the ID
-  // always, the licence only for self-drive. Without `needs`, both.
-  const needs = (params.get("needs") ?? "")
-    .split(",")
-    .filter((k): k is RenterDocKind => (KINDS as string[]).includes(k));
+  const next = safeNext(params.get("next"));
+  // Which papers the booking that sent them here needs (H5); without `needs`, both.
+  const needs = (params.get("needs") ?? "").split(",").filter((k): k is RenterDocKind => (KINDS as string[]).includes(k));
   const needed = needs.length > 0 ? needs : KINDS;
-  // On file is enough to send the request; CRAL clearing them is what
-  // payment waits for, and the booking page shows that.
+  // On file is enough to send the request; CRAL clearing them is what paying waits for.
   const onFile = (kind: RenterDocKind) => {
-    const state = data?.verification.documents.find((d) => d.kind === kind)?.state ?? "missing";
+    const state = verification?.documents.find((d) => d.kind === kind)?.state ?? "missing";
     return state === "pending" || state === "ok";
   };
-  const canResume = next && data && needed.every(onFile);
+  const canResume = !!next && !!verification && needed.every(onFile);
 
   return (
-    <div style={{ maxWidth: 720, margin: "0 auto", padding: "clamp(28px,4vw,44px) 20px clamp(50px,7vw,80px)" }}>
+    <div className="cral-acct">
       {next && (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 12,
-            flexWrap: "wrap",
-            padding: "13px 16px",
-            background: "#EDEFFC",
-            border: "1px solid #DCE1FA",
-            borderRadius: 10,
-            marginBottom: 22,
-          }}
-        >
-          <span style={{ font: "400 13.5px/1.5 'Instrument Sans',sans-serif", color: "#0B1B85" }}>
+        <div className="cral-acct__note">
+          <span style={{ flex: "1 1 240px" }}>
             {canResume
-              ? "That's everything this hire needs. Your booking is waiting where you left it."
+              ? "That's everything this hire needs. Your booking is where you left it."
               : needed.length === 1
-                ? "Add your ID and you'll go straight back to your booking - nothing you typed is lost."
-                : "Add these two and you'll go straight back to your booking - nothing you typed is lost."}
+                ? "Add your ID, then go back to your booking. Nothing you typed is lost."
+                : "Add these two, then go back to your booking. Nothing you typed is lost."}
           </span>
-          <Link
-            to={next}
-            style={{
-              flex: "none",
-              height: 38,
-              padding: "0 16px",
-              display: "inline-flex",
-              alignItems: "center",
-              background: canResume ? "#0F23A8" : "#FFFFFF",
-              color: canResume ? "#FFFFFF" : "#0B1B85",
-              border: canResume ? "none" : "1px solid #B6C0F4",
-              borderRadius: 8,
-              font: "600 13px/1 'Instrument Sans',sans-serif",
-              textDecoration: "none",
-            }}
-          >
-            {canResume ? "Continue your booking →" : "Back to your booking"}
+          <Link to={next} className={`cr-btn ${canResume ? "cr-btn--primary" : "cr-btn--secondary"} cr-btn--sm`}>
+            <span className="cr-btn__face">
+              <span className="cr-btn__label">{canResume ? "Continue your booking" : "Back to your booking"}</span>
+              {canResume && <Icon name="arrow-right" size={18} />}
+            </span>
           </Link>
         </div>
       )}
 
-      <div style={{ display: "flex", alignItems: "center", gap: 9, marginBottom: 14 }}>
-        <span style={{ display: "block", width: 18, height: 5, background: "#D81E32", transform: "skewX(-14deg)" }} />
-        <span style={{ font: "500 10px/1 'IBM Plex Mono',monospace", letterSpacing: ".12em", color: "#838C9B" }}>
-          YOUR ACCOUNT
-        </span>
+      <div>
+        <h1 className="cr-title cral-acct__h">Your documents</h1>
+        <p className="cral-acct__lede">
+          Add them once. CRAL reads them, and every request after this one uses them. You pay for a hire once they're cleared.
+        </p>
       </div>
-      <h1
-        style={{
-          margin: "0 0 10px",
-          font: "700 clamp(26px,3.4vw,34px)/1.12 Archivo,sans-serif",
-          fontVariationSettings: "'wdth' 108",
-          letterSpacing: "-.026em",
-          color: "#0B0F1A",
-        }}
-      >
-        Your documents
-      </h1>
-      <p style={{ margin: "0 0 26px", font: "400 15px/1.6 'Instrument Sans',sans-serif", color: "#5A6373", maxWidth: 520 }}>
-        Once. Not every time you hire. Upload your ID - and your licence, if you drive yourself - and
-        CRAL reads them once. Every request after this one goes out with them already attached. You
-        pay for a hire once CRAL has cleared the papers it needs.
-        {verified && " Both are cleared."}
-      </p>
 
-      <div style={{ display: "grid", gap: 12 }}>
-        <DocRow kind="national_id" />
-        <DocRow kind="driving_licence" />
-      </div>
+      {screen === "ready" && verification ? (
+        <ul className="cral-acct__list">
+          {KINDS.map((k) => (
+            <DocRow key={k} kind={k} verification={verification} />
+          ))}
+        </ul>
+      ) : screen === "loading" ? (
+        <div className="cral-acct__list" aria-busy="true">
+          {slow && <SlowBar />}
+          <Skeleton h={120} r={12} />
+          <Skeleton h={160} r={12} />
+        </div>
+      ) : screen === "offline" ? (
+        <OfflineState onRetry={() => void q.refetch()} />
+      ) : (
+        <ErrorState onRetry={() => void q.refetch()} />
+      )}
     </div>
   );
 }
