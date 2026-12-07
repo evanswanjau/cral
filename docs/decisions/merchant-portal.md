@@ -319,6 +319,44 @@ Contract `openapi/merchant-dashboard.yaml`, module
 - Booking mutations invalidate `["dashboard"]` so Today's handover and
   counts follow a confirm or handover.
 
+### Bookings and Jobs on v2 (Phase 7 M2)
+
+`pages/BookingList.tsx` and `pages/BookingDetail.tsx` on `@cral/ui/v2`,
+rules in `lib/booking-view.ts` (tested), sheets in
+`components/bookings/BookingSheets.tsx`. Not from a canvas or preview
+screen: v2 tokens.
+
+- **Same calls, same money.** Accept, send a price (still previews what
+  you keep with `commissionOn`, in shillings), turn down, cancel (the
+  25% is the late cancellation fee, not commission, and stays), handover,
+  rate, hirer history. The pay card lists the API's amounts: booking
+  value, CRAL commission (an amount), late fee, refund, you keep. No
+  percentage, no deposit.
+- **"Jobs" for a driver-only merchant**: title, empty copy, and the
+  actions "Accept job", "Start the job", "Mark the job done". On a job
+  with no vehicle of yours the driver normally starts it with the
+  renter's SMS code; the handover sheet says it is the fallback that
+  emails the renter a new code (`drivers.md`).
+- **No claim without its fact.** The hirer card says "Papers cleared by
+  CRAL" only when hirer history's `id_verified` is true, and says what is
+  blocked when false; nothing while it loads, fails, or once the booking
+  is active or over. The old unconditional "Checked by CRAL before
+  booking" went, and so did the licence row (the API never collects the
+  expiry). Removed as unbacked: "counts against your response record",
+  "frequent declines push your listings down", and the decline toast's
+  "the hirer has been refunded" (a request is unpaid).
+- **Omissions, flagged not faked**: Export CSV, Booking sheet and Download
+  receipt were "coming soon" toasts; they went.
+- **Every page**: the list reads every page through the cursor ("Show
+  more"); it used to stop at the first 20. Counts come from the first
+  page (whole-set).
+- The "Return today" cards and requests banner went from the list: Today
+  carries the next handover and what's waiting.
+- Labels: confirmed now reads "Confirmed" (the filter chip stays
+  "Upcoming"), quoted reads "Price sent".
+- Payout card reads the method from `payout_method`, not a fixed
+  "M-Pesa".
+
 ## Notifications
 
 Contract `openapi/merchant-notifications.yaml`; code

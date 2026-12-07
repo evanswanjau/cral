@@ -1,980 +1,311 @@
-import { commissionOn } from "@cral/types";
 import { useEffect, useRef, useState } from "react";
-import { CodeInput } from "@cral/ui";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Button, EmptyState, ErrorState, Icon, OfflineState, Plate, Skeleton, SlowBar, StatusBadge, formatKes, useOnline } from "@cral/ui/v2";
 import { handoverParam } from "../lib/today.js";
 import { usePageTitle } from "../lib/use-page-title.js";
-import { P } from "../components/portal/styles.js";
-import { BOOKING_STATUS, TONE, money } from "../components/portal/status.js";
-import { RatingBadge } from "../components/portal/RatingBadge.js";
-import { Modal } from "../components/portal/Modal.js";
-import { useToast } from "../components/portal/Toast.js";
+import { useSlow } from "../lib/use-slow.js";
 import { ApiClientError } from "../lib/api.js";
 import { SUPPORT_EMAIL } from "../lib/support.js";
-import {
-  useBookingDetail,
-  useCancelBooking,
-  useCompleteHandover,
-  useConfirmBooking,
-  useConfirmHandover,
-  useCreateHandover,
-  useDeclineBooking,
-  useSendQuote,
-  useHirerHistory,
-  useLogHandoverCondition,
-  useRateHirer,
-  useVerifyHandoverOtp,
-  type BookingDetail as BookingDetailData,
-  type DeclineBookingInput,
-  type Handover,
-} from "../lib/bookings-api.js";
 import { formatPayload } from "../lib/vehicle-categories.js";
+import { useBookingDetail, useHirerHistory } from "../lib/bookings-api.js";
+import { answerBy, bookingStatus, dayTime, daysWord, hireDays, nextAction, papersLine, payoutMethodLabel, ratingWords } from "../lib/booking-view.js";
+import { PayCard } from "../components/bookings/PayCard.js";
+import { AcceptSheet, CancelSheet, DeclineSheet, HandoverSheet, HirerHistorySheet, QuoteSheet, RateSheet } from "../components/bookings/BookingSheets.js";
+import "../components/bookings/bookings.css";
 
-type ModalKind = "accept" | "quote" | "decline" | "cancel" | "handover" | "rate" | "hirer-history" | null;
-
-function fmtDateTime(iso: string): string {
-  return new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).toUpperCase();
-}
-
-function fmtDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }).toUpperCase();
-}
-
-function fmtDateWithDay(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short", year: "numeric" }).toUpperCase();
-}
-
-function fmtTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-}
-
-function durationDays(pickupAt: string, dropoffAt: string): number {
-  return Math.max(1, Math.round((new Date(dropoffAt).getTime() - new Date(pickupAt).getTime()) / (24 * 60 * 60 * 1000)));
-}
-
-/** "RESPOND BY 14:00 TODAY" only when the 12h window actually falls today - a request made at 22:00 is due tomorrow, and the label needs to say so. */
-function respondByLabel(iso: string): string {
-  const due = new Date(iso);
-  const time = due.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  const now = new Date();
-  const sameDay = due.toDateString() === now.toDateString();
-  if (sameDay) return `RESPOND BY ${time} TODAY`;
-  const tomorrow = new Date(now);
-  tomorrow.setDate(now.getDate() + 1);
-  if (due.toDateString() === tomorrow.toDateString()) return `RESPOND BY ${time} TOMORROW`;
-  return `RESPOND BY ${fmtDate(iso)} ${time}`;
-}
-
-function hasRated(b: BookingDetailData): boolean {
-  return b.events.some((e) => e.kind === "rated");
-}
-
-// ---------------------------------------------------------------------
-// Accept modal
-// ---------------------------------------------------------------------
-
-function AcceptModal({ b, onClose }: { b: BookingDetailData; onClose: () => void }): JSX.Element {
-  const flash = useToast();
-  const confirm = useConfirmBooking(b.id);
-  const days = durationDays(b.pickup_at, b.dropoff_at);
-
-  return (
-    <Modal
-      title="Accept this booking?"
-      sub="The dates lock on your calendar and the hirer gets your pick-up details."
-      onClose={onClose}
-      ctaLabel={confirm.isPending ? "Accepting…" : "Accept booking"}
-      ctaDisabled={confirm.isPending}
-      onConfirm={() =>
-        confirm.mutate(undefined, {
-          onSuccess: () => {
-            onClose();
-            flash("Booking accepted. Pick-up details sent to the hirer.");
-          },
-          onError: (err) => flash(err instanceof ApiClientError ? err.message : "Couldn't accept. Try again.", "#FF8A8A"),
-        })
-      }
-    >
-      <div style={{ display: "grid", gap: 14 }}>
-        <div style={P.breakdown}>
-          {[
-            ["Hirer", b.hirer_name],
-            [b.vehicle_registration ? "Vehicle" : "Driver", b.subject_label],
-            ["Dates", `${fmtDate(b.pickup_at)} → ${fmtDate(b.dropoff_at)} · ${days} days`],
-            ["You keep", `KES ${money(b.merchant_net.amount)}`],
-          ].map(([k, v]) => (
-            <div key={k} style={{ ...P.breakdownRow, background: "#F8F9FB" }}>
-              <span style={P.breakdownKey}>{k}</span>
-              <span style={{ ...P.breakdownVal, fontFamily: "'Instrument Sans',sans-serif" }}>{v}</span>
-            </div>
-          ))}
-        </div>
-        <div style={P.verifyPoints}>
-          {/*
-           * Reads the real payment state. This line used to assert "The
-           * hirer has already paid CRAL in full" unconditionally - which
-           * was false every single time it was shown, since a renter
-           * cannot pay until the booking is confirmed. Telling a
-           * merchant their money is banked to get them to accept is the
-           * money-shaped version of the hardcoded id_verified badge.
-           */}
-          <div style={P.verifyPoint}>
-            <span
-              style={{
-                ...P.verifyPointDot,
-                background: b.payment_state === "paid" ? "#0B8A5B" : "#C77400",
-              }}
-            />
-            <div style={P.verifyPointText}>
-              {b.payment_state === "paid"
-                ? `The hirer has paid CRAL in full. Accepting locks the ${b.vehicle_registration ? "vehicle" : "driver"} for these dates.`
-                : b.payment_state === "pending"
-                  ? `The hirer's payment is in flight but not settled. Accepting locks the ${b.vehicle_registration ? "vehicle" : "driver"} for these dates.`
-                  : `Nothing has been charged yet - the hirer pays once you accept. Accepting locks the ${b.vehicle_registration ? "vehicle" : "driver"} for these dates.`}
-            </div>
-          </div>
-          <div style={P.verifyPoint}>
-            <span style={{ ...P.verifyPointDot, background: "#0B8A5B" }} />
-            <div style={P.verifyPointText}>Your money is released 24 hours after {b.vehicle_registration ? "you receive the vehicle back" : "the job is done"}, then paid on the next run.</div>
-          </div>
-          <div style={P.verifyPoint}>
-            <span style={{ ...P.verifyPointDot, background: "#C77400" }} />
-            <div style={P.verifyPointText}>Cancelling after you accept counts against your response record.</div>
-          </div>
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
-// ---------------------------------------------------------------------
-// Send quote modal (PR T3)
-// ---------------------------------------------------------------------
+type SheetKind = "accept" | "quote" | "decline" | "cancel" | "handover" | "rate" | "hirer-history" | null;
 
 /**
- * One amount, one optional note, and what the merchant keeps. Not from a
- * canvas file - the merchant bundle has no quote screen - so it reuses
- * AcceptModal's breakdown idiom. The commission percentage is never shown
- * (owner's global rule); only the shilling amounts are.
+ * `/bookings/:id` on v2 (Phase 7 M2). One primary action per status, the
+ * secondary ones beside it, then the trip, the hirer, what it pays (in
+ * shillings, never a percentage, never a deposit) and the history. The
+ * actions open v2 sheets with the same calls as before. Not from a canvas
+ * file: v2 tokens.
  */
-function QuoteModal({ b, onClose }: { b: BookingDetailData; onClose: () => void }): JSX.Element {
-  const flash = useToast();
-  const send = useSendQuote(b.id);
-  const [amount, setAmount] = useState("");
-  const [note, setNote] = useState("");
-  const shillings = parseInt(amount, 10) || 0;
-  const keep = shillings - commissionOn(shillings);
-
-  return (
-    <Modal
-      title="Send your price"
-      sub="The hirer sees this figure and accepts it to book. It's held for 48 hours."
-      onClose={onClose}
-      ctaLabel={send.isPending ? "Sending…" : "Send price"}
-      ctaDisabled={send.isPending || shillings < 1}
-      onConfirm={() =>
-        send.mutate(
-          { amount: { amount: shillings * 100, currency: "KES" }, ...(note.trim() ? { note: note.trim() } : {}) },
-          {
-            onSuccess: () => {
-              onClose();
-              flash(`Price sent. KES ${money(shillings * 100)} to ${b.hirer_name}.`);
-            },
-            onError: (err) => flash(err instanceof ApiClientError ? err.message : "Couldn't send the price. Try again.", "#FF8A8A"),
-          },
-        )
-      }
-    >
-      <div style={{ display: "grid", gap: 14 }}>
-        {b.route && (
-          <div style={P.breakdown}>
-            {[
-              ["From", `${b.route.from}, ${b.route.from_county}`],
-              ["To", `${b.route.to}, ${b.route.to_county}`],
-              ...(b.cargo ? [["Load", b.cargo.kg ? `${b.cargo.description} · about ${formatPayload(b.cargo.kg)}` : b.cargo.description]] : []),
-            ].map(([k, v]) => (
-              <div key={k} style={{ ...P.breakdownRow, background: "#F8F9FB" }}>
-                <span style={P.breakdownKey}>{k}</span>
-                <span style={{ ...P.breakdownVal, fontFamily: "'Instrument Sans',sans-serif" }}>{v}</span>
-              </div>
-            ))}
-          </div>
-        )}
-        <div>
-          <label style={P.fieldLabel}>The hirer pays (KES)</label>
-          <input
-            style={P.fieldInput}
-            value={amount}
-            inputMode="numeric"
-            autoFocus
-            onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))}
-          />
-          <p style={{ margin: "6px 0 0", font: "400 12px/1.5 'Instrument Sans',sans-serif", color: "#5A6373" }}>
-            {shillings ? `You keep KES ${money(keep * 100)} after CRAL's service fee.` : "Type the full price for this job."}
-          </p>
-        </div>
-        <div>
-          <label style={P.fieldLabel}>Note for the hirer, optional</label>
-          <input
-            style={P.fieldInputText}
-            value={note}
-            maxLength={500}
-            placeholder="Price includes fuel and tolls."
-            onChange={(e) => setNote(e.target.value)}
-          />
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
-// ---------------------------------------------------------------------
-// Decline ("Turn it down") modal
-// ---------------------------------------------------------------------
-
-const DECLINE_REASONS: { value: DeclineBookingInput["reason_code"]; label: string }[] = [
-  { value: "not_free", label: "Vehicle is not free on those dates" },
-  { value: "rate_out_of_date", label: "The rate quoted is out of date" },
-  { value: "hirer_needs_checking", label: "Hirer details need more checking" },
-  { value: "other", label: "Something else" },
-];
-
-function DeclineModal({ b, onClose }: { b: BookingDetailData; onClose: () => void }): JSX.Element {
-  const flash = useToast();
-  const decline = useDeclineBooking(b.id);
-  const [reason, setReason] = useState<DeclineBookingInput["reason_code"] | null>(null);
-  const [note, setNote] = useState("");
-
-  return (
-    <Modal
-      title="Turn down this request?"
-      sub="Tell us why so we stop sending you requests you cannot take."
-      onClose={onClose}
-      ctaLabel={decline.isPending ? "Turning down…" : "Turn it down"}
-      ctaBg="#D81E32"
-      ctaDisabled={decline.isPending || !reason}
-      onConfirm={() => {
-        if (!reason) return;
-        decline.mutate(
-          { reason_code: reason, ...(note.trim() ? { note: note.trim() } : {}) },
-          {
-            onSuccess: () => {
-              onClose();
-              flash("Request turned down. The hirer has been refunded.", "#8C97A8");
-            },
-            onError: (err) => flash(err instanceof ApiClientError ? err.message : "Couldn't turn it down. Try again.", "#FF8A8A"),
-          },
-        );
-      }}
-    >
-      <div style={{ display: "grid", gap: 16 }}>
-        <div>
-          <label style={P.fieldLabel}>Why are you turning it down?</label>
-          <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
-            {DECLINE_REASONS.map((r) => (
-              <label
-                key={r.value}
-                style={{
-                  ...P.toggleRow,
-                  justifyContent: "flex-start",
-                  gap: 12,
-                  cursor: "pointer",
-                  border: `1px solid ${reason === r.value ? "#0F23A8" : "#E4E7EC"}`,
-                  background: reason === r.value ? "#EDEFFC" : "#FFFFFF",
-                }}
-              >
-                <input type="radio" name="decline-reason" checked={reason === r.value} onChange={() => setReason(r.value)} />
-                <span style={P.toggleRowTitle}>{r.label}</span>
-              </label>
-            ))}
-          </div>
-        </div>
-        <textarea
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder="Anything the hirer should know (optional)"
-          style={P.textarea}
-        />
-        <div style={P.deleteWarn}>
-          <div style={P.deleteBody}>
-            {/*
-             * A request is unpaid - the hirer pays only after you accept
-             * (2026-09-21), and `initiatePayment` refuses anything that
-             * isn't confirmed or active. So there is no refund to
-             * promise here; saying otherwise describes money that was
-             * never taken.
-             */}
-            The dates open up again. Nothing has been charged, so there is nothing to refund. Frequent declines push your listings down in search.
-          </div>
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
-// ---------------------------------------------------------------------
-// Cancel modal
-// ---------------------------------------------------------------------
-
-function CancelModal({ b, onClose }: { b: BookingDetailData; onClose: () => void }): JSX.Element {
-  const flash = useToast();
-  const cancel = useCancelBooking(b.id);
-  const [reason, setReason] = useState("");
-  const isLate = Date.now() >= new Date(b.pickup_at).getTime();
-
-  return (
-    <Modal
-      title="Cancel this booking?"
-      sub={isLate ? "It's at or after pick-up time - the 25% late fee applies." : "Free for the hirer since it's before pick-up time."}
-      onClose={onClose}
-      ctaLabel={cancel.isPending ? "Cancelling…" : "Cancel booking"}
-      ctaBg="#D81E32"
-      ctaDisabled={cancel.isPending || !reason.trim()}
-      onConfirm={() =>
-        cancel.mutate(reason.trim(), {
-          onSuccess: () => {
-            onClose();
-            flash("Booking cancelled.", "#8C97A8");
-          },
-          onError: (err) => flash(err instanceof ApiClientError ? err.message : "Couldn't cancel. Try again.", "#FF8A8A"),
-        })
-      }
-    >
-      <div style={{ display: "grid", gap: 14 }}>
-        <div style={{ ...P.deleteWarn, background: isLate ? "#FDE7EA" : "#F1F3F6", borderColor: isLate ? "#F7BDC5" : "#E4E7EC" }}>
-          <div style={{ ...P.deleteBody, color: isLate ? "#A50E22" : "#5A6373" }}>
-            {isLate
-              ? `A 25% cancellation fee is charged on the booking value. CRAL takes its commission from that fee and the rest is yours. The hirer is refunded the balance.`
-              : "The hirer is refunded in full and nothing is owed either way."}
-          </div>
-        </div>
-        <div>
-          <label style={P.fieldLabel}>Why are you cancelling?</label>
-          <textarea value={reason} onChange={(e) => setReason(e.target.value)} style={P.textarea} />
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
-// ---------------------------------------------------------------------
-// Handover modal - one flow for both pickup and return (spec §15: "the
-// same machinery runs in reverse at return"). QR-proximity is skipped
-// this phase (no customer app); the OTP step is real.
-// ---------------------------------------------------------------------
-
-const PICKUP_TIPS = [
-  "Check the hirer's driving licence matches the name on the booking.",
-  "Walk round the vehicle together and point out any existing marks or damage.",
-  "Agree the fuel level and mileage out loud before the keys change hands.",
-  "Show them the spare tyre, jack and warning triangle, and where the documents are kept.",
-  "Take your own photos on your phone - they're your record if anything comes up later.",
-];
-
-const RETURN_TIPS = [
-  "Walk round the vehicle and compare it with how it left.",
-  "Check the fuel level and mileage.",
-  "Make sure the keys, spare tyre, jack and documents are all back.",
-  "Take your own photos before the hirer leaves.",
-];
-
-function HandoverModal({ b, kind, onClose }: { b: BookingDetailData; kind: "pickup" | "return"; onClose: () => void }): JSX.Element {
-  const flash = useToast();
-  const [handover, setHandover] = useState<Handover | null>(null);
-  const [code, setCode] = useState("");
-  const [error, setError] = useState<string | null>(null);
-
-  const createHandover = useCreateHandover(b.id);
-  const verifyOtp = useVerifyHandoverOtp();
-  const logCondition = useLogHandoverCondition();
-  const confirmHandover = useConfirmHandover();
-  const completeHandover = useCompleteHandover(b.id);
-
-  const startedRef = useRef(false);
-  useEffect(() => {
-    if (startedRef.current) return;
-    startedRef.current = true;
-    createHandover.mutate(kind, { onSuccess: setHandover, onError: () => setError("Couldn't start this handover. Try again.") });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const verified = handover && handover.state !== "otp_sent" && handover.state !== "created";
-  // The return leg carries no "otp" in `required` - nobody to authenticate
-  // when the merchant takes their own vehicle back - so it skips the code
-  // step and opens straight at the condition check.
-  const needsCode = handover ? handover.required.includes("otp") : kind === "pickup";
-  const showCodeStep = !!handover && needsCode && !verified;
-
-  function handleVerify() {
-    if (!handover || !code.trim()) return;
-    setError(null);
-    verifyOtp.mutate(
-      { handoverId: handover.id, code: code.trim() },
-      {
-        onSuccess: setHandover,
-        onError: (err) => setError(err instanceof ApiClientError ? err.message : "That code doesn't match."),
-      },
-    );
-  }
-
-  function handleFinish() {
-    if (!handover) return;
-    setError(null);
-    logCondition.mutate(
-      { handoverId: handover.id, input: {} },
-      {
-        onSuccess: () => {
-          confirmHandover.mutate(handover.id, {
-            onSuccess: (confirmed) => {
-              completeHandover.mutate(confirmed.id, {
-                onSuccess: () => {
-                  onClose();
-                  flash(kind === "pickup" ? "Vehicle handed over. The hire is now active." : "Return confirmed. Your payout clears 24 hours from now.");
-                },
-                onError: (err) => setError(err instanceof ApiClientError ? err.message : "Couldn't complete the handover."),
-              });
-            },
-            onError: (err) => setError(err instanceof ApiClientError ? err.message : "Couldn't confirm the handover."),
-          });
-        },
-        onError: (err) => setError(err instanceof ApiClientError ? err.message : "Couldn't log the condition."),
-      },
-    );
-  }
-
-  const finishing = logCondition.isPending || confirmHandover.isPending || completeHandover.isPending;
-
-  return (
-    <div style={P.overlay} onClick={onClose}>
-      <div style={{ ...P.modalBox, maxWidth: 520 }} onClick={(e) => e.stopPropagation()}>
-        <div style={P.modalHead}>
-          <div>
-            <div style={P.modalTitle}>{kind === "pickup" ? "Start the hire" : "Confirm the return"}</div>
-            <div style={P.modalSub}>
-              {!handover
-                ? "Opening the handover session…"
-                : showCodeStep
-                  ? handover.masked_destination
-                    ? `Ask the hirer for the code sent to ${handover.masked_destination}.`
-                    : "Ask the hirer for the code sent to them."
-                  : "Check the vehicle over, then finish to release the next step."}
-            </div>
-          </div>
-          <button type="button" onClick={onClose} style={P.modalClose}>×</button>
-        </div>
-
-        <div style={P.modalBody}>
-          {error && (
-            <div style={{ ...P.deleteWarn, marginBottom: 14 }}>
-              <div style={P.deleteBody}>{error}</div>
-            </div>
-          )}
-
-          {!handover ? (
-            <div style={P.helperText}>Opening the handover session…</div>
-          ) : showCodeStep ? (
-            <div style={{ display: "grid", gap: 14 }}>
-              <div>
-                <label style={P.fieldLabel}>Code from the hirer</label>
-                <div style={{ maxWidth: 260 }}>
-                  <CodeInput length={4} label="Code from the hirer" value={code} onChange={setCode} autoFocus />
-                </div>
-              </div>
-              <div style={P.helperText}>There is no chat on CRAL - if the hirer can't find their code, call CRAL support.</div>
-            </div>
-          ) : (
-            <div style={{ display: "grid", gap: 10 }}>
-              <label style={P.fieldLabel}>{kind === "pickup" ? "Before you hand over the keys" : "Before you confirm the return"}</label>
-              <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 6, font: "400 13px/1.5 'Instrument Sans',sans-serif", color: "#333B4A" }}>
-                {(kind === "pickup" ? PICKUP_TIPS : RETURN_TIPS).map((tip) => (
-                  <li key={tip}>{tip}</li>
-                ))}
-              </ul>
-              <div style={P.helperText}>
-                Something not right? Email <a href={`mailto:${SUPPORT_EMAIL}`} style={{ color: "#0F23A8" }}>{SUPPORT_EMAIL}</a>.
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div style={P.modalFoot}>
-          <button type="button" onClick={onClose} style={P.modalCancel}>Cancel</button>
-          <button
-            type="button"
-            disabled={!handover || (showCodeStep ? verifyOtp.isPending || !code.trim() : finishing)}
-            onClick={showCodeStep ? handleVerify : handleFinish}
-            style={{ ...P.modalCta, background: "#0F23A8", opacity: !handover || (showCodeStep ? verifyOtp.isPending || !code.trim() : finishing) ? 0.6 : 1 }}
-          >
-            {showCodeStep ? (verifyOtp.isPending ? "Checking…" : "Verify code") : finishing ? "Finishing…" : kind === "pickup" ? "Confirm handover" : "Confirm returned"}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------
-// Rate the hirer
-// ---------------------------------------------------------------------
-
-function RateModal({ b, onClose }: { b: BookingDetailData; onClose: () => void }): JSX.Element {
-  const flash = useToast();
-  const rate = useRateHirer(b.id);
-  const [stars, setStars] = useState(0);
-  const [comment, setComment] = useState("");
-
-  return (
-    <Modal
-      title="Rate this hirer"
-      sub="The hirer sees this on their profile."
-      onClose={onClose}
-      ctaLabel={rate.isPending ? "Submitting…" : "Submit rating"}
-      ctaDisabled={rate.isPending || stars === 0}
-      onConfirm={() =>
-        rate.mutate(
-          { stars, ...(comment.trim() ? { comment: comment.trim() } : {}) },
-          {
-            onSuccess: () => {
-              onClose();
-              flash("Rating submitted.");
-            },
-            onError: (err) => flash(err instanceof ApiClientError ? err.message : "Couldn't submit. Try again.", "#FF8A8A"),
-          },
-        )
-      }
-    >
-      <div style={{ display: "grid", gap: 16 }}>
-        <div>
-          <label style={P.fieldLabel}>How did it go</label>
-          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-            {[1, 2, 3, 4, 5].map((n) => (
-              <button
-                key={n}
-                type="button"
-                onClick={() => setStars(n)}
-                style={{
-                  width: 44,
-                  height: 44,
-                  border: "1.5px solid #CDD2DA",
-                  borderRadius: "var(--r)",
-                  background: n <= stars ? "#FFF3DB" : "#FFFFFF",
-                  color: n <= stars ? "#C77400" : "#CDD2DA",
-                  cursor: "pointer",
-                  fontSize: 18,
-                }}
-              >
-                ★
-              </button>
-            ))}
-          </div>
-        </div>
-        <div>
-          <label style={P.fieldLabel}>Comment · optional</label>
-          <textarea value={comment} onChange={(e) => setComment(e.target.value)} style={P.textarea} placeholder="Brought it back on time, tank full, no new scratches." />
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
-// ---------------------------------------------------------------------
-// Hirer history drawer
-// ---------------------------------------------------------------------
-
-function HirerHistoryModal({ bookingId, onClose }: { bookingId: string; onClose: () => void }): JSX.Element {
-  const { data, isPending } = useHirerHistory(bookingId);
-  return (
-    <div style={P.overlay} onClick={onClose}>
-      <div style={{ ...P.modalBox, maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
-        <div style={P.modalHead}>
-          <div style={P.modalTitle}>Hirer history</div>
-          <button type="button" onClick={onClose} style={P.modalClose}>×</button>
-        </div>
-        <div style={P.modalBody}>
-          {isPending || !data ? (
-            <div style={P.helperText}>Loading…</div>
-          ) : (
-            <div style={{ display: "grid", gap: 12 }}>
-              <div style={{ font: "600 17px/1.3 Archivo,sans-serif", color: "#0B0F1A" }}>{data.name}</div>
-              <div style={P.priceBody}>
-                {[
-                  ["Member since", new Date(data.member_since).toLocaleDateString("en-GB", { month: "short", year: "numeric" })],
-                  ["Trips on CRAL", String(data.trip_count)],
-                  ["Completed", String(data.completed_count)],
-                  ["Cancelled", String(data.cancellation_count)],
-                  [
-                    "Average rating",
-                    data.average_rating
-                      ? `${data.average_rating.toFixed(1)} / 5 · ${data.rating_count} rating${data.rating_count === 1 ? "" : "s"}`
-                      : "Not yet rated",
-                  ],
-                  ["Licence valid to", data.licence_valid_to ? fmtDate(data.licence_valid_to) : "Not on file"],
-                ].map(([k, v]) => (
-                  <div key={k} style={P.priceRow}>
-                    <span style={P.priceKey}>{k}</span>
-                    <span style={P.priceVal}>{v}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------
-// Main page
-// ---------------------------------------------------------------------
-
 export function BookingDetail(): JSX.Element {
   const { bookingId } = useParams<{ bookingId: string }>();
   const navigate = useNavigate();
-  const flash = useToast();
-  const { data: b, isPending, isFetching } = useBookingDetail(bookingId);
+  const online = useOnline();
+  const q = useBookingDetail(bookingId);
+  const b = q.data;
   const { data: hirerHistory } = useHirerHistory(bookingId);
   usePageTitle(b ? `Booking ${b.ref}` : "Booking");
-  const [modal, setModal] = useState<ModalKind>(null);
+  const [sheet, setSheet] = useState<SheetKind>(null);
   const [handoverKind, setHandoverKind] = useState<"pickup" | "return">("pickup");
+  const loading = q.isPending && q.fetchStatus === "fetching";
+  const slow = useSlow(loading);
+
   // Today's "Enter pickup code" / "Mark returned" land here with
-  // ?handover=pickup|return. Open the same handover once, only after the
-  // booking has loaded and only when its status allows it (opening it sends
-  // the hirer a code), then drop the param so a reload or Back can't resend.
+  // ?handover=pickup|return (M1). Open the same handover once, after a
+  // fresh read and only when the status allows it (opening it sends the
+  // hirer a code), then drop the param so a reload or Back can't resend.
   const { search } = useLocation();
   const deepLinked = useRef<string | null>(null);
   useEffect(() => {
-    // Wait for a fresh read: a cached status could open a handover the server refuses.
-    if (!b || isFetching || deepLinked.current === b.id || !new URLSearchParams(search).has("handover")) return;
+    if (!b || q.isFetching || deepLinked.current === b.id || !new URLSearchParams(search).has("handover")) return;
     deepLinked.current = b.id;
     const kind = handoverParam(search, b.status);
     if (kind) {
       setHandoverKind(kind);
-      setModal("handover");
+      setSheet("handover");
     }
     navigate({ search: "" }, { replace: true });
-  }, [b, isFetching, search, navigate]);
+  }, [b, q.isFetching, search, navigate]);
 
-  if (isPending || !b) return <div />;
+  const back = (
+    <Link to="/bookings" className="m-bk__back">
+      <Icon name="chevron-left" size={18} /> All bookings
+    </Link>
+  );
 
-  const meta = BOOKING_STATUS[b.status];
-  const days = durationDays(b.pickup_at, b.dropoff_at);
-  const canRate = b.status === "completed" && b.rating_open_until && new Date(b.rating_open_until).getTime() > Date.now() && !hasRated(b);
+  if (!b) {
+    let state: JSX.Element;
+    if (q.isPending && q.fetchStatus !== "paused" && online) {
+      state = (
+        <div className="m-bk" aria-busy="true">
+          {slow && <SlowBar />}
+          <Skeleton h={28} w={160} />
+          <Skeleton h={40} w={260} />
+          <Skeleton h={180} r={16} />
+          <Skeleton h={140} r={16} />
+        </div>
+      );
+    } else if (q.error instanceof ApiClientError && q.error.status === 404) {
+      state = <EmptyState title="Booking not found">It may belong to another account, or the link is wrong.</EmptyState>;
+    } else if (online && !q.isPending) {
+      state = <ErrorState onRetry={() => void q.refetch()} />;
+    } else {
+      state = <OfflineState onRetry={() => void q.refetch()} />;
+    }
+    return (
+      <div className="m-bk">
+        {back}
+        {state}
+      </div>
+    );
+  }
+
+  const s = bookingStatus(b.status);
+  const now = new Date();
+  const primary = nextAction(b, now);
+  const hasVehicle = !!b.vehicle_registration;
+  const papers = papersLine(hirerHistory, b.status, hasVehicle);
+  const rating = ratingWords(b.hirer_rating);
+  const supportHref = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`Booking ${b.ref}`)}`;
+
+  function open(kind: Exclude<SheetKind, null | "handover">) {
+    setSheet(kind);
+  }
+  function runPrimary() {
+    if (!primary) return;
+    if (primary.kind === "pickup" || primary.kind === "return") {
+      setHandoverKind(primary.kind);
+      setSheet("handover");
+      return;
+    }
+    open(primary.kind);
+  }
 
   return (
-    <div>
-      <button type="button" style={P.backLink} onClick={() => navigate("/bookings")}>← All bookings</button>
+    <div className="m-bk m-bk--detail">
+      {back}
+      {!online && (
+        <p className="m-bk__offline" role="status">
+          You're offline. This is what we last saw.
+        </p>
+      )}
 
-      <div style={P.mastCard}>
-        <div style={P.mastTop}>
-          <div>
-            <div style={P.mastTagRow}>
-              <span style={P.mastPlate}>{b.ref}</span>
-              <span style={{ ...P.mastStatus, background: meta.tint, border: `1px solid ${meta.border}`, color: meta.text }}>
-                <span style={{ ...P.mastStatusDot, background: meta.core }} />
-                {meta.label}
+      <header className="m-bk__card" style={{ display: "grid", gap: 10 }}>
+        <div className="m-bk__tags">
+          <Plate value={b.ref} kind="Booking" />
+          <StatusBadge tone={s.tone} label={s.label} />
+          {(b.status === "requested" || b.status === "quote_requested") && b.response_due_at && <StatusBadge tone="pending" label={answerBy(b.response_due_at, now)} />}
+        </div>
+        <h1 className="cr-title m-bk__h">{b.hirer_name}</h1>
+        <p className="m-bk__muted">
+          {b.subject_label}, {daysWord(hireDays(b.pickup_at, b.dropoff_at))}
+        </p>
+        {b.status === "quoted" && b.quote && (
+          <p className="m-bk__muted">
+            You quoted <span className="cr-money">{formatKes(b.quote.amount.amount)}</span>
+            {b.quote.expires_at ? `. The hirer has until ${dayTime(b.quote.expires_at)} to accept` : ""}. You keep <span className="cr-money">{formatKes(b.merchant_net.amount)}</span>.
+          </p>
+        )}
+        <div className="m-bk__actions">
+          {primary && (
+            <Button icon={primary.kind === "pickup" || primary.kind === "return" ? "key" : undefined} onClick={runPrimary}>
+              {primary.label}
+            </Button>
+          )}
+          {(b.status === "requested" || b.status === "quote_requested") && (
+            <Button variant="secondary" onClick={() => open("decline")}>
+              Turn it down
+            </Button>
+          )}
+          {(b.status === "confirmed" || b.status === "active") && (
+            <Button variant="secondary" onClick={() => open("cancel")}>
+              Cancel booking
+            </Button>
+          )}
+          {(b.status === "active" || b.status === "completed") && (
+            <a href={supportHref} className="cr-btn cr-btn--ghost cr-btn--md">
+              <span className="cr-btn__face">
+                <span className="cr-btn__label">Contact support</span>
               </span>
-              {(b.status === "requested" || b.status === "quote_requested") && b.response_due_at && (
-                <span style={{ ...P.mastStatus, background: "#FFF3DB", border: "1px solid #F5D9A3", color: "#8A5200" }}>
-                  {respondByLabel(b.response_due_at)}
-                </span>
+            </a>
+          )}
+        </div>
+      </header>
+
+      <div className="m-bk__grid">
+        <div className="m-bk__col">
+          <section className="m-bk__card" aria-labelledby="bk-trip">
+            <h2 id="bk-trip" className="m-bk__card-h">
+              {hasVehicle ? "The hire" : "The job"}
+            </h2>
+            <dl className="m-bk__kv">
+              <div>
+                <dt>Pickup</dt>
+                <dd>
+                  {dayTime(b.pickup_at)} - {b.pickup_location}
+                </dd>
+              </div>
+              <div>
+                <dt>Drop-off</dt>
+                <dd>
+                  {dayTime(b.dropoff_at)} - {b.dropoff_location}
+                </dd>
+              </div>
+              {b.route && (
+                <div>
+                  <dt>Route</dt>
+                  <dd>
+                    {b.route.from}, {b.route.from_county} to {b.route.to}, {b.route.to_county}
+                  </dd>
+                </div>
               )}
-            </div>
-            <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
-              <h1 style={P.mastH1}>{b.hirer_name}</h1>
-              {b.hirer_rating && <RatingBadge rating={b.hirer_rating} style={{ fontSize: 13 }} />}
-            </div>
-            <div style={P.mastSub}>{b.subject_label} · {fmtDate(b.pickup_at)} → {fmtDate(b.dropoff_at)} · {days} days</div>
-          </div>
-          <div style={{ textAlign: "right" }}>
-            <div style={P.mastRefLabel}>REQUESTED</div>
-            <div style={P.mastRef}>{fmtDateTime(b.requested_at)}</div>
-          </div>
-        </div>
-
-        <div style={P.mastActions}>
-          {b.status === "quote_requested" && (
-            <>
-              <button type="button" style={{ ...P.addButton, height: 38, padding: "0 15px", font: "600 13px/1 'Instrument Sans',sans-serif" }} onClick={() => setModal("quote")}>
-                Send a price
-              </button>
-              <button type="button" style={{ ...P.deleteBtn, marginLeft: 0 }} onClick={() => setModal("decline")}>Turn it down</button>
-            </>
-          )}
-          {b.status === "quoted" && b.quote && (
-            <span style={{ font: "500 13px/1.5 'Instrument Sans',sans-serif", color: "#5A6373" }}>
-              You quoted KES {money(b.quote.amount.amount)}
-              {b.quote.expires_at ? ` · the hirer has until ${fmtDateTime(b.quote.expires_at)} to accept` : ""}. You keep KES{" "}
-              {money(b.merchant_net.amount)}.
-            </span>
-          )}
-          {b.status === "requested" && (
-            <>
-              <button type="button" style={{ ...P.addButton, height: 38, padding: "0 15px", font: "600 13px/1 'Instrument Sans',sans-serif" }} onClick={() => setModal("accept")}>
-                Accept booking
-              </button>
-              <button type="button" style={P.actionBtn} onClick={() => flash("Booking sheets are coming soon.", "#8C97A8")}>Booking sheet</button>
-              <button type="button" style={{ ...P.deleteBtn, marginLeft: 0 }} onClick={() => setModal("decline")}>Turn it down</button>
-            </>
-          )}
-          {b.status === "confirmed" && (
-            <>
-              <button
-                type="button"
-                style={{ ...P.addButton, height: 38, padding: "0 15px", font: "600 13px/1 'Instrument Sans',sans-serif" }}
-                onClick={() => {
-                  setHandoverKind("pickup");
-                  setModal("handover");
-                }}
-              >
-                Start the hire
-              </button>
-              <button type="button" style={P.actionBtn} onClick={() => flash("Booking sheets are coming soon.", "#8C97A8")}>Booking sheet</button>
-              <button type="button" style={{ ...P.deleteBtn, marginLeft: 0 }} onClick={() => setModal("cancel")}>Cancel booking</button>
-            </>
-          )}
-          {b.status === "active" && (
-            <>
-              <button
-                type="button"
-                style={{ ...P.addButton, height: 38, padding: "0 15px", font: "600 13px/1 'Instrument Sans',sans-serif" }}
-                onClick={() => {
-                  setHandoverKind("return");
-                  setModal("handover");
-                }}
-              >
-                Mark returned
-              </button>
-              <button type="button" style={P.actionBtn} onClick={() => flash("Booking sheets are coming soon.", "#8C97A8")}>Booking sheet</button>
-              <a href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`Booking ${b.ref}`)}`} style={{ ...P.actionBtn, textDecoration: "none", display: "inline-flex", alignItems: "center" }}>
-                Contact support
-              </a>
-              <button type="button" style={{ ...P.deleteBtn, marginLeft: 0 }} onClick={() => setModal("cancel")}>Cancel booking</button>
-            </>
-          )}
-          {b.status === "completed" && (
-            <>
-              {canRate && (
-                <button type="button" style={{ ...P.addButton, height: 38, padding: "0 15px", font: "600 13px/1 'Instrument Sans',sans-serif" }} onClick={() => setModal("rate")}>
-                  Rate the hirer
-                </button>
+              {b.cargo && (
+                <div>
+                  <dt>The load</dt>
+                  <dd>{b.cargo.kg ? `${b.cargo.description} - about ${formatPayload(b.cargo.kg)}` : b.cargo.description}</dd>
+                </div>
               )}
-              <button type="button" style={P.actionBtn} onClick={() => flash("Receipts are coming soon.", "#8C97A8")}>Download receipt</button>
-              <a href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`Booking ${b.ref}`)}`} style={{ ...P.actionBtn, textDecoration: "none", display: "inline-flex", alignItems: "center" }}>
-                Contact support
-              </a>
-            </>
-          )}
-          {(b.status === "cancelled" || b.status === "declined" || b.status === "expired") && (
-            <button type="button" style={P.actionBtn} onClick={() => flash("Booking sheets are coming soon.", "#8C97A8")}>Booking sheet</button>
-          )}
-        </div>
-      </div>
+              {b.note_from_hirer && (
+                <div>
+                  <dt>Note from the hirer</dt>
+                  <dd>{b.note_from_hirer}</dd>
+                </div>
+              )}
+            </dl>
+          </section>
 
-      <div style={P.detailBody}>
-        <div style={P.detailMain}>
-          <div style={P.card}>
-            <div style={P.cardHead}>
-              <span style={P.cardTitle}>Itinerary</span>
-              <span style={{ font: "400 12px/1.3 'Instrument Sans',sans-serif", color: "#838C9B" }}>{days} DAYS</span>
-            </div>
-            <div style={{ ...P.specGrid, gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,200px),1fr))" }}>
+          <section className="m-bk__card" aria-labelledby="bk-hirer">
+            <h2 id="bk-hirer" className="m-bk__card-h">
+              The hirer
+            </h2>
+            <dl className="m-bk__kv">
               <div>
-                <div style={{ ...P.specKey, color: "#0F23A8" }}>● PICK-UP</div>
-                <div style={{ font: "700 18px/1.3 Archivo,sans-serif", color: "#0B0F1A" }}>
-                  {fmtDateWithDay(b.pickup_at)} · {fmtTime(b.pickup_at)}
+                <dt>{b.hirer_is_corporate ? "Company account" : "Individual"}</dt>
+                <dd>
+                  {b.hirer_name}
+                  {rating ? ` - ${rating}` : ""}
+                </dd>
+              </div>
+              {hirerHistory && (
+                <div>
+                  <dt>On CRAL</dt>
+                  <dd>
+                    Since {new Date(hirerHistory.member_since).toLocaleDateString("en-GB", { month: "short", year: "numeric" })} - {hirerHistory.completed_count} completed
+                  </dd>
                 </div>
-                <div style={{ ...P.rowMeta, marginTop: 4 }}>{b.pickup_location}</div>
-              </div>
-              <div>
-                <div style={{ ...P.specKey, color: "#0B8A5B" }}>● DROP-OFF</div>
-                <div style={{ font: "700 18px/1.3 Archivo,sans-serif", color: "#0B0F1A" }}>
-                  {fmtDateWithDay(b.dropoff_at)} · {fmtTime(b.dropoff_at)}
-                </div>
-                <div style={{ ...P.rowMeta, marginTop: 4 }}>{b.dropoff_location}</div>
-              </div>
-            </div>
-            {b.cargo && (
-              <div style={{ padding: "0 18px 18px" }}>
-                <div style={P.specKey}>THE LOAD</div>
-                <div style={{ font: "400 14px/1.5 'Instrument Sans',sans-serif", color: "#333B4A" }}>
-                  {b.cargo.description}
-                  {b.cargo.kg ? ` · about ${formatPayload(b.cargo.kg)}` : ""}
-                </div>
-              </div>
-            )}
-            {b.note_from_hirer && (
-              <div style={{ padding: "0 18px 18px" }}>
-                <div style={P.specKey}>NOTE FROM THE HIRER</div>
-                <div style={{ font: "400 14px/1.5 'Instrument Sans',sans-serif", color: "#333B4A" }}>{b.note_from_hirer}</div>
-              </div>
-            )}
-          </div>
-
-          <div style={P.card}>
-            <div style={P.cardHead}>
-              <span style={P.cardTitle}>The hirer</span>
-              <span style={{ font: "400 12px/1.3 'Instrument Sans',sans-serif", color: "#838C9B" }}>Checked by CRAL before booking</span>
-            </div>
-            <div style={{ padding: 18, display: "flex", alignItems: "center", gap: 12 }}>
-              <span style={P.payoutAvatar}>{b.hirer_name.slice(0, 2).toUpperCase()}</span>
-              <div>
-                <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
-                  <span style={{ font: "600 15px/1.3 Archivo,sans-serif", color: "#0B0F1A" }}>{b.hirer_name}</span>
-                  {b.hirer_rating && <RatingBadge rating={b.hirer_rating} />}
-                </div>
-                <div style={P.rowMeta}>
-                  {b.hirer_is_corporate ? "Corporate account" : "Individual"}
-                  {hirerHistory &&
-                    ` · ${hirerHistory.trip_count} trip${hirerHistory.trip_count === 1 ? "" : "s"} on CRAL`}
-                </div>
-              </div>
-            </div>
-            <div style={{ ...P.specGrid, gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,140px),1fr))", paddingTop: 0 }}>
-              <div>
-                <div style={P.specKey}>DRIVING LICENCE</div>
-                <div style={{ ...P.specVal, fontSize: 13 }}>
-                  {hirerHistory?.licence_valid_to ? `Valid to ${fmtDate(hirerHistory.licence_valid_to)}` : "Not on file"}
-                </div>
-              </div>
-              <div>
-                <div style={P.specKey}>ON CRAL</div>
-                <div style={{ ...P.specVal, fontSize: 13 }}>{hirerHistory ? `Since ${fmtDate(hirerHistory.member_since)}` : " - "}</div>
-              </div>
-              <div>
-                <div style={P.specKey}>COMPLETED</div>
-                <div style={{ ...P.specVal, fontSize: 13 }}>{hirerHistory ? `${hirerHistory.completed_count} bookings` : " - "}</div>
-              </div>
-            </div>
-            <div style={{ padding: "0 18px 18px", ...P.helperText }}>
-              There is no chat on CRAL, and hirer phone numbers stay private. If you need to reach this hirer, call CRAL and we will pass the message on.
-            </div>
-            <div style={{ padding: "0 18px 18px" }}>
-              <button type="button" style={{ ...P.priceEditBtn }} onClick={() => setModal("hirer-history")}>View full history</button>
-            </div>
-          </div>
-        </div>
-
-        <div style={P.detailSide}>
-          {b.driver && (
-            <div style={P.card}>
-              <div style={P.cardHead}>
-                <span style={P.cardTitle}>Driver</span>
-              </div>
-              <div style={{ padding: 18 }}>
-                <div style={{ font: "600 15px/1.3 Archivo,sans-serif", color: "#0B0F1A" }}>{b.driver.full_name}</div>
-                <div style={{ ...P.rowMeta, whiteSpace: "normal" }}>
-                  {b.vehicle_registration
-                    ? "Drives your car for the whole hire."
-                    : b.has_linked_booking
-                      ? `Driving a car the hirer booked from another owner on CRAL${b.hire_car_details ? `: ${b.hire_car_details}` : "."}`
-                      : `Driving the hirer's own car${b.hire_car_details ? `: ${b.hire_car_details}` : "."}`}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {b.vehicle_registration && (
-          <div style={P.card}>
-            <div style={P.cardHead}>
-              <span style={P.cardTitle}>Vehicle</span>
-            </div>
-            <div style={{ padding: 18, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-              <span style={P.plateBadge}>{b.vehicle_registration}</span>
-              <div style={{ minWidth: 0, flex: "1 1 180px" }}>
-                <div style={{ font: "600 15px/1.3 Archivo,sans-serif", color: "#0B0F1A" }}>{b.vehicle_make} {b.vehicle_model}</div>
-                <div style={{ ...P.rowMeta, whiteSpace: "normal" }}>
-                  {b.vehicle_type} · {b.vehicle_year} · {b.vehicle_chauffeured ? "With driver" : "Self-drive"}
-                  {b.vehicle_pickup_address ? ` · ${b.vehicle_pickup_address}` : ""}
-                </div>
-              </div>
-            </div>
-            <div style={{ padding: "0 18px 18px", ...P.helperText }}>
-              {b.has_linked_booking
-                ? "The hirer booked a driver from another owner on CRAL to drive this car. Hand the car to that driver."
-                : b.vehicle_chauffeured
-                  ? "Driver included - you or your named driver must be available for the whole hire."
-                  : "Self-drive. The hirer drives; their licence is on file above."}
-            </div>
-          </div>
-          )}
-
-          {b.status === "quote_requested" ? (
-          <div style={P.sideCard}>
-            <div style={P.sideCardLabel}>WHAT THIS BOOKING PAYS</div>
-            <p style={{ margin: 0, font: "400 13px/1.5 'Instrument Sans',sans-serif", color: "#5A6373" }}>
-              Nothing is priced yet. Send the hirer a price and you'll see what you keep before it goes.
+              )}
+            </dl>
+            {papers && <p className="m-bk__muted" style={{ marginTop: 10 }}>{papers}</p>}
+            <p className="m-bk__muted" style={{ marginTop: 10 }}>
+              There is no chat on CRAL, and hirer phone numbers stay private. To reach this hirer, call CRAL and we pass the message on.
             </p>
-          </div>
-          ) : (
-          <div style={P.sideCard}>
-            <div style={P.sideCardLabel}>WHAT THIS BOOKING PAYS</div>
-            <div style={P.breakdown}>
-              <div style={P.breakdownRow}>
-                <span style={P.breakdownKey}>Booking value</span>
-                <span style={P.breakdownVal}>KES {money(b.gross.amount)}</span>
-              </div>
-              <div style={{ ...P.breakdownRow, ...P.breakdownRowTop }}>
-                <span style={P.breakdownKey}>CRAL commission</span>
-                <span style={{ ...P.breakdownVal, color: "#A50E22" }}>− KES {money(b.commission.amount)}</span>
-              </div>
-              {b.cancellation_fee && (
-                <div style={{ ...P.breakdownRow, ...P.breakdownRowTop }}>
-                  <span style={P.breakdownKey}>Late cancellation fee</span>
-                  <span style={P.breakdownVal}>KES {money(b.cancellation_fee.amount)}</span>
-                </div>
-              )}
-              {b.refund && (
-                <div style={{ ...P.breakdownRow, ...P.breakdownRowTop }}>
-                  <span style={P.breakdownKey}>Refunded to the hirer</span>
-                  <span style={P.breakdownVal}>KES {money(b.refund.amount)}</span>
-                </div>
-              )}
-              <div style={P.breakdownNet}>
-                <span style={P.breakdownNetKey}>You keep</span>
-                <span style={P.breakdownNetVal}><span style={P.breakdownNetPrefix}>KES</span> {money(b.merchant_net.amount)}</span>
-              </div>
+            <div style={{ marginTop: 10 }}>
+              <Button variant="secondary" size="sm" onClick={() => open("hirer-history")}>
+                Full history
+              </Button>
             </div>
-          </div>
+          </section>
+
+          {b.driver && (
+            <section className="m-bk__card" aria-labelledby="bk-driver">
+              <h2 id="bk-driver" className="m-bk__card-h">
+                Driver
+              </h2>
+              <p style={{ fontWeight: 600 }}>{b.driver.full_name}</p>
+              <p className="m-bk__muted">
+                {hasVehicle
+                  ? "Drives your car for the whole hire."
+                  : b.has_linked_booking
+                    ? `Driving a car the hirer booked from another owner on CRAL${b.hire_car_details ? `: ${b.hire_car_details}` : "."}`
+                    : `Driving the hirer's own car${b.hire_car_details ? `: ${b.hire_car_details}` : "."}`}
+              </p>
+            </section>
           )}
 
-          <div style={P.payoutCard}>
-            <div style={P.payoutLabel}>PAYOUT DESTINATION</div>
-            <div style={P.payoutRow}>
-              <span style={P.payoutAvatar}>M</span>
-              <div>
-                <div style={P.payoutName}>M-Pesa · {b.payout_detail}</div>
-                <div style={P.payoutSub}>{b.payout_account_name}</div>
-              </div>
-            </div>
-          </div>
+          {hasVehicle && (
+            <section className="m-bk__card" aria-labelledby="bk-vehicle">
+              <h2 id="bk-vehicle" className="m-bk__card-h">
+                Vehicle
+              </h2>
+              <p style={{ fontWeight: 600 }}>
+                {b.vehicle_make} {b.vehicle_model} - {b.vehicle_registration}
+              </p>
+              <p className="m-bk__muted">
+                {[b.vehicle_type, b.vehicle_year, b.vehicle_chauffeured ? "With driver" : "Self-drive", b.vehicle_pickup_address].filter(Boolean).join(" - ")}
+              </p>
+              <p className="m-bk__muted" style={{ marginTop: 8 }}>
+                {b.has_linked_booking
+                  ? "The hirer booked a driver from another owner on CRAL to drive this car. Hand the car to that driver."
+                  : b.vehicle_chauffeured
+                    ? "Driver included - you or your named driver must be free for the whole hire."
+                    : "Self-drive. The hirer drives."}
+              </p>
+            </section>
+          )}
+        </div>
 
-          <div style={P.sideCard}>
-            <div style={P.sideCardLabel}>BOOKING HISTORY</div>
-            {b.events.map((e, i) => (
-              <div key={i} style={P.tlRow}>
-                <div style={P.tlRail}>
-                  <span style={{ ...P.tlDot, background: TONE[e.tone] }} />
-                  {i < b.events.length - 1 && <span style={P.tlLine} />}
-                </div>
-                <div style={P.tlBody}>
-                  <div style={{ ...P.tlLabel, color: e.tone === "grey" ? "#333B4A" : "#0B0F1A" }}>{e.label}</div>
-                  {e.body && <div style={P.tlText}>{e.body}</div>}
-                  <div style={P.tlWhen}>{fmtDateTime(e.occurred_at)}</div>
-                </div>
-              </div>
-            ))}
-          </div>
+        <div className="m-bk__col">
+          <PayCard b={b} />
+
+          <section className="m-bk__card" aria-labelledby="bk-payout">
+            <h2 id="bk-payout" className="m-bk__card-h">
+              Paid to
+            </h2>
+            <p style={{ fontWeight: 600 }}>
+              {payoutMethodLabel(b.payout_method)} - {b.payout_detail}
+            </p>
+            <p className="m-bk__muted">{b.payout_account_name}</p>
+          </section>
+
+          <section className="m-bk__card" aria-labelledby="bk-history">
+            <h2 id="bk-history" className="m-bk__card-h">
+              History
+            </h2>
+            <ol className="m-bk__events">
+              {b.events.map((e, i) => (
+                <li key={i}>
+                  <span className="m-bk__event-label">{e.label}</span>
+                  {e.body && <span className="m-bk__muted">{e.body}</span>}
+                  <span className="m-bk__event-when">{dayTime(e.occurred_at)}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
         </div>
       </div>
 
-      {modal === "accept" && <AcceptModal b={b} onClose={() => setModal(null)} />}
-      {modal === "quote" && <QuoteModal b={b} onClose={() => setModal(null)} />}
-      {modal === "decline" && <DeclineModal b={b} onClose={() => setModal(null)} />}
-      {modal === "cancel" && <CancelModal b={b} onClose={() => setModal(null)} />}
-      {modal === "handover" && <HandoverModal b={b} kind={handoverKind} onClose={() => setModal(null)} />}
-      {modal === "rate" && <RateModal b={b} onClose={() => setModal(null)} />}
-      {modal === "hirer-history" && bookingId && <HirerHistoryModal bookingId={bookingId} onClose={() => setModal(null)} />}
+      {sheet === "accept" && <AcceptSheet b={b} onClose={() => setSheet(null)} />}
+      {sheet === "quote" && <QuoteSheet b={b} onClose={() => setSheet(null)} />}
+      {sheet === "decline" && <DeclineSheet b={b} onClose={() => setSheet(null)} />}
+      {sheet === "cancel" && <CancelSheet b={b} onClose={() => setSheet(null)} />}
+      {sheet === "handover" && <HandoverSheet b={b} kind={handoverKind} onClose={() => setSheet(null)} />}
+      {sheet === "rate" && <RateSheet b={b} onClose={() => setSheet(null)} />}
+      {sheet === "hirer-history" && bookingId && <HirerHistorySheet bookingId={bookingId} onClose={() => setSheet(null)} />}
     </div>
   );
 }
