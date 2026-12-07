@@ -1,0 +1,78 @@
+/*
+ * The tow request on v2 (Phase 7 C7c), on the garage form shell
+ * (`garage/garage.css`). Not from a canvas file: v2 tokens. No skew.
+ */
+.cral-tow {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.cral-tow__choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.cral-tow__choice legend {
+  width: 100%;
+  padding: 0;
+  margin-bottom: 6px;
+}
+.cral-tow__opt {
+  flex: 1 1 140px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 14px;
+  border-radius: var(--cr-r-md, 8px);
+  box-shadow: 0 0 0 1px var(--cr-n300);
+  background: #fff;
+  font: 500 15px/1.3 var(--cr-sans);
+  color: var(--cr-ink);
+  cursor: pointer;
+}
+.cral-tow__opt.is-on {
+  box-shadow: 0 0 0 2px var(--cr-blue);
+  background: var(--cr-blue-50);
+}
+.cral-tow__opt input {
+  margin: 0;
+  accent-color: var(--cr-blue);
+}
+.cral-tow__opt:focus-within {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 2px;
+}
+.cral-tow__sent {
+  margin: 0;
+  font: 500 14px/1.5 var(--cr-sans);
+  color: var(--cr-verified-text);
+}
+.cral-tow__call {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--cr-n50);
+  font: 400 14px/1.45 var(--cr-sans);
+  color: var(--cr-n700);
+  text-decoration: none;
+}
+.cral-tow__call .cr-icon,
+.cral-tow__call svg {
+  flex: none;
+  color: var(--cr-blue);
+}
+.cral-tow__call strong {
+  color: var(--cr-ink);
+}
+.cral-tow__call:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 2px;
+}

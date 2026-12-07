@@ -266,3 +266,27 @@ C7b2 the shop browse and product pages with reviews.
 - Kept: a card without a photo shows the v2 empty frame; category chips
   replace history like the other filters; the star picker has no arrow
   keys (as in v1).
+
+## C7c - towing (2026-12-07)
+
+- `lib/towing-status.ts` (tested): `TOW_STATUS`, `towTone`, `towQuote`
+  (a figure or "agreed on the call", only on quoted, accepted and
+  completed), `towNext`, `canAcceptTow`, `sortTows` (open first).
+- `TowRequestForm` on v2 fields and the garage form shell; `TowingHome`
+  takes `/garage`'s plain head; `YourTowRequests` on C6 rows with badges,
+  Accept asked first, re-read after any accept; `framed` like the garage
+  list, so Coming soon isn't double-framed.
+- There is no tracking in the API (lead capture: CRAL calls), so "track"
+  is the request's status and next line; nothing invents a position or ETA.
+
+### C7c diff review (Fable) - applied
+
+1. Request dates read from the full timestamp (`towDay`, tested); the
+   garage date helper takes a date only.
+2. One accept at a time: other rows' Accept locks while one is in flight,
+   and a confirm closes only when its accept was sent.
+3. Focus moves into the "Accept?" question and back to Accept on "Not now".
+4. An invalid send focuses the first field in error; the API's phone error
+   shows on the phone field.
+5. A failed send unlocks the form at once; the list re-reads behind it.
+7. The page comment no longer says hero.

@@ -31,7 +31,7 @@ export function ComingSoon({ service }: { service: LaunchKey }): JSX.Element {
       <Section>
         <div style={{ maxWidth: 760, margin: "0 auto", display: "flex", flexDirection: "column", gap: 16 }}>
           <NotifyMeForm service={service} />
-          {signedIn && service === "towing" && <YourTowRequests />}
+          {signedIn && service === "towing" && <YourTowRequests framed={false} />}
           {signedIn && service === "garage" && <YourGarageRequests framed={false} />}
           {signedIn && service === "parts" && (
             <p style={S.p}>

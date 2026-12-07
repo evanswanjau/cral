@@ -1,52 +1,32 @@
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Phone } from "@phosphor-icons/react/dist/ssr/Phone";
+import { Button, Field, Icon, useOnline } from "@cral/ui/v2";
 import { ApiClientError } from "../../lib/api.js";
 import { useIsAuthenticated } from "../../lib/auth.js";
 import { SUPPORT_PHONE_DISPLAY, SUPPORT_PHONE_E164 } from "../../lib/support.js";
 import { clearSessionDraft, readSessionDraft, writeSessionDraft } from "../../lib/session-draft.js";
 import { REASON_LABEL, requestTow, type TowReason, type TowRequestInput } from "../../lib/towing-api.js";
+import { TextArea } from "../garage/TextArea.js";
+import "../account/account.css";
+import "../garage/garage.css";
+import "./tow.css";
 
 /**
- * The tow request, in the towing hero (UI3). Public: anyone can fill it
+ * The tow request (UI3), on v2 in Phase 7 C7c. Public: anyone can fill it
  * in. `POST /services/towing` still needs an account, so a signed-out
  * visitor's form is kept in `sessionStorage`, they go through sign-in
  * (`?next=/towing`), and it is sent the moment they land back here,
- * signed in, with the same details (proposal 6.4, towing row). CRAL's
- * phone number sits under the form for the urgent case.
- *
- * Not from a canvas; built from tokens.ts and
- * docs/plans/ui-services-proposal.md section 4.3 (Towing column).
+ * signed in, with the same details. CRAL's phone number sits under the
+ * form for the urgent case. Same rules and draft key as before. Not from
+ * a canvas file.
  */
 
 const DRAFT_KEY = "cral.tow-request";
 
-const inputStyle: CSSProperties = {
-  width: "100%",
-  height: 46,
-  padding: "0 13px",
-  border: "1px solid #CDD2DA",
-  borderRadius: 8,
-  font: "400 15px/1 'Instrument Sans',sans-serif",
-  color: "#0B0F1A",
-  background: "#FFFFFF",
-  boxSizing: "border-box",
-};
-
-function Field({ label, children }: { label: string; children: ReactNode }): JSX.Element {
-  return (
-    <label style={{ display: "block", marginBottom: 12 }}>
-      <span style={{ display: "block", marginBottom: 6, font: "600 12.5px/1.3 'Instrument Sans',sans-serif", color: "#333B4A" }}>
-        {label}
-      </span>
-      {children}
-    </label>
-  );
-}
-
 export function TowRequestForm(): JSX.Element {
   const isAuthenticated = useIsAuthenticated();
+  const online = useOnline();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [draft] = useState(() => readSessionDraft<TowRequestInput>(DRAFT_KEY));
@@ -56,26 +36,41 @@ export function TowRequestForm(): JSX.Element {
   const [destination, setDestination] = useState(draft?.destination_location ?? "");
   const [phone, setPhone] = useState(draft?.contact_phone ?? "");
   const [description, setDescription] = useState(draft?.description ?? "");
+  const [tried, setTried] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [phoneApiError, setPhoneApiError] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
   const resumed = useRef(false);
+  const inFlight = useRef(false);
 
   async function send(input: TowRequestInput) {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setError(null);
+    setSentTo(null);
     setSubmitting(true);
     try {
       await requestTow(input);
       clearSessionDraft(DRAFT_KEY);
       setSentTo(input.contact_phone);
+      setTried(false);
       setPickup("");
       setDestination("");
       setDescription("");
       await queryClient.invalidateQueries({ queryKey: ["service-requests", "mine"] });
     } catch (err) {
       clearSessionDraft(DRAFT_KEY);
-      setError(err instanceof ApiClientError ? err.message : "Couldn't send that. Try again.");
+      if (err instanceof ApiClientError && err.field === "contact_phone") {
+        setPhoneApiError(err.message);
+        document.getElementById("tow-phone")?.focus();
+      } else {
+        setError(err instanceof ApiClientError ? err.message : "Couldn't send that. Check your requests below before trying again.");
+      }
+      // A lost answer may have landed: show the list as it is (no wait, the form stays usable).
+      void queryClient.invalidateQueries({ queryKey: ["service-requests", "mine"] });
     } finally {
+      inFlight.current = false;
       setSubmitting(false);
     }
   }
@@ -87,11 +82,16 @@ export function TowRequestForm(): JSX.Element {
     void send(draft);
   }, [isAuthenticated]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const pickupError = tried && !pickup.trim() ? "Say where the vehicle is." : undefined;
+  const phoneError = tried && !phone.trim() ? "Give a number we can reach you on." : (phoneApiError ?? undefined);
+
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    setPhoneApiError(null);
+    setTried(true);
     if (!pickup.trim() || !phone.trim()) {
-      setError("Say where the vehicle is and give a number we can reach you on.");
+      document.getElementById(!pickup.trim() ? "tow-pickup" : "tow-phone")?.focus();
       return;
     }
     const input: TowRequestInput = {
@@ -110,105 +110,81 @@ export function TowRequestForm(): JSX.Element {
   }
 
   return (
-    <div style={{ background: "#FFFFFF", borderRadius: 12, padding: "18px 18px 16px", boxShadow: "0 12px 32px rgba(11,15,26,.28)" }}>
-      <form onSubmit={onSubmit}>
-        <fieldset style={{ border: "none", margin: "0 0 12px", padding: 0 }}>
-          <legend style={{ marginBottom: 6, padding: 0, font: "600 12.5px/1.3 'Instrument Sans',sans-serif", color: "#333B4A" }}>
-            What happened?
-          </legend>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            {(["mechanical_breakdown", "accident"] as const).map((r) => (
-              <label
-                key={r}
-                style={{
-                  flex: "1 1 130px",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                  minHeight: 46,
-                  padding: "0 12px",
-                  border: `1.5px solid ${reason === r ? "#0F23A8" : "#CDD2DA"}`,
-                  borderRadius: 8,
-                  cursor: "pointer",
-                  background: reason === r ? "#EDEFFC" : "#FFFFFF",
-                  boxSizing: "border-box",
-                }}
-              >
-                <input type="radio" name="reason" checked={reason === r} onChange={() => setReason(r)} style={{ margin: 0 }} />
-                <span style={{ font: "500 14px/1.3 'Instrument Sans',sans-serif", color: "#0B0F1A" }}>{REASON_LABEL[r]}</span>
-              </label>
-            ))}
-          </div>
+    <div className="cral-tow">
+      <form onSubmit={onSubmit} className="cral-gar-form" noValidate>
+        <h2 className="cral-gar-form__h">Request a tow</h2>
+        <fieldset className="cral-tow__choice" disabled={submitting}>
+          <legend className="cr-field__label">What happened?</legend>
+          {(["mechanical_breakdown", "accident"] as const).map((r) => (
+            <label key={r} className={reason === r ? "cral-tow__opt is-on" : "cral-tow__opt"}>
+              <input type="radio" name="tow-reason" checked={reason === r} onChange={() => setReason(r)} />
+              <span>{REASON_LABEL[r]}</span>
+            </label>
+          ))}
         </fieldset>
-
-        <Field label="Where is the vehicle?">
-          <input value={pickup} onChange={(e) => setPickup(e.target.value)} placeholder="e.g. Mombasa Road, near the Bunyala roundabout" style={inputStyle} />
-        </Field>
-        <Field label="Where should it go? (optional)">
-          <input value={destination} onChange={(e) => setDestination(e.target.value)} placeholder="A garage, your home, or leave blank" style={inputStyle} />
-        </Field>
-        <Field label="Best number to reach you on">
-          <input type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0722 000 000" style={inputStyle} />
-        </Field>
-        <Field label="Anything else we should know? (optional)">
-          <textarea
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            rows={2}
-            style={{ ...inputStyle, height: "auto", padding: "10px 13px", resize: "vertical" }}
-          />
-        </Field>
-
+        <Field
+          id="tow-pickup"
+          label="Where is the vehicle?"
+          icon="pin"
+          value={pickup}
+          onChange={(e) => setPickup(e.target.value)}
+          placeholder="e.g. Mombasa Road, near Bunyala roundabout"
+          error={pickupError}
+          disabled={submitting}
+          maxLength={300}
+        />
+        <Field
+          label="Where should it go? (optional)"
+          value={destination}
+          onChange={(e) => setDestination(e.target.value)}
+          placeholder="A garage, your home, or leave blank"
+          disabled={submitting}
+          maxLength={300}
+        />
+        <Field
+          id="tow-phone"
+          label="Best number to reach you on"
+          icon="phone"
+          type="tel"
+          autoComplete="tel"
+          inputMode="tel"
+          value={phone}
+          onChange={(e) => {
+            setPhone(e.target.value);
+            setPhoneApiError(null);
+          }}
+          maxLength={20}
+          placeholder="0722 000 000"
+          error={phoneError}
+          disabled={submitting}
+        />
+        <TextArea
+          label="Anything else we should know? (optional)"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          rows={2}
+          maxLength={1000}
+          disabled={submitting}
+        />
         {error && (
-          <p role="alert" style={{ margin: "0 0 12px", font: "500 13px/1.5 'Instrument Sans',sans-serif", color: "#A50E22" }}>
+          <p className="cral-acct__error" role="alert">
             {error}
           </p>
         )}
-        {sentTo && !error && (
-          <p role="status" style={{ margin: "0 0 12px", font: "500 13.5px/1.5 'Instrument Sans',sans-serif", color: "#076945" }}>
-            Request sent. CRAL will quote it and call you on {sentTo} shortly.
-          </p>
-        )}
-
-        <button
-          type="submit"
-          disabled={submitting}
-          style={{
-            width: "100%",
-            height: 48,
-            background: "#0F23A8",
-            color: "#FFFFFF",
-            border: "none",
-            borderRadius: 8,
-            font: "600 15px/1 'Instrument Sans',sans-serif",
-            cursor: submitting ? "default" : "pointer",
-            opacity: submitting ? 0.7 : 1,
-          }}
-        >
-          {submitting ? "Sending…" : isAuthenticated ? "Request a tow" : "Sign in to request a tow"}
-        </button>
+        <p className="cral-tow__sent" role="status">
+          {sentTo && !error ? `Request sent. CRAL will call you on ${sentTo} with a price.` : ""}
+        </p>
+        <Button type="submit" size="lg" block loading={submitting} disabled={submitting || (isAuthenticated && !online)}>
+          {isAuthenticated ? "Request a tow" : "Sign in to request a tow"}
+        </Button>
+        {isAuthenticated && !online && <p className="cral-gar-form__foot">You're offline. Send it once you're back, or call CRAL.</p>}
+        <p className="cral-gar-form__foot">Asking is free. No tow is sent until you accept a price.</p>
       </form>
 
-      <a
-        href={`tel:${SUPPORT_PHONE_E164}`}
-        style={{
-          marginTop: 12,
-          display: "flex",
-          alignItems: "center",
-          gap: 10,
-          minHeight: 44,
-          padding: "8px 12px",
-          background: "#F6F7F9",
-          borderRadius: 8,
-          textDecoration: "none",
-          font: "400 13.5px/1.45 'Instrument Sans',sans-serif",
-          color: "#333B4A",
-        }}
-      >
-        <Phone size={18} weight="bold" color="#0F23A8" aria-hidden="true" style={{ flex: "none" }} />
+      <a className="cral-tow__call" href={`tel:${SUPPORT_PHONE_E164}`}>
+        <Icon name="phone" size={18} />
         <span>
-          Blocking a road or not safe where you are? Call CRAL on{" "}
-          <strong style={{ font: "600 13.5px/1 'IBM Plex Mono',monospace", color: "#0B0F1A" }}>{SUPPORT_PHONE_DISPLAY}</strong>
+          Blocking a road or not safe? Call CRAL on <strong className="cr-money">{SUPPORT_PHONE_DISPLAY}</strong>
         </span>
       </a>
     </div>
