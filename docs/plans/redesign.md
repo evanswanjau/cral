@@ -413,6 +413,6 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | C4 | built (2026-12-07); `/drivers/:id` first-route JS 128.4 KB gz |
 | C5 | built (2026-12-07); `/buy` 130.8 KB, `/buy/:id` 131.3 KB first-route JS gz |
 | C6 | built (2026-12-07); `/bookings` 119.5 KB, `/bookings/:id` 128.3 KB, `/account` 117.8 KB first-route JS gz |
-| C7 | in progress: C7a garage built (2026-12-07); `/garage` 128.9 KB, `/garage/requests/:id` 125.1 KB, `/garage/orders/:id` 129.1 KB, `/my-parts` 123.6 KB first-route JS gz; C7b1 parts cart, checkout and orders built (2026-12-07), `/cart` 119.0 KB, `/checkout` 135.5 KB, `/parts-orders/:id` 131.9 KB; C7b2 parts shop and product built (2026-12-07), `/parts` 133.3 KB, `/parts/p/:id` 124.6 KB; C7c towing next |
+| C7 | built (2026-12-07): C7a garage; `/garage` 128.9 KB, `/garage/requests/:id` 125.1 KB, `/garage/orders/:id` 129.1 KB, `/my-parts` 123.6 KB first-route JS gz; C7b1 parts cart, checkout and orders built (2026-12-07), `/cart` 119.0 KB, `/checkout` 135.5 KB, `/parts-orders/:id` 131.9 KB; C7b2 parts shop and product built (2026-12-07), `/parts` 133.3 KB, `/parts/p/:id` 124.6 KB; C7c towing built, `/towing` 124.1 KB. Launch switch holds: browse pages gated, own pages open (route-table test) |
 | M1+ | not started |
 | O1+ | not started |

@@ -40,6 +40,14 @@ older delivery plan; the queue for what comes next is
   the email now links `/towing` (still a hardcoded production host). Ops UI
   `pages/services/`, list-and-file idiom.
 
+- **On v2 (Phase 7 C7c, 2026-12-07).** `/towing` has a plain head and the
+  request form on top (no hero photo), as `/garage`; same draft key and
+  sign-in round trip, per-field errors, one request per tap, and a failed
+  send re-reads the list. Your requests show status as a badge plus words,
+  the quote as CRAL sent it (a figure or "Price agreed on the call"; never
+  a computed fare), and Accept asks first. Words in `lib/towing-status.ts`,
+  tested. No API or rule change; `/towing` stays behind the launch switch.
+
 ## Launch switch (Phase 7 R2, 2026-12-06)
 
 Owner agreed the switch (spec `docs/superpowers/specs/2026-12-06-cral-redesign-design.md`
