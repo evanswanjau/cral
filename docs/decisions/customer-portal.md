@@ -222,3 +222,8 @@ portals.
   preview's HireSearch and Car detail (it has no driver screen); the
   driver's price slip is `GET /catalog/drivers/{id}/quote`; paying is the
   C3 trip page.
+- **Buy and sell on v2** (Phase 7 C5, 2026-12-07; plan
+  `docs/superpowers/plans/2026-12-07-c5-buy-sell.md`; decisions in
+  `car-sales.md` "Buy pages on v2"). `/buy` and `/buy/:id` follow the
+  preview's BuyCar; the car page's steps end at "Book a viewing" on the
+  existing viewing endpoint. "Sell your car" links to the merchant portal.
