@@ -38,7 +38,11 @@
   margin: 0 0 4px;
 }
 .cral-detail__hero-skel {
+  display: grid;
   aspect-ratio: 4 / 3;
+}
+.cral-detail__hero-skel > .cr-skel {
+  height: 100% !important;
 }
 
 .cral-detail__grid {
@@ -139,6 +143,10 @@
   margin-top: 16px;
   min-width: 0;
   scroll-margin-top: calc(var(--cral-mast-h, 66px) + 12px);
+}
+/* Today's panels set an inline 290px floor; a 320px phone has 288px. */
+.cral-detail__book > * {
+  min-width: 0 !important;
 }
 
 .cral-detail__state {

@@ -70,7 +70,9 @@ export function CarDetail(): JSX.Element {
   const slow = useSlow(screen === "loading");
   const retry = () => void q.refetch();
 
-  const carName = car ? listingTitle(car) : null;
+  // The tab title and JSON-LD keep the year for every kind, as the share
+  // preview does (API routes/share.ts); the h1 uses the card's title.
+  const carName = car ? `${car.make} ${car.model} ${car.year}` : null;
   useSeo({
     title: carName,
     description: car
@@ -130,6 +132,7 @@ export function CarDetail(): JSX.Element {
     else return <DetailSkeleton slow={slow} back={back} />;
     return (
       <div className="cral-detail">
+        <h1 className="cr-visually-hidden">{screen === "not-found" ? "Listing not available" : "Listing"}</h1>
         <div className="cral-detail__top">{back}</div>
         <div className="cral-detail__state">{body}</div>
       </div>
@@ -138,7 +141,7 @@ export function CarDetail(): JSX.Element {
 
   // A truck lives at `/trucks/:id`, machinery at `/machinery/:id` (UI2a,
   // UI2b). Kept forever: old links and the sitemap said `/cars/:id`.
-  if (listingBase(car.category) !== base) return <Navigate to={`${listingBase(car.category)}/${car.id}${location.search}`} replace />;
+  if (listingBase(car.category) !== base) return <Navigate to={`${listingBase(car.category)}/${car.id}${location.search}`} state={location.state} replace />;
 
   const title = listingTitle(car);
   const view = detailView(car);
@@ -218,15 +221,14 @@ function PhoneBar({ label, children }: { label: string; children: ReactNode }): 
     const el = document.getElementById("book");
     if (!el) return;
     el.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
-    el.querySelector<HTMLElement>("input, select, textarea, button")?.focus({ preventScroll: true });
+    el.querySelector<HTMLElement>("input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])")?.focus({ preventScroll: true });
   };
 
   return (
-    <div className={`cral-detail__bar${panelInView ? " is-hidden" : ""}`} aria-hidden={panelInView || undefined}>
+    // `visibility: hidden` takes it out of the tab order and the a11y tree.
+    <div className={`cral-detail__bar${panelInView ? " is-hidden" : ""}`}>
       <span>{children}</span>
-      <Button onClick={goToPanel} tabIndex={panelInView ? -1 : undefined}>
-        {label}
-      </Button>
+      <Button onClick={goToPanel}>{label}</Button>
     </div>
   );
 }

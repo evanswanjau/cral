@@ -420,7 +420,9 @@ async function documentsClearedFor(vehicleId: string) {
       // A paper past its expiry date (a Nairobi day) is no longer a check
       // CRAL can claim, even though a reviewer once accepted it (C2).
       db.raw("(expires_at is null or expires_at >= (now() at time zone 'Africa/Nairobi')::date) as in_date"),
-    );
+    )
+    // Oldest first, so the newest paper of a kind is the one the map keeps.
+    .orderBy("created_at", "asc");
   const byKind = new Map(rows.map((r) => [r.kind as string, r.review_state === "ok" && r.in_date === true]));
   return VEHICLE_DOC_KINDS.map((kind) => ({
     kind,

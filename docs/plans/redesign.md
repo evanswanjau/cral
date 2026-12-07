@@ -337,7 +337,7 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | R5 | built (2026-12-06), owner-approved 2026-12-07 |
 | R6 | built (2026-12-06), follows the approved R5 preview |
 | C1 | built (2026-12-07); LCP over budget since R6, see Baseline |
-| C2 | built (2026-12-07); `/cars/:id` first-route JS C2_JS_KB KB gz |
+| C2 | built (2026-12-07); `/cars/:id` first-route JS 123.8 KB gz |
 | C3-C7 | not started |
 | M1+ | not started |
 | O1+ | not started |

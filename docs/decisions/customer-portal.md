@@ -164,7 +164,8 @@ portals.
     catalog serves only live listings of approved merchants, and a listing
     becomes live only through Ops approval. Its limits: price, unit and
     the driver option change on a live listing without a new review, and
-    a re-uploaded paper sits pending while the listing stays live.
+    a re-uploaded paper sits pending while the listing stays live (photo
+    re-uploads not checked).
   - **"Checked by CRAL"** lists cleared papers only (no "in review"
     rows); the API reads an accepted paper past its `expires_at` (a
     Nairobi day) as not cleared. One "What we check" link.
@@ -182,4 +183,7 @@ portals.
     only), and a retryable error. A cached listing stays up when a
     refetch fails.
   - Dropped from the v1 page: the "Verified" pill, the registration plate,
-    "IN REVIEW" rows, the owner's listing count, "Not given" cells.
+    "IN REVIEW" rows, the owner's listing count, "Not given" cells, and
+    the CATEGORY and MIN. HIRE cells (the date panel enforces the
+    minimum). The tab title keeps "Make Model Year" for every kind, as the
+    share preview; the h1 drops a machine's year, as its card.
