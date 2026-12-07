@@ -135,16 +135,16 @@
 }
 
 /*
- * The booking panel's column. No chrome of its own: today's panels carry
- * their border, shadow and `position: sticky` until C3. The aside spans
- * the grid row so the panel has room to stick.
+ * The booking panel's column. The panel (`.cral-book`, C3's
+ * `components/booking/booking.css`) carries its own card and sticks on a
+ * wide screen. The aside spans the grid row so the panel has room to stick.
  */
 .cral-detail__book {
   margin-top: 16px;
   min-width: 0;
   scroll-margin-top: calc(var(--cral-mast-h, 66px) + 12px);
 }
-/* Today's panels set an inline 290px floor; a 320px phone has 288px. */
+/* Nothing in the panel may force it wider than a 320px phone's 288px. */
 .cral-detail__book > * {
   min-width: 0 !important;
 }

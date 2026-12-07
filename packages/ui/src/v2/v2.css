@@ -1403,6 +1403,16 @@
 .cr-slip {
   position: relative;
   filter: drop-shadow(0 6px 14px rgba(11, 15, 26, 0.09));
+  transition: opacity 0.2s;
+}
+/* A newer price is loading: the old figures stay, dimmed, never read as final. */
+.cr-slip.is-busy {
+  opacity: 0.55;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cr-slip {
+    transition: none;
+  }
 }
 .cr-slip__paper {
   position: relative;

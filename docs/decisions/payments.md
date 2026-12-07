@@ -52,6 +52,18 @@ owner/Co-op blockers).
   `parts.md`): `payment_requests.checkout_id`, and `applySettlement` hands
   a checkout's settled row to `modules/parts-orders/settlement.ts`, which
   splits it into one part order per shop or refunds what can't be applied.
+- **The renter's pay screen** (Phase 7 C3, `apps/customer`
+  `components/booking/PayPanel.tsx`, `lib/keyed-attempt.ts`,
+  `lib/pay-state.ts`): one `Idempotency-Key` per attempt, shared by a double
+  tap and kept across a network failure, 5xx, 429 or
+  `idempotency_in_progress`; a new one for "Try again" after `expired`,
+  `failed` or `cancelled`. Polls 3 s while `pending`, then 10 s for two
+  minutes after a prompt ends so a late callback lands; a `pending` row past
+  `expires_at` reads as timed out at once. **Open (owner's call):**
+  `POST /bookings/{id}/pay` never calls `req.idempotency.complete()`, so a
+  finished pay key is not stored or replayed; the in-flight prompt rule is
+  what stops a second push. Storing the 202 would be a payment-route
+  change, not made in C3.
 - **There is no "mark paid" endpoint.** The dev settler was removed once
   the real flow worked end to end. If a sandbox callback misbehaves, fix
   the callback path; don't bring a settler back.

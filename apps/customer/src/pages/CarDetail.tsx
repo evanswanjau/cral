@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Link, Navigate, useLocation, useParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   Button,
@@ -17,7 +17,9 @@ import {
 } from "@cral/ui/v2";
 import { useSeo } from "../lib/use-seo.js";
 import { useSlow } from "../lib/use-slow.js";
-import { getCatalogVehicle, photoSrc, formatMoney } from "../lib/catalog-api.js";
+import { getCatalogVehicle, photoSrc, formatMoney, type CatalogVehicleDetail } from "../lib/catalog-api.js";
+import { slipLines, useHireQuote } from "../lib/hire-quote.js";
+import { bookingHref, quoteDates, useBookingParams } from "../lib/booking-params.js";
 import { listingBase } from "../lib/vehicle-categories.js";
 import { HIRING_UNIT_LABEL, unitRate } from "../lib/hiring-units.js";
 import {
@@ -45,8 +47,8 @@ import "./detail.css";
  *
  * Honest by omission: a fact the API doesn't have is left out, papers in
  * review aren't listed, and there is no score until a volume is set (the
- * spec: "No ratings unless real volume exists"). The booking panels are
- * today's, unchanged; C3 redesigns booking.
+ * spec: "No ratings unless real volume exists"). The booking panels and
+ * the phone bar's total are C3's: every figure is the API's own quote.
  */
 export function CarDetail(): JSX.Element {
   const { id } = useParams<{ id: string }>();
@@ -183,7 +185,7 @@ export function CarDetail(): JSX.Element {
       </div>
 
       {view.phoneBar && (
-        <PhoneBar label={view.phoneBarLabel}>
+        <PhoneBar label={view.phoneBarLabel} car={view.panel === "dates" ? car : null}>
           {price.priceCents === null ? (
             <>
               <span className="cral-detail__sum">Price by quote</span>
@@ -202,12 +204,20 @@ export function CarDetail(): JSX.Element {
 }
 
 /**
- * The preview's phone sticky bar. Until C3 the dates (or a truck's route)
- * live in the booking panel, so the bar shows the rate, not a total, and
- * its button takes the renter to the panel (not from the preview: its
- * "Request to book" belongs to C3). Hidden while the panel is on screen.
+ * The preview's phone sticky bar. Once a car or machine has dates and the
+ * API has priced them (C3), it shows that quote's total and "Request to
+ * book", the preview's; until then (and always for a truck, whose route
+ * lives in the panel) the rate and a button to the panel. It reads the
+ * panel's own quote query, so it is never a second request. Hidden while
+ * the panel is on screen.
  */
-function PhoneBar({ label, children }: { label: string; children: ReactNode }): JSX.Element {
+function PhoneBar({ label, car, children }: { label: string; car: CatalogVehicleDetail | null; children: ReactNode }): JSX.Element {
+  const navigate = useNavigate();
+  const { from, to, driverId } = useBookingParams();
+  const asked = car ? quoteDates(car, from, to) : { from: "", to: "", belowMinimum: false };
+  const q = useHireQuote(car ?? undefined, asked.from, asked.to, driverId);
+  const priced = car && q.data && q.data.total && !q.isPlaceholderData ? q.data : null;
+
   const [panelInView, setPanelInView] = useState(false);
   useEffect(() => {
     const el = document.getElementById("book");
@@ -227,8 +237,20 @@ function PhoneBar({ label, children }: { label: string; children: ReactNode }): 
   return (
     // `visibility: hidden` takes it out of the tab order and the a11y tree.
     <div className={`cral-detail__bar${panelInView ? " is-hidden" : ""}`}>
-      <span>{children}</span>
-      <Button onClick={goToPanel}>{label}</Button>
+      {priced && car ? (
+        <>
+          <span>
+            <span className="cr-money cral-detail__sum">{formatKes(priced.total!.amount)}</span>
+            <span className="cr-muted"> {slipLines(priced)[0]?.label ?? ""}</span>
+          </span>
+          <Button onClick={() => navigate(bookingHref(car, from, to, driverId))}>Request to book</Button>
+        </>
+      ) : (
+        <>
+          <span>{children}</span>
+          <Button onClick={goToPanel}>{label}</Button>
+        </>
+      )}
     </div>
   );
 }

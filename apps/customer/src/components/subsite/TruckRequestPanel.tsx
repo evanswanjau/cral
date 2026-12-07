@@ -1,11 +1,14 @@
 import { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { formatMoney, type CatalogVehicleDetail } from "../../lib/catalog-api.js";
-import { HIRING_UNIT_LABEL, quoteTotal, unitRate } from "../../lib/hiring-units.js";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Button, DateField, formatKes } from "@cral/ui/v2";
+import type { CatalogVehicleDetail } from "../../lib/catalog-api.js";
+import { HIRING_UNIT_LABEL, unitRate } from "../../lib/hiring-units.js";
 import { earliestPickupDay, earliestReturnDay, formatHireDate, hireDays } from "../../lib/hire-dates.js";
 import { routeFromParams, routeToParams } from "../../lib/truck-route.js";
+import { useHireQuote } from "../../lib/hire-quote.js";
 import { TruckRouteFields, truckRouteProblem, type TruckRouteDraft } from "../site/TruckRouteFields.js";
-import { fieldInput, fieldLabel } from "./field-styles.js";
+import { HireSlip, canRequest, slipState } from "../booking/HireSlip.js";
+import "../booking/booking.css";
 
 /**
  * The right-hand panel on `/trucks/:id` (UI2a), extracted from
@@ -20,8 +23,9 @@ import { fieldInput, fieldLabel } from "./field-styles.js";
  * the dates and the route in the query (lib/truck-route.ts), where
  * Booking.tsx sends the request as before.
  *
- * Not from a canvas; built from tokens.ts and
- * docs/plans/ui-services-proposal.md section 5.4 (A).
+ * Phase 7 C3: v2 fields and button, and the live price slip from the
+ * API's quote for a priced truck (never a sum made here). The route
+ * fields (`TruckRouteFields`) are not yet restyled: flagged in the PR.
  */
 export function TruckRequestPanel({ car }: { car: CatalogVehicleDetail }): JSX.Element {
   const navigate = useNavigate();
@@ -41,17 +45,27 @@ export function TruckRequestPanel({ car }: { car: CatalogVehicleDetail }): JSX.E
 
   const to = isDayUnit ? until : day;
   const days = hireDays(day, to);
-  const total = quoteTotal(car, days);
   const belowMinimum = isDayUnit && days > 0 && days < car.minimum_hire_days;
   const minReturn = earliestReturnDay(day, car.minimum_hire_days) || minDay;
   const guide = car.hiring_unit === "km" || car.hiring_unit === "tonne";
+
+  const datesSet = !!day && !!to && !belowMinimum;
+  const q = useHireQuote(car, datesSet ? day : "", datesSet ? to : "", "");
+  const slip = slipState({
+    enabled: !car.quoted && datesSet,
+    data: q.data,
+    error: q.error,
+    isPlaceholderData: q.isPlaceholderData,
+    isFetching: q.isFetching,
+  });
 
   const send = () => {
     const p =
       truckRouteProblem(route, car.payload_kg) ??
       (!day ? "Pick the day the truck collects the load." : null) ??
       (isDayUnit && !until ? "Pick the last day you need the truck." : null) ??
-      (belowMinimum ? `This truck is hired for ${car.minimum_hire_days} days at a time.` : null);
+      (belowMinimum ? `This truck is hired for ${car.minimum_hire_days} days at a time.` : null) ??
+      (!car.quoted && !canRequest(slip) ? (slip.kind === "refused" ? slip.message : "Wait for the price to load.") : null);
     setProblem(p);
     if (p) return;
     const q = routeToParams(route, new URLSearchParams({ from: day, to }));
@@ -59,137 +73,91 @@ export function TruckRequestPanel({ car }: { car: CatalogVehicleDetail }): JSX.E
   };
 
   return (
-    <div
-      style={{
-        flex: "1 1 340px",
-        minWidth: 0,
-        maxWidth: 460,
-        background: "#FFFFFF",
-        border: "1.5px solid #0B0F1A",
-        borderRadius: 12,
-        padding: "clamp(18px,2.4vw,24px)",
-        boxShadow: "0 14px 34px rgba(11,15,26,.08)",
-      }}
-    >
-      <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
-        <span
-          style={{
-            font: "700 clamp(24px,3vw,30px)/1 Archivo,sans-serif",
-            fontVariationSettings: "'wdth' 108",
-            color: "#0B0F1A",
-            fontVariantNumeric: "tabular-nums",
-          }}
-        >
-          {car.quoted && !guide ? "By quote" : formatMoney(unitRate(car))}
-        </span>
-        {!(car.quoted && !guide) && (
-          <span style={{ font: "400 15px/1.4 'Instrument Sans',sans-serif", color: "#5A6373" }}>
-            per {HIRING_UNIT_LABEL[car.hiring_unit]}
-            {guide ? ", a guide" : ""}
-          </span>
+    <div className="cral-book">
+      <div>
+        <h2 className="cral-book__h">
+          {car.quoted && !guide ? (
+            "Price by quote"
+          ) : (
+            <>
+              <span className="cr-money">{formatKes(unitRate(car).amount)}</span>{" "}
+              <span className="cr-muted">
+                / {HIRING_UNIT_LABEL[car.hiring_unit]}
+                {guide ? ", a guide" : ""}
+              </span>
+            </>
+          )}
+        </h2>
+        {(car.quoted || car.minimum_charge) && (
+          <p className="cral-book__note">
+            {car.quoted ? `${car.owner.display_name} sees your route and load, then sends a price.` : ""}
+            {car.minimum_charge ? ` From ${formatKes(car.minimum_charge.amount)} a job.` : ""}
+          </p>
         )}
       </div>
-      <p style={{ margin: "0 0 18px", font: "400 13px/1.5 'Instrument Sans',sans-serif", color: "#5A6373" }}>
-        {car.quoted
-          ? `${car.owner.display_name} sees the route and load, then sends one price. Nothing is charged until you accept it.`
-          : `${car.owner.display_name} accepts or declines within twelve hours. You pay by M-Pesa once they accept.`}
-        {car.minimum_charge ? ` They don't go out for less than ${formatMoney(car.minimum_charge)}.` : ""}
-      </p>
 
-      <div style={{ ...fieldLabel, marginBottom: 12, color: "#0B0F1A" }}>
-        {car.quoted ? "ASK FOR A PRICE" : "REQUEST THIS TRUCK"}
-      </div>
-      <TruckRouteFields value={route} onChange={(r) => {
+      <TruckRouteFields
+        value={route}
+        onChange={(r) => {
           setRoute(r);
           setProblem(null);
-        }} payloadKg={car.payload_kg} />
+        }}
+        payloadKg={car.payload_kg}
+      />
 
-      <div style={{ display: "flex", gap: 10, marginBottom: 16, flexWrap: "wrap" }}>
-        <label style={{ flex: "1 1 140px", minWidth: 0 }}>
-          <span style={fieldLabel}>{isDayUnit ? "FROM" : "DAY"}</span>
-          <input
-            type="date"
-            value={day}
-            min={minDay}
-            onChange={(e) => {
-              setDay(e.target.value);
-              setProblem(null);
-              const soonest = earliestReturnDay(e.target.value, car.minimum_hire_days);
-              if (until && soonest && until < soonest) setUntil(soonest);
-            }}
-            style={fieldInput}
-          />
-        </label>
+      <div className={isDayUnit ? "cral-book__dates" : undefined}>
+        <DateField
+          label={isDayUnit ? "From" : "Day"}
+          value={day}
+          min={minDay}
+          onChange={(e) => {
+            setDay(e.target.value);
+            setProblem(null);
+            const soonest = earliestReturnDay(e.target.value, car.minimum_hire_days);
+            if (until && soonest && until < soonest) setUntil(soonest);
+          }}
+        />
         {isDayUnit && (
-          <label style={{ flex: "1 1 140px", minWidth: 0 }}>
-            <span style={fieldLabel}>UNTIL</span>
-            <input
-              type="date"
-              value={until}
-              min={minReturn}
-              onChange={(e) => {
-                setUntil(e.target.value);
-                setProblem(null);
-              }}
-              style={fieldInput}
-            />
-          </label>
+          <DateField
+            label="Until"
+            value={until}
+            min={minReturn}
+            onChange={(e) => {
+              setUntil(e.target.value);
+              setProblem(null);
+            }}
+          />
         )}
       </div>
 
-      {days > 0 && total !== null && !belowMinimum && (
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            gap: 12,
-            padding: "13px 0",
-            borderTop: "1px solid #F1F3F6",
-            borderBottom: "1px solid #F1F3F6",
-            marginBottom: 15,
-            font: "400 13.5px/1.4 'Instrument Sans',sans-serif",
-            color: "#5A6373",
-          }}
-        >
-          <span>{isDayUnit ? `${days} day${days > 1 ? "s" : ""} × ${formatMoney(car.daily_rate)}` : "Flat trip rate"}</span>
-          <span style={{ font: "700 15px/1.4 Archivo,sans-serif", color: "#0B0F1A" }}>
-            {formatMoney({ amount: total, currency: car.daily_rate.currency })}
-          </span>
-        </div>
-      )}
-
-      {belowMinimum && !problem && (
-        <p style={{ margin: "0 0 12px", font: "500 13px/1.5 'Instrument Sans',sans-serif", color: "#A50E22" }}>
+      {belowMinimum && !problem ? (
+        <p className="cral-book__note cral-book__note--warn" role="alert">
           This truck is hired for {car.minimum_hire_days} days at a time. The earliest return for this day is{" "}
           {formatHireDate(minReturn)}.
         </p>
+      ) : (
+        !car.quoted && (
+          <HireSlip
+            state={slip}
+            onRetry={() => void q.refetch()}
+            footnote={
+              <>
+                Pay by M-Pesa once the owner says yes. <Link to="/legal">Terms</Link>
+              </>
+            }
+          />
+        )
       )}
       {problem && (
-        <p role="alert" style={{ margin: "0 0 12px", font: "500 13px/1.5 'Instrument Sans',sans-serif", color: "#A50E22" }}>
+        <p className="cral-book__note cral-book__note--warn" role="alert">
           {problem}
         </p>
       )}
 
-      <button
-        type="button"
-        onClick={send}
-        style={{
-          width: "100%",
-          height: 50,
-          background: "#0F23A8",
-          color: "#FFFFFF",
-          border: "none",
-          borderRadius: 8,
-          font: "600 16px/1 'Instrument Sans',sans-serif",
-          cursor: "pointer",
-          marginBottom: 8,
-        }}
-      >
+      <Button size="lg" block onClick={send}>
         {car.quoted ? "Ask for a price" : "Request this truck"}
-      </button>
-      <p style={{ margin: 0, font: "400 12.5px/1.5 'Instrument Sans',sans-serif", color: "#838C9B" }}>
-        Free to send. Nothing is charged until {car.quoted ? "you accept a price" : "the owner accepts"}.
-      </p>
+      </Button>
+      {car.quoted && <p className="cr-muted cral-pay__small">Free to send. Nothing is charged until you accept a price.</p>}
     </div>
   );
 }

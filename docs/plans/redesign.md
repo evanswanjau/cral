@@ -260,6 +260,17 @@ brand.
 - **C3 - Booking and pay.** The live price slip, the booking road, the
   plate on confirmation, and every M-Pesa state (sent, waiting, timed out,
   try again, paid).
+  - **Built (2026-12-07):** step plan
+    `docs/superpowers/plans/2026-12-07-c3-booking-pay.md` (with Fable's plan
+    review); decisions in `customer-portal.md` "Booking and pay on v2",
+    `bookings-payouts.md` (pre-submit totals) and `payments.md` (the pay
+    screen). New public `GET /catalog/vehicles/{id}/quote`, priced by
+    `createBooking`'s own functions.
+  - First-route JS (gz, Baseline method): `/cars/:id/book` 132.5 KB,
+    `/cars/:id` 125.0 KB (C2: 123.8), `/bookings/:id` 130.5 KB.
+  - Open: `POST /bookings/{id}/pay` doesn't store its keyed response (owner's
+    call, `payments.md`); driver-only booking keeps a client total until C4;
+    `TruckRouteFields` and `PhoneVerify` not restyled.
 - **C4 - Drivers.** The driver list, detail and booking, in the new
   components.
 - **C5 - Buy and sell.**
@@ -368,6 +379,7 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | C1 | built (2026-12-07); LCP over budget since R6, see Baseline |
 | C2 | built (2026-12-07); `/cars/:id` first-route JS 123.8 KB gz |
 | P1 | built (2026-12-07): font preload (measured) and API preconnect (unmeasured); Home LCP slow 4G 3.71 s to 3.49 s, still over budget, see Baseline |
-| C3-C7 | not started |
+| C3 | built (2026-12-07); `/cars/:id/book` first-route JS 132.5 KB gz |
+| C4-C7 | not started |
 | M1+ | not started |
 | O1+ | not started |

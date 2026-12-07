@@ -79,7 +79,8 @@ Phase 1 of `docs/plans/verticals-roadmap.md` (PRs T1-T3); plan
   `to_county`, `cargo`, `tonnes`; `from`/`to` stay the dates).
 - The search's TO county filters nothing (CRAL doesn't route trucks); it
   is carried into the request. FROM filters on the truck's county.
-- The booking rail on a truck reads Route · Price · Pay · Booked (quoted)
-  or Route · Owner accepts · Pay · Booked (flat), `BookingSteps.tsx#bookingSteps`.
+- The booking road on a truck (Phase 7 C3, `lib/booking-road.ts`) reads
+  Asked, Price sent, Paid, Handover, Returned (quoted) or Asked, Owner said
+  yes, Paid, Handover, Returned (priced); it replaced `BookingSteps`.
 - A truck page shows no seats and never "Self-drive"; it says "With
   driver" only when one comes with it. Not from a canvas.

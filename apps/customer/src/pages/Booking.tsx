@@ -1,55 +1,69 @@
-import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useNavigate, useParams, useSearchParams, Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { usePageTitle } from "../lib/use-page-title.js";
-import { getCatalogVehicle, formatMoney, photoSrc } from "../lib/catalog-api.js";
-import { isCarCategory, listingBase, vehicleNoun, VEHICLE_CATEGORY_LABEL } from "../lib/vehicle-categories.js";
-import { createBooking, listMyBookings } from "../lib/bookings-api.js";
-import { driverQuote, driversForCar, rateLine } from "../lib/drivers-api.js";
 import {
-  register as registerAccount,
-  login,
-  getMe,
-} from "../lib/auth-api.js";
+  BookingRoad,
+  Button,
+  DateField,
+  EmptyState,
+  ErrorState,
+  Field,
+  Icon,
+  OfflineState,
+  Select,
+  Skeleton,
+  SlowBar,
+  useOnline,
+} from "@cral/ui/v2";
+import { usePageTitle } from "../lib/use-page-title.js";
+import { useSlow } from "../lib/use-slow.js";
+import { getCatalogVehicle, photoSrc } from "../lib/catalog-api.js";
+import { listingBase, vehicleNoun } from "../lib/vehicle-categories.js";
+import { createBooking, listMyBookings } from "../lib/bookings-api.js";
+import { driversForCar, rateLine } from "../lib/drivers-api.js";
+import { register as registerAccount, login, getMe } from "../lib/auth-api.js";
 import { uploadRenterDocument, type RenterDocKind } from "../lib/documents-api.js";
 import { useIsAuthenticated, setSession, deviceId, TERMS_VERSION } from "../lib/auth.js";
 import { ApiClientError } from "../lib/api.js";
-import { BookingSteps, bookingSteps } from "../components/site/BookingSteps.js";
 import { PhoneVerify } from "../components/subsite/PhoneVerify.js";
 import { PapersBeforeRequest, documentsLink, papersNeeded } from "../components/hire/RenterPapers.js";
 import { routeFromParams } from "../lib/truck-route.js";
-import { earliestPickupDay, earliestReturnDay, formatHireDate, hireDays, hireInstants } from "../lib/hire-dates.js";
-import { HIRING_UNIT_LABEL, quoteTotal } from "../lib/hiring-units.js";
+import { earliestPickupDay, earliestReturnDay, formatHireDate, hireInstants } from "../lib/hire-dates.js";
+import { detailState } from "../lib/listing-detail.js";
+import { useHireQuote } from "../lib/hire-quote.js";
+import { isDay, quoteDates } from "../lib/booking-params.js";
+import { createKeyedAttempt, type KeyedAttempt } from "../lib/keyed-attempt.js";
+import { HIRE_ROAD, QUOTE_ROAD } from "../lib/booking-road.js";
+import { HireSlip, canRequest, slipState } from "../components/booking/HireSlip.js";
 import {
   TruckRouteFields,
   truckRequestFields,
   truckRouteProblem,
   type TruckRouteDraft,
 } from "../components/site/TruckRouteFields.js";
+import "../components/booking/booking.css";
 
 /**
- * `/book/:id` - the pre-booking half of a hire, reproduced from the
- * design's "booking" screen (`Cruz Ride Auto Website.dc.html`).
+ * `/cars/:id/book`, `/trucks/:id/request`, `/machinery/:id/book` - the
+ * pre-booking half of a hire, on v2 since Phase 7 C3 (the approved
+ * preview's components: the booking road at "Asked", the live price slip
+ * priced by the API, v2 fields).
  *
  * **This page ends the moment a booking exists.** Everything after the
  * request - waiting on the owner, paying, the confirmed hire - lives at
  * `/bookings/:bookingId`, because that has a URL a renter can reload,
- * bookmark, and arrive at from a notification. This page used to hold the
- * created booking in React state, so a refresh threw it away, dropped the
- * renter back on step one, and then blocked them with `dates_unavailable`
- * against their *own* confirmed booking. That is the bug this split
- * exists to kill (2026-09-19).
- *
- * The same reasoning drives `useExistingBooking` below: arriving here for
- * a car you already have a live booking on is a resume, not a new
+ * bookmark, and arrive at from a notification (2026-09-19). Arriving here
+ * for a car you already have a live booking on is a resume, not a new
  * request, so it redirects instead of letting you build a duplicate.
  *
- * Stages: `account` (signed-out first-timers only, per the design's own
- * `bkStage: acct ? 'review' : 'account'`) -> `verify` (prove the phone) ->
- * `review` -> redirect to the trip, where the wait and then the payment
- * happen. Nothing is charged on any stage of THIS page, and nothing is
- * charged on the next one either until the owner accepts (owner's call,
- * 2026-09-21, reversing the 2026-09-20 pay-first order).
+ * Stages: `account` (signed-out first-timers only) -> `verify` (prove the
+ * phone) -> `review` -> redirect to the trip. Nothing is charged here, and
+ * nothing on the trip page either until the owner accepts (2026-09-21).
+ *
+ * "Send request" is one keyed attempt (`lib/keyed-attempt.ts`): a double
+ * tap is one request, and a retry after a lost response replays the same
+ * key, which the API answers with the booking it already made - never a
+ * second one.
  */
 
 /** The renter's typed-but-unsent note, kept across a reload. */
@@ -75,53 +89,13 @@ function writeDraft(key: string, value: string): void {
   }
 }
 
-const label = {
-  display: "block",
-  font: "600 12px/1 'Instrument Sans',sans-serif",
-  color: "#5A6373",
-  marginBottom: 7,
-} as const;
-
-const field = {
-  width: "100%",
-  height: 46,
-  padding: "0 13px",
-  border: "1px solid #CDD2DA",
-  borderRadius: 8,
-  font: "400 15px/1 'Instrument Sans',sans-serif",
-  color: "#0B0F1A",
-  background: "#FFFFFF",
-} as const;
-
-const monoField = { ...field, font: "500 15px/1 'IBM Plex Mono',monospace" } as const;
-
-function ErrorNote({ children }: { children: ReactNode }): JSX.Element {
-  return (
-    <div
-      style={{
-        marginBottom: 16,
-        padding: "13px 15px",
-        background: "#FDE7EA",
-        border: "1px solid #F7BDC5",
-        borderRadius: 8,
-        font: "500 13.5px/1.5 'Instrument Sans',sans-serif",
-        color: "#A50E22",
-      }}
-    >
-      {children}
-    </div>
-  );
-}
-
-/** One of the two identity documents, picked before the account exists. */
+/** One of the identity documents, picked before the account exists. */
 function DocPicker({
-  badge,
   title,
   hint,
   file,
   onChange,
 }: {
-  badge: string;
   title: string;
   hint: string;
   file: File | null;
@@ -130,52 +104,14 @@ function DocPicker({
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
-      <button
-        type="button"
-        onClick={() => input.current?.click()}
-        style={{
-          width: "100%",
-          display: "flex",
-          alignItems: "center",
-          gap: 13,
-          padding: "13px 15px",
-          background: file ? "#DDF3E9" : "#F8F9FB",
-          border: `1.5px dashed ${file ? "#A8DEC7" : "#CDD2DA"}`,
-          borderRadius: 10,
-          cursor: "pointer",
-          textAlign: "left",
-        }}
-      >
-        <span
-          style={{
-            flex: "none",
-            width: 36,
-            height: 36,
-            borderRadius: 8,
-            background: file ? "#FFFFFF" : "#EDEFFC",
-            color: file ? "#076945" : "#0F23A8",
-            font: "600 11px/36px 'IBM Plex Mono',monospace",
-            textAlign: "center",
-          }}
-        >
-          {file ? "✓" : badge}
-        </span>
-        <span style={{ flex: 1, minWidth: 0 }}>
-          <span
-            style={{
-              display: "block",
-              font: "600 13.5px/1.35 'Instrument Sans',sans-serif",
-              color: "#0B0F1A",
-              marginBottom: 2,
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
-          >
+      <button type="button" className={`cral-bk__doc${file ? " is-set" : ""}`} onClick={() => input.current?.click()}>
+        <Icon name={file ? "check" : "camera"} size={20} />
+        <span style={{ minWidth: 0 }}>
+          <span style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
             {file ? file.name : title}
           </span>
-          <span style={{ display: "block", font: "400 12px/1.45 'Instrument Sans',sans-serif", color: "#5A6373" }}>
-            {file ? "Tap to choose a different photo" : hint}
+          <span className="cr-muted" style={{ display: "block", fontWeight: 400, fontSize: 13 }}>
+            {file ? "Tap to choose another" : hint}
           </span>
         </span>
       </button>
@@ -194,13 +130,16 @@ export function Booking(): JSX.Element {
   const { id } = useParams<{ id: string }>();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
-  const from = params.get("from") ?? "";
-  const to = params.get("to") ?? "";
+  const online = useOnline();
+  // A mangled day in the address counts as none: the page sends the
+  // renter back to the listing rather than handing it to a date function.
+  const rawFrom = params.get("from") ?? "";
+  const rawTo = params.get("to") ?? "";
+  const from = isDay(rawFrom) ? rawFrom : "";
+  const to = from && isDay(rawTo) && rawTo >= from ? rawTo : "";
 
   const isAuthenticated = useIsAuthenticated();
-  const [stage, setStage] = useState<"account" | "verify" | "review">(
-    isAuthenticated ? "review" : "account",
-  );
+  const [stage, setStage] = useState<"account" | "verify" | "review">(isAuthenticated ? "review" : "account");
 
   const key = draftKey(id ?? "", from, to);
   const [note, setNote] = useState(() => readDraft(key));
@@ -213,23 +152,17 @@ export function Booking(): JSX.Element {
   const [password, setPassword] = useState("");
   // Every paper this hire needs is collected here, so the request gate
   // (`documents_required`) never bounces them to `/documents` at the last
-  // step (2026-09-21). Since H5 that is the ID always and the licence only
-  // for self-drive (`needsLicence` below, owner's decision 3).
+  // step (2026-09-21): the ID always, the licence only for self-drive (H5).
   const [docFiles, setDocFiles] = useState<Record<RenterDocKind, File | null>>({
     national_id: null,
     driving_licence: null,
   });
-  // The licence's own expiry, typed rather than read off the photo -
-  // there is no OCR here, and the reviewer checks the card against it.
+  // The licence's own expiry, typed rather than read off the photo.
   const [licenceExpiry, setLicenceExpiry] = useState("");
-  // Told to them as they type, not only when they press the button - an
-  // expired licence means the whole step has to be redone, so it is worth
-  // saying the moment the date is known.
   const licenceExpired = licenceExpiry !== "" && licenceExpiry < new Date().toISOString().slice(0, 10);
 
-  // The dates are editable here, in place. Sending someone back to the
-  // car page to fix a date threw away the account, the documents and the
-  // note they had already filled in on this one.
+  // The dates are editable here, in place: sending someone back to the
+  // listing threw away the account, papers and note they had filled in.
   const [editingDates, setEditingDates] = useState(false);
   const [draftFrom, setDraftFrom] = useState(from);
   const [draftTo, setDraftTo] = useState(to);
@@ -238,17 +171,16 @@ export function Booking(): JSX.Element {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<{ code: string; message: string } | null>(null);
 
-  const { data: car, isLoading } = useQuery({
+  const carQ = useQuery({
     queryKey: ["catalog", "vehicle", id],
     queryFn: () => getCatalogVehicle(id!),
     enabled: !!id,
-    retry: false,
   });
+  const car = carQ.data;
+  const screen = detailState({ hasData: !!car, isPending: carQ.isPending, fetchStatus: carQ.fetchStatus, error: carQ.error, online });
+  const slow = useSlow(screen === "loading");
 
-  // Already holding this car for these dates? Then this is a resume, not a
-  // new request - send them to the booking they already have rather than
-  // letting them build a duplicate and hit `dates_unavailable` against
-  // themselves.
+  // Already holding this car for these dates? Then this is a resume.
   const { data: mine } = useQuery({
     queryKey: ["bookings", "mine", "upcoming"],
     queryFn: () => listMyBookings({ filter: "upcoming", limit: 50 }),
@@ -257,13 +189,14 @@ export function Booking(): JSX.Element {
   });
 
   // The car's own merchant's drivers, offered as an add-on (owner's call,
-  // 2026-10-18 - docs/plans/drivers.md). `?driver=` preselects one.
-  const { data: carDrivers } = useQuery({
+  // 2026-10-18). `?driver=` preselects one.
+  const driversQ = useQuery({
     queryKey: ["catalog", "vehicle-drivers", id],
     queryFn: () => driversForCar(id!),
-    enabled: !!id,
+    enabled: !!id && !!car && !car.chauffeured,
     retry: false,
   });
+  const carDrivers = driversQ.data;
   const driverId = params.get("driver") ?? "";
   const setDriverId = (next: string) => {
     const p = new URLSearchParams(params);
@@ -272,38 +205,47 @@ export function Booking(): JSX.Element {
     setParams(p, { replace: true });
   };
 
+  // The price: the API's own quote for exactly what would be sent.
+  const asked = car ? quoteDates(car, from, to) : { from: "", to: "", belowMinimum: false };
+  // A chauffeured car takes no added driver, so none is priced either.
+  const pricedDriverId = car?.chauffeured ? "" : driverId;
+  const quote = useHireQuote(car, asked.from, asked.to, pricedDriverId);
+  const slip = slipState({
+    enabled: !!car && !car.quoted && !!asked.from,
+    data: quote.data,
+    error: quote.error,
+    isPlaceholderData: quote.isPlaceholderData,
+    isFetching: quote.isFetching,
+  });
+
   usePageTitle(car ? `Book ${car.make} ${car.model}` : "Book");
 
   useEffect(() => writeDraft(key, note), [key, note]);
 
   // A truck is requested at `/trucks/:id/request`, machinery at
-  // `/machinery/:id/book`, a car at `/cars/:id/book` (UI2a, UI2b); the
-  // wrong one forwards, query kept. No dates: back to the listing's page.
+  // `/machinery/:id/book`, a car at `/cars/:id/book`; the wrong one
+  // forwards, query kept. No dates: back to the listing's page.
   const base = `${car ? listingBase(car.category) : "/cars"}/${id}`;
   const own = car?.category === "truck" ? `${base}/request` : `${base}/book`;
   useEffect(() => {
-    if (isLoading || !id) return;
+    if (!id || screen === "loading") return;
     if (!from || !to) navigate(base, { replace: true });
     else if (car && !window.location.pathname.startsWith(own)) navigate(`${own}?${params}`, { replace: true });
-  }, [isLoading, from, to, id, car, base, own, params, navigate]);
+  }, [screen, from, to, id, car, base, own, params, navigate]);
 
   useEffect(() => {
     if (!mine || !id) return;
-    const existing = mine.data.find(
-      (b) => b.vehicle?.id === id && (b.status === "requested" || b.status === "confirmed"),
-    );
+    const existing = mine.data.find((b) => b.vehicle?.id === id && (b.status === "requested" || b.status === "confirmed"));
     if (existing) navigate(`/bookings/${existing.id}`, { replace: true });
   }, [mine, id, navigate]);
 
-  // A signed-in renter skips the account step, but still has to have a
-  // proven phone before the request can go out.
+  // A signed-in renter skips the account step, but still needs a proven phone.
   useEffect(() => {
     if (!isAuthenticated) return;
     let cancelled = false;
     void getMe()
       .then((me) => {
-        if (cancelled) return;
-        setStage(me.phone && me.phone_verified ? "review" : "verify");
+        if (!cancelled) setStage(me.phone && me.phone_verified ? "review" : "verify");
       })
       .catch(() => undefined);
     return () => {
@@ -311,45 +253,91 @@ export function Booking(): JSX.Element {
     };
   }, [isAuthenticated]);
 
-  if (isLoading || !car || !from || !to) {
+  const isTruck = car?.category === "truck";
+  const driver = carDrivers?.data.find((d) => d.id === driverId) ?? null;
+  // A `?driver=` that isn't offered (an old link, a chauffeured car, a list
+  // that failed to load) is dropped once that is known, so Send never
+  // waits on it for good.
+  const driversKnown = !!car && (car.chauffeured || driversQ.isFetched || driversQ.isError);
+  useEffect(() => {
+    if (driverId && driversKnown && !driver) setDriverId("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [driverId, driversKnown, driver]);
+  // The exact body "Send request" posts. A changed body is a new attempt
+  // (a new key): one key for two bodies is `idempotency_conflict`.
+  const body = useMemo(
+    () =>
+      car && from && to
+        ? {
+            vehicle_id: car.id,
+            ...(driver ? { driver_id: driver.id } : {}),
+            ...hireInstants(from, to),
+            ...(note ? { note_from_hirer: note } : {}),
+            ...(isTruck ? truckRequestFields(route) : {}),
+          }
+        : null,
+    [car, driver, from, to, note, isTruck, route],
+  );
+  const bodyNow = useRef(body);
+  bodyNow.current = body;
+  const attempt = useRef<KeyedAttempt<{ id: string }> | null>(null);
+  attempt.current ??= createKeyedAttempt((k) => createBooking(bodyNow.current!, k));
+  const bodyKey = JSON.stringify(body);
+  // Not while a send is in flight: a lost response must retry under the
+  // key it went out with. The form is locked while sending anyway.
+  const sending = useRef(false);
+  useEffect(() => {
+    if (!sending.current) attempt.current?.reset();
+  }, [bodyKey]);
+
+  if (screen !== "ready" || !car || !from || !to) {
+    const retry = () => void carQ.refetch();
     return (
-      <div style={{ maxWidth: 680, margin: "0 auto", padding: "60px 24px" }}>
-        <p style={{ font: "400 15px/1.6 'Instrument Sans',sans-serif", color: "#5A6373" }}>Loading…</p>
+      <div className="cral-bk" aria-busy={screen === "loading" || undefined}>
+        {screen === "loading" || screen === "ready" ? (
+          <>
+            {slow && <SlowBar />}
+            <Skeleton h={70} r={12} />
+            <div className="cral-bk__grid">
+              <Skeleton h={320} r={16} />
+              <Skeleton h={220} r={16} />
+            </div>
+          </>
+        ) : screen === "offline" ? (
+          <OfflineState onRetry={retry} />
+        ) : screen === "not-found" ? (
+          <EmptyState
+            title="That listing isn't available"
+            action={
+              <Link to="/hire" className="cr-btn cr-btn--secondary cr-btn--md">
+                <span className="cr-btn__face">
+                  <span className="cr-btn__label">See what's on hire</span>
+                </span>
+              </Link>
+            }
+          />
+        ) : (
+          <ErrorState onRetry={retry} />
+        )}
       </div>
     );
   }
 
   const name = `${car.make} ${car.model} ${car.year}`;
-  const days = hireDays(from, to);
-  // Same rule as CarDetail.tsx: day and trip totals are knowable from the
-  // dates; the server computes the real figure either way.
-  const isDayUnit = car.hiring_unit === "day";
-  const carTotal = quoteTotal(car, days);
-  const driver = carDrivers?.data.find((d) => d.id === driverId) ?? null;
-  // The driver is priced on the car's own unit, so the two legs count the same span.
-  // Nobody has a per-km driver rate; on a quoted truck the owner prices the driver into the quote (PR T3).
-  const driverTotal =
-    driver && car.hiring_unit !== "km" && car.hiring_unit !== "tonne" ? driverQuote(driver, car.hiring_unit, days, 0) : null;
-  const total = carTotal === null ? null : driver ? (driverTotal === null ? null : carTotal + driverTotal) : carTotal;
-  // A licence only when the renter drives: no driver or operator comes
-  // with the listing and none is added (H5, owner's decision 3).
+  const noun = vehicleNoun(car.category);
+  // A licence only when the renter drives (H5, owner's decision 3).
   const needs = papersNeeded({ chauffeured: car.chauffeured, withDriver: !!driver });
   const needsLicence = needs.includes("driving_licence");
-  // Dates arrive in the URL, so a pair below this car's minimum can still
-  // land here (an old link, an edited query string). Say so on the way in
-  // rather than at the end of the flow - the car page now blocks it at
-  // the point the dates are picked.
-  const belowMinimum = isDayUnit && days > 0 && days < car.minimum_hire_days;
-  // A truck request isn't sendable until it says from where, to where and what.
-  const isTruck = car.category === "truck";
+  const belowMinimum = asked.belowMinimum;
   const routeProblem = isTruck ? truckRouteProblem(route, car.payload_kg) : null;
   const here = `${own}?${params}`;
-  const steps = bookingSteps(isTruck ? (car.quoted ? "quote" : "truck") : "car", !isAuthenticated);
-  const doneIndex = isAuthenticated ? 0 : stage === "account" ? 0 : 1;
+  // The driver priced on the slip must be the one sent: wait for the list.
+  const driverSettled = !pricedDriverId || !!driver;
+  const canSend = !belowMinimum && !routeProblem && driverSettled && (car.quoted || canRequest(slip));
 
   const failWith = (e: unknown) => {
     if (e instanceof ApiClientError) setError({ code: e.code, message: e.message });
-    else setError({ code: "unknown", message: "Something went wrong. Try again." });
+    else setError({ code: "unknown", message: "Couldn't send that. Check your connection and try again." });
   };
 
   const onDocChange = (kind: RenterDocKind) => (e: ChangeEvent<HTMLInputElement>) => {
@@ -362,32 +350,24 @@ export function Booking(): JSX.Element {
     setError(null);
     setAccountExists(false);
     if (!fullName || !phone || !email || !password) {
-      setError({ code: "account_required", message: "Fill in your name, phone, email and password to continue." });
+      setError({ code: "account_required", message: "Fill in your name, phone, email and password." });
       return;
     }
     if (password.length < 10) {
-      setError({ code: "account_required", message: "Password needs to be at least 10 characters." });
+      setError({ code: "account_required", message: "Use at least 10 characters for your password." });
       return;
     }
-    // Asked for here rather than at the request step: the API blocks a
-    // request until both are on file, so the last screen is the wrong
-    // place to find that out.
+    // Asked for here: the API blocks a request until they are on file.
     if (!docFiles.national_id || (needsLicence && !docFiles.driving_licence)) {
-      setError({
-        code: "account_required",
-        message: needsLicence ? "Add a photo of your ID and your licence to continue." : "Add a photo of your ID to continue.",
-      });
+      setError({ code: "account_required", message: needsLicence ? "Add a photo of your ID and your licence." : "Add a photo of your ID." });
       return;
     }
     if (needsLicence && !licenceExpiry) {
-      setError({ code: "account_required", message: "Enter the expiry date shown on your licence." });
+      setError({ code: "account_required", message: "Enter your licence's expiry date." });
       return;
     }
     if (needsLicence && licenceExpired) {
-      setError({
-        code: "account_required",
-        message: "That licence has expired. CRAL can only accept a licence that is still in date.",
-      });
+      setError({ code: "account_required", message: "That licence has expired. Use one that's still in date." });
       return;
     }
 
@@ -405,22 +385,16 @@ export function Booking(): JSX.Element {
       } catch (e) {
         if (e instanceof ApiClientError && e.code === "account_exists") {
           setAccountExists(true);
-          // The server says which field collided - repeating "email" when
-          // it was the phone sent people round in circles re-typing the
-          // wrong one.
+          // The server says which field collided.
           setError({
             code: "account_exists",
-            message:
-              e.field === "phone"
-                ? "That phone number is already on a CRAL account."
-                : "That email already has a CRAL account.",
+            message: e.field === "phone" ? "That phone number is already on a CRAL account." : "That email already has a CRAL account.",
           });
           return;
         }
         throw e;
       }
       setSession(await login(email, password, deviceId()));
-
       for (const kind of needs) {
         const file = docFiles[kind];
         if (!file) continue;
@@ -446,28 +420,25 @@ export function Booking(): JSX.Element {
     setEditingDates(true);
   };
 
-  /** The dates live in the URL, so saving is a query-string change - the
-   * page re-derives days, price and the minimum-hire check from it. */
+  /** The dates live in the address, so saving is a query-string change. */
   const saveDates = () => {
     if (!draftFrom || !draftTo) return;
-    setParams({ from: draftFrom, to: draftTo }, { replace: true });
+    const p = new URLSearchParams(params);
+    p.set("from", draftFrom);
+    p.set("to", draftTo);
+    setParams(p, { replace: true });
     setEditingDates(false);
   };
 
   const submitRequest = async () => {
+    if (!canSend || !body) return;
     setError(null);
     setSubmitting(true);
+    sending.current = true;
     try {
-      const result = await createBooking({
-        vehicle_id: car.id,
-        ...(driver ? { driver_id: driver.id } : {}),
-        ...hireInstants(from, to),
-        ...(note ? { note_from_hirer: note } : {}),
-        ...(isTruck ? truckRequestFields(route) : {}),
-      });
+      const result = await attempt.current!.run();
       writeDraft(key, "");
-      // The booking now owns the URL. Everything from here - waiting,
-      // paying, collecting - happens somewhere a reload can find.
+      // The booking now owns the URL: waiting and paying happen there.
       navigate(`/bookings/${result.id}`, { replace: true });
     } catch (e) {
       if (e instanceof ApiClientError && e.code === "phone_verification_required") {
@@ -476,666 +447,235 @@ export function Booking(): JSX.Element {
       }
       failWith(e);
     } finally {
+      sending.current = false;
       setSubmitting(false);
     }
   };
 
-  const card = {
-    background: "#FFFFFF",
-    border: "1px solid #E4E7EC",
-    borderRadius: 12,
-    padding: "clamp(20px,2.8vw,30px)",
-  } as const;
+  const minHire = car.hiring_unit === "day" ? car.minimum_hire_days : 1;
 
-  const primaryButton = {
-    width: "100%",
-    height: 50,
-    background: "#0F23A8",
-    color: "#FFFFFF",
-    border: "none",
-    borderRadius: 8,
-    font: "600 16px/1 'Instrument Sans',sans-serif",
-    cursor: submitting ? "default" : "pointer",
-    opacity: submitting ? 0.7 : 1,
-  } as const;
+  // What is being hired and its price, at every stage: first on a phone,
+  // alongside on a wide screen.
+  const aside = (
+    <aside className="cral-bk__card cral-bk__aside" aria-label="Your hire">
+      <div className="cral-bk__car">
+        {car.photo_urls[0] ? (
+          <img src={photoSrc(car.photo_urls[0])} alt={name} />
+        ) : (
+          <div className="cr-muted" style={{ aspectRatio: "16 / 10", display: "grid", placeItems: "center", borderRadius: 12, background: "var(--cr-n100)" }}>
+            No photo yet
+          </div>
+        )}
+        <p className="cral-bk__car-name">{name}</p>
+        {car.county && <p className="cral-book__note">{car.county}</p>}
+        <p className="cral-book__note">
+          {formatHireDate(from)} to {formatHireDate(to)}
+        </p>
+        {driver && <p className="cral-book__note">With {driver.display_name}</p>}
+      </div>
+      {!car.quoted && !belowMinimum && slip.kind !== "refused" && (
+        <HireSlip state={slip} onRetry={() => void quote.refetch()} footnote={<>Pay by M-Pesa once the owner says yes.</>} />
+      )}
+    </aside>
+  );
 
   return (
-    <div style={{ padding: "clamp(20px,3vw,34px) clamp(14px,3vw,32px) clamp(40px,6vw,72px)" }}>
-      <div style={{ maxWidth: 860, margin: "0 auto" }}>
-        <BookingSteps steps={steps} doneIndex={doneIndex} />
+    <div className="cral-bk">
+      {/* The road starts once there is something to send ("Asked"). */}
+      {stage === "review" && (
+        <BookingRoad label="Booking progress" stops={car.quoted ? QUOTE_ROAD : HIRE_ROAD} current={0} vehicle={isTruck ? "truck" : car.category === "machinery" ? "machinery" : "car"} />
+      )}
 
-        <div style={{ display: "flex", gap: "clamp(16px,2.4vw,26px)", alignItems: "flex-start", flexWrap: "wrap" }}>
-          <div style={{ flex: "1 1 420px", minWidth: 300, ...card }}>
-            {/* ---- account: first-time hirers only ---- */}
-            {stage === "account" && (
+      <div className="cral-bk__grid">
+        {aside}
+
+        <div className="cral-bk__card cral-bk__main">
+          {/* ---- account: first-time hirers only ---- */}
+          {stage === "account" && (
+            <>
+              <h1 className="cr-title cral-bk__h">Set up your account</h1>
+              <p className="cral-bk__lede">
+                Once, and you're ready to hire.{" "}
+                <Link to={`/sign-in?next=${encodeURIComponent(here)}`}>Sign in instead</Link>
+              </p>
+              <Field label="Full name, as on your ID" autoComplete="name" value={fullName} onChange={(e) => setFullName(e.target.value)} />
+              <div className="cral-bk__row">
+                <Field label="Phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="0722 000 000" value={phone} onChange={(e) => setPhone(e.target.value)} />
+                <Field label="Email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+              </div>
+              <Field
+                label="Password"
+                type="password"
+                autoComplete="new-password"
+                hint="At least 10 characters"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+
               <div>
-                <h1
-                  style={{
-                    margin: "0 0 8px",
-                    font: "700 clamp(22px,2.8vw,29px)/1.12 Archivo,sans-serif",
-                    fontVariationSettings: "'wdth' 108",
-                    letterSpacing: "-.025em",
-                    color: "#0B0F1A",
-                  }}
-                >
-                  Set up your account.
-                </h1>
-                <p style={{ margin: "0 0 18px", font: "400 15px/1.6 'Instrument Sans',sans-serif", color: "#5A6373" }}>
-                  Welcome to CRAL. Set this up once and you are ready to hire.
-                </p>
-
-                <div
-                  style={{
-                    display: "flex",
-                    gap: 11,
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    flexWrap: "wrap",
-                    padding: "13px 15px",
-                    background: "#EDEFFC",
-                    border: "1px solid #DCE1FA",
-                    borderRadius: 10,
-                    marginBottom: 20,
-                  }}
-                >
-                  <span style={{ flex: "1 1 165px", font: "400 13px/1.5 'Instrument Sans',sans-serif", color: "#0B1B85" }}>
-                    Hired with CRAL before?
-                  </span>
-                  <Link
-                    to={`/sign-in?next=${encodeURIComponent(here)}`}
-                    style={{
-                      flex: "none",
-                      height: 36,
-                      padding: "0 14px",
-                      display: "inline-flex",
-                      alignItems: "center",
-                      background: "#FFFFFF",
-                      color: "#0B1B85",
-                      border: "1px solid #B6C0F4",
-                      borderRadius: 8,
-                      font: "600 13px/1 'Instrument Sans',sans-serif",
-                      textDecoration: "none",
-                    }}
-                  >
-                    Sign in instead
-                  </Link>
-                </div>
-
-                <div style={{ display: "grid", gap: 14, marginBottom: 22 }}>
-                  <label style={{ display: "block" }}>
-                    <span style={label}>Full name, as on your licence</span>
-                    <input
-                      type="text"
-                      autoComplete="name"
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder="Brian Kiptoo"
-                      style={field}
-                    />
-                  </label>
-                  <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-                    <label style={{ flex: "1 1 160px", display: "block" }}>
-                      <span style={label}>Phone</span>
-                      <input
-                        type="tel"
-                        autoComplete="tel"
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        placeholder="0722 000 000"
-                        style={monoField}
-                      />
-                    </label>
-                    <label style={{ flex: "1 1 160px", display: "block" }}>
-                      <span style={label}>Email</span>
-                      <input
-                        type="email"
-                        autoComplete="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="you@example.com"
-                        style={field}
-                      />
-                    </label>
-                  </div>
-                  <label style={{ display: "block" }}>
-                    <span style={label}>Password</span>
-                    <input
-                      type="password"
-                      autoComplete="new-password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="At least 10 characters"
-                      style={field}
-                    />
-                  </label>
-                </div>
-
-                <div style={{ ...label, marginBottom: 7 }}>{needsLicence ? "Your ID and licence" : "Your ID"}</div>
-                <p style={{ margin: "0 0 13px", font: "400 13.5px/1.6 'Instrument Sans',sans-serif", color: "#5A6373" }}>
-                  {needsLicence
-                    ? "You drive this one yourself, so we check who you are and that you are licensed to drive."
-                    : "A driver or operator comes with this hire, so we only need to check who you are."}
-                </p>
-                <div style={{ display: "grid", gap: 10, marginBottom: 20 }}>
-                  <DocPicker
-                    badge="ID"
-                    title="Add a photo of your national ID"
-                    hint="Both sides in one photo, or the clearer side"
-                    file={docFiles.national_id}
-                    onChange={onDocChange("national_id")}
-                  />
+                <span className="cral-bk__label">{needsLicence ? "Your ID and licence" : "Your ID"}</span>
+                <div style={{ display: "grid", gap: 10 }}>
+                  <DocPicker title="Add a photo of your national ID" hint="The clearer side is fine" file={docFiles.national_id} onChange={onDocChange("national_id")} />
                   {needsLicence && (
                     <>
-                      <DocPicker
-                        badge="DL"
-                        title="Add a photo of your driving licence"
-                        hint="The whole card in frame, expiry date readable"
-                        file={docFiles.driving_licence}
-                        onChange={onDocChange("driving_licence")}
+                      <DocPicker title="Add a photo of your driving licence" hint="The whole card, expiry readable" file={docFiles.driving_licence} onChange={onDocChange("driving_licence")} />
+                      <DateField
+                        label="Licence expiry date"
+                        min={new Date().toISOString().slice(0, 10)}
+                        value={licenceExpiry}
+                        onChange={(e) => setLicenceExpiry(e.target.value)}
+                        error={licenceExpired ? `That licence expired on ${formatHireDate(licenceExpiry)}.` : undefined}
                       />
-                      <label style={{ display: "block" }}>
-                        <span style={label}>Licence expiry date</span>
-                        <input
-                          type="date"
-                          min={new Date().toISOString().slice(0, 10)}
-                          value={licenceExpiry}
-                          onChange={(e) => setLicenceExpiry(e.target.value)}
-                          style={{
-                            ...monoField,
-                            borderColor: licenceExpired ? "#F7BDC5" : "#CDD2DA",
-                          }}
-                        />
-                        {licenceExpired && (
-                          <span
-                            style={{
-                              display: "block",
-                              marginTop: 6,
-                              font: "500 12.5px/1.45 'Instrument Sans',sans-serif",
-                              color: "#A50E22",
-                            }}
-                          >
-                            That licence expired on {formatHireDate(licenceExpiry)}. CRAL can only
-                            accept a licence that is still in date.
-                          </span>
-                        )}
-                      </label>
                     </>
                   )}
                 </div>
-
-                {error && (
-                  <ErrorNote>
-                    {error.message}
-                    {accountExists && (
-                      <>
-                        {" "}
-                        <Link to={`/sign-in?next=${encodeURIComponent(here)}`} style={{ color: "#A50E22" }}>
-                          Sign in instead →
-                        </Link>
-                      </>
-                    )}
-                  </ErrorNote>
-                )}
-
-                <button type="button" onClick={createAccount} disabled={submitting} style={primaryButton}>
-                  {submitting ? "Creating account…" : "Create account and continue"}
-                </button>
-                {/* One page covers both today - see `pages/Legal.tsx`. */}
-                <p
-                  style={{
-                    margin: "11px 0 0",
-                    font: "400 12px/1.55 'Instrument Sans',sans-serif",
-                    color: "#9AA2B0",
-                    textAlign: "center",
-                  }}
-                >
-                  Creating an account accepts our{" "}
-                  <Link to="/legal" style={{ color: "#5A6373", textDecoration: "underline" }}>
-                    terms and privacy policy
-                  </Link>
-                  .
-                </p>
               </div>
-            )}
 
-            {/* ---- verify the phone (components/subsite/PhoneVerify.tsx) ---- */}
-            {stage === "verify" && <PhoneVerify headingLevel="h1" onVerified={() => setStage("review")} />}
-
-            {/* ---- review and send ---- */}
-            {stage === "review" && (
-              <div>
-                <h1
-                  style={{
-                    margin: "0 0 8px",
-                    font: "700 clamp(22px,2.8vw,29px)/1.12 Archivo,sans-serif",
-                    fontVariationSettings: "'wdth' 108",
-                    letterSpacing: "-.025em",
-                    color: "#0B0F1A",
-                  }}
-                >
-                  Check this, then send it to {car.owner.display_name}.
-                </h1>
-                <p style={{ margin: "0 0 22px", font: "400 15px/1.6 'Instrument Sans',sans-serif", color: "#5A6373" }}>
-                  Check the dates and the price before you send.
-                </p>
-
-                {editingDates && (
-                  <div
-                    style={{
-                      display: "grid",
-                      gap: 12,
-                      padding: "14px 15px",
-                      background: "#F8F9FB",
-                      border: "1px solid #E4E7EC",
-                      borderRadius: 10,
-                      marginBottom: 18,
-                    }}
-                  >
-                    <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-                      <label style={{ flex: "1 1 140px", display: "block" }}>
-                        <span style={label}>Pickup</span>
-                        <input
-                          type="date"
-                          value={draftFrom}
-                          min={earliestPickupDay()}
-                          onChange={(e) => {
-                            setDraftFrom(e.target.value);
-                            const soonest = earliestReturnDay(e.target.value, isDayUnit ? car.minimum_hire_days : 1);
-                            if (draftTo && soonest && draftTo < soonest) setDraftTo(soonest);
-                          }}
-                          style={monoField}
-                        />
-                      </label>
-                      <label style={{ flex: "1 1 140px", display: "block" }}>
-                        <span style={label}>Return</span>
-                        <input
-                          type="date"
-                          value={draftTo}
-                          min={earliestReturnDay(draftFrom, isDayUnit ? car.minimum_hire_days : 1) || earliestPickupDay()}
-                          onChange={(e) => setDraftTo(e.target.value)}
-                          style={monoField}
-                        />
-                      </label>
-                    </div>
-                    <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                      <button
-                        type="button"
-                        onClick={saveDates}
-                        disabled={!draftFrom || !draftTo}
-                        style={{
-                          height: 40,
-                          padding: "0 16px",
-                          background: "#0F23A8",
-                          color: "#FFFFFF",
-                          border: "none",
-                          borderRadius: 8,
-                          font: "600 13.5px/1 'Instrument Sans',sans-serif",
-                          cursor: draftFrom && draftTo ? "pointer" : "not-allowed",
-                          opacity: draftFrom && draftTo ? 1 : 0.6,
-                        }}
-                      >
-                        Use these dates
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingDates(false)}
-                        style={{
-                          height: 40,
-                          padding: "0 14px",
-                          background: "#FFFFFF",
-                          color: "#5A6373",
-                          border: "1px solid #CDD2DA",
-                          borderRadius: 8,
-                          font: "600 13.5px/1 'Instrument Sans',sans-serif",
-                          cursor: "pointer",
-                        }}
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                <div style={{ display: "grid", gap: 9, marginBottom: 22 }}>
-                  <Row
-                    label="Pickup"
-                    value={formatHireDate(from)}
-                    action={editingDates ? undefined : { text: "Change", onClick: openDateEditor }}
-                  />
-                  <Row label="Return" value={formatHireDate(to)} />
-                  {total !== null ? (
+              {error && (
+                <p className="cral-bk__alert" role="alert">
+                  {error.message}
+                  {accountExists && (
                     <>
-                      <Row
-                        label={isDayUnit ? `${days} day${days > 1 ? "s" : ""} × ${formatMoney(car.daily_rate)}` : "Flat trip rate"}
-                        value={formatMoney({ amount: carTotal ?? 0, currency: car.daily_rate.currency })}
-                      />
-                      {driver && driverTotal !== null && (
-                        <Row label={`Driver ${driver.display_name}`} value={formatMoney({ amount: driverTotal, currency: car.daily_rate.currency })} />
-                      )}
-                      <div style={{ borderTop: "1px solid #F1F3F6", paddingTop: 9 }}>
-                        <Row bold label="Total to pay" value={formatMoney({ amount: total, currency: car.daily_rate.currency })} />
-                      </div>
+                      {" "}
+                      <Link to={`/sign-in?next=${encodeURIComponent(here)}`}>Sign in instead</Link>
                     </>
-                  ) : (
-                    <Row
-                      label={car.quoted ? "Price" : `Priced per ${HIRING_UNIT_LABEL[car.hiring_unit]}`}
-                      value={car.quoted ? "The owner sends one after seeing this" : "Total shown after you send this"}
-                    />
                   )}
-                </div>
-
-                {carDrivers && carDrivers.data.length > 0 && (
-                  <label style={{ display: "block", marginBottom: 22 }}>
-                    <span style={label}>Add a driver</span>
-                    <select
-                      value={driverId}
-                      onChange={(e) => setDriverId(e.target.value)}
-                      style={{
-                        width: "100%",
-                        height: 44,
-                        padding: "0 12px",
-                        border: "1px solid #CDD2DA",
-                        borderRadius: 8,
-                        background: "#FFFFFF",
-                        font: "400 14px/1 'Instrument Sans',sans-serif",
-                        color: "#0B0F1A",
-                      }}
-                    >
-                      <option value="">No driver - I'll drive</option>
-                      {carDrivers.data.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.display_name} · {rateLine(d)}
-                        </option>
-                      ))}
-                    </select>
-                    {carDrivers.source === "other_owners" && (
-                      <span style={{ display: "block", marginTop: 6, font: "400 12.5px/1.5 'Instrument Sans',sans-serif", color: "#5A6373" }}>
-                        {car.owner.display_name} has no drivers of their own, so a driver from another owner is sent as a
-                        second request - accepted and paid on its own.
-                      </span>
-                    )}
-                    {driver && driverTotal === null && (
-                      <span style={{ display: "block", marginTop: 6, font: "400 12.5px/1.5 'Instrument Sans',sans-serif", color: "#8A5200" }}>
-                        This driver doesn't offer a per-{car.hiring_unit} rate for this {vehicleNoun(car.category)}. Pick another, or go without.
-                      </span>
-                    )}
-                  </label>
-                )}
-
-                {isTruck && <TruckRouteFields value={route} onChange={setRoute} payloadKg={car.payload_kg} />}
-
-                <label style={{ display: "block", marginBottom: 22 }}>
-                  <span style={label}>Anything {car.owner.display_name} should know</span>
-                  <textarea
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    maxLength={1000}
-                    rows={3}
-                    placeholder={
-                      isTruck
-                        ? "Need hands to load, or a tarpaulin? Say so here."
-                        : "Driving to Naivasha on Saturday, back Sunday evening."
-                    }
-                    style={{
-                      width: "100%",
-                      padding: "11px 13px",
-                      border: "1px solid #CDD2DA",
-                      borderRadius: 8,
-                      font: "400 15px/1.5 'Instrument Sans',sans-serif",
-                      color: "#0B0F1A",
-                      resize: "vertical",
-                    }}
-                  />
-                </label>
-
-                <PapersBeforeRequest needs={needs} here={here} />
-
-                {error && (
-                  <ErrorNote>
-                    {error.message}
-                    {error.code === "documents_required" && (
-                      <>
-                        {" "}
-                        {/* `next` is what brings them back here afterwards. */}
-                        <Link to={documentsLink(here, needs)} style={{ color: "#A50E22" }}>
-                          Add them now →
-                        </Link>
-                      </>
-                    )}
-                    {error.code === "dates_unavailable" && (
-                      <>
-                        {" "}
-                        <Link to="/bookings" style={{ color: "#A50E22" }}>
-                          See your bookings →
-                        </Link>
-                      </>
-                    )}
-                  </ErrorNote>
-                )}
-
-                {belowMinimum && (
-                  <div
-                    style={{
-                      marginBottom: 18,
-                      padding: "13px 15px",
-                      background: "#FDE7EA",
-                      border: "1px solid #F7BDC5",
-                      borderRadius: 8,
-                      font: "500 13.5px/1.5 'Instrument Sans',sans-serif",
-                      color: "#A50E22",
-                    }}
-                  >
-                    This {vehicleNoun(car.category)} is hired for {car.minimum_hire_days} days at a time.{" "}
-                    <button
-                      type="button"
-                      onClick={openDateEditor}
-                      style={{
-                        background: "none",
-                        border: "none",
-                        padding: 0,
-                        font: "600 13.5px/1.5 'Instrument Sans',sans-serif",
-                        color: "#A50E22",
-                        textDecoration: "underline",
-                        cursor: "pointer",
-                      }}
-                    >
-                      Change the dates →
-                    </button>
-                  </div>
-                )}
-
-                {routeProblem && (
-                  <p style={{ margin: "0 0 12px", font: "500 13px/1.5 'Instrument Sans',sans-serif", color: "#5A6373" }}>
-                    {routeProblem}
-                  </p>
-                )}
-
-                <button
-                  type="button"
-                  onClick={submitRequest}
-                  disabled={submitting || belowMinimum || !!routeProblem}
-                  style={{ ...primaryButton, opacity: submitting || belowMinimum || routeProblem ? 0.7 : 1 }}
-                >
-                  {submitting ? "Sending…" : car.quoted ? "Ask for a price" : "Send request"}
-                </button>
-                <p
-                  style={{
-                    margin: "11px 0 0",
-                    font: "400 12.5px/1.55 'Instrument Sans',sans-serif",
-                    color: "#838C9B",
-                    textAlign: "center",
-                  }}
-                >
-                  {/*
-                   * Not "you are refunded in full" - that was true only
-                   * under the brief pay-first flow (2026-09-20 to
-                   * 2026-09-21). A renter pays after the owner accepts,
-                   * so at this point nothing has been charged and there
-                   * is nothing to refund. Promising a refund here invents
-                   * a transaction that never happened.
-                   */}
-                  {car.owner.display_name} has twelve hours to accept. Nothing is charged for a
-                  request - you only pay once they say yes.
                 </p>
-              </div>
-            )}
-          </div>
+              )}
 
-          {/* ---- the car, alongside ---- */}
-          <aside
-            style={{
-              flex: "0 0 300px",
-              minWidth: 260,
-              background: "#FFFFFF",
-              border: "1px solid #E4E7EC",
-              borderRadius: 12,
-              padding: "clamp(18px,2.4vw,22px)",
-              position: "sticky",
-              top: 82,
-            }}
-          >
-            {/*
-             * The car itself, not just its name - this panel is the only
-             * thing on the page that says which car is being hired, and a
-             * renter arriving from a notification or a reload should be
-             * able to recognise it at a glance. Same photo, plate and spec
-             * wording as the card they clicked (`CarDetail`/`VehicleCard`),
-             * so nothing reads as a different car between screens.
-             */}
-            <div
-              style={{
-                aspectRatio: "16 / 10",
-                borderRadius: 10,
-                background: "#F1F3F6",
-                position: "relative",
-                overflow: "hidden",
-                marginBottom: 12,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              {car.photo_urls[0] ? (
-                <img
-                  src={photoSrc(car.photo_urls[0])}
-                  alt={name}
-                  style={{
-                    position: "absolute",
-                    inset: 0,
-                    width: "100%",
-                    height: "100%",
-                    objectFit: "cover",
-                    objectPosition: "center 75%",
-                  }}
-                />
-              ) : (
-                <span
-                  style={{
-                    font: "500 10px/1.5 'IBM Plex Mono',monospace",
-                    letterSpacing: ".1em",
-                    color: "#9AA2B0",
-                    textAlign: "center",
-                    padding: "0 16px",
-                  }}
-                >
-                  NO PHOTO YET
-                </span>
-              )}
-            </div>
-            <div style={{ font: "600 15px/1.35 'Instrument Sans',sans-serif", color: "#0B0F1A", marginBottom: 4 }}>
-              {name}
-            </div>
-            <div style={{ font: "500 12px/1.4 'IBM Plex Mono',monospace", color: "#838C9B", marginBottom: 8 }}>
-              {car.registration} · {car.county ?? "Location on request"}
-            </div>
-            <div style={{ font: "400 12.5px/1.5 'Instrument Sans',sans-serif", color: "#5A6373", marginBottom: 16 }}>
-              {VEHICLE_CATEGORY_LABEL[car.category] ?? car.category} · {isCarCategory(car.category) ? `${car.seats} seats · ` : ""}
-              {car.transmission === "manual" ? "Manual" : "Auto"} · {car.fuel}
-              {car.chauffeured ? " · With driver" : isCarCategory(car.category) ? " · Self-drive" : ""}
-            </div>
-            <div style={{ display: "grid", gap: 9, paddingTop: 14, borderTop: "1px solid #F1F3F6" }}>
-              <Row label={`${formatHireDate(from)} - ${formatHireDate(to)}`} value={`${days} day${days > 1 ? "s" : ""}`} />
-              {total !== null ? (
-                <>
-                  <Row
-                    label={isDayUnit ? `${formatMoney(car.daily_rate)} × ${days}` : "Flat trip rate"}
-                    value={formatMoney({ amount: carTotal ?? 0, currency: car.daily_rate.currency })}
-                  />
-                  {driver && driverTotal !== null && (
-                    <Row label={`Driver ${driver.display_name}`} value={formatMoney({ amount: driverTotal, currency: car.daily_rate.currency })} />
-                  )}
-                  <div style={{ borderTop: "1px solid #F1F3F6", paddingTop: 9 }}>
-                    <Row bold label="Total to pay" value={formatMoney({ amount: total, currency: car.daily_rate.currency })} />
+              <Button size="lg" block loading={submitting} disabled={!online} onClick={() => void createAccount()}>
+                Create account and continue
+              </Button>
+              <p className="cral-bk__small">
+                Creating an account accepts our <Link to="/legal">terms and privacy policy</Link>.
+              </p>
+            </>
+          )}
+
+          {/* ---- verify the phone (components/subsite/PhoneVerify.tsx) ---- */}
+          {stage === "verify" && <PhoneVerify headingLevel="h1" onVerified={() => setStage("review")} />}
+
+          {/* ---- review and send ---- */}
+          {stage === "review" && (
+            <>
+              <h1 className="cr-title cral-bk__h">Check and send</h1>
+              <p className="cral-bk__lede">{car.owner.display_name} gets your request and answers here.</p>
+
+              {editingDates ? (
+                <div style={{ display: "grid", gap: 10 }}>
+                  <div className="cral-bk__row">
+                    <DateField
+                      label="Pickup"
+                      value={draftFrom}
+                      min={earliestPickupDay()}
+                      onChange={(e) => {
+                        setDraftFrom(e.target.value);
+                        const soonest = earliestReturnDay(e.target.value, minHire);
+                        if (draftTo && soonest && draftTo < soonest) setDraftTo(soonest);
+                      }}
+                    />
+                    <DateField
+                      label="Return"
+                      value={draftTo}
+                      min={earliestReturnDay(draftFrom, minHire) || earliestPickupDay()}
+                      onChange={(e) => setDraftTo(e.target.value)}
+                    />
                   </div>
-                </>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <Button onClick={saveDates} disabled={!draftFrom || !draftTo}>
+                      Use these dates
+                    </Button>
+                    <Button variant="ghost" onClick={() => setEditingDates(false)}>
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
               ) : (
-                <Row
-                  label={`Priced per ${HIRING_UNIT_LABEL[car.hiring_unit]}`}
-                  value="Total shown after you send this"
+                <div className="cral-book__retry">
+                  <p className="cral-book__note">
+                    <Icon name="calendar" size={16} /> {formatHireDate(from)} to {formatHireDate(to)}
+                  </p>
+                  <Button variant="ghost" size="sm" onClick={openDateEditor}>
+                    Change dates
+                  </Button>
+                </div>
+              )}
+
+              {belowMinimum ? (
+                <p className="cral-bk__alert" role="alert">
+                  This {noun} is hired for {car.minimum_hire_days} days at a time. Change the dates above.
+                </p>
+              ) : car.quoted ? (
+                <p className="cral-book__note">{car.owner.display_name} sends a price after seeing your request.</p>
+              ) : slip.kind === "refused" ? (
+                <p className="cral-bk__alert" role="alert">
+                  {slip.message}
+                </p>
+              ) : null}
+
+              {carDrivers && carDrivers.data.length > 0 && (
+                <Select
+                  disabled={submitting}
+                  label="Add a driver"
+                  icon="driver"
+                  value={driverId}
+                  onChange={(e) => setDriverId(e.target.value)}
+                  hint={carDrivers.source === "other_owners" ? "From other owners, paid separately." : undefined}
+                  options={[
+                    { value: "", label: "No driver" },
+                    ...carDrivers.data.map((d) => ({ value: d.id, label: `${d.display_name} · ${rateLine(d)}` })),
+                  ]}
                 />
               )}
-            </div>
-            <p style={{ margin: "14px 0 0", font: "400 12px/1.5 'Instrument Sans',sans-serif", color: "#838C9B" }}>
-              Earliest pickup is {formatHireDate(earliestPickupDay())} - cars are back with their
-              owner by six.
-            </p>
-          </aside>
+
+              {isTruck && <TruckRouteFields value={route} onChange={setRoute} payloadKg={car.payload_kg} />}
+
+              <div>
+                <label className="cral-bk__label" htmlFor="cral-bk-note">
+                  Anything {car.owner.display_name} should know
+                </label>
+                <textarea
+                  disabled={submitting}
+                  id="cral-bk-note"
+                  className="cral-bk__textarea"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  maxLength={1000}
+                  rows={3}
+                  placeholder={isTruck ? "Need hands to load? Say so here." : "Driving to Naivasha on Saturday, back Sunday."}
+                />
+              </div>
+
+              <PapersBeforeRequest needs={needs} here={here} />
+
+              {error && (
+                <p className="cral-bk__alert" role="alert">
+                  {error.message}
+                  {error.code === "documents_required" && (
+                    <>
+                      {" "}
+                      <Link to={documentsLink(here, needs)}>Add them now</Link>
+                    </>
+                  )}
+                  {error.code === "dates_unavailable" && (
+                    <>
+                      {" "}
+                      <Link to="/bookings">See your bookings</Link>
+                    </>
+                  )}
+                </p>
+              )}
+              {routeProblem && <p className="cral-book__note">{routeProblem}</p>}
+              {!online && <p className="cral-book__note">You're offline. Send once you're back.</p>}
+
+              <Button size="lg" block loading={submitting} disabled={!canSend || !online} onClick={() => void submitRequest()}>
+                {car.quoted ? "Ask for a price" : "Send request"}
+              </Button>
+              <p className="cral-bk__small">Nothing is charged until {car.quoted ? "you accept a price" : "the owner says yes"}.</p>
+            </>
+          )}
         </div>
       </div>
-    </div>
-  );
-}
-
-function Row({
-  label: rowLabel,
-  value,
-  bold,
-  action,
-}: {
-  label: string;
-  value: string;
-  bold?: boolean;
-  /** An inline "Change" affordance, e.g. on the pickup row. */
-  action?: { text: string; onClick: () => void } | undefined;
-}): JSX.Element {
-  return (
-    <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "baseline" }}>
-      <span
-        style={{
-          font: bold ? "600 14px/1.4 'Instrument Sans',sans-serif" : "400 13.5px/1.4 'Instrument Sans',sans-serif",
-          color: bold ? "#0B0F1A" : "#5A6373",
-        }}
-      >
-        {rowLabel}
-        {action && (
-          <button
-            type="button"
-            onClick={action.onClick}
-            style={{
-              marginLeft: 8,
-              background: "none",
-              border: "none",
-              padding: 0,
-              font: "600 12.5px/1 'Instrument Sans',sans-serif",
-              color: "#0F23A8",
-              textDecoration: "underline",
-              cursor: "pointer",
-            }}
-          >
-            {action.text}
-          </button>
-        )}
-      </span>
-      <span
-        style={{
-          font: bold ? "700 15px/1.4 Archivo,sans-serif" : "500 13.5px/1.4 'Instrument Sans',sans-serif",
-          fontVariationSettings: bold ? "'wdth' 106" : undefined,
-          color: "#0B0F1A",
-          fontVariantNumeric: "tabular-nums",
-        }}
-      >
-        {value}
-      </span>
     </div>
   );
 }
