@@ -321,8 +321,37 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
     comparable. FCP equals LCP: the time goes to the render-blocking entry
     CSS, then the fonts (Archivo 90 KB) and JS it leads to. `v2.css` was
     not split in C1: Lighthouse puts the saving at about 0.3 s, far short
-    of the 2.5 s budget. A perf PR owns it (critical CSS inline, the rest
-    deferred, preload the hero font).
+    of the 2.5 s budget. A perf PR owns it (P1, below: it measured the
+    CSS split as no gain and preloads the fonts instead).
+  - **After P1 (2026-12-07, same method, no API; before and after run
+    interleaved on two `vite preview` ports, `develop` at C1 vs P1):**
+    - Slow 4G median: LCP **3.71 s before, 3.49 s after**; FCP 2.47 s
+      before, 1.78 s after.
+    - 3G median: LCP **7.48 s before, 6.99 s after**; FCP 5.77 s before,
+      3.75 s after.
+    - This session's `develop` figure (3.71 s) is lower than the 5.22 s
+      above: same build and method, different machine load. Compare
+      within one session only.
+    - What P1 does: the built HTML preloads Archivo and Instrument Sans
+      (latin) and preconnects to the API origin, so the fonts download
+      with the JS instead of after the first render finds them. The gain
+      above is the font preload alone: with no API running, the
+      preconnect has nothing to connect to, so its effect is unmeasured.
+    - Tried and dropped (measured, no gain or worse): preloading IBM Plex
+      Mono and the logo too (they take bandwidth from the JS, LCP 3.7 s);
+      starting the font downloads from the entry script (FCP 2.4 s);
+      a 35 KB Archivo subset (no change: font bytes are not the limit);
+      splitting or deferring `v2.css` (the app paints only after its JS
+      runs, and the 11 KB CSS always lands before the 117 KB JS).
+    - What remains, and why 2.5 s is out of reach here: LCP is bound by
+      the first render, not by CSS or fonts. After the JS arrives, the
+      first render is about 380 ms of main-thread work (style and layout
+      most of it), which Lighthouse multiplies by 4, so about 1.5 s. Its
+      LCP estimate also counts every request that ends before the
+      observed paint, and headless Chrome's software GPU holds that paint
+      about 600 ms after the render. Reaching 2.5 s needs the headline in
+      the HTML before the JS (a build-time prerender of Home's first
+      screen) or a lighter first render of Home; both are beyond P1.
   - Not measured: a dev customer site (`dev-app.cral.co.ke` isn't up), so
     the real-site after-number waits for R1 to reach production.
 
@@ -338,6 +367,7 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | R6 | built (2026-12-06), follows the approved R5 preview |
 | C1 | built (2026-12-07); LCP over budget since R6, see Baseline |
 | C2 | built (2026-12-07); `/cars/:id` first-route JS 123.8 KB gz |
+| P1 | built (2026-12-07): font preload (measured) and API preconnect (unmeasured); Home LCP slow 4G 3.71 s to 3.49 s, still over budget, see Baseline |
 | C3-C7 | not started |
 | M1+ | not started |
 | O1+ | not started |

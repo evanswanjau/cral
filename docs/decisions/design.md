@@ -41,6 +41,11 @@ identifiers and timestamps only.
   family names (see `apps/merchant/src/fonts.css`). Never the Google Fonts
   CDN `<link>`: it returned a 503 once, and a font that fails to load
   silently falls back to a system sans.
+- **Customer site preloads two fonts** (Phase 7 P1,
+  `apps/customer/vite.config.ts`, `firstPaintHints`): the latin Archivo
+  and Instrument Sans files. Don't add more preloads without measuring:
+  Plex Mono and the logo measured worse, as they take bandwidth from the
+  JS. Fonts stay `font-display: swap`.
 - **Archivo must be the wdth+wght variable cut**
   (`@fontsource-variable/archivo`, `archivo-*-wdth-normal.woff2`). Display
   type sets `font-variation-settings:'wdth' 110` (sub-heads 106); with a
