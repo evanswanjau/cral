@@ -1,101 +1,129 @@
-import { useNavigate } from "react-router-dom";
-import { P } from "../components/portal/styles.js";
-import { SALE_STATUS } from "../components/portal/status.js";
-import { fmtKes, MIN_SALE_PHOTOS, useSaleListingList, type SaleListing } from "../lib/sales-api.js";
+import { useRef } from "react";
+import { Link } from "react-router-dom";
+import { Button, EmptyState, ErrorState, OfflineState, Skeleton, SlowBar, useOnline } from "@cral/ui/v2";
+import { SaleRows } from "../components/sales/SaleRows.js";
+import { OverdueLine } from "../components/sales/OverdueLine.js";
+import { hasOverdueFee, listingFeeWords } from "../lib/sale-view.js";
+import { MIN_SALE_PHOTOS, useSaleFees, useSalePages } from "../lib/sales-api.js";
 import { usePageTitle } from "../lib/use-page-title.js";
+import { useSlow } from "../lib/use-slow.js";
+import "../components/vehicles/vehicles.css";
 
-/**
- * "Cars for sale" (Phase 6 CS1, docs/decisions/car-sales.md). Not from a
- * canvas; built from tokens.ts and the portal's list idiom (PremisesList).
- */
-
-function Row({ l, onOpen }: { l: SaleListing; onOpen: () => void }): JSX.Element {
-  const meta = SALE_STATUS[l.status];
+function ButtonLink({ to, children, variant }: { to: string; children: string; variant: "primary" | "secondary" }): JSX.Element {
   return (
-    <div
-      className="m-trow"
-      style={{ ...P.row, gridTemplateColumns: "minmax(0,2fr) 150px 90px 150px 130px 20px" }}
-      onClick={onOpen}
-      onMouseEnter={(e) => (e.currentTarget.style.background = "#FAFBFC")}
-      onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
-    >
-      <div style={P.rowTitleWrap}>
-        <div style={P.rowTitleLine}>
-          <span style={P.rowTitle}>{l.year} {l.make} {l.model}</span>
-        </div>
-        {l.viewings_waiting > 0 && (
-          <div style={{ ...P.rowMeta, color: "#8A5200", fontWeight: 600 }}>
-            {l.viewings_waiting} viewing {l.viewings_waiting === 1 ? "request" : "requests"} waiting
-          </div>
-        )}
-        <div style={P.rowMeta}>{l.county} · {l.mileage_km.toLocaleString("en-KE")} km</div>
-      </div>
-      <span style={{ ...P.statusTag, background: meta.tint, border: `1px solid ${meta.border}`, color: meta.text }}>
-        <span style={{ ...P.statusDot, background: meta.core }} />
-        {meta.label}
+    <Link to={to} className={`cr-btn cr-btn--${variant} cr-btn--md`}>
+      <span className="cr-btn__face">
+        <span className="cr-btn__label">{children}</span>
       </span>
-      <span style={{ ...P.docsLabel, color: l.photos.length >= MIN_SALE_PHOTOS ? "#5A6373" : "#8A5200" }}>
-        {l.photos.length} {l.photos.length === 1 ? "photo" : "photos"}
-      </span>
-      <span style={{ ...P.rateLabel, textAlign: "left", color: "#0B0F1A" }}>{fmtKes(l.asking_price)}</span>
-      <span style={P.dateLabel}>{l.ref}</span>
-      <span style={P.chevron}>›</span>
-    </div>
+    </Link>
   );
 }
 
+/**
+ * "Cars for sale" on v2 (Phase 7 M5a): what needs you first, then every
+ * listing through the cursor. Listing fee from the API, never assumed
+ * free. Not from a canvas file: v2 tokens.
+ */
 export function SaleList(): JSX.Element {
   usePageTitle("Cars for sale");
-  const navigate = useNavigate();
-  const { data, isPending } = useSaleListingList();
+  const online = useOnline();
+  const q = useSalePages();
+  const fees = useSaleFees();
+  const loading = !q.data && q.fetchStatus === "fetching";
+  const slow = useSlow(loading);
+
+  const lastCounts = useRef(q.data?.pages[0]?.counts);
+  if (q.data?.pages[0]) lastCounts.current = q.data.pages[0].counts;
+  const counts = lastCounts.current;
+  const rows = q.data?.pages.flatMap((p) => p.data) ?? [];
+  const sentBack = counts?.needs_action ?? 0;
+  const waiting = counts?.viewings_waiting ?? 0;
+
+  let body: JSX.Element;
+  if (!q.data) {
+    if (loading && online) {
+      body = (
+        <>
+          {slow && <SlowBar />}
+          {Array.from({ length: 3 }).map((_, i) => (
+            <Skeleton key={i} h={88} r={12} />
+          ))}
+        </>
+      );
+    } else if (online && !q.isPending) {
+      body = <ErrorState onRetry={() => void q.refetch()} />;
+    } else {
+      body = <OfflineState onRetry={() => void q.refetch()} />;
+    }
+  } else if (rows.length === 0) {
+    body = (
+      <EmptyState title="No cars listed yet" action={<ButtonLink to="/sales/new" variant="primary">List a car</ButtonLink>}>
+        Add the car's details, at least {MIN_SALE_PHOTOS} photos and the logbook, then send it to CRAL.
+      </EmptyState>
+    );
+  } else {
+    body = (
+      <>
+        <SaleRows rows={rows} />
+        {q.isFetchNextPageError && (
+          <p className="m-vh__error" role="alert">
+            Couldn't load more cars. Try again.
+          </p>
+        )}
+        {q.hasNextPage && (
+          <Button variant="secondary" className="m-vh__more" loading={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
+            Show more
+          </Button>
+        )}
+        {counts && (
+          <p className="m-vh__muted">
+            {counts.all} listed - {counts.live} for sale
+          </p>
+        )}
+        <p className="m-vh__muted">Never pay or take a deposit to hold a car before a viewing.</p>
+      </>
+    );
+  }
 
   return (
-    <div>
-      <div style={P.listHead}>
+    <div className="m-vh" aria-busy={loading || undefined}>
+      <header className="m-vh__head">
         <div>
-          <h1 style={P.h1}>Cars for sale</h1>
-          <p style={P.lede}>
-            Cars you're selling. CRAL checks each listing and its logbook before it goes up. Buyers and you agree the
-            price and pay each other directly. Listing is free.
+          <h1 className="cr-title m-vh__h">Cars for sale</h1>
+          <p className="m-vh__muted">
+            Cars you're selling. CRAL checks each listing and its logbook before it goes up. You and the buyer agree the price and pay each other directly.
+            {fees.data ? ` ${listingFeeWords(fees.data.listing_fee)}` : ""}
           </p>
         </div>
-        <div style={{ display: "flex", gap: 8 }}>
-          <button type="button" style={P.actionBtn} onClick={() => navigate("/sales/fees")}>
+        <div className="m-vh-mast__acts">
+          <ButtonLink to="/sales/fees" variant="secondary">
             Fees
-          </button>
-          <button type="button" style={P.addButton} onClick={() => navigate("/sales/new")}>
+          </ButtonLink>
+          {/* One primary per view: the empty state carries its own when there is nothing yet. */}
+          <ButtonLink to="/sales/new" variant={counts?.all === 0 ? "secondary" : "primary"}>
             List a car
-          </button>
+          </ButtonLink>
         </div>
-      </div>
-
-      <div style={P.table}>
-        {isPending || !data ? (
-          <div style={{ ...P.emptyWrap, color: "#838C9B" }}>Loading…</div>
-        ) : data.data.length === 0 ? (
-          <div style={P.emptyWrap}>
-            <div style={P.emptyTitle}>No cars listed yet</div>
-            <p style={P.emptyBody}>
-              Add the car's details, at least {MIN_SALE_PHOTOS} photos and the logbook, then send it to CRAL.
-            </p>
-            <button type="button" style={P.addButton} onClick={() => navigate("/sales/new")}>
-              List a car
-            </button>
-          </div>
-        ) : (
-          <>
-            {data.data.map((l) => (
-              <Row key={l.id} l={l} onOpen={() => navigate(`/sales/${l.id}`)} />
-            ))}
-            <div style={P.tableFooter}>
-              <span style={P.tableFooterLeft}>
-                {data.counts.all} LISTED · {data.counts.live} FOR SALE
-              </span>
-              <span style={P.tableFooterRight}>Never pay or take a deposit to hold a car before a viewing.</span>
-            </div>
-          </>
-        )}
-      </div>
+      </header>
+      {!online && q.data && (
+        <p className="m-vh__offline" role="status">
+          You're offline. This is what we last saw.
+        </p>
+      )}
+      {hasOverdueFee(fees.data?.data) && <OverdueLine />}
+      {(sentBack > 0 || waiting > 0) && (
+        <div className="m-vh__alert" role="status">
+          <span>
+            {[
+              sentBack > 0 ? `${sentBack} ${sentBack === 1 ? "listing needs" : "listings need"} something from you` : null,
+              waiting > 0 ? `${waiting} viewing ${waiting === 1 ? "request" : "requests"} waiting` : null,
+            ]
+              .filter(Boolean)
+              .join(" - ")}
+          </span>
+        </div>
+      )}
+      {body}
     </div>
   );
 }

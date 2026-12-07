@@ -40,7 +40,7 @@ function Thumb({ listingId, fileId, alt }: { listingId: string; fileId: string; 
   if (src) return <img src={src} alt={alt} style={box} />;
   return (
     <div style={{ ...box, display: "flex", alignItems: "center", justifyContent: "center", font: "400 12px/1.4 'Instrument Sans',sans-serif", color: "#838C9B" }}>
-      {failed ? "Couldn't load" : "Loading…"}
+      {failed ? "Couldn't load" : "Loading"}
     </div>
   );
 }
@@ -120,7 +120,7 @@ export function SaleFiles({ l, editable, flash }: { l: SaleListing; editable: bo
               disabled={upload.isPending || full}
               onClick={() => photoRef.current?.click()}
             >
-              {upload.isPending ? "Uploading…" : full ? `${MAX_SALE_PHOTOS} photos is the most` : "Add a photo"}
+              {upload.isPending ? "Uploading" : full ? `${MAX_SALE_PHOTOS} photos is the most` : "Add a photo"}
             </button>
           )}
         </div>

@@ -158,7 +158,10 @@ export function SaleFields({
   // CRAL's fee for this price (CS3e), shown only once CRAL has set its fees.
   const fees = useSaleFees();
   const fee = feeForAsking(fees.data?.fee_bands, num(value.price) * 100);
-  const feeLine = fee ? `When this car sells, CRAL's fee is ${fmtKes(fee)}. Listing is free.` : undefined;
+  // The listing fee is the API's own (Ops can switch one on): "free" only when it is null or 0.
+  const listingFee = fees.data ? fees.data.listing_fee : undefined;
+  const listingWords = listingFee === undefined ? "" : listingFee && listingFee.amount > 0 ? ` Listing it costs ${fmtKes(listingFee)}.` : " Listing is free.";
+  const feeLine = fee ? `When this car sells, CRAL's fee is ${fmtKes(fee)}.${listingWords}` : undefined;
 
   return (
     <div style={O.formFields}>
