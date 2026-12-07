@@ -19,6 +19,15 @@ Read before building or changing any screen in any of the three portals.
   is reachable in the session, say so and build from confirmed tokens,
   and flag the screen as "not from a canvas file" in its own comment so it
   can be swapped later.
+- **Redesign v2 (Phase 7), approved by the owner 2026-12-07 (approach B):**
+  the approved preview in `packages/ui` (`npm run dev -w packages/ui`,
+  port 5180; components in `packages/ui/src/v2/`) is the source of truth
+  for every redesigned screen in all three portals. It replaces the canvas
+  files for those screens. Confirmed with it: width axis wdth 110, control
+  heights 52/44/36, radii 4/8/12, text ink `#1A1F2B`, no skewed red
+  masthead rule on v2 screens (the only skew is paid placement). A screen
+  the preview does not show is built from v2 components and tokens and
+  flagged in its PR, not invented from memory.
 
 ## Fonts
 

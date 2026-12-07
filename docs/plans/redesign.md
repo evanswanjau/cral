@@ -178,7 +178,7 @@ brand.
 - **Built (2026-12-06), awaiting owner approval:** step plan
   `docs/superpowers/plans/2026-12-06-r5-ui-v2.md`. v2 lives in
   `packages/ui/src/v2/` (its own entry, not exported to the apps yet);
-  `design.md` is unchanged until the owner approves.
+  Owner approved 2026-12-07; approach B is recorded in `design.md`.
 
 #### How to review R5 (owner)
 
@@ -311,8 +311,9 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | R2 | built (2026-12-06) |
 | R3 | built (2026-12-06) |
 | R4 | built (2026-12-06) |
-| R5 | built, awaiting owner approval (2026-12-06) |
-| R6 | built (2026-12-06), follows the R5 preview, not yet owner-approved |
-| C1-C7 | not started (after R5 approval) |
+| R5 | built (2026-12-06), owner-approved 2026-12-07 |
+| R6 | built (2026-12-06), follows the approved R5 preview |
+| C1 | next (R5 approved 2026-12-07) |
+| C2-C7 | not started |
 | M1+ | not started |
 | O1+ | not started |
