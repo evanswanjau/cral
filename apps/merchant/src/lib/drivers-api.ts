@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiBlob, apiDelete, apiGet, apiPatch, apiPost, apiUpload } from "./api.js";
 import type { Money, VehicleStatus } from "./vehicles-api.js";
 
@@ -72,6 +72,27 @@ export const listDrivers = () =>
   apiGet<{ data: Driver[]; counts: { all: number; needs_action: number; live: number } }>("/merchant/drivers?limit=100");
 export const getDriver = (id: string) => apiGet<Driver>(`/merchant/drivers/${id}`);
 export const createDriver = (input: DriverInput) => apiPost<Driver>("/merchant/drivers", input);
+
+interface DriverPage {
+  data: Driver[];
+  next_cursor: string | null;
+  has_more: boolean;
+  counts: { all: number; needs_action: number; live: number };
+}
+
+/** One page of the Drivers list, through the API's cursor. */
+export const listDriverPage = (cursor?: string) =>
+  apiGet<DriverPage>(`/merchant/drivers?limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+
+/** Every page of drivers (Phase 7 M4): the old list stopped at the first 100. Under the "drivers" key, so mutations refresh it. */
+export function useDriverPages() {
+  return useInfiniteQuery({
+    queryKey: ["drivers", "pages"],
+    queryFn: ({ pageParam }) => listDriverPage(pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => (last.has_more && last.next_cursor ? last.next_cursor : undefined),
+  });
+}
 
 export function useDriverList() {
   return useQuery({ queryKey: ["drivers"], queryFn: listDrivers });

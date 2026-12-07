@@ -126,7 +126,7 @@ export function PhotoTile({
       ) : (
         <button type="button" style={{ ...P.photoAdd, height }} onClick={pick} disabled={busy}>
           <UserCircle size={40} weight="light" color="#9AA2B0" />
-          <span style={P.photoAddLabel}>{busy ? "Uploading…" : "Add a photo"}</span>
+          <span style={P.photoAddLabel}>{busy ? "Uploading" : "Add a photo"}</span>
           <span style={P.photoAddHint}>OPTIONAL · FACE AND SHOULDERS</span>
         </button>
       )}
@@ -137,7 +137,7 @@ export function PhotoTile({
           disabled={busy}
           style={{ marginTop: 8, padding: "6px 0", background: "none", border: "none", font: "600 13px/1 'Instrument Sans',sans-serif", color: "#0F23A8", cursor: "pointer" }}
         >
-          {busy ? "Saving…" : "Change photo"}
+          {busy ? "Saving" : "Change photo"}
         </button>
       )}
       {problem && <div style={{ marginTop: 6, font: "600 12.5px/1.4 'Instrument Sans',sans-serif", color: "#D81E32" }}>{problem}</div>}

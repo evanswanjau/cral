@@ -1,0 +1,68 @@
+/*
+ * Merchant Drivers on v2 (Phase 7 M4). Not from a canvas file or a
+ * preview screen: v2 tokens, the Vehicles idiom
+ * (`components/vehicles/vehicles.css`). No skew.
+ */
+.m-dr {
+  display: grid;
+  gap: 14px;
+  max-width: 880px;
+  min-width: 0;
+  padding-bottom: 24px;
+}
+.m-dr p {
+  margin: 0;
+}
+.m-dr--detail {
+  max-width: 1040px;
+}
+.m-dr__rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid var(--cr-n200);
+  overflow: hidden;
+}
+.m-dr__rows > li + li {
+  border-top: 1px solid var(--cr-n100);
+}
+.m-dr__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  padding: 14px 16px;
+  color: var(--cr-ink);
+  text-decoration: none;
+}
+.m-dr__row:hover {
+  background: var(--cr-n50);
+}
+.m-dr__row:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: -2px;
+}
+.m-dr__row-main {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.m-dr__row-title {
+  font: 600 15px/1.35 var(--cr-sans);
+  overflow-wrap: anywhere;
+}
+.m-dr__row-line {
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--cr-n600);
+  overflow-wrap: anywhere;
+}
+.m-dr__row-line--warn {
+  color: var(--cr-rejected-text);
+}
+.m-dr-photo {
+  display: grid;
+  gap: 8px;
+}
