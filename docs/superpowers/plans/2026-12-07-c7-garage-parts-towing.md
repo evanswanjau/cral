@@ -238,3 +238,31 @@ C7b2 the shop browse and product pages with reviews.
    not as a cart alert.
 8. Store order items link to the product while parts is open.
 9. Fixed by 1: one offline line.
+
+## C7b2 - parts shop, product page and reviews (2026-12-07)
+
+- `lib/parts-shop.ts` (tested): `stockLine`, `cardStock`, `fitsWords`,
+  `fitmentWords`, `deliveryWords`, `visitedLine`, `ratingWords`,
+  `qtyRoom`, `productCardProps`, `shopSearch` (drops values not on the
+  lists).
+- `/parts`: the `/buy` frame with a search box and category chips; the
+  v1 `FilterSheet` and pills stay, as `/hire` kept them. Cards are v2
+  `ListingCard`s (`ProductCard` deleted).
+- `/parts/p/:id`: `detailState` / `PageState`, `PhotoStrip`, v2 Select
+  and Button, report on v2 fields.
+- `Reviews.tsx` on v2, `ReviewItems` included (finishes C7b1's note).
+
+### C7b2 diff review (Fable) - applied
+
+1. Part photos are shown whole (`object-fit: contain`) on the product
+   page and shop cards, as v1 did, so a label or number isn't cropped.
+2. "Spare parts" goes back to the results as they were when the shopper
+   came from them; a direct visit links to `/parts`.
+5-7. `shopSearch` drops a year without a make or model and a county not
+   on the list; the page reads year and county from it, so no tag shows
+   for a filter that isn't applied (tested).
+9. The report's thanks sits in an always-mounted status and takes focus.
+11. No empty rating row when the count is 0.
+- Kept: a card without a photo shows the v2 empty frame; category chips
+  replace history like the other filters; the star picker has no arrow
+  keys (as in v1).

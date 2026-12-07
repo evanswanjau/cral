@@ -1,0 +1,299 @@
+/*
+ * The parts shop on v2 (Phase 7 C7b2): `/parts`, `/parts/c/:slug`,
+ * `/parts/p/:id` and reviews. Not from a canvas file: v2 tokens on the
+ * `/hire` search frame (`hire/hire.css`) and the C2 detail spacing. No skew.
+ */
+
+/* Search */
+.cral-pshop__search {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  padding: 12px 16px 0;
+}
+.cral-pshop__search > .cr-field {
+  flex: 1;
+  min-width: 0;
+}
+
+/* "Can't find it?" */
+.cral-pshop__ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 28px 16px 0;
+  padding: 16px 18px;
+  border: 1px dashed var(--cr-n300);
+  border-radius: 12px;
+  font: 400 14px/1.5 var(--cr-sans);
+  color: var(--cr-n700);
+}
+.cral-pshop__ask strong {
+  color: var(--cr-ink);
+}
+
+/* Product page */
+.cral-pshop {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 12px 16px clamp(40px, 6vw, 72px);
+  min-width: 0;
+}
+.cral-pshop__grid {
+  display: grid;
+  gap: 20px;
+  margin-top: 8px;
+}
+@media (min-width: 900px) {
+  .cral-pshop__grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 40px;
+    align-items: start;
+  }
+}
+.cral-pshop__photo {
+  border-radius: 14px;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--cr-n200);
+}
+/* A part's label or number must not be cropped: whole photo, white around it. */
+.cral-pshop__photo .cr-strip__slide img,
+.cral-pgrid .cr-card__media img {
+  object-fit: contain;
+  background: #fff;
+}
+.cral-pshop__nophoto {
+  aspect-ratio: 1 / 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--cr-n400);
+  font: 500 11px/1 var(--cr-mono);
+  letter-spacing: 0.1em;
+}
+.cral-pshop__cat {
+  font: 500 11px/1.4 var(--cr-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cr-n600);
+  text-decoration: none;
+}
+.cral-pshop__cat:hover {
+  color: var(--cr-blue);
+}
+.cral-pshop__h1 {
+  margin: 8px 0 6px;
+  font-size: clamp(24px, 3vw, 32px);
+}
+.cral-pshop__by {
+  margin: 0;
+  font: 400 14px/1.5 var(--cr-sans);
+  color: var(--cr-n600);
+}
+.cral-pshop__price {
+  margin: 16px 0 6px;
+  font: 700 30px/1 var(--cr-display);
+  color: var(--cr-ink);
+  font-variant-numeric: tabular-nums;
+}
+.cral-pshop__stock {
+  margin: 0 0 16px;
+  font: 600 13px/1.4 var(--cr-sans);
+}
+.cral-pshop__stock.is-verified {
+  color: var(--cr-verified-text);
+}
+.cral-pshop__stock.is-pending {
+  color: var(--cr-pending-text);
+}
+.cral-pshop__stock.is-rejected {
+  color: var(--cr-rejected-text);
+}
+.cral-pshop__buy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.cral-pshop__buy > .cr-field {
+  width: 110px;
+}
+.cral-pshop__buy > .cr-btn {
+  flex: 1 1 180px;
+}
+.cral-pshop__added {
+  margin: 0 0 14px;
+  font: 400 14px/1.5 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.cral-pshop__added a {
+  color: var(--cr-blue);
+  font-weight: 600;
+}
+.cral-pshop__card {
+  display: grid;
+  gap: 10px;
+  margin: 8px 0 16px;
+  padding: 16px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--cr-n200);
+}
+.cral-pshop__shop {
+  margin: 0;
+  font: 600 16px/1.3 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.cral-pshop__muted {
+  margin: 0;
+  font: 400 13px/1.5 var(--cr-sans);
+  color: var(--cr-n600);
+}
+.cral-pshop__list {
+  margin: 0;
+  padding-left: 18px;
+  font: 400 14px/1.6 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.cral-pshop__facts {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+}
+.cral-pshop__facts dt {
+  margin-bottom: 4px;
+  font: 500 11px/1 var(--cr-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cr-n600);
+}
+.cral-pshop__facts dd {
+  margin: 0;
+  font: 400 14px/1.5 var(--cr-sans);
+  color: var(--cr-ink);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.cral-pshop__report {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px var(--cr-n200);
+}
+.cral-pshop__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Ratings and reviews */
+.cral-stars {
+  display: inline-flex;
+  gap: 1px;
+  vertical-align: -2px;
+}
+.cral-star {
+  fill: var(--cr-n300);
+}
+.cral-star.is-on {
+  fill: var(--cr-pending);
+}
+.cral-rating {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font: 600 13px/1.3 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.cral-pshop__h2 {
+  margin: 0 0 12px;
+  font: 700 20px/1.2 var(--cr-display);
+  color: var(--cr-ink);
+}
+.cral-pshop__reviews {
+  display: grid;
+  gap: 12px;
+  margin-top: 32px;
+}
+.cral-pshop__review-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cral-pshop__review {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--cr-n200);
+}
+.cral-pshop__review-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.cral-pshop__review-who {
+  font: 600 13px/1.3 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.cral-pshop__review-day {
+  font: 400 12px/1.3 var(--cr-sans);
+  color: var(--cr-n600);
+}
+.cral-pshop__review-body {
+  margin: 8px 0 0;
+  font: 400 14px/1.5 var(--cr-sans);
+  color: var(--cr-ink);
+  overflow-wrap: anywhere;
+}
+.cral-pshop__rate {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--cr-n100);
+}
+.cral-pshop__rate-title {
+  margin: 0;
+  font: 600 14px/1.35 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.cral-pshop__rate-done {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font: 400 13px/1.4 var(--cr-sans);
+  color: var(--cr-n600);
+}
+.cral-pshop__rate-stars {
+  display: flex;
+  gap: 2px;
+}
+.cral-pshop__rate-stars button {
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+}
+.cral-pshop__rate-stars button:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 0;
+}
+.cral-pshop__rate-stars button:disabled {
+  cursor: default;
+}

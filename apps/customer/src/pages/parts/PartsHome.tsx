@@ -13,7 +13,8 @@ import { EarnBand } from "../../components/subsite/EarnBand.js";
  *
  * Copy holds to how the quote flow works today (docs/decisions/parts.md,
  * "The quote fallback"). Not from a canvas; built from tokens.ts and
- * docs/plans/ui-services-proposal.md section 4.3.
+ * docs/plans/ui-services-proposal.md section 4.3. The button is v2 since
+ * Phase 7 C7b2; the sub-site sections stay as C4 kept them.
  */
 
 const STEPS: Step[] = [
@@ -98,21 +99,10 @@ export function PartsAbout(): JSX.Element {
     <div>
       <HowItWorksSteps heading="Can't find it listed? Dealers quote for your exact car." steps={STEPS} />
       <div style={{ display: "flex", justifyContent: "center", margin: "-8px 0 24px" }}>
-        <Link
-          to="/my-parts"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            height: 48,
-            padding: "0 22px",
-            borderRadius: 8,
-            background: "#0F23A8",
-            color: "#FFFFFF",
-            font: "600 15px/1 'Instrument Sans',sans-serif",
-            textDecoration: "none",
-          }}
-        >
-          Ask dealers for a price
+        <Link to="/my-parts" className="cr-btn cr-btn--primary cr-btn--lg">
+          <span className="cr-btn__face">
+            <span className="cr-btn__label">Ask dealers for a price</span>
+          </span>
         </Link>
       </div>
       <PriceExplainer heading="You know what you're buying before you pay." rows={PRICES} />
