@@ -112,8 +112,29 @@ export function detailState(q: {
   if (q.hasData) return "ready";
   if (q.isPending && q.fetchStatus === "paused") return "offline";
   if (q.error) {
-    if (!q.online) return "offline";
-    return q.error instanceof ApiClientError && q.error.status === 404 ? "not-found" : "error";
+    // A 404 is the server's answer, so it stands even if the network has
+    // dropped since; any other failure while offline is the connection.
+    if (q.error instanceof ApiClientError && q.error.status === 404) return "not-found";
+    return q.online ? "error" : "offline";
   }
+  // Pending and idle: the query never ran (no id in the address).
+  if (q.isPending && q.fetchStatus === "idle") return "not-found";
   return q.online || q.fetchStatus === "fetching" ? "loading" : "offline";
+}
+
+export interface DetailView {
+  /** Which booking panel the page shows: today's panels until C3. */
+  panel: "sample" | "truck" | "dates";
+  /** A sample is never shared or booked, so it gets neither. */
+  share: boolean;
+  phoneBar: boolean;
+  /** The phone bar's button: where the panel starts. */
+  phoneBarLabel: string;
+}
+
+/** What the page offers for a listing, kept here so the sample rules are tested. */
+export function detailView(v: Pick<CatalogVehicleDetail, "sample" | "category">): DetailView {
+  if (v.sample) return { panel: "sample", share: false, phoneBar: false, phoneBarLabel: "" };
+  const truck = v.category === "truck";
+  return { panel: truck ? "truck" : "dates", share: true, phoneBar: true, phoneBarLabel: truck ? "Add your route" : "Pick dates" };
 }

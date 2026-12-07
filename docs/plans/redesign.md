@@ -246,6 +246,17 @@ brand.
   - Boosted results carry the skew.
 - **C2 - Car, truck and machinery detail.** Big photos, checked facts
   only, and a WhatsApp share button.
+  - **Built (2026-12-07):** step plan
+    `docs/superpowers/plans/2026-12-07-c2-detail.md` (with Fable's plan
+    review); decisions in `customer-portal.md` "Listing detail on v2".
+    `/cars/:id`, `/trucks/:id`, `/machinery/:id` on v2 from the preview's
+    Car detail; booking panels unchanged until C3. The API now reports an
+    accepted paper past its expiry as not cleared.
+  - Open: no score or reviews on the page until the owner sets a volume
+    (spec: "No ratings unless real volume exists"); the phone bar shows
+    the rate, not the preview's total, until C3 moves dates out of the
+    panel; `index.css`'s `.cral-spec-grid` is now unused (left for the
+    perf session, which owns that file).
 - **C3 - Booking and pay.** The live price slip, the booking road, the
   plate on confirmation, and every M-Pesa state (sent, waiting, timed out,
   try again, paid).
@@ -326,6 +337,7 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | R5 | built (2026-12-06), owner-approved 2026-12-07 |
 | R6 | built (2026-12-06), follows the approved R5 preview |
 | C1 | built (2026-12-07); LCP over budget since R6, see Baseline |
-| C2-C7 | not started |
+| C2 | built (2026-12-07); `/cars/:id` first-route JS C2_JS_KB KB gz |
+| C3-C7 | not started |
 | M1+ | not started |
 | O1+ | not started |

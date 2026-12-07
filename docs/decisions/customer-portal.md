@@ -147,3 +147,39 @@ portals.
   previews"). `CarDetail`'s description uses the same words as the
   preview; `DriverBook`'s is a shorter "Driver for hire in X.". Preview copy makes no checked/verified claim, and
   a sample listing previews as the plain shell.
+- **Listing detail on v2** (Phase 7 C2, 2026-12-07, from the approved R5
+  preview's Car detail; rules in `lib/listing-detail.ts`). `/cars/:id`,
+  `/trucks/:id` and `/machinery/:id`: a hero `PhotoStrip` (photo one
+  eager and high priority, the rest mount on the first swipe), the
+  `H-` ref, title (a machine without its year, as its card), county, the
+  facts grid, "Share on WhatsApp", "Checked by CRAL" and "Listed by".
+  - **A missing fact is hidden, never a placeholder:** no truck type or
+    load, no county, no ref, no photos, no cleared papers each drop their
+    row. A truck shows no seats or "Self-drive"; a machine no gearbox.
+  - **No score and no review list** (spec: "No ratings unless real volume
+    exists"; the preview's owner block has none). The `Vehicle` JSON-LD
+    keeps its real `aggregateRating`. The owner decides a volume to bring
+    them back.
+  - **"Listing reviewed by CRAL"** shows on every non-sample listing: the
+    catalog serves only live listings of approved merchants, and a listing
+    becomes live only through Ops approval. Its limits: price, unit and
+    the driver option change on a live listing without a new review, and
+    a re-uploaded paper sits pending while the listing stays live.
+  - **"Checked by CRAL"** lists cleared papers only (no "in review"
+    rows); the API reads an accepted paper past its `expires_at` (a
+    Nairobi day) as not cleared. One "What we check" link.
+  - **The share link is the canonical URL** (`https://cral.co.ke/<kind>/<id>`,
+    no dates, route or search), the one R4's preview fills.
+  - A sample claims nothing: no review row, no papers, no share, no phone
+    bar, the sample notice in place of the panel.
+  - Booking panels (`CarRequestPanel`, `TruckRequestPanel`) are today's,
+    unchanged, in a chrome-less aside; a phone sticky bar shows the rate
+    and takes the renter to the panel ("Pick dates" / "Add your route",
+    not from the preview), hidden while the panel is on screen. C3
+    redesigns booking.
+  - States: loading skeleton in the page's shape and the slow bar after
+    3 s, offline (also a first fetch paused offline), not-found (a 404
+    only), and a retryable error. A cached listing stays up when a
+    refetch fails.
+  - Dropped from the v1 page: the "Verified" pill, the registration plate,
+    "IN REVIEW" rows, the owner's listing count, "Not given" cells.

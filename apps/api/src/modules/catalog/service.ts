@@ -414,12 +414,18 @@ async function documentsClearedFor(vehicleId: string) {
   const rows = await db("documents")
     .where({ vehicle_id: vehicleId })
     .whereIn("kind", VEHICLE_DOC_KINDS)
-    .select("kind", "review_state");
-  const byKind = new Map(rows.map((r) => [r.kind as string, r.review_state as string]));
+    .select(
+      "kind",
+      "review_state",
+      // A paper past its expiry date (a Nairobi day) is no longer a check
+      // CRAL can claim, even though a reviewer once accepted it (C2).
+      db.raw("(expires_at is null or expires_at >= (now() at time zone 'Africa/Nairobi')::date) as in_date"),
+    );
+  const byKind = new Map(rows.map((r) => [r.kind as string, r.review_state === "ok" && r.in_date === true]));
   return VEHICLE_DOC_KINDS.map((kind) => ({
     kind,
     label: DOC_LABELS[kind],
-    cleared: byKind.get(kind) === "ok",
+    cleared: byKind.get(kind) === true,
   }));
 }
 

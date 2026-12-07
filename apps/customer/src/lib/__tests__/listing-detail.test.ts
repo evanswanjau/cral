@@ -7,6 +7,7 @@ import {
   clearedPapers,
   detailFacts,
   detailState,
+  detailView,
   listingTitle,
   reviewedByCral,
   whatsappShareHref,
@@ -89,10 +90,31 @@ describe("detailState", () => {
     expect(detailState({ ...base, isPending: false, fetchStatus: "idle", error: new ApiClientError(500, "internal", "x") })).toBe(
       "error",
     ));
-  it("a failure while offline is the connection, not the listing", () =>
+  it("a network failure while offline is the connection, not the listing", () =>
+    expect(detailState({ ...base, isPending: false, fetchStatus: "idle", error: new TypeError("Failed to fetch"), online: false })).toBe(
+      "offline",
+    ));
+  it("a 404 the server sent stays not-found if the network drops after", () =>
     expect(
       detailState({ ...base, isPending: false, fetchStatus: "idle", error: new ApiClientError(404, "not_found", "x"), online: false }),
-    ).toBe("offline"));
+    ).toBe("not-found"));
+  it("a query that never ran (no id) is not-found", () => expect(detailState({ ...base, fetchStatus: "idle" })).toBe("not-found"));
+  it("a gearbox is shown only for a known value; seats only when set", () => {
+    expect(detailFacts(detail({ transmission: "" })).map((f) => f.key)).not.toContain("gearbox");
+    expect(detailFacts(detail({ seats: 0 })).map((f) => f.key)).not.toContain("seats");
+    expect(detailFacts(detail({ transmission: "manual" }))[0]!.text).toBe("Manual");
+  });
   it("a listing on screen stays up when a refetch fails", () =>
     expect(detailState({ ...base, hasData: true, isPending: false, error: new Error("x") })).toBe("ready"));
+});
+
+describe("detailView", () => {
+  it("a sample is never shared, has no phone bar and no booking panel", () =>
+    expect(detailView(detail({ sample: true }))).toMatchObject({ panel: "sample", share: false, phoneBar: false }));
+  it("a truck asks its route first", () =>
+    expect(detailView(detail({ category: "truck" }))).toMatchObject({ panel: "truck", share: true, phoneBarLabel: "Add your route" }));
+  it("a car or a machine picks dates", () => {
+    expect(detailView(detail()).panel).toBe("dates");
+    expect(detailView(detail({ category: "machinery" })).phoneBarLabel).toBe("Pick dates");
+  });
 });
