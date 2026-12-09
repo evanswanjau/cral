@@ -417,8 +417,11 @@ export async function listProducts(userId: string, query: ListProductsQuery) {
 
   const q = db<ProductRow>("parts_products").where({ merchant_id: merchant.id });
   if (query.status === "needs_action") q.whereIn("status", ["action", "rejected"]);
+  else if (query.status === "with_cral") q.whereIn("status", ["pending", "review"]);
   else if (query.status !== "all") q.where({ status: query.status });
   if (query.category_id) q.where({ category_id: query.category_id });
+  // Low and out leave out removed products, as the counts above do.
+  if (query.stock !== "any") q.whereNot({ status: "removed" });
   if (query.stock === "out") q.whereRaw("stock_on_hand - stock_reserved <= 0");
   if (query.stock === "low") q.whereRaw("stock_on_hand - stock_reserved > 0 AND stock_on_hand - stock_reserved <= low_stock_threshold");
   if (query.q) {

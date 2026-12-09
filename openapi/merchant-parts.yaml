@@ -42,8 +42,8 @@ paths:
     get:
       summary: The merchant's products, newest first
       parameters:
-        - { name: status, in: query, schema: { type: string, enum: [all, needs_action, draft, pending, review, action, rejected, live, paused, removed], default: all } }
-        - { name: stock, in: query, schema: { type: string, enum: [any, low, out], default: any } }
+        - { name: status, in: query, schema: { type: string, enum: [all, needs_action, with_cral, draft, pending, review, action, rejected, live, paused, removed], default: all }, description: "`needs_action` is action + rejected; `with_cral` is pending + review (the `with_cral` count)." }
+        - { name: stock, in: query, schema: { type: string, enum: [any, low, out], default: any }, description: "`low` and `out` leave out removed products, as the `low_stock` and `out_of_stock` counts do." }
         - { name: category_id, in: query, schema: { type: string } }
         - { name: q, in: query, schema: { type: string }, description: Title, brand or SKU contains; or an exact OEM part number. }
         - { name: cursor, in: query, schema: { type: string } }

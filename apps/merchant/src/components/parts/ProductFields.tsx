@@ -1,171 +1,48 @@
 import { useEffect, useState, type CSSProperties } from "react";
+import { formatKes } from "@cral/ui/v2";
 import { FormField, Select, TextInput } from "../onboarding/primitives.js";
 import { O } from "../onboarding/styles.js";
 import { P } from "../portal/styles.js";
 import type { Outlet } from "../../lib/outlets-api.js";
 import {
   CONDITION_LABELS,
-  fmtKes,
   pricePreview,
   usePartCategories,
   useVehicleMakes,
-  type FitmentInput,
   type Money,
   type PartCondition,
-  type Product,
-  type ProductInput,
 } from "../../lib/parts-products-api.js";
+import {
+  EMPTY_FITMENT,
+  digits,
+  parseShillings,
+  productFormErrors,
+  type FitmentDraft,
+  type ProductFormValue,
+} from "../../lib/product-view.js";
 
 /**
  * The product form (Phase 5 PT4), shared by "Add a product" and the edit
- * modal. Categories and makes/models come from CRAL's own lists (PT3).
- * Numbers are kept as typed text and turned into the API's shape by
- * `toInput`. The price shows what the seller keeps, in shillings, from the
- * API's preview: the rate itself is never on the page.
+ * sheet. Categories and makes/models come from CRAL's own lists (PT3).
+ * Numbers are kept as typed text; the rules that turn them into the API's
+ * shape (and keep a price's cents) live in `lib/product-view.ts` (Phase 7
+ * M7a, tested). The price shows what the seller keeps, from the API's
+ * preview: the rate itself is never on the page.
  *
- * Not from a canvas; built from tokens.ts and the portal's form
- * primitives, like the sale listing form.
+ * Still the v1 look (form primitives) until the Onboarding PR moves them,
+ * as `SaleFields` and `OutletFields` did. Not from a canvas.
  */
 
-export interface FitmentDraft {
-  make_id: string;
-  model_id: string;
-  year_from: string;
-  year_to: string;
-  engine: string;
-}
-
-export interface ProductFormValue {
-  outlet_id: string;
-  top_category_id: string;
-  category_id: string;
-  title: string;
-  brand: string;
-  description: string;
-  condition: PartCondition | "";
-  price: string;
-  sku: string;
-  oem_numbers: string;
-  universal_fit: boolean;
-  fitments: FitmentDraft[];
-  stock_on_hand: string;
-  low_stock_threshold: string;
-}
-
-export const EMPTY_FITMENT: FitmentDraft = { make_id: "", model_id: "", year_from: "", year_to: "", engine: "" };
-
-export function emptyProduct(outletId = ""): ProductFormValue {
-  return {
-    outlet_id: outletId,
-    top_category_id: "",
-    category_id: "",
-    title: "",
-    brand: "",
-    description: "",
-    condition: "",
-    price: "",
-    sku: "",
-    oem_numbers: "",
-    universal_fit: false,
-    fitments: [{ ...EMPTY_FITMENT }],
-    stock_on_hand: "",
-    low_stock_threshold: "2",
-  };
-}
-
-const digits = (s: string) => s.replace(/[^\d]/g, "");
-const num = (s: string) => Number(digits(s));
-const thisYear = new Date().getFullYear();
-
-export function fromProduct(p: Product, topCategoryId: string): ProductFormValue {
-  return {
-    outlet_id: p.outlet?.id ?? "",
-    top_category_id: topCategoryId,
-    category_id: p.category?.id ?? "",
-    title: p.title,
-    brand: p.brand ?? "",
-    description: p.description,
-    condition: p.condition,
-    price: String(Math.round(p.price.amount / 100)),
-    sku: p.sku ?? "",
-    oem_numbers: p.oem_numbers.join(", "),
-    universal_fit: p.universal_fit,
-    fitments: p.fitments.length
-      ? p.fitments.map((f) => ({
-          make_id: f.make_id,
-          model_id: f.model_id,
-          year_from: String(f.year_from),
-          year_to: String(f.year_to),
-          engine: f.engine ?? "",
-        }))
-      : [{ ...EMPTY_FITMENT }],
-    stock_on_hand: String(p.stock.on_hand),
-    low_stock_threshold: String(p.stock.low_stock_threshold),
-  };
-}
-
-/** A fitment row the seller has started; blank rows are ignored. */
-const started = (f: FitmentDraft) => Boolean(f.make_id || f.model_id || f.year_from || f.year_to);
-
-export function productFormErrors(v: ProductFormValue, isNew: boolean): Record<string, string> {
-  const e: Record<string, string> = {};
-  if (!v.outlet_id) e.outlet_id = "Pick the shop it ships from.";
-  if (!v.category_id) e.category_id = "Pick the category and sub-category.";
-  if (v.title.trim().length < 3) e.title = "Name the part, like Front brake pads.";
-  if (v.description.trim().length < 10) e.description = "Say a little more about the part.";
-  if (!v.condition) e.condition = "Pick the condition.";
-  if (num(v.price) < 10) e.price = "Enter the price in shillings.";
-  if (isNew && !digits(v.stock_on_hand)) e.stock_on_hand = "Enter how many you have, even 0.";
-  v.fitments.forEach((f, i) => {
-    if (!started(f)) return;
-    const from = num(f.year_from);
-    const to = num(f.year_to);
-    if (!f.model_id) e[`fitments.${i}`] = "Pick the make and model.";
-    else if (from < 1950 || from > thisYear + 1 || to < from || to > thisYear + 1) e[`fitments.${i}`] = "Enter the years it fits, like 2007 to 2012.";
-  });
-  return e;
-}
-
-export function toInput(v: ProductFormValue, isNew: boolean): ProductInput {
-  const fitments: FitmentInput[] = v.universal_fit
-    ? []
-    : v.fitments.filter(started).map((f) => ({
-        model_id: f.model_id,
-        year_from: num(f.year_from),
-        year_to: num(f.year_to),
-        engine: f.engine.trim() || null,
-      }));
-  return {
-    outlet_id: v.outlet_id,
-    category_id: v.category_id,
-    title: v.title.trim(),
-    brand: v.brand.trim() || null,
-    description: v.description.trim(),
-    condition: v.condition as PartCondition,
-    price: { amount: num(v.price) * 100, currency: "KES" },
-    sku: v.sku.trim() || null,
-    oem_numbers: v.oem_numbers
-      .split(/[,\n]/)
-      .map((s) => s.trim())
-      .filter(Boolean),
-    universal_fit: v.universal_fit,
-    fitments,
-    ...(isNew ? { stock_on_hand: num(v.stock_on_hand) } : {}),
-    low_stock_threshold: num(v.low_stock_threshold),
-  };
-}
-
 /** "You keep KES X" for the typed price, from the API (debounced). */
-function TakeHome({ shillings }: { shillings: number }): JSX.Element | null {
+function TakeHome({ cents }: { cents: number | null }): JSX.Element | null {
   const [keep, setKeep] = useState<Money | null>(null);
   useEffect(() => {
-    if (shillings < 10) {
-      setKeep(null);
-      return;
-    }
+    // A stale figure never shows beside a new price.
+    setKeep(null);
+    if (cents === null || cents < 1000) return;
     let live = true;
     const t = window.setTimeout(() => {
-      pricePreview(shillings * 100)
+      pricePreview(cents)
         .then((r) => live && setKeep(r.take_home))
         .catch(() => live && setKeep(null));
     }, 350);
@@ -173,9 +50,9 @@ function TakeHome({ shillings }: { shillings: number }): JSX.Element | null {
       live = false;
       window.clearTimeout(t);
     };
-  }, [shillings]);
+  }, [cents]);
   if (!keep) return null;
-  return <div style={O.helper}>You keep {fmtKes(keep)} for each one sold, after CRAL's service fee.</div>;
+  return <div style={O.helper}>You keep {formatKes(keep.amount)} for each one sold, after CRAL's service fee.</div>;
 }
 
 export function ProductFields({
@@ -251,8 +128,8 @@ export function ProductFields({
         <TextInput value={value.brand} onChange={set("brand")} placeholder="Bosch" maxLength={60} />
       </FormField>
       <FormField label="Price (KES)" required error={errors.price}>
-        <TextInput value={value.price} onChange={set("price")} error={!!errors.price} inputMode="numeric" placeholder="4500" />
-        {!errors.price && <TakeHome shillings={num(value.price)} />}
+        <TextInput value={value.price} onChange={set("price")} error={!!errors.price} inputMode="decimal" placeholder="4500" />
+        {!errors.price && <TakeHome cents={parseShillings(value.price)} />}
       </FormField>
       <FormField label="Ships from" required error={errors.outlet_id} helper="Buyers can also collect it here.">
         <Select value={value.outlet_id} onChange={set("outlet_id")}>
@@ -267,11 +144,11 @@ export function ProductFields({
       </FormField>
       {isNew && (
         <FormField label="How many you have" required error={errors.stock_on_hand}>
-          <TextInput value={value.stock_on_hand} onChange={set("stock_on_hand")} error={!!errors.stock_on_hand} inputMode="numeric" placeholder="10" />
+          <TextInput value={value.stock_on_hand} onChange={(e) => onChange({ ...value, stock_on_hand: digits(e.target.value) })} error={!!errors.stock_on_hand} inputMode="numeric" placeholder="10" />
         </FormField>
       )}
       <FormField label="Tell me when stock is at or below" helper="We flag it on your products list.">
-        <TextInput value={value.low_stock_threshold} onChange={set("low_stock_threshold")} inputMode="numeric" placeholder="2" />
+        <TextInput value={value.low_stock_threshold} onChange={(e) => onChange({ ...value, low_stock_threshold: digits(e.target.value) })} inputMode="numeric" placeholder="2" />
       </FormField>
       <FormField label="Your SKU" helper="Optional. Your own code for it.">
         <TextInput value={value.sku} onChange={set("sku")} placeholder="BP-FIELDER-F" maxLength={60} />
@@ -336,7 +213,7 @@ export function ProductFields({
                     {value.fitments.length > 1 && (
                       <button
                         type="button"
-                        style={{ ...P.actionBtn, minHeight: 36, color: "#A50E22" }}
+                        style={{ ...P.actionBtn, minHeight: 44, color: "#A50E22" }}
                         onClick={() => onChange({ ...value, fitments: value.fitments.filter((_, j) => j !== i) })}
                       >
                         Remove
@@ -356,7 +233,7 @@ export function ProductFields({
               </button>
             </div>
             <div style={O.helper}>
-              Buyers see "Seller says it fits" with these cars. A part sold for a car it doesn't fit is refunded.
+              Buyers see "Seller says it fits" with these cars. A part that doesn't fit can be reported to CRAL as the wrong part.
             </div>
           </div>
         )}

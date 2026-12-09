@@ -275,6 +275,54 @@ describe("stock", () => {
   });
 });
 
+describe("list filters (Phase 7 M7a)", () => {
+  it("with_cral lists pending and review; low and out leave out removed products, as the counts do", async () => {
+    const c = await catalogue();
+    const s = await seller();
+    const make = async (stock: number) =>
+      (await request(app).post("/merchant/parts/products").set(bearer(s.token)).send(body(s.outletId, c.leaf, c.modelId, { stock_on_hand: stock }))).body
+        .id as string;
+    const pending = await make(5);
+    const review = await make(5);
+    const draft = await make(5);
+    const outLive = await make(0);
+    const outRemoved = await make(0);
+    const lowLive = await make(1);
+    const lowRemoved = await make(1);
+    // As if the product had moved on (PT5 review, Ops take-down).
+    await db("parts_products").whereIn("id", [pending]).update({ status: "pending" });
+    await db("parts_products").whereIn("id", [review]).update({ status: "review" });
+    await db("parts_products").whereIn("id", [outLive, lowLive]).update({ status: "live", live_at: new Date() });
+    await db("parts_products").whereIn("id", [outRemoved, lowRemoved]).update({ status: "removed" });
+
+    const ids = async (qs: string) => {
+      const res = await request(app).get(`/merchant/parts/products?${qs}`).set(bearer(s.token));
+      expect(res.status).toBe(200);
+      return { ids: (res.body.data as { id: string }[]).map((x) => x.id).sort(), counts: res.body.counts };
+    };
+
+    const withCral = await ids("status=with_cral");
+    expect(withCral.ids).toEqual([pending, review].sort());
+    expect(withCral.counts.with_cral).toBe(2);
+    expect(withCral.ids).not.toContain(draft);
+
+    const out = await ids("stock=out");
+    expect(out.ids).toEqual([outLive]);
+    expect(out.counts.out_of_stock).toBe(1);
+
+    const low = await ids("stock=low");
+    expect(low.ids).toEqual([lowLive]);
+    expect(low.counts.low_stock).toBe(1);
+
+    // A removed product still lists under All and under its own status.
+    expect((await ids("status=all")).ids).toContain(outRemoved);
+    expect((await ids("status=removed")).ids).toEqual([outRemoved, lowRemoved].sort());
+
+    const bad = await request(app).get("/merchant/parts/products?status=with_ops").set(bearer(s.token));
+    expect(bad.status).toBe(422);
+  });
+});
+
 describe("delivery fees and price preview", () => {
   it("sets a parts shop's fees; a garage has none", async () => {
     const s = await seller();
