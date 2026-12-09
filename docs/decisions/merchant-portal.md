@@ -196,9 +196,11 @@ One tabbed page at `/settings` (`pages/Settings.tsx` +
 Payouts · Notifications · Security**. For an individual the first tab is
 labelled **"My profile"** (same key `business`, same URL) and is also
 reached from the account menu. `/settings/security` and
-`/settings/notifications` redirect to `/settings?tab=…`. Each editable tab
-renders the shared sticky `components/portal/SaveBar.tsx` when dirty.
-Styles live under a `set*` prefix in `components/portal/styles.ts`.
+`/settings/notifications` redirect to `/settings?tab=…`. Since Phase 7
+M9a the frame, Business and Payouts are v2 (see "Settings on v2" below)
+with their own sticky `components/settings/SaveBarV2.tsx`; the v1
+Notifications and Security tabs keep `components/portal/SaveBar.tsx` and
+the `set*` styles in `components/portal/styles.ts` until M9b.
 
 - **Business / My profile mirrors onboarding's "Your details"** - nothing
   new is asked for after onboarding. The entity type isn't editable (it
@@ -230,11 +232,11 @@ Styles live under a `set*` prefix in `components/portal/styles.ts`.
   `mpesa_number_verified` mirrors `phone_verified`. Companies are locked
   to bank (422 `mpesa_not_allowed_for_company`). Bank payouts always run
   monthly on the 1st (the service coerces `schedule`); M-Pesa offers
-  "Every Monday" / "Monthly, on the 1st" (`merchants.payout_schedule`,
-  default `weekly`).
-- **Statements are CSV**, last six Nairobi months
+  Mondays / the 1st of the month (`merchants.payout_schedule`, default
+  `weekly`). No Fees card: commission is T&C detail (M9a).
+- **Statements are CSV**: up to six months that have a run
   (`GET /merchant/payouts/statements`), downloaded per month through
-  `apiBlob` (card tag `NET OF COMMISSION · CSV`).
+  `apiBlob` (card tag `CSV`).
 - **Security tab**: the 2FA switch, sessions and close account
   (`identity-auth.md`). Close-account copy has no retention sentence.
 - **The People / team-roles tab is deferred** to its own phase. It's a
@@ -925,6 +927,75 @@ from a canvas or preview screen: v2 tokens. Plan
   `payout_queries`), the placeholder citing commission figures,
   "Preparing..." and "Sending..." (ellipsis characters). The six-month net chart M1 left for this PR is
   not built (owner call); the dashboard's `earnings` stays unused.
+
+### Settings on v2 (Phase 7 M9a)
+
+`pages/Settings.tsx` (frame), `pages/settings/BusinessTab.tsx` and
+`pages/settings/PayoutsTab.tsx` on `@cral/ui/v2`: v2 `Tabs` (same keys and
+`?tab=` URLs, same order), `Field` / `Select` (a blank "Select a bank"
+first), `Chip` pickers, `Sheet`, `StatusBadge` and the states. Parts in
+`components/settings/` (`SettingsHead`, `ProfileFields`, `AccountDocs`,
+`PhoneVerify`, `PayoutMethod`, `Statements`, `SaveBarV2`, `settings.css`,
+prefix `m-set-`), rules in `lib/settings-view.ts` (tested). The
+Notifications and Security tabs mount unchanged (v1) until M9b;
+`SaveBar.tsx` and the `set*` styles stay for them. Not from a canvas or
+preview screen: v2 tokens. Plan
+`docs/superpowers/plans/2026-12-09-m9a-settings.md`.
+
+- **Same calls and payloads as v1** (`PATCH /merchant/profile`,
+  `POST|DELETE /merchant/profile/change-request`,
+  `POST /merchant/onboarding/documents`, `PUT /merchant/payout-settings`
+  with v1's body, `GET /merchant/payouts/statements`) **except phone
+  verification**: the verify control shows whenever the saved number is
+  unverified and has no unsaved edit, **locked profile or not** (v1 hid
+  it once onboarding was submitted, so a merchant whose approved phone
+  change cleared `phone_verified` could not verify again), and it calls
+  `POST /auth/phone/verification/start` alone: it no longer PATCHes
+  `/merchant/onboarding` with the phone first (on a locked profile that
+  writes `users.phone` outside change review). The code step names only
+  the start call's `masked_destination`, never a typed or requested
+  number. See `identity-auth.md`.
+- **Account line:** "Approved by CRAL" only from `approved_at`, "In
+  review" when submitted, else "Not sent for review"; "Signed up {day}"
+  from `member_since` (it is `merchants.created_at`; v1 read it as "a
+  merchant since"). The ✓ VERIFIED chip is gone.
+- **Banners:** suspended is the API's own sentence ("This account is
+  suspended. Contact CRAL support.", `account_suspended`); v1's "listings
+  can't be hired" is not enforced. Closing: "Your sign-in, email and phone
+  number are removed on {day} unless you keep the account. No new payout
+  runs are scheduled while it is closing." (the sweep scrubs the user row and keeps the
+  merchant, listings and bookings; `cutDuePayoutRuns` takes active users
+  only), with a link to the Security tab. v1 said "Everything is
+  removed". The banner lives on Settings only.
+- **Business:** locked, requesting, pending and open modes
+  (`profileMode`); a locked save sends a change request, an open one
+  PATCHes; withdrawing a pending change asks first in a Sheet. A failed
+  save re-reads `["merchant-profile"]`. API error words only when the
+  API explained (`apiWords`). A document never uploaded reads "Needed"
+  (the API sends `pending` for it); a rejected one shows Ops's reason and
+  "Upload a new one" even when locked.
+- **Payouts:** method chips under "Payout method" (exactly one pressed,
+  M-Pesa off for a company, the reason line tied by `aria-describedby`,
+  44 px targets); M-Pesa picks its run day, bank reads "the 1st of each
+  month". `scheduleWords`: "Money ready for you is added to a payout run
+  on Mondays / on the 1st of each month" (`payoutDueOn`; never a "paid
+  on" day: Finance sends each run from Ops). What a payout still needs
+  (`bankGaps`: bank or account number, 422 `bank_details_missing`;
+  `mpesaGap`: an unverified phone, 422 `payout_phone_unverified`) shows in
+  the card from the draft, which is the saved profile when nothing is
+  unsaved, and beside the save bar while dirty: a hint, never a save
+  block. Statements: own skeleton, error with retry, "No statements yet".
+- **States:** profile skeleton + SlowBar, ErrorState, OfflineState, the
+  offline line over cached data; save, request, withdraw, upload, view,
+  verify and download are off offline.
+- **Dropped as unbacked:** "within two working days" (twice, no SLA);
+  "Hirers never see it" (a buyer gets the seller's phone on a confirmed
+  viewing); "Receipts and payout statements go to this address"; "Same
+  day, to a Safaricom line" and "1 - 2 working days"; the Fees card
+  (commission terms); "WHEN YOU GET PAID / On completion, every time"
+  and the long-bookings paragraph (every payout waits for its run);
+  "NET OF COMMISSION" (now "CSV"); "Back to dashboard" (it went to
+  `/vehicles`); the ✓ glyphs.
 
 ## Notifications
 

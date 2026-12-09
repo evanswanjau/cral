@@ -428,11 +428,20 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | M7a2 | built (2026-12-09): CSV import (`/products/import`) on v2; same call and body, no key; preview from the API with error rows first and update rows saying the price changes at once; a save that may have landed sends the seller to Products before trying again |
 | M7b | built (2026-12-09): Parts orders (`/parts-orders`, `/parts-orders/:id`) and the premises Delivery card on v2; money by status from API fields only (none on refunded orders or lines, no keep figure on an open problem, "after refunds" on a settled partial refund); refund asks first with one Idempotency-Key per attempt bound to the picked items; a blank delivery fee is refused, free loads as Free, cents kept; every page through the cursor |
 | M8 | built (2026-12-09): Payouts (`/payouts`, `/payouts/:id`) on v2; display only, API figures with cents, nothing summed on the client, never a rate or deposit; every run through the cursor, tiles and footer from page one; a run's own destination (a bank run never reads M-Pesa); scheduled past its day reads "Waiting to be sent"; query key per sheet open and message; garage and parts lines open their orders |
-| M9+ | not started (M9: Settings and Notifications) |
+| M9a | built (2026-12-09): Settings frame, Business / My profile and Payouts (`/settings`, `?tab=business`, `?tab=payouts`) on v2; same calls and payloads except phone verification (offered on a locked profile, start call only, masked number from the API); "Approved" only from `approved_at`; no payout timing, fee or commission claim, run days say "added to a payout run"; bank and phone gaps as hints |
+| M9b | not started (Security, Notifications settings and feed) |
 | O1+ | not started |
 
 **Owner items from the merchant PRs (not blockers):**
 
+- **SECURITY (M9a, API, not fixed in M9a):** `patchOnboarding`
+  (`apps/api/src/modules/merchant/service.ts:314`) has no
+  `onboarding_submitted` check, so a locked merchant can
+  `PATCH /merchant/onboarding {phone}` directly, verify it by OTP, and
+  move the M-Pesa payout number without review; the same route also takes
+  names, IDs and bank fields. Settings no longer calls it; onboarding
+  still does before submission. Follow-up: reject those keys after
+  submission (409 `profile_locked`), contract first.
 - "Earned today" has no API figure: Today shows the next payout and
   paid this month instead (M1). A money call.
 - `counts.requests` includes `quoted` (waiting on the hirer), so Today's
@@ -484,6 +493,18 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
   footnote states the clearing rule (the screen hides it on scheduled
   runs). The failed footnote's "CRAL support is looking into it" has no
   backing process.
+- **A closing account is not paid (M9a):** `cutDuePayoutRuns` takes
+  `u.status = 'active'` only, so a `pending_deletion` merchant's money
+  waits until they keep the account, and their listings stay up. v1
+  promised neither; Settings now says "No new payout runs are scheduled while it is
+  closing" (Finance's cut-now in Ops has no status check) and nothing
+  about listings. A money call.
+- **Account documents never uploaded read `pending` on the wire (M9a,
+  API):** `getProfile` defaults `review_state` to `pending`; the screen
+  shows "Needed" when `document_id` is null.
+- **Statement months sum every run (M9a):** `listStatements` adds each
+  run's net in the month whatever its status (scheduled, failed), so a
+  month's "net" can include money not sent. Display only.
 - **Payout queries are never answered in the product (M8):** nothing sets
   `payout_queries.status = 'answered'` or `response` (no Ops path); the
   screen shows "With CRAL support" and never claims a reply time.
