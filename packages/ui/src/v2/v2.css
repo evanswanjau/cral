@@ -1552,6 +1552,14 @@ button.cr-stepper__btn {
 .is-current .cr-stepper__btn {
   color: var(--cr-blue);
 }
+/* A later step already visited (`reached`): a button, number kept. */
+.is-reached .cr-stepper__btn {
+  color: var(--cr-ink);
+}
+.is-reached .cr-stepper__dot {
+  border-color: var(--cr-blue-200);
+  color: var(--cr-blue);
+}
 .is-current .cr-stepper__dot {
   border-color: var(--cr-blue);
   color: var(--cr-blue);
@@ -1587,6 +1595,11 @@ button.cr-stepper__btn {
     height: 1px;
     overflow: hidden;
     clip: rect(0 0 0 0);
+  }
+  /* Labels hidden: the dot alone stays a 44 px target. */
+  button.cr-stepper__btn {
+    min-width: 44px;
+    justify-content: center;
   }
 }
 
