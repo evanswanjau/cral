@@ -1,7 +1,8 @@
 /*
- * Merchant onboarding on v2 (Phase 7 M10b1), prefix m-ob-. The frame (top
- * bar, stepper, assist banner, footer), step 1 and the three short
- * step-3 screens. Not from a canvas or preview screen: v2
+ * Merchant onboarding on v2 (Phase 7 M10b1, M10b2), prefix m-ob-. The
+ * frame (top bar, stepper, assist banner, footer), step 1, Your details
+ * and the three short step-3 screens. Not from a canvas or preview
+ * screen: v2
  * tokens. No skewed rules (no masthead skew on v2).
  */
 
@@ -154,7 +155,8 @@
   text-decoration: underline;
 }
 .m-ob__foot a:focus-visible,
-.m-ob-offer:focus-visible {
+.m-ob-offer:focus-visible,
+.m-ob__choice:has(input:focus-visible) {
   outline: 2px solid var(--cr-blue);
   outline-offset: 2px;
 }
@@ -209,6 +211,10 @@
   color: var(--cr-rejected-text);
   font: 600 14px/1.4 var(--cr-sans);
 }
+.m-ob__error:focus {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 2px;
+}
 .m-ob__error ul {
   margin: 6px 0 0;
   padding-left: 18px;
@@ -218,6 +224,9 @@
   margin: 14px 0 0;
   font: 400 14px/1.5 var(--cr-sans);
   color: var(--cr-n600);
+}
+.m-ob__hint--flush {
+  margin: 0;
 }
 
 /* ---------- Step 1: offer cards ---------- */
@@ -364,4 +373,172 @@
   border-top: 1px solid var(--cr-n200);
   font: 400 14px/1.5 var(--cr-sans);
   color: var(--cr-n600);
+}
+
+/* ---------- Your details (M10b2): sections ---------- */
+.m-ob__section {
+  margin-top: 16px;
+  border: 1px solid var(--cr-n200);
+  border-radius: 12px;
+  background: #fff;
+  min-width: 0;
+}
+.m-ob__section-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--cr-n200);
+}
+.m-ob__section-badge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--cr-blue-50);
+  color: var(--cr-blue);
+}
+.m-ob__section-title {
+  margin: 0;
+  font: 700 17px/1.3 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.m-ob__section-sub {
+  margin: 2px 0 0;
+  font: 400 14px/1.4 var(--cr-sans);
+  color: var(--cr-n600);
+}
+.m-ob__section-body {
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+}
+.m-ob__box {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--cr-n50);
+  font: 400 14px/1.5 var(--cr-sans);
+  color: var(--cr-n700);
+}
+
+/* ---------- Choice cards (radio) ---------- */
+.m-ob__choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.m-ob__choices > legend {
+  margin-bottom: 10px;
+  padding: 0;
+  font: 600 14px/1.3 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.m-ob__choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 44px;
+  padding: 14px 16px;
+  border: 1.5px solid var(--cr-n300);
+  border-radius: 12px;
+  background: #fff;
+  cursor: pointer;
+}
+.m-ob__choice:has(input:checked) {
+  border-color: var(--cr-blue);
+  background: var(--cr-blue-50);
+}
+.m-ob__choice:has(input:disabled) {
+  background: var(--cr-n50);
+  cursor: not-allowed;
+}
+.m-ob__choice input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 1px 0 0;
+  accent-color: var(--cr-blue);
+}
+.m-ob__choice-text {
+  display: grid;
+  gap: 2px;
+}
+.m-ob__choice-title {
+  font: 600 15px/1.3 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.m-ob__choice-body {
+  font: 400 14px/1.4 var(--cr-sans);
+  color: var(--cr-n600);
+}
+
+/* ---------- Phone and its code ---------- */
+.m-ob__phone {
+  max-width: 360px;
+}
+/* A disabled phone (an agent's assist, or "Same as my phone number") reads as off. */
+.m-ob__phone .cr-field__box:has(> .cr-field__input:disabled) {
+  background: var(--cr-n50);
+}
+.m-ob__phone .cr-field__input:disabled {
+  color: var(--cr-n600);
+  cursor: not-allowed;
+}
+/* The sign-in email is read-only: shown, not edited. */
+.m-ob__step .cr-field__box:has(> input.cr-field__input:read-only:not(:disabled)) {
+  background: var(--cr-n50);
+}
+.m-ob__step input.cr-field__input:read-only:not(:disabled) {
+  color: var(--cr-n600);
+}
+.m-ob__verify {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--cr-n200);
+  border-radius: 10px;
+  background: var(--cr-n50);
+  font: 500 14px/1.4 var(--cr-sans);
+  color: var(--cr-n700);
+}
+.m-ob__verify.is-invalid {
+  border-color: var(--cr-rejected-border);
+  background: var(--cr-rejected-tint);
+}
+.m-ob__verify p {
+  margin: 0;
+}
+.m-ob__verify-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.m-ob__verify-code {
+  flex: 1 1 260px;
+  max-width: 360px;
+}
+.m-ob__verify-off {
+  color: var(--cr-n600);
+}
+.m-ob__verify-msg {
+  margin: 0;
+  color: var(--cr-rejected-text);
+  font-weight: 600;
+}
+.m-ob__verified {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font: 600 14px/1.4 var(--cr-sans);
+  color: var(--cr-verified-text);
 }

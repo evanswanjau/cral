@@ -33,6 +33,7 @@ export function FormRow({
   error,
   group = false,
   full = false,
+  quietError = false,
   children,
 }: {
   id: string;
@@ -44,6 +45,8 @@ export function FormRow({
   group?: boolean;
   /** Spans the whole form row. */
   full?: boolean;
+  /** The error isn't its own alert (a form's summary alert is); it stays linked by id. */
+  quietError?: boolean;
   children: ReactNode;
 }): JSX.Element {
   const cls = ["cr-field", error && "is-invalid", full && "m-form__full"].filter(Boolean).join(" ");
@@ -77,7 +80,7 @@ export function FormRow({
         children
       )}
       {error ? (
-        <p className="cr-field__msg cr-field__msg--error" id={msgId} role="alert">
+        <p className="cr-field__msg cr-field__msg--error" id={msgId} role={quietError ? undefined : "alert"}>
           <Icon name="alert" size={14} /> {error}
         </p>
       ) : hint ? (

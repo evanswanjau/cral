@@ -1193,14 +1193,14 @@ or primitive import is left in AddVehicle, AddDriver or VehicleSheets.
 
 ### Onboarding on v2 (Phase 7 M10b)
 
-M10b1 (split for size; Your details is M10b2): `/onboarding` has a v2
+M10b1 (split for size; Your details is M10b2, below): `/onboarding` has a v2
 frame, `components/onboarding/OnboardingFrame.tsx` (top bar with the
 logo, the save words and Log out, or Exit in an agent's assist; the
 stepper; the assist banner and offline line; a footer), and step 1
 ("What you offer") and the three short step-3 screens (Drivers,
 Premises, Cars for sale, sharing `steps/NoFleetStep.tsx`) are v2 bodies.
-Your details stays its v1 body in the v2 frame until M10b2; the vehicle
-step, Documents, Review and Done until M10c. Own CSS
+Your details is v2 since M10b2; the vehicle step, Documents, Review and
+Done stay v1 bodies in the v2 frame until M10c. Own CSS
 `components/onboarding/onboarding.css` (`m-ob-`), rules in
 `lib/onboarding-view.ts`, leaving an assist in `lib/assist-exit.ts`. Not
 from a canvas or preview screen: v2 tokens, no skewed rules. Plan
@@ -1261,10 +1261,65 @@ from a canvas or preview screen: v2 tokens, no skewed rules. Plan
   papers checked before booking, never shown to hirers
   (`modules/catalog/drivers.ts`); 2 premises photos and a visit (M6a); 4
   sale photos (`MIN_SALE_PHOTOS`).
-- **M10b2 (not built):** Your details on v2 with `detailsBlockers` (v1
-  `requiredFilled` parity, fixture-tested, assist cases), the owner-type
-  flip unit-tested, payout words without timing, the logbook named only
-  for vehicle fleets, phone Send and Confirm disabled offline.
+- **M10b2, Your details** (`steps/YourDetails.tsx`, props `draft, fleet,
+  assist, online`; rules in `lib/onboarding-view.ts`): same fields,
+  sanitisers (digits-only ID, phone and account number; upper-case PINs),
+  `onChange` patches and calls as v1. No new call: the phone code is
+  `startPhoneVerification` (PATCH `phone`, which can be 409
+  `phone_taken`, then `POST /auth/phone/verification/start`, whose
+  `masked_destination` is the number shown) and `POST
+  /auth/phone/verification/confirm`; neither is made under assist.
+  - **Gate:** `detailsBlockers(draft, assist)` is empty exactly when v1's
+    `requiredFilled` was truthy (fixture-tested against a copy of it over
+    every owner type, method, same-number choice, verified state, assist
+    and blank field). In `assertCompleteForSubmission`'s order; a failed
+    Continue marks each field "Required." and lists the API's words in an
+    alert. Under assist a verified phone is still needed (as v1), in
+    words that say only the owner can verify it; the payout isn't asked.
+  - **Owner type:** `ownerTypePatch` (v1's `pickOwnerType`): a company
+    flips to bank (so its runs fall on the 1st), an individual back to
+    M-Pesa; `paysByBank` puts every company on the bank path. A company
+    whose draft still says M-Pesa (its type picked under assist, where
+    `payout_method` is forbidden) gets `{ payoutMethod: "bank" }` patched
+    once when the owner opens the step (`companyPayoutFix`), as v1's card
+    click sent it; never under assist. A
+    company's 422 `mpesa_not_allowed_for_company` exists only on `PUT
+    /merchant/payout-settings` (`merchant/service.ts:765`); the assist
+    gap is an owner item in `redesign.md`.
+  - **Payout words** (`payoutWords`) as Settings says them (M9a
+    `scheduleWords`): "Money ready for you is added to a payout run on
+    Mondays" (M-Pesa; a new merchant's `payout_schedule` is `weekly`) or
+    "on the 1st of each month" (bank and every company, `payoutDueOn`).
+    The bank note is Settings' `bankNameRule` words.
+  - **Assist:** the phone is read-only with "The owner's own number. Only
+    they can change it."; no Send code; no payout inputs, only "Where the
+    money goes is the owner's call" (every payout key is in
+    `ASSIST_FORBIDDEN_PATCH_KEYS`).
+  - **Offline:** Send, Confirm and Resend are off with "Sending or
+    checking a code needs a connection." (`phoneCodeControls`); Back,
+    Continue, Log out and Exit never are.
+  - **A11y:** every field through v2 `Field` / `Select` or `FormRow`
+    (label `for`, hint and error `aria-describedby`, `aria-required` with
+    the visible mark). A failed Continue has one alert, the summary, which
+    takes focus; per-field errors use the new optional `quietError` (v2
+    `Field`/`Select`, `FormRow`: no `role="alert"`, still linked). The
+    disabled phone and the read-only email are styled as such; owner type and payout method are native radios in
+    44 px cards inside a `fieldset` with a `legend`, focus ring on the
+    card; the timing line describes the payout group.
+  - **Copy dropped as unbacked:** "a mismatch is the most common reason
+    a listing is sent back"; "Same-day, to a Safaricom line", "M-Pesa
+    arrives the same day, within the Safaricom daily limit", "Any bank in
+    Kenya, 1 - 2 working days", "Bank transfers land in one to two
+    working days"; "Receipts and payout statements go to this address"
+    and "Where CRAL sends receipts and payout statements for the
+    company"; "Where your earnings are sent" under the M-Pesa payout
+    number, now "M-Pesa payouts go to your phone number above."
+    (`merchantPayoutDestination` pays `users.phone`; owner item); "We cannot pay your
+    earnings into someone else's account" and the company's "personal or
+    third-party account" line (now the account-name rule); "so it matches
+    your KRA records"; "Checked against the logbook" and the lede's
+    logbook for fleets with no vehicles (drivers, premises, sales). The
+    ✓ glyphs became the v2 check icon.
 
 ## Notifications
 
