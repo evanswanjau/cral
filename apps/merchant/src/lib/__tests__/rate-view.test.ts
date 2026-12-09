@@ -1,6 +1,5 @@
 import { COMMISSION_PERCENT, commissionOn } from "@cral/types";
 import { describe, expect, it } from "vitest";
-import * as OldRateField from "../../components/onboarding/RateField.js";
 import * as NewRateField from "../../components/form/RateField.js";
 import { grossFromNet, netFromGross, rateDigits, rateSplit } from "../rate-view.js";
 
@@ -53,11 +52,10 @@ describe("rateSplit", () => {
     expect(rateDigits("abc")).toBe(0);
   });
 
-  it("the old onboarding path re-exports the moved RateField and the same conversions", () => {
-    expect(OldRateField.RateField).toBe(NewRateField.RateField);
-    expect(OldRateField.grossFromNet).toBe(grossFromNet);
-    expect(OldRateField.netFromGross).toBe(netFromGross);
-    // No percentage export reaches a view any more.
-    expect(Object.keys(OldRateField)).not.toContain("COMMISSION_PCT");
+  it("RateField re-exports the same conversions, and no percentage (the onboarding re-export went in M10c1)", () => {
+    expect(NewRateField.grossFromNet).toBe(grossFromNet);
+    expect(NewRateField.netFromGross).toBe(netFromGross);
+    // No percentage export reaches a view.
+    expect(Object.keys(NewRateField)).not.toContain("COMMISSION_PCT");
   });
 });

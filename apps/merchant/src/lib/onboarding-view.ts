@@ -1,16 +1,25 @@
-import type { IconName } from "@cral/ui/v2";
+import { formatKes, type IconName } from "@cral/ui/v2";
 import { ApiClientError } from "./api.js";
-import type { OnboardingDraft, OwnerType, PayoutMethod } from "./onboarding-draft.js";
+import type { DraftVehicle, OnboardingDraft, OwnerType, PayoutMethod } from "./onboarding-draft.js";
 import { FLEET_WORDS, OFFER_ORDER, type FleetKind, type Offer } from "./onboarding-offer.js";
 import { scheduleWords } from "./settings-view.js";
+import { formatPayload, machineTypeLabel, truckTypeLabel, vehicleTypeLabel } from "./vehicle-categories.js";
+import {
+  classDetailsMissing,
+  payloadKgFromTonnes,
+  truckDetailsMissing,
+  type VehicleDetailsValue,
+} from "./vehicle-form-view.js";
+import { MAX_PHOTOS } from "./vehicle-view.js";
 
 /**
- * Pure rules for the onboarding wizard on v2 (Phase 7 M10b1, M10b2): the
- * steps, the page title, the save-state words, which steps can be jumped
- * to, the offer cards, what a failed load means, the assist banner's
- * name, and Your details' rules (the owner-type flip, the payout words,
- * what stops it going on). No call, no state: the page and the step
- * components hold those.
+ * Pure rules for the onboarding wizard on v2 (Phase 7 M10b1, M10b2,
+ * M10c1): the steps, the page title, the save-state words, which steps
+ * can be jumped to, the offer cards, what a failed load means, the assist
+ * banner's name, Your details' rules (the owner-type flip, the payout
+ * words, what stops it going on) and the vehicle step's (the form's gate,
+ * the fleet row's words, the photo slots). No call, no state: the page
+ * and the step components hold those.
  */
 
 /** Step 3's label follows what the merchant offers (`FLEET_WORDS`). */
@@ -228,4 +237,150 @@ export function detailsBlockers(draft: OnboardingDraft, assist: boolean): { fiel
     need("payout", filled, "Payout details are incomplete.");
   }
   return out;
+}
+
+// --- Vehicles step (M10c1) -------------------------------------------------
+
+/** At least 3 photos to submit (`MIN_VEHICLE_PHOTOS`, `merchant/service.ts`); up to 8 (`MAX_PHOTOS`, 422 `too_many_photos`). */
+export const MIN_PHOTOS = 3;
+
+/** The draft vehicle's logbook fields in the shape the shared v2 `VehicleDetailsFields` takes. */
+export function detailsOf(v: DraftVehicle): VehicleDetailsValue {
+  return {
+    type: v.type,
+    make: v.make,
+    model: v.model,
+    year: v.year,
+    registration: v.registration,
+    transmission: v.transmission,
+    fuel: v.fuel,
+    colour: v.colour,
+    truck_type: v.truckType,
+    payload_t: v.payloadT,
+    machine_type: v.machineType,
+    registration_kind: v.registrationKind,
+    seats: v.seats,
+  };
+}
+
+/** The inverse: what `VehicleDetailsFields` changed, as a draft-vehicle patch (the same keys v1's form patched). */
+export function detailsPatch(d: VehicleDetailsValue): Partial<DraftVehicle> {
+  return {
+    type: d.type,
+    make: d.make,
+    model: d.model,
+    year: d.year,
+    registration: d.registration,
+    transmission: d.transmission,
+    fuel: d.fuel,
+    colour: d.colour,
+    truckType: d.truck_type,
+    payloadT: d.payload_t,
+    machineType: d.machine_type,
+    registrationKind: d.registration_kind,
+    seats: d.seats,
+  };
+}
+
+/**
+ * True while the vehicle form can't save: v1's `requiredFilled`, negated
+ * (fixture-tested against a copy). Also when the vehicle is created on the
+ * server so photos can attach to it.
+ */
+export function vehicleFormMissing(v: DraftVehicle): boolean {
+  const d = detailsOf(v);
+  return !(
+    v.make.trim() &&
+    v.model.trim() &&
+    v.year.trim() &&
+    v.registration.trim() &&
+    v.county.trim() &&
+    v.pickupAddress.trim() &&
+    v.dailyRate.trim() &&
+    !truckDetailsMissing(d) &&
+    !classDetailsMissing(d)
+  );
+}
+
+/** "Excavator", "Tipper (14 t)", "Sedan / small cars": what the fleet row calls a vehicle (v1's `fleetKind`). */
+export function vehicleKindWords(v: DraftVehicle): string {
+  if (v.type === "machinery" && v.machineType) return machineTypeLabel(v.machineType);
+  if (v.type !== "truck") return vehicleTypeLabel(v.type);
+  const kg = payloadKgFromTonnes(v.payloadT);
+  const name = v.truckType ? truckTypeLabel(v.truckType) : vehicleTypeLabel(v.type);
+  return kg ? `${name} (${formatPayload(kg)})` : name;
+}
+
+/** The fleet row's second line: kind, year, gearbox (not for a machine), colour, county and who comes with it; commas, no middle dot. */
+export function fleetLine(v: DraftVehicle, crew: { withCrew: string; withoutCrew: string }): string {
+  return [
+    vehicleKindWords(v),
+    v.year,
+    v.type === "machinery" ? "" : v.transmission,
+    v.colour,
+    v.county,
+    v.chauffeured ? crew.withCrew : crew.withoutCrew,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** The fleet row's rate, whole shillings a day ("/day" for trucks and machines too: an owner item, `daily_rate` is required). */
+export function fleetRate(v: Pick<DraftVehicle, "dailyRate">): string {
+  const n = Math.round(Number(v.dailyRate) || 0);
+  return n > 0 ? `${formatKes(n * 100)}/day` : "No rate yet";
+}
+
+/** "2 of 3 photos" until the minimum, then "4 photos". */
+export function photoCountWords(n: number): string {
+  return n >= MIN_PHOTOS ? `${n} photos` : `${n} of ${MIN_PHOTOS} photos`;
+}
+
+/**
+ * The empty photo slots after `count` photos: the required ones still
+ * missing, or one optional slot once they're filled (never a wall of eight
+ * empty boxes), none at `MAX_PHOTOS`. Each with its caption.
+ */
+export function photoSlots(count: number, captions: readonly string[]): string[] {
+  const n = count < MIN_PHOTOS ? MIN_PHOTOS - count : count < MAX_PHOTOS ? 1 : 0;
+  return Array.from({ length: n }, (_, slot) => {
+    const i = count + slot;
+    return captions[i] ?? (i >= MIN_PHOTOS ? "Optional, any angle" : "Any angle");
+  });
+}
+
+/** The file that failed, plus whatever uploaded before it: never a bare "try again". The server's own words when it gave some (`too_many_photos`). */
+export function photoUploadError(err: unknown, fileName: string, savedCount: number): string {
+  const saved = savedCount > 0 ? ` The ${savedCount === 1 ? "photo" : `${savedCount} photos`} before it uploaded fine.` : "";
+  if (err instanceof ApiClientError) return `${fileName}: ${err.message}${saved}`;
+  return `Couldn't upload ${fileName}. Check your connection and try again.${saved}`;
+}
+
+/**
+ * What a failed call says on screen: the API's own words when it explained
+ * itself (a 4xx `ApiClientError`), else the friendly fallback (a network
+ * failure or a 5xx says nothing useful).
+ */
+export function errorWords(err: unknown, fallback: string): string {
+  return err instanceof ApiClientError && err.status >= 400 && err.status < 500 ? err.message : fallback;
+}
+
+/** A failed DELETE of a vehicle or a photo: a 404 means it is already gone (so it comes off the screen); anything else stays, with words. */
+export function deleteOutcome(err: unknown, fallback: string): { gone: true } | { gone: false; error: string } {
+  if (err instanceof ApiClientError && err.status === 404) return { gone: true };
+  return { gone: false, error: errorWords(err, fallback) };
+}
+
+/**
+ * The vehicle's server id for Save: the one it has, else the lazy create
+ * already in flight (awaited, so no second `POST`), else a new create.
+ */
+export async function ensureVehicleId(
+  current: string | null,
+  pending: Promise<string> | null,
+  create: () => Promise<string>,
+): Promise<string> {
+  if (current) return current;
+  if (pending) return pending;
+  return create();
 }

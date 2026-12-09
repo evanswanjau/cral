@@ -17,8 +17,8 @@
 
 /*
  * Required: a visible mark the screen reader skips (the control says
- * aria-required). Not scoped to .m-form since M10a2: the vehicle class
- * fields also sit in onboarding's v1 grid until M10c.
+ * aria-required). Not scoped to .m-form: a field outside a form grid
+ * (onboarding's Your details rows) has it too.
  */
 .cr-field:has(> .cr-field__box > [aria-required="true"]) > .cr-field__label:not(:has(.m-form__req))::after {
   content: " *";

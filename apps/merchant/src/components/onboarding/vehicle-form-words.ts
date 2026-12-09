@@ -5,6 +5,7 @@ import type { DraftVehicle } from "../../lib/onboarding-draft.js";
  * the noun, which papers the details come from, what the photos should
  * show, and who comes with the hire. A machine has an operator, not a
  * driver, and often a serial number instead of a logbook plate.
+ * Captions use commas and "and" since Phase 7 M10c1 (no middle dot).
  */
 export function formWords(v: DraftVehicle): {
   noun: string;
@@ -30,7 +31,7 @@ export function formWords(v: DraftVehicle): {
           : "Copy the make, model and registration straight from the logbook, then add at least three photos. Documents come in the next step.",
       photoHint: "At least three: the whole machine side on, the cab or controls, and the bucket, arm or attachment. Add more if they help.",
       photoTips: "Daylight, whole machine in frame. JPG, PNG or WEBP, up to 2MB each.",
-      captions: ["Whole machine · side on", "Cab or controls", "Bucket, arm or attachment"],
+      captions: ["Whole machine, side on", "Cab or controls", "Bucket, arm or attachment"],
       crewLabel: "Operator",
       crewHelper: "Whether your operator comes with the machine, or the hirer brings their own.",
       withCrew: "With operator",
@@ -45,7 +46,7 @@ export function formWords(v: DraftVehicle): {
       lede: "Copy the make, model and registration straight from the logbook, then add at least three photos. Documents come in the next step.",
       photoHint: "At least three: the front, the cab, and the load bed or body. Add more if they help.",
       photoTips: "Daylight, no number plate blur, whole truck in frame. JPG, PNG or WEBP, up to 2MB each.",
-      captions: ["Front three-quarter", "Cab · dashboard", "Load bed or body"],
+      captions: ["Front three-quarter", "Cab and dashboard", "Load bed or body"],
       crewLabel: "Driver",
       crewHelper: "Whether your driver comes with the truck, or the hirer brings their own.",
       withCrew: "With driver",
@@ -59,7 +60,7 @@ export function formWords(v: DraftVehicle): {
     lede: "Copy the make, model and registration straight from the logbook, then add at least three photos. Documents come in the next step.",
     photoHint: "At least three: outside, inside, and the back or side. Add more if they help. Drag onto a card or click to browse.",
     photoTips: "Daylight, no number plate blur, whole vehicle in frame. JPG, PNG or WEBP, up to 2MB each.",
-    captions: ["Front three-quarter", "Interior · dashboard", "Rear or side"],
+    captions: ["Front three-quarter", "Interior and dashboard", "Rear or side"],
     crewLabel: "Driver",
     crewHelper: "Whether this hire comes with your driver, or the hirer drives it themselves.",
     withCrew: "With driver",

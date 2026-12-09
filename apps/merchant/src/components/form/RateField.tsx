@@ -16,8 +16,8 @@ import "./form.css";
  * `daily_rate_amount` on the server is always the gross (list) price -
  * `mode` is only remembered so this field opens the same way next time.
  *
- * On v2 since Phase 7 M10a2 (moved from `components/onboarding/`, which
- * re-exports it until M10c). The sums are `lib/rate-view.ts#rateSplit`,
+ * On v2 since Phase 7 M10a2 (moved from `components/onboarding/`; the
+ * re-export there went in M10c1). The sums are `lib/rate-view.ts#rateSplit`,
  * shillings only: the percentage never renders. Not from a canvas or
  * preview screen: v2 tokens.
  */
@@ -36,12 +36,15 @@ export function RateField({
   mode,
   onChange,
   error,
+  quietError = false,
 }: {
   /** The stored/list price, as a plain shilling string ("8500"). */
   grossValue: string;
   mode: "list" | "net";
   onChange: (grossValue: string, mode: "list" | "net") => void;
   error?: boolean;
+  /** The error isn't its own alert (the form's summary is); still linked. */
+  quietError?: boolean;
 }): JSX.Element {
   const id = useId();
   // In "net" mode the user's typed take-home is tracked locally so rounding
@@ -78,7 +81,7 @@ export function RateField({
 
       <div className="m-form__rate-box">
         {/* Required mark from form.css (the input carries aria-required), so FormRow's own mark stays off. */}
-        <FormRow id={id} label={mode === "net" ? "Amount you keep, per day" : "Daily rate, per day"} error={errorText} hint={hint}>
+        <FormRow id={id} label={mode === "net" ? "Amount you keep, per day" : "Daily rate, per day"} error={errorText} hint={hint} quietError={quietError}>
           <div className="cr-field__box">
             <span className="m-form__prefix">KES</span>
             <input
