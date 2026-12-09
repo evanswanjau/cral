@@ -90,6 +90,9 @@ and `modules/admin-outlets/` (Ops); merchant screens
 - Not from a canvas (none exists for outlets): merchant screens follow
   `DriverList`/`DriverDetail`, the console follows `drivers/` with the
   shared `ChecklistRow`.
+- **Merchant screens on v2 (Phase 7 M6a, 2026-12-09):** see
+  `merchant-portal.md` "Premises on v2". Photo remove is hidden where the
+  API refuses it; the visit is a line from the record, never a badge.
 
 ## My cars, requests and quotes (GS2, built 2026-11-19)
 

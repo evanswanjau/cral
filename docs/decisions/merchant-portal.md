@@ -516,6 +516,52 @@ form keeps the v1 look. Not from a canvas or preview screen: v2 tokens.
   with no buyer named reads "Sold", not "to someone outside CRAL". "It
   stays for sale" only on a live car the buyer didn't claim.
 
+### Premises on v2 (Phase 7 M6a)
+
+`pages/PremisesList.tsx`, `pages/PremisesDetail.tsx` and the
+`pages/AddPremises.tsx` frame on `@cral/ui/v2`; rows, the page parts
+(mast, facts, services, note), photos and the edit and remove sheets in
+`components/premises/`, rules in `lib/premises-view.ts` (tested). Same
+calls, payloads and invalidations. Not from a canvas or preview screen:
+v2 tokens. Plan `docs/superpowers/plans/2026-12-09-m6a-premises.md`.
+
+- **Status words are the Vehicles ones**, except pending: "Waiting for
+  a visit" while no visit is on record, "With CRAL" when one stands (a
+  send-back with no detail change keeps it).
+- **The visit is a line, never a badge**: "Visited by CRAL on {date}"
+  only from `visited` with `visited_on`, else "Not visited yet".
+- **Send** (draft, sent back, turned down) names the API's checks before
+  the tap: a garage's service, 2 photos. Remove only where the API takes
+  it (not live or paused).
+- **Photo remove** is hidden where the API answers 422
+  `photos_required` (with CRAL or approved, 2 photos left), with the
+  API's advice to add the new one first. v1 showed it and failed. It now
+  asks first in a sheet: it can't be undone.
+- **Locked edit** (pending, review, live, paused) sends exactly phone,
+  hours and services (`outletEditBody`); the sheet says CRAL has, or
+  approved, the premises.
+- **Pause** says what it does by kind: no new requests and no quoting
+  (`pickOutlets` takes live only, `sendQuote` 422 `outlet_not_live`); a
+  parts shop's products are off the shop too (catalogue shows products
+  of live outlets only).
+- After a failed send, pause, resume, photo add or remove, or remove,
+  the page re-reads the premises: a lost response may have landed. A 404
+  shows "Premises not found" over kept data. Sheets stay open while their
+  call runs; offline, every move and sheet confirm is disabled.
+- The list lede reads by the kinds held (garage, parts shop, both),
+  neutral when empty or while more pages remain. Every page through the
+  cursor; the old list stopped at 100. The sent-back alert's "Open
+  {name}" shows only when that premises is on a loaded page. `useOutletList` stays for the nav, Today and Add a
+  product.
+- The add frame keeps `?kind=parts` and lands on the new premises.
+- **Dropped as unbacked**: "We arrange the visit with you after you send
+  the premises" and "We'll be in touch to arrange the visit" (nothing
+  schedules a visit); "so customers know the garage is real" (a trust
+  claim); the footer's "N APPROVED", which counted live only, now reads
+  "N live".
+- `OutletFields` (v1 look) stays until the Onboarding PR; a parts shop's
+  `DeliveryFees` card mounts unchanged until the Parts PR.
+
 ## Notifications
 
 Contract `openapi/merchant-notifications.yaml`; code

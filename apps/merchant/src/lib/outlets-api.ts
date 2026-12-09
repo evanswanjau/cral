@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiBlob, apiDelete, apiGet, apiPatch, apiPost, apiUpload } from "./api.js";
 import type { VehicleStatus } from "../components/portal/status.js";
 
@@ -72,6 +72,37 @@ export const getOutlet = (id: string) => apiGet<Outlet>(`/merchant/outlets/${id}
 export const createOutlet = (input: OutletInput) =>
   apiPost<Outlet>("/merchant/outlets", { ...input, service_types: input.kind === "garage" ? input.service_types : [] });
 export const outletPhotoBlob = (outletId: string, photoId: string) => apiBlob(`/merchant/outlets/${outletId}/photos/${photoId}`);
+
+export interface OutletCounts {
+  all: number;
+  needs_action: number;
+  live: number;
+}
+
+export interface OutletPage {
+  data: Outlet[];
+  next_cursor: string | null;
+  has_more: boolean;
+  counts: OutletCounts;
+}
+
+/** One page of "Your premises", through the API's cursor. */
+export const listOutletPage = (cursor?: string) =>
+  apiGet<OutletPage>(`/merchant/outlets?limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+
+/**
+ * Every page of premises (Phase 7 M6a): the old list stopped at the first
+ * 100. Under the "outlets" key, so every mutation's prefix invalidation
+ * refreshes it. `useOutletList` stays for the nav, Today and Products.
+ */
+export function useOutletPages() {
+  return useInfiniteQuery({
+    queryKey: ["outlets", "pages"],
+    queryFn: ({ pageParam }) => listOutletPage(pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => (last.has_more && last.next_cursor ? last.next_cursor : undefined),
+  });
+}
 
 export function useOutletList(enabled = true) {
   return useQuery({ queryKey: ["outlets"], queryFn: listOutlets, enabled });
