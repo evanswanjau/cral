@@ -52,9 +52,8 @@ import { useLaunchState } from "../lib/launch.js";
 /**
  * Merchant onboarding wizard. The frame (top bar, stepper, assist banner,
  * footer), step 1 and the three short step-3 screens are on v2 since
- * Phase 7 M10b1; Your details is still its v1 body inside the v2 frame
- * until M10b2, and the vehicle step, Documents, Review and Done until
- * M10c.
+ * Phase 7 M10b1, Your details since M10b2; the vehicle step, Documents,
+ * Review and Done are v1 bodies inside the v2 frame until M10c.
  *
  * Progress lives server-side (apps/api/src/modules/merchant) so it resumes
  * on any device - GET /merchant/onboarding on mount, a PATCH at each
@@ -62,7 +61,7 @@ import { useLaunchState } from "../lib/launch.js";
  * endpoints for vehicles/documents called directly from their step
  * components. localStorage is still written on every change as a
  * same-device offline-typing buffer only - see lib/onboarding-draft.ts's
- * file header. No new calls in M10b1: under assist every call here is on
+ * file header. No new calls in M10b: under assist every call here is on
  * the assist allowlist (`apps/api/src/lib/assist.ts`).
  *
  * States: skeleton (and the slow bar) while the draft loads; an error with
@@ -420,7 +419,15 @@ export function Onboarding(): JSX.Element {
           onContinue={continueFromOffer}
         />
       ) : draft.step === 2 ? (
-        <YourDetails draft={draft} onChange={patch} onBack={() => goStep(1)} onContinue={() => goStep(3)} />
+        <YourDetails
+          draft={draft}
+          fleet={fleet}
+          assist={assist}
+          online={online}
+          onChange={patch}
+          onBack={() => goStep(1)}
+          onContinue={() => goStep(3)}
+        />
       ) : draft.step === 3 && fleet === "drivers" ? (
         <Drivers onBack={() => goStep(2)} onContinue={() => goStep(4)} />
       ) : draft.step === 3 && fleet === "sales" ? (

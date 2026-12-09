@@ -433,7 +433,7 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | M10a1 | built (2026-12-09): the shared sale, premises and product fields on v2 (`components/form/` added); payload mappers moved unchanged to `lib/sale-view.ts` and `lib/premises-view.ts` and pinned by tests; labels linked, errors described, "" first in every select, locked fields disabled; copy unchanged. Split for size |
 | M10a2 | built (2026-12-09): the vehicle and driver fields, `DriverPhoto`, `RateField`, `Combobox` and a `Switch` on v2; payload rules moved unchanged to `lib/vehicle-form-view.ts` and `lib/driver-view.ts` and pinned by tests; `rateSplit` tested equal to the old fee sums and used for display only; "CRAL's service fee" wording in RateField and the price sheet; Add a vehicle, Add a driver and VehicleSheets have no v1 imports left |
 | M10b1 | built (2026-12-09): the onboarding frame (top bar, v2 Stepper with a new optional `reached` prop, assist banner, footer), step 1 "What you offer" and the three short step-3 screens on v2; same calls, payloads and commit points; a failed load shows an error (was a blank page), and under assist a 401 or 409 `onboarding_submitted` leaves for `/assist?ended=1`; leaving an assist clears this device's draft; save words only after a sync; Log out and Exit never disabled; support email and WhatsApp from `lib/support.ts`; earnings example, "Free to list", "no cut of the sale", "It's free" and time claims dropped. Split for size: Your details moved to M10b2 |
-| M10b2 | not started: Your details on v2 (`detailsBlockers` with v1 parity, the owner-type flip, payout words without timing, phone Send and Confirm disabled offline) |
+| M10b2 | built (2026-12-10): onboarding Your details on v2; same fields, sanitisers, patches and calls; `detailsBlockers` empty exactly when v1's `requiredFilled` was (fixture-tested, assist cases: verified phone still needed, payout not asked); company flips to bank (runs on the 1st); payout timing as Settings says it ("added to a payout run on Mondays / on the 1st of each month"), no same-day or working-days claim; masked number from the start call; under assist the phone is read-only, no Send code, no payout inputs; Send, Confirm and Resend off offline; labels and errors linked, 44 px radio cards |
 | M10c, M10d | not started (M10c later steps, M10d auth pages; M11 shell sweep deferred) |
 | O1+ | not started |
 
@@ -542,6 +542,16 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
   `owner_type` becomes `company`, or refuse it at submit.
 - **Payout timing words (M10b):** onboarding's "Same-day, to a Safaricom
   line", "M-Pesa arrives the same day" and "1 - 2 working days" are unbacked
-  (runs are cut weekly or monthly and paid by Finance). They are still on
-  the v1 Your details body until M10b2 drops them; no backed timing words
-  replace them until the owner gives some.
+  (runs are cut weekly or monthly and paid by Finance). M10b2 dropped them
+  and says what Settings says (M9a): money is "added to a payout run on
+  Mondays" (M-Pesa, the `payout_schedule` default) or "on the 1st of each
+  month" (bank, every company; `payoutDueOn`). Never a "paid on" day.
+- **The onboarding M-Pesa "other number" is never paid to (M10b2, API):**
+  Your details still offers "Same as my phone number" off with an M-Pesa
+  payout number (`payout_same`, `payout_detail`; v1's payload and
+  `assertCompleteForSubmission` check it), but `merchantPayoutDestination`
+  pays M-Pesa runs to `users.phone` only, and Settings' `PUT
+  /merchant/payout-settings` resets `payout_same = true`. The field's hint
+  now says "M-Pesa payouts go to your phone number above." Follow-up,
+  with an API change: drop the other-number field and `payout_detail`
+  from onboarding (client, PATCH schema and the submit check).

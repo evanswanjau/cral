@@ -192,3 +192,104 @@ No musts. All eleven applied:
   the error when shown) via `aria-describedby`.
 - 11: in the 480 px container query, `button.cr-stepper__btn` is at least
   44 px wide and centred (labels are hidden there).
+
+## M10b2
+
+**Goal:** onboarding step 2, Your details, on v2 inside the M10b1 frame.
+Same fields, sanitisers, `onChange` patches, calls and payloads as v1. No
+API, contract, money or payout-rule change. Not from a canvas or preview
+screen: v2 tokens, flagged in the file header. Started from the held-back
+draft, reconciled with what M10b1 merged (its `afterTyping` and frame
+fixes kept; the draft's view functions added on top).
+
+**Files:**
+- `components/onboarding/steps/YourDetails.tsx` rewritten on v2 (props
+  `draft, fleet, assist, online, onChange, onBack, onContinue`; local
+  `Section`, `Choice` radio card, `PhoneRow` over `FormRow`,
+  `PhoneVerification` with v1's `CodeInput`).
+- `lib/onboarding-view.ts`: `ownerTypePatch`, `paysByBank`,
+  `payoutWords` (timing from M9a's `scheduleWords`), `idCheckedAgainstLogbook`,
+  `phoneCodeControls`, `DetailsField`, `detailsBlockers`.
+- `components/onboarding/onboarding.css`: section, box, choice, phone and
+  verify classes; the choice card's focus ring.
+- `pages/Onboarding.tsx`: passes `fleet`, `assist`, `online`.
+- Test `lib/__tests__/your-details-view.test.ts`.
+
+**Rules kept:** `detailsBlockers` empty exactly when v1's
+`requiredFilled` was truthy (verified phone needed under assist too,
+payout skipped under assist); `pickOwnerType` flip (company to bank, so
+the 1st; individual back to M-Pesa); changing the phone clears its
+verification; the masked number comes from the start call; under assist
+no call is made from this step (the phone and payout keys are
+assist-forbidden, Send code isn't shown) and the page's calls stay on
+`ASSIST_ALLOWED_ROUTES`. Send, Confirm and Resend are off offline; Log out
+and Exit never are (M10b1).
+
+**Copy:** payout timing words match M9a ("added to a payout run on
+Mondays / on the 1st of each month"), no "paid on", "same-day" or
+"working days"; never a percentage, never the deposit, "-" only. The
+drops are listed in `merchant-portal.md` (M10b2). New owner item: the
+M-Pesa "other number" is stored and checked at submit but never paid to
+(`merchantPayoutDestination` pays `users.phone`).
+
+**Tests:** fixture parity of `detailsBlockers` against a copy of v1
+`requiredFilled` (1,088 drafts: owner type x method x same number x
+verified x assist x each field blank or spaces); order as
+`assertCompleteForSubmission`; the assist words; the flip with its
+timing words; `paysByBank`; `payoutWords` (no timing claim);
+`idCheckedAgainstLogbook`; `phoneCodeControls` offline. Markup:
+individual (labels linked, `aria-required`, Send on, Mondays), offline
+(Send off with its reason, Back and Continue on), company (M-Pesa radio
+disabled, bank fields, the 1st, the company's account-name rule),
+assist (phone disabled, no Send or Confirm, no payout inputs or radios),
+no-vehicle fleet (no logbook). Bans: "%", deposit, commission,
+U+2013/2014/2026/00B7, same day, working days, "paid on", most common
+reason, receipts, where your earnings are sent, someone else,
+third-party.
+
+### M10b2 plan review - applied
+
+Covered by the M10 Fable plan review (no separate review for M10b2):
+
+- 4 (must, Log out and Exit enabled offline; only phone Send/Confirm
+  disabled): Send, Confirm and Resend are off offline through
+  `phoneCodeControls` with a reason line; Back and Continue stay on
+  (tested); Log out and Exit are M10b1's, never disabled.
+- 15 (should, correct citation; `pickOwnerType` flip unit-tested; owner
+  item company + M-Pesa under assist): 422 `mpesa_not_allowed_for_company`
+  cited only on `PUT /merchant/payout-settings` (`merchant/service.ts:765`)
+  in the docs; `ownerTypePatch` tested both ways with the run day it
+  leads to; the owner item was recorded in M10b1.
+- 16 (should, `detailsBlockers` parity with v1 `requiredFilled` including
+  assist cases, fixture tests): applied, 1,088 fixtures plus named cases.
+- Header decisions: payout timing words come from M9a (backed by
+  `payoutDueOn` and the `weekly` default), not left blank; "commission"
+  and "%" banned in markup tests.
+
+### M10b2 diff review (Fable) - applied
+
+- 1 (must): the assist payout note and "Who's listing?" use a plain `'`
+  (`&rsquo;` rendered U+2019 and failed the test's ASCII match); no curly
+  quote left in the file.
+- 2: `companyPayoutFix` (view rule, tested): not under assist, a company
+  whose draft says M-Pesa gets `{ payoutMethod: "bank" }` patched once
+  when the step opens, as v1's card click sent it. In merchant-portal.md.
+- 3: the M-Pesa payout number's hint is "M-Pesa payouts go to your phone
+  number above." (`merchantPayoutDestination` pays `users.phone`); owner
+  item in redesign.md: drop the field with an API change.
+- 4: a disabled phone has the n50 box and n600 text (`.m-ob__phone`).
+- 5: the read-only email (inputs only, inside `.m-ob__step`) has the n50
+  box and n600 text.
+- 6: a failed Continue has one `role="alert"`, the summary, which takes
+  focus (`tabIndex=-1`, focus ring); field errors stay linked through
+  `aria-describedby` with the new optional `quietError` on v2
+  `Field`/`Select` (packages/ui, default unchanged) and `FormRow`; the
+  verify box's "Verify your phone number." is no longer an alert.
+- 7: the phone code tracks which call is in flight (`send` or
+  `confirm`): only that button spins; Confirm is off while sending,
+  Resend while confirming.
+- 8: `autoComplete="off"` on the M-Pesa payout number.
+- 9: `.m-ob__hint--flush` replaces the inline margin.
+- 10: merchant-portal.md quotes "Any bank in Kenya, 1 - 2 working days"
+  (no U+00B7).
+- 11: left as is.

@@ -1,477 +1,478 @@
-import { useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+// v2 has no code field: the v1 one stays, as in M2 and the customer's C6.
 import { CodeInput } from "@cral/ui";
-// Per-icon subpaths, not the package barrel - the barrel pulls in the whole
-// ~9,000-icon set and stalls Vite's dev optimiser.
-import { Buildings } from "@phosphor-icons/react/dist/ssr/Buildings";
-import { User } from "@phosphor-icons/react/dist/ssr/User";
-import { Wallet } from "@phosphor-icons/react/dist/ssr/Wallet";
-import { O } from "../styles.js";
-import { BackButton, FormField, OptionCard, PrimaryButton, Select, TextInput } from "../primitives.js";
+import { Button, Field, Icon, Select, type FieldProps, type IconName } from "@cral/ui/v2";
+import { FormRow, rowAria } from "../../form/FormRow.js";
 import { BANKS } from "../../../lib/kenya.js";
+import { confirmPhoneVerification, startPhoneVerification, type OnboardingDraft } from "../../../lib/onboarding-draft.js";
+import { FLEET_WORDS, type FleetKind } from "../../../lib/onboarding-offer.js";
 import {
-  confirmPhoneVerification,
-  startPhoneVerification,
-  type OnboardingDraft,
-} from "../../../lib/onboarding-draft.js";
-import { isAssistSession } from "../../../lib/assist.js";
+  companyPayoutFix,
+  detailsBlockers,
+  idCheckedAgainstLogbook,
+  ownerTypePatch,
+  paysByBank,
+  phoneCodeControls,
+  payoutWords,
+  type DetailsField,
+} from "../../../lib/onboarding-view.js";
+import "../../form/form.css";
+import "../onboarding.css";
 
-/** Solid (filled) Phosphor marks, white on the blue section badges. */
-const ICON = { size: 20, weight: "fill", color: "#FFFFFF" } as const;
+const BANK_OPTIONS = [{ value: "", label: "Select a bank" }, ...BANKS.map((b) => ({ value: b, label: b }))];
 
-function PhoneInput({
-  value,
-  onChange,
-  disabled,
-  error,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  disabled?: boolean;
-  error?: boolean;
-}): JSX.Element {
-  return (
-    <div style={{ display: "flex", gap: 8 }}>
-      <span style={O.phonePrefix}>+254</span>
-      <TextInput
-        value={value}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.value.replace(/\D/g, ""))}
-        placeholder="712 345 678"
-        inputMode="tel"
-        style={{ flex: 1, ...(disabled ? O.inputDisabled : {}) }}
-        error={error}
-      />
-    </div>
-  );
-}
-
+/**
+ * Onboarding step 2, "Your details", on v2 (Phase 7 M10b2). Same fields,
+ * same sanitisers, the same `onChange` patches and the same calls as v1;
+ * the gate is `detailsBlockers` (v1's `requiredFilled`, fixture-tested),
+ * and a failed Continue lists what is missing in the API's words.
+ *
+ * In an agent's assist session the phone is read-only, there is no Send
+ * code, and the payout is the owner's (no payout inputs): the server
+ * refuses those keys anyway (`ASSIST_FORBIDDEN_PATCH_KEYS`), and this
+ * screen then makes no call. Offline, only Send, Confirm and Resend are
+ * disabled.
+ *
+ * Copy changes (recorded in merchant-portal.md): payout timing as
+ * Settings says it ("added to a payout run on Mondays / on the 1st of
+ * each month"; v1's "same-day" and "1 - 2 working days" are gone); the
+ * logbook is named only when there are vehicles; the "most common reason"
+ * claim, the company and account email's "receipts and statements"
+ * lines, the payout number's "where your earnings are sent" (M-Pesa runs
+ * go to the account phone, `merchantPayoutDestination`) and "we cannot
+ * pay ... someone else's account" are gone. Not from a canvas or preview
+ * screen: v2 tokens.
+ */
 export function YourDetails({
   draft,
+  fleet,
+  assist,
+  online,
   onChange,
   onBack,
   onContinue,
 }: {
   draft: OnboardingDraft;
+  fleet: FleetKind;
+  /** An agent's assist session (`isAssistSession()`). */
+  assist: boolean;
+  online: boolean;
   onChange: (patch: Partial<OnboardingDraft>) => void;
   onBack: () => void;
   onContinue: () => void;
 }): JSX.Element {
   const [showErrors, setShowErrors] = useState(false);
-  // An agent's assist session (PR AG3): the phone and payout are the
-  // owner's to set, so they're read-only here and not required to go on.
-  const assist = isAssistSession();
+  // Bumped on each failed Continue, so the summary takes focus every time.
+  const [tries, setTries] = useState(0);
+  const summaryRef = useRef<HTMLDivElement>(null);
   const isCompany = draft.ownerType === "company";
-  // Companies can only be paid to a bank account in the company name.
-  const payByBank = isCompany || draft.payoutMethod === "bank";
+  const payByBank = paysByBank(draft);
+  const blockers = detailsBlockers(draft, assist);
+  const missing = new Set<DetailsField>(showErrors ? blockers.map((b) => b.field) : []);
+  const req = (f: DetailsField) => (missing.has(f) ? "Required." : undefined);
+  const logbook = idCheckedAgainstLogbook(fleet);
+  const words = payoutWords(draft.ownerType, draft.payoutMethod);
 
-  const req = (v: string) => (showErrors && !v.trim() ? "Required." : undefined);
+  // A company left on M-Pesa by an assist gets bank sent once (v1's card click did it).
+  const fix = companyPayoutFix(draft, assist);
+  useEffect(() => {
+    if (fix) onChange(fix);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per change of the flag, not per onChange identity
+  }, [fix?.payoutMethod]);
 
-  const bankFilled =
-    draft.bankName.trim() &&
-    draft.bankBranch.trim() &&
-    draft.bankAccountName.trim() &&
-    draft.bankAccountNumber.trim();
-  const payoutFilled = payByBank
-    ? bankFilled
-    : (draft.payoutSame ? draft.phone : draft.payoutDetail).trim();
-
-  const requiredFilled =
-    draft.firstName.trim() &&
-    draft.surname.trim() &&
-    draft.nationalId.trim() &&
-    draft.kraPin.trim() &&
-    draft.phone.trim() &&
-    draft.phoneVerified &&
-    (assist || payoutFilled) &&
-    (!isCompany ||
-      (draft.companyName.trim() &&
-        draft.certNo.trim() &&
-        draft.companyKra.trim() &&
-        draft.companyEmail.trim() &&
-        draft.companyAddress.trim()));
-
-  function pickOwnerType(type: OnboardingDraft["ownerType"]) {
-    // Switching to a company forces the bank path; switching back restores
-    // M-Pesa rather than leaving a method the individual can't use.
-    onChange({ ownerType: type, payoutMethod: type === "company" ? "bank" : "mpesa" });
-  }
+  useEffect(() => {
+    if (tries > 0) summaryRef.current?.focus();
+  }, [tries]);
 
   function handleContinue() {
-    if (!requiredFilled) {
+    if (blockers.length > 0) {
       setShowErrors(true);
+      setTries((n) => n + 1);
       return;
     }
     onContinue();
   }
 
+  const text = (id: string, label: string, field: DetailsField | null, value: string, set: (v: string) => void, more: Partial<FieldProps> = {}) => (
+    <Field
+      id={id}
+      label={label}
+      value={value}
+      onChange={(e) => set(e.target.value)}
+      error={field ? req(field) : undefined}
+      quietError
+      {...(field ? { "aria-required": true } : {})}
+      {...more}
+    />
+  );
+
   return (
-    <div style={O.wDetails}>
-      <div style={O.stepEyebrow}>STEP 2 OF 5</div>
-      <h1 style={O.h1Step}>Your details</h1>
-      <p style={{ ...O.stepLede, marginBottom: 20 }}>
-        These must match your National ID and logbook exactly - a mismatch is the most common
-        reason a listing is sent back.
+    <div className="m-ob__step">
+      <p className="m-ob__eyebrow">Step 2 of 5</p>
+      <h1 className="m-ob__h1">Your details</h1>
+      <p className="m-ob__lede">
+        {logbook ? "These must match your National ID and logbook exactly." : "These must match your National ID exactly."}
       </p>
 
-      <div style={O.card}>
-        <div style={{ ...O.cardTitle, marginBottom: 14 }}>Who&rsquo;s listing?</div>
-        <div style={O.optionGrid}>
-          <OptionCard
-            active={!isCompany}
-            title="Individual owner"
-            body="Your own vehicle or two"
-            onClick={() => pickOwnerType("individual")}
-          />
-          <OptionCard
-            active={isCompany}
-            title="Registered company"
-            body="A fleet under one account"
-            onClick={() => pickOwnerType("company")}
-          />
-        </div>
-      </div>
+      <fieldset className="m-ob__choices">
+        <legend>Who's listing?</legend>
+        <Choice
+          name="ob-owner"
+          title="Individual owner"
+          body="In your own name"
+          checked={!isCompany}
+          onPick={() => onChange(ownerTypePatch("individual"))}
+        />
+        <Choice
+          name="ob-owner"
+          title="Registered company"
+          body="In the company's registered name"
+          checked={isCompany}
+          onPick={() => onChange(ownerTypePatch("company"))}
+        />
+      </fieldset>
 
       {isCompany && (
-        <div style={O.section}>
-          <div style={O.sectionHead}>
-            <div style={O.sectionHeadLeft}>
-              <span style={O.sectionBadgeSquare}>
-                <Buildings {...ICON} />
-              </span>
-              <div>
-                <div style={O.sectionTitle}>Company details</div>
-                <div style={O.sectionSub}>As registered with the Registrar of Companies</div>
-              </div>
-            </div>
-            <span style={O.sectionAside}>COMPANY</span>
-          </div>
-          <div style={O.sectionBody}>
-            <div style={O.formGrid3}>
-              <FormField label="Company name" required error={req(draft.companyName)} helper="As registered with the Registrar of Companies.">
-                <TextInput
-                  value={draft.companyName}
-                  onChange={(e) => onChange({ companyName: e.target.value })}
-                  placeholder="Barabara Fleet Ltd"
-                  error={showErrors && !draft.companyName.trim()}
-                />
-              </FormField>
-              <FormField label="Certificate of incorporation" required error={req(draft.certNo)} helper="From the certificate of incorporation.">
-                <TextInput
-                  value={draft.certNo}
-                  onChange={(e) => onChange({ certNo: e.target.value })}
-                  placeholder="CPR/2020/123456"
-                  error={showErrors && !draft.certNo.trim()}
-                />
-              </FormField>
-              <FormField label="Company KRA PIN" required error={req(draft.companyKra)} helper="The company PIN, not your personal one.">
-                <TextInput
-                  value={draft.companyKra}
-                  onChange={(e) => onChange({ companyKra: e.target.value.toUpperCase() })}
-                  placeholder="P051234567X"
-                  error={showErrors && !draft.companyKra.trim()}
-                />
-              </FormField>
-              <FormField label="Company email" required error={req(draft.companyEmail)} helper="Where CRAL sends receipts and payout statements for the company.">
-                <TextInput
-                  value={draft.companyEmail}
-                  onChange={(e) => onChange({ companyEmail: e.target.value })}
-                  placeholder="accounts@barabarafleet.co.ke"
-                  inputMode="email"
-                  error={showErrors && !draft.companyEmail.trim()}
-                />
-              </FormField>
-              <FormField label="Company physical location" required error={req(draft.companyAddress)} helper="Street or building, plus town - where the company operates from.">
-                <TextInput
-                  value={draft.companyAddress}
-                  onChange={(e) => onChange({ companyAddress: e.target.value })}
-                  placeholder="Enterprise Road, Industrial Area, Nairobi"
-                  error={showErrors && !draft.companyAddress.trim()}
-                />
-              </FormField>
+        <Section icon="home" title="Company details" sub="As registered with the Registrar of Companies">
+          <div className="m-form">
+            {text("ob-company-name", "Company name", "companyName", draft.companyName, (v) => onChange({ companyName: v }), {
+              placeholder: "Barabara Fleet Ltd",
+            })}
+            {text("ob-cert", "Certificate of incorporation", "certNo", draft.certNo, (v) => onChange({ certNo: v }), {
+              placeholder: "CPR/2020/123456",
+              hint: "From the certificate of incorporation.",
+            })}
+            {text("ob-company-kra", "Company KRA PIN", "companyKra", draft.companyKra, (v) => onChange({ companyKra: v.toUpperCase() }), {
+              placeholder: "P051234567X",
+              hint: "The company PIN, not your personal one.",
+            })}
+            {text("ob-company-email", "Company email", "companyEmail", draft.companyEmail, (v) => onChange({ companyEmail: v }), {
+              placeholder: "accounts@barabarafleet.co.ke",
+              inputMode: "email",
+            })}
+            <div className="m-form__full">
+              {text(
+                "ob-company-address",
+                "Company physical location",
+                "companyAddress",
+                draft.companyAddress,
+                (v) => onChange({ companyAddress: v }),
+                {
+                  placeholder: "Enterprise Road, Industrial Area, Nairobi",
+                  hint: "Street or building, plus town - where the company operates from.",
+                },
+              )}
             </div>
           </div>
-        </div>
+        </Section>
       )}
 
-      <div style={O.section}>
-        <div style={O.sectionHead}>
-          <div style={O.sectionHeadLeft}>
-            <span style={O.sectionBadge}>
-              <User {...ICON} />
-            </span>
-            <div>
-              <div style={O.sectionTitle}>{isCompany ? "Contact person" : "Owner details"}</div>
-              <div style={O.sectionSub}>
-                {isCompany
-                  ? "The person we deal with - their own ID and PIN"
-                  : "Exactly as written on your National ID"}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div style={O.sectionBody}>
-          <div style={{ ...O.formGrid3, marginBottom: 18 }}>
-            <FormField label="First name" required error={req(draft.firstName)} helper="Exactly as on the National ID.">
-              <TextInput value={draft.firstName} onChange={(e) => onChange({ firstName: e.target.value })} placeholder="John" error={showErrors && !draft.firstName.trim()} />
-            </FormField>
-            <FormField label="Middle name" helper="Only if it appears on the ID.">
-              <TextInput value={draft.middleName} onChange={(e) => onChange({ middleName: e.target.value })} placeholder="Baraka" />
-            </FormField>
-            <FormField label="Surname" required error={req(draft.surname)} helper="Exactly as on the National ID.">
-              <TextInput value={draft.surname} onChange={(e) => onChange({ surname: e.target.value })} placeholder="Amani" error={showErrors && !draft.surname.trim()} />
-            </FormField>
-          </div>
-
-          <div style={{ ...O.formGrid3, marginBottom: 18 }}>
-            <FormField label="National ID number" required error={req(draft.nationalId)} helper="Checked against the logbook.">
-              <TextInput value={draft.nationalId} onChange={(e) => onChange({ nationalId: e.target.value.replace(/\D/g, "") })} placeholder="12345678" error={showErrors && !draft.nationalId.trim()} />
-            </FormField>
-            <FormField label="KRA PIN" required error={req(draft.kraPin)} helper="From your KRA PIN certificate.">
-              <TextInput value={draft.kraPin} onChange={(e) => onChange({ kraPin: e.target.value.toUpperCase() })} placeholder="A012345678Z" error={showErrors && !draft.kraPin.trim()} />
-            </FormField>
-            <FormField
-              label="Email"
-              helper="Receipts and payout statements go to this address."
-            >
-              <TextInput
-                value={draft.email || "Loading…"}
-                readOnly
-                aria-label="Account email"
-                style={{ ...O.inputDisabled, color: "#1A1F2B", cursor: "default" }}
-              />
-            </FormField>
-          </div>
-
-          <div style={{ maxWidth: 360, marginBottom: 12 }}>
-            <FormField label="Phone number" required error={req(draft.phone)} helper="How we reach you about your listing. We text a code to confirm it.">
-              <PhoneInput
-                value={draft.phone}
-                disabled={assist}
-                onChange={(v) =>
-                  onChange(draft.phoneVerified ? { phone: v, phoneVerified: false } : { phone: v })
-                }
-                error={showErrors && !draft.phone.trim()}
-              />
-            </FormField>
-          </div>
-
-          {!assist && (
-          <div style={{ marginBottom: 18 }}>
-            <PhoneVerification
-              phone={draft.phone}
-              verified={draft.phoneVerified}
-              showError={showErrors && !draft.phoneVerified}
-              onVerified={() => onChange({ phoneVerified: true })}
-            />
-          </div>
+      <Section
+        icon="users"
+        title={isCompany ? "Contact person" : "Owner details"}
+        sub={isCompany ? "The person we deal with - their own ID and PIN" : "Exactly as written on your National ID"}
+      >
+        <div className="m-form">
+          {text("ob-first", "First name", "firstName", draft.firstName, (v) => onChange({ firstName: v }), { placeholder: "John" })}
+          {text("ob-middle", "Middle name", null, draft.middleName, (v) => onChange({ middleName: v }), {
+            placeholder: "Baraka",
+            hint: "Only if it appears on the ID.",
+          })}
+          {text("ob-surname", "Surname", "surname", draft.surname, (v) => onChange({ surname: v }), { placeholder: "Amani" })}
+          {text(
+            "ob-national-id",
+            "National ID number",
+            "nationalId",
+            draft.nationalId,
+            (v) => onChange({ nationalId: v.replace(/\D/g, "") }),
+            { placeholder: "12345678", inputMode: "numeric", ...(logbook ? { hint: "Checked against the logbook." } : {}) },
           )}
+          {text("ob-kra", "KRA PIN", "kraPin", draft.kraPin, (v) => onChange({ kraPin: v.toUpperCase() }), {
+            placeholder: "A012345678Z",
+            hint: "From your KRA PIN certificate.",
+          })}
+          <Field id="ob-email" label="Email" value={draft.email || "Loading"} readOnly hint="Your sign-in email." />
         </div>
-      </div>
+
+        <PhoneRow
+          id="ob-phone"
+          label="Phone number"
+          required
+          value={draft.phone}
+          disabled={assist}
+          hint={assist ? "The owner's own number. Only they can change it." : "How we reach you about your account. We text a code to confirm it."}
+          error={req("phone")}
+          onChange={(v) => onChange(draft.phoneVerified ? { phone: v, phoneVerified: false } : { phone: v })}
+        />
+
+        {!assist && (
+          <PhoneVerification
+            phone={draft.phone}
+            verified={draft.phoneVerified}
+            showError={missing.has("phoneVerified")}
+            online={online}
+            onVerified={() => onChange({ phoneVerified: true })}
+          />
+        )}
+      </Section>
 
       {assist ? (
-        <div style={O.section}>
-          <div style={O.sectionHead}>
-            <div style={O.sectionHeadLeft}>
-              <span style={O.sectionBadgeSquare}>
-                <Wallet {...ICON} />
-              </span>
-              <div>
-                <div style={O.sectionTitle}>Payout account</div>
-                <div style={O.sectionSub}>The owner adds this from their own account</div>
-              </div>
-            </div>
-            <span style={O.sectionAside}>PAYOUTS</span>
-          </div>
-          <div style={O.sectionBody}>
-            <div style={O.noteBox}>
-              Where the money goes is the owner&rsquo;s call, so an agent can&rsquo;t set it. They
-              add it before they send this for review.
-            </div>
-          </div>
-        </div>
+        <Section icon="wallet" title="Payout account" sub="The owner adds this from their own account">
+          <p className="m-ob__box">
+            {"Where the money goes is the owner's call, so an agent can't set it. They add it before they send this for review."}
+          </p>
+        </Section>
       ) : (
-      <div style={O.section}>
-        <div style={O.sectionHead}>
-          <div style={O.sectionHeadLeft}>
-            <span style={O.sectionBadgeSquare}>
-                <Wallet {...ICON} />
-              </span>
-            <div>
-              <div style={O.sectionTitle}>Payout account</div>
-              <div style={O.sectionSub}>
-                {isCompany
-                  ? "Companies are paid to a bank account in the company name"
-                  : "Where your money goes after every completed hire"}
-              </div>
-            </div>
-          </div>
-          <span style={O.sectionAside}>PAYOUTS</span>
-        </div>
-
-        <div style={O.sectionBody}>
-          <div style={{ ...O.label, marginBottom: 12 }}>How should we pay you?</div>
-          <div style={O.optionGrid}>
-            <OptionCard
-              active={!payByBank}
-              disabled={isCompany}
+        <Section
+          icon="wallet"
+          title="Payout account"
+          sub={isCompany ? "Companies are paid to a bank account in the company name" : "Where your money goes"}
+        >
+          <fieldset className="m-ob__choices" aria-describedby="ob-payout-when">
+            <legend>How should we pay you?</legend>
+            <Choice
+              name="ob-payout"
               title="M-Pesa"
-              body={isCompany ? "Not available for companies" : "Same-day, to a Safaricom line"}
-              onClick={() => onChange({ payoutMethod: "mpesa" })}
+              body={words.mpesa}
+              checked={!payByBank}
+              disabled={isCompany}
+              onPick={() => onChange({ payoutMethod: "mpesa" })}
             />
-            <OptionCard
-              active={payByBank}
+            <Choice
+              name="ob-payout"
               title="Bank account"
-              body="Any bank in Kenya · 1 - 2 working days"
-              onClick={() => onChange({ payoutMethod: "bank" })}
+              body={words.bank}
+              checked={payByBank}
+              onPick={() => onChange({ payoutMethod: "bank" })}
             />
-          </div>
-
-          <p style={{ ...O.helper, marginTop: 12, marginBottom: 18 }}>
-            {isCompany
-              ? "Registered companies are paid by bank transfer only - the account must be in the company name so it matches your KRA records."
-              : payByBank
-                ? "Bank transfers land in one to two working days. The account must be in your own name."
-                : "M-Pesa arrives the same day, within the Safaricom daily limit."}
+          </fieldset>
+          <p className="m-ob__hint m-ob__hint--flush" id="ob-payout-when">
+            {words.helper}
           </p>
 
           {payByBank ? (
             <>
-              <div style={{ ...O.formGrid3, marginBottom: 18 }}>
-                <FormField label="Bank" required error={req(draft.bankName)} helper="The bank holding the account.">
-                  <Select value={draft.bankName} onChange={(e) => onChange({ bankName: e.target.value })}>
-                    <option value="">Select a bank</option>
-                    {BANKS.map((b) => (
-                      <option key={b} value={b}>{b}</option>
-                    ))}
-                  </Select>
-                </FormField>
-                <FormField label="Branch" required error={req(draft.bankBranch)} helper="Branch where the account was opened.">
-                  <TextInput
-                    value={draft.bankBranch}
-                    onChange={(e) => onChange({ bankBranch: e.target.value })}
-                    placeholder="Westlands"
-                    error={showErrors && !draft.bankBranch.trim()}
-                  />
-                </FormField>
-                <FormField label="Name on the account" required error={req(draft.bankAccountName)} helper="Must match the owner or company name.">
-                  <TextInput
-                    value={draft.bankAccountName}
-                    onChange={(e) => onChange({ bankAccountName: e.target.value })}
-                    placeholder={isCompany ? draft.companyName || "Barabara Fleet Ltd" : "John Amani"}
-                    error={showErrors && !draft.bankAccountName.trim()}
-                  />
-                </FormField>
-              </div>
-
-              <div style={{ ...O.formGrid3, marginBottom: 18 }}>
-                <FormField label="Account number" required error={req(draft.bankAccountNumber)} helper="Digits only, as printed on your statement.">
-                  <TextInput
-                    value={draft.bankAccountNumber}
-                    onChange={(e) => onChange({ bankAccountNumber: e.target.value.replace(/\D/g, "") })}
-                    placeholder="1234567890"
-                    inputMode="numeric"
-                    error={showErrors && !draft.bankAccountNumber.trim()}
-                  />
-                </FormField>
-              </div>
-
-              <div style={O.noteBox}>
-                {isCompany ? (
-                  <>
-                    The account must be in the name of {draft.companyName.trim() || "your company"}.
-                    We cannot pay a company&rsquo;s earnings to a personal or third-party account.
-                  </>
-                ) : (
-                  <>We cannot pay your earnings into someone else&rsquo;s account.</>
+              <div className="m-form">
+                <Select
+                  id="ob-bank"
+                  label="Bank"
+                  options={BANK_OPTIONS}
+                  value={draft.bankName}
+                  onChange={(e) => onChange({ bankName: e.target.value })}
+                  error={missing.has("payout") && !draft.bankName.trim() ? "Required." : undefined}
+                  quietError
+                  aria-required
+                />
+                {text("ob-branch", "Branch", null, draft.bankBranch, (v) => onChange({ bankBranch: v }), {
+                  placeholder: "Westlands",
+                  "aria-required": true,
+                  error: missing.has("payout") && !draft.bankBranch.trim() ? "Required." : undefined,
+                })}
+                {text("ob-account-name", "Name on the account", null, draft.bankAccountName, (v) => onChange({ bankAccountName: v }), {
+                  placeholder: isCompany ? draft.companyName || "Barabara Fleet Ltd" : "John Amani",
+                  "aria-required": true,
+                  error: missing.has("payout") && !draft.bankAccountName.trim() ? "Required." : undefined,
+                })}
+                {text(
+                  "ob-account-number",
+                  "Account number",
+                  null,
+                  draft.bankAccountNumber,
+                  (v) => onChange({ bankAccountNumber: v.replace(/\D/g, "") }),
+                  {
+                    placeholder: "1234567890",
+                    inputMode: "numeric",
+                    hint: "Digits only, as printed on your statement.",
+                    "aria-required": true,
+                    error: missing.has("payout") && !draft.bankAccountNumber.trim() ? "Required." : undefined,
+                  },
                 )}
               </div>
+              <p className="m-ob__box">{words.bankRule(draft.companyName)}</p>
             </>
           ) : (
             <>
-              <button
-                type="button"
-                onClick={() => onChange({ payoutSame: !draft.payoutSame })}
-                style={{ ...O.checkChip, ...(draft.payoutSame ? O.checkChipOn : {}) }}
-              >
-                <span style={{ ...O.checkChipBox, background: draft.payoutSame ? "#0B8A5B" : "#CDD2DA" }}>
-                  {draft.payoutSame ? "✓" : ""}
-                </span>
+              <label className="m-form__check" htmlFor="ob-payout-same">
+                <input
+                  id="ob-payout-same"
+                  type="checkbox"
+                  checked={draft.payoutSame}
+                  onChange={() => onChange({ payoutSame: !draft.payoutSame })}
+                />
                 Same as my phone number
-              </button>
-
-              <FormField
+              </label>
+              <PhoneRow
+                id="ob-payout-number"
                 label="M-Pesa payout number"
                 required
-                error={showErrors && !(draft.payoutSame ? draft.phone : draft.payoutDetail).trim() ? "Required." : undefined}
-                helper="Where your earnings are sent."
-              >
-                <PhoneInput
-                  value={draft.payoutSame ? draft.phone : draft.payoutDetail}
-                  disabled={draft.payoutSame}
-                  onChange={(v) => onChange({ payoutDetail: v })}
-                  error={showErrors && !draft.payoutSame && !draft.payoutDetail.trim()}
-                />
-              </FormField>
+                value={draft.payoutSame ? draft.phone : draft.payoutDetail}
+                disabled={draft.payoutSame}
+                hint="M-Pesa payouts go to your phone number above."
+                autoComplete="off"
+                error={missing.has("payout") ? "Required." : undefined}
+                onChange={(v) => onChange({ payoutDetail: v })}
+              />
             </>
           )}
-        </div>
-      </div>
+        </Section>
       )}
 
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 8 }}>
-        <BackButton onClick={onBack}>← Back</BackButton>
-        <PrimaryButton onClick={handleContinue}>Continue to vehicles</PrimaryButton>
+      {showErrors && blockers.length > 0 && (
+        <div className="m-ob__error" role="alert" tabIndex={-1} ref={summaryRef}>
+          Check these before you go on:
+          <ul>
+            {blockers.map((b) => (
+              <li key={b.field}>{b.words}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="m-ob__actions">
+        <Button variant="ghost" icon="chevron-left" onClick={onBack}>
+          Back
+        </Button>
+        <Button size="lg" trailingIcon="arrow-right" onClick={handleContinue}>
+          Continue to {FLEET_WORDS[fleet].step.toLowerCase()}
+        </Button>
       </div>
     </div>
   );
 }
 
+function Section({ icon, title, sub, children }: { icon: IconName; title: string; sub: string; children: ReactNode }): JSX.Element {
+  const id = `ob-sec-${title.toLowerCase().replace(/\W+/g, "-")}`;
+  return (
+    <section className="m-ob__section" aria-labelledby={id}>
+      <div className="m-ob__section-head">
+        <span className="m-ob__section-badge" aria-hidden="true">
+          <Icon name={icon} size={20} />
+        </span>
+        <div>
+          <h2 className="m-ob__section-title" id={id}>
+            {title}
+          </h2>
+          <p className="m-ob__section-sub">{sub}</p>
+        </div>
+      </div>
+      <div className="m-ob__section-body">{children}</div>
+    </section>
+  );
+}
+
+/** A radio card: the native radio inside its label, 44 px and up. */
+function Choice({
+  name,
+  title,
+  body,
+  checked,
+  disabled = false,
+  onPick,
+}: {
+  name: string;
+  title: string;
+  body: string;
+  checked: boolean;
+  disabled?: boolean;
+  onPick: () => void;
+}): JSX.Element {
+  return (
+    <label className="m-ob__choice">
+      <input type="radio" name={name} checked={checked} disabled={disabled} onChange={onPick} />
+      <span className="m-ob__choice-text">
+        <span className="m-ob__choice-title">{title}</span>
+        <span className="m-ob__choice-body">{body}</span>
+      </span>
+    </label>
+  );
+}
+
+/** A Kenyan number after a fixed +254, digits only (v1's `PhoneInput`). */
+function PhoneRow({
+  id,
+  label,
+  required,
+  value,
+  disabled,
+  hint,
+  error,
+  autoComplete = "tel-national",
+  onChange,
+}: {
+  id: string;
+  label: string;
+  required: boolean;
+  value: string;
+  disabled: boolean;
+  hint: string;
+  error: string | undefined;
+  autoComplete?: string;
+  onChange: (v: string) => void;
+}): JSX.Element {
+  return (
+    <div className="m-ob__phone">
+      <FormRow id={id} label={label} required={required} hint={hint} error={error} quietError>
+        <div className="cr-field__box">
+          <span className="m-form__prefix" aria-hidden="true">
+            +254
+          </span>
+          <input
+            className="cr-field__input"
+            type="tel"
+            inputMode="tel"
+            autoComplete={autoComplete}
+            placeholder="712 345 678"
+            value={value}
+            disabled={disabled}
+            onChange={(e) => onChange(e.target.value.replace(/\D/g, ""))}
+            {...rowAria(id, { required, error, hint })}
+          />
+        </div>
+      </FormRow>
+    </div>
+  );
+}
+
 /**
- * The SMS proof-of-ownership check on the payout phone (owner's call,
- * 2026-08-31). Required before onboarding can be submitted - see
- * `assertCompleteForSubmission`. `startPhoneVerification` also pushes the
- * current number to the server first, so a merchant can hit "Send code"
- * before the debounced draft sync has landed it.
+ * The SMS proof-of-ownership check on the phone (owner's call,
+ * 2026-08-31), required before submitting (`assertCompleteForSubmission`).
+ * `startPhoneVerification` sends the number first (PATCH, which can be 409
+ * `phone_taken`), then texts the code (`/auth/phone/verification/start`);
+ * Confirm is `/auth/phone/verification/confirm`. Send, Confirm and
+ * Resend need the network, so they are disabled offline.
  */
 function PhoneVerification({
   phone,
   verified,
   showError,
+  online,
   onVerified,
 }: {
   phone: string;
   verified: boolean;
   showError: boolean;
+  online: boolean;
   onVerified: () => void;
 }): JSX.Element {
   const [sent, setSent] = useState(false);
   const [code, setCode] = useState("");
-  const [busy, setBusy] = useState(false);
+  // Which call is in flight, so only its button spins.
+  const [busy, setBusy] = useState<"send" | "confirm" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [masked, setMasked] = useState("");
 
   if (verified) {
     return (
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          font: "600 13px/1.4 'Instrument Sans',sans-serif",
-          color: "#076945",
-        }}
-      >
-        <span style={{ ...O.checkChipBox, background: "#0B8A5B" }}>✓</span>
-        Phone number verified
-      </div>
+      <p className="m-ob__verified">
+        <Icon name="check" size={18} /> Phone number verified
+      </p>
     );
   }
 
-  const canSend = phone.replace(/\D/g, "").length >= 9 && !busy;
+  const off = phoneCodeControls({ phone, code, online, busy: busy !== null });
 
   async function send(): Promise<void> {
-    setBusy(true);
+    setBusy("send");
     setError(null);
     try {
       const res = await startPhoneVerification(phone);
@@ -480,12 +481,12 @@ function PhoneVerification({
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't send the code. Try again.");
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
   async function confirm(): Promise<void> {
-    setBusy(true);
+    setBusy("confirm");
     setError(null);
     try {
       await confirmPhoneVerification(code.trim());
@@ -493,65 +494,47 @@ function PhoneVerification({
     } catch (e) {
       setError(e instanceof Error ? e.message : "That code didn't work. Try again.");
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
   return (
-    <div
-      style={{
-        padding: "12px 14px",
-        border: `1px solid ${showError ? "#F7BDC5" : "#E4E7EC"}`,
-        borderRadius: 10,
-        background: showError ? "#FEF3F4" : "#F8FAFC",
-      }}
-    >
+    <div className={`m-ob__verify${showError ? " is-invalid" : ""}`}>
       {!sent ? (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 12,
-            flexWrap: "wrap",
-          }}
-        >
-          <span style={{ font: "500 13px/1.4 'Instrument Sans',sans-serif", color: "#475467" }}>
-            We confirm this number by text before you can submit.
-          </span>
-          <button type="button" style={O.secondaryBtnSmall} disabled={!canSend} onClick={() => void send()}>
-            {busy ? "Sending…" : "Send code"}
-          </button>
+        <div className="m-ob__verify-row">
+          <p>We confirm this number by text before you can submit.</p>
+          <Button variant="secondary" size="sm" loading={busy === "send"} disabled={off.send} onClick={() => void send()}>
+            Send code
+          </Button>
         </div>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <span style={{ font: "500 13px/1.4 'Instrument Sans',sans-serif", color: "#475467" }}>
-            Enter the 6-digit code we texted to {masked}.
-          </span>
-          <div style={{ display: "flex", alignItems: "stretch", gap: 8, flexWrap: "wrap" }}>
-            <div style={{ flex: "1 1 280px", maxWidth: 360 }}>
+        <>
+          <p>Enter the 6-digit code we texted to {masked}.</p>
+          <div className="m-ob__verify-row">
+            <div className="m-ob__verify-code">
               <CodeInput label="Verification code" value={code} onChange={setCode} autoFocus />
             </div>
-            <button
-              type="button"
-              style={{ ...O.primaryBtnSmall, height: 44, flex: "none" }}
-              disabled={code.length !== 6 || busy}
-              onClick={() => void confirm()}
-            >
-              {busy ? "Checking…" : "Confirm"}
-            </button>
-            <button
-              type="button"
-              style={{ ...O.secondaryBtnSmall, height: 44, flex: "none" }}
-              disabled={busy}
-              onClick={() => void send()}
-            >
+            <Button size="sm" loading={busy === "confirm"} disabled={off.confirm || busy === "send"} onClick={() => void confirm()}>
+              Confirm
+            </Button>
+            <Button variant="secondary" size="sm" loading={busy === "send"} disabled={off.resend && busy !== "send"} onClick={() => void send()}>
               Resend
-            </button>
+            </Button>
           </div>
-        </div>
+        </>
       )}
-      {error && <div style={{ ...O.fieldError, marginTop: 6 }}>{error}</div>}
+      {!online && <p className="m-ob__verify-off">Sending or checking a code needs a connection.</p>}
+      {showError && !error && (
+        // Not its own alert: the summary under the form is (one alert per failed Continue).
+        <p className="m-ob__verify-msg">
+          Verify your phone number.
+        </p>
+      )}
+      {error && (
+        <p className="m-ob__verify-msg" role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

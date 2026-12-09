@@ -1,15 +1,16 @@
 import type { IconName } from "@cral/ui/v2";
 import { ApiClientError } from "./api.js";
-import type { OnboardingDraft } from "./onboarding-draft.js";
+import type { OnboardingDraft, OwnerType, PayoutMethod } from "./onboarding-draft.js";
 import { FLEET_WORDS, OFFER_ORDER, type FleetKind, type Offer } from "./onboarding-offer.js";
+import { scheduleWords } from "./settings-view.js";
 
 /**
- * Pure rules for the onboarding wizard on v2 (Phase 7 M10b1): the steps,
- * the page title, the save-state words, which steps can be jumped to, the
- * offer cards, what a failed load means and the assist banner's name.
- * No call, no state: the page and the step components hold those. Your
- * details' rules (`detailsBlockers`, the owner-type flip, payout words)
- * come with its v2 screen in M10b2.
+ * Pure rules for the onboarding wizard on v2 (Phase 7 M10b1, M10b2): the
+ * steps, the page title, the save-state words, which steps can be jumped
+ * to, the offer cards, what a failed load means, the assist banner's
+ * name, and Your details' rules (the owner-type flip, the payout words,
+ * what stops it going on). No call, no state: the page and the step
+ * components hold those.
  */
 
 /** Step 3's label follows what the merchant offers (`FLEET_WORDS`). */
@@ -97,4 +98,134 @@ export function loadFailure(err: unknown, assist: boolean): "assist-ended" | "re
 /** The owner's name for the assist banner: the person, else the company. */
 export function ownerName(draft: Pick<OnboardingDraft, "firstName" | "surname" | "companyName">): string {
   return [draft.firstName, draft.surname].filter(Boolean).join(" ") || draft.companyName;
+}
+
+// --- Your details (M10b2) ------------------------------------------------
+
+/** Picking who lists: a company is paid by bank, an individual goes back to M-Pesa (v1's `pickOwnerType`). */
+export function ownerTypePatch(type: OwnerType): Pick<OnboardingDraft, "ownerType" | "payoutMethod"> {
+  return { ownerType: type, payoutMethod: type === "company" ? "bank" : "mpesa" };
+}
+
+/**
+ * A company whose draft still says M-Pesa (picked under an agent's assist,
+ * where `payout_method` is an assist-forbidden key, so only `owner_type`
+ * reached the server) gets bank sent once the owner opens the step, as
+ * v1's card click would have. Nothing under assist (the server refuses
+ * the key) and nothing when it already says bank.
+ */
+export function companyPayoutFix(
+  draft: Pick<OnboardingDraft, "ownerType" | "payoutMethod">,
+  assist: boolean,
+): Pick<OnboardingDraft, "payoutMethod"> | null {
+  return !assist && draft.ownerType === "company" && draft.payoutMethod !== "bank" ? { payoutMethod: "bank" } : null;
+}
+
+/** Companies are paid by bank whatever the draft says (v1's `payByBank`). */
+export function paysByBank(draft: Pick<OnboardingDraft, "ownerType" | "payoutMethod">): boolean {
+  return draft.ownerType === "company" || draft.payoutMethod === "bank";
+}
+
+/**
+ * The payout choice's words. Timing as Settings says it (M9a
+ * `scheduleWords`): a new merchant's runs are weekly (the
+ * `merchants.payout_schedule` default), and `payoutDueOn` puts bank, so
+ * every company, on the 1st. Never a "paid on" day: Finance sends each
+ * run from Ops, so v1's "same-day" and "1 - 2 working days" are gone.
+ */
+export function payoutWords(ownerType: OwnerType, method: PayoutMethod): {
+  mpesa: string;
+  bank: string;
+  helper: string;
+  /** Whose name the bank account must be in (Settings' `bankNameRule`). */
+  bankRule: (companyName: string) => string;
+} {
+  const company = ownerType === "company";
+  const bank = company || method === "bank";
+  const when = scheduleWords(bank ? "bank" : "mpesa", "weekly");
+  return {
+    mpesa: company ? "Not available for companies" : "To your M-Pesa line",
+    bank: "Any bank in Kenya",
+    helper: company ? `Registered companies are paid by bank transfer only. ${when}` : when,
+    bankRule: (companyName) =>
+      company ? `The account must be in the name of ${companyName.trim() || "your company"}.` : "The account must be in your own name.",
+  };
+}
+
+/** Whether the national ID is checked against a logbook: only when there are vehicles to list. */
+export function idCheckedAgainstLogbook(fleet: FleetKind): boolean {
+  return fleet === "vehicles" || fleet === "trucks" || fleet === "machinery";
+}
+
+/**
+ * Which phone-code buttons are off. Send needs nine digits; Confirm a
+ * six-digit code; all three need the network (`POST
+ * /auth/phone/verification/start|confirm`), so offline they are off.
+ * Log out and Exit are never off (the frame's rule). While a call is in
+ * flight Send and Confirm show their spinner (which ignores presses) and
+ * Resend is off.
+ */
+export function phoneCodeControls(o: { phone: string; code: string; online: boolean; busy: boolean }): {
+  send: boolean;
+  confirm: boolean;
+  resend: boolean;
+} {
+  return {
+    send: !o.online || o.phone.replace(/\D/g, "").length < 9,
+    confirm: !o.online || o.code.length !== 6,
+    resend: !o.online || o.busy,
+  };
+}
+
+export type DetailsField =
+  | "firstName"
+  | "surname"
+  | "nationalId"
+  | "kraPin"
+  | "phone"
+  | "phoneVerified"
+  | "companyName"
+  | "certNo"
+  | "companyKra"
+  | "companyEmail"
+  | "companyAddress"
+  | "payout";
+
+/**
+ * What stops "Your details" going on, in the API's order
+ * (`assertCompleteForSubmission`), with its words. Empty exactly when v1's
+ * `requiredFilled` was truthy (fixture-tested): a verified phone is needed
+ * under assist too, but an agent isn't asked for the payout, which is the
+ * owner's to set (an assist-forbidden key). Under assist the phone words
+ * say only the owner can verify it (there is no Send code there).
+ */
+export function detailsBlockers(draft: OnboardingDraft, assist: boolean): { field: DetailsField; words: string }[] {
+  const out: { field: DetailsField; words: string }[] = [];
+  const need = (field: DetailsField, ok: unknown, words: string) => {
+    if (!ok) out.push({ field, words });
+  };
+  need("firstName", draft.firstName.trim(), "First name is required.");
+  need("surname", draft.surname.trim(), "Surname is required.");
+  need("nationalId", draft.nationalId.trim(), "National ID number is required.");
+  need("kraPin", draft.kraPin.trim(), "KRA PIN is required.");
+  need("phone", draft.phone.trim(), assist ? "The owner's phone number is missing. Only they can add it." : "Phone number is required.");
+  need(
+    "phoneVerified",
+    draft.phoneVerified,
+    assist ? "The owner's phone number isn't verified yet. Only they can verify it." : "Verify your phone number.",
+  );
+  if (draft.ownerType === "company") {
+    need("companyName", draft.companyName.trim(), "Company name is required.");
+    need("certNo", draft.certNo.trim(), "Certificate of incorporation number is required.");
+    need("companyKra", draft.companyKra.trim(), "Company KRA PIN is required.");
+    need("companyEmail", draft.companyEmail.trim(), "Company email is required.");
+    need("companyAddress", draft.companyAddress.trim(), "Company physical location is required.");
+  }
+  if (!assist) {
+    const filled = paysByBank(draft)
+      ? draft.bankName.trim() && draft.bankBranch.trim() && draft.bankAccountName.trim() && draft.bankAccountNumber.trim()
+      : (draft.payoutSame ? draft.phone : draft.payoutDetail).trim();
+    need("payout", filled, "Payout details are incomplete.");
+  }
+  return out;
 }
