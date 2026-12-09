@@ -36,10 +36,13 @@ export function SeatsField({
   value,
   onChange,
   showErrors,
+  quietError,
 }: {
   value: string;
   onChange: (next: string) => void;
   showErrors: boolean;
+  /** The error isn't its own alert (the form's summary is); still linked. */
+  quietError?: boolean;
 }): JSX.Element {
   const bad = showErrors && seatsFromText(value) === null;
   return (
@@ -47,6 +50,7 @@ export function SeatsField({
       label="Seats"
       aria-required
       error={bad ? "Enter a number, e.g. 5 or 7." : undefined}
+      quietError={quietError}
       hint="Including the driver. Hirers filter on this."
       inputMode="numeric"
       value={value}
@@ -60,16 +64,19 @@ export function MachineTypeField({
   value,
   onChange,
   showErrors,
+  quietError,
 }: {
   value: MachineType | "";
   onChange: (next: MachineType | "") => void;
   showErrors: boolean;
+  quietError?: boolean;
 }): JSX.Element {
   return (
     <Select
       label="Machine type"
       aria-required
       error={showErrors && !value ? "Pick the closest match." : undefined}
+      quietError={quietError}
       hint="Hirers filter on this."
       value={value}
       onChange={(e) => onChange(e.target.value as MachineType | "")}
@@ -90,12 +97,14 @@ export function RegistrationField({
   value,
   onChange,
   showErrors,
+  quietError,
 }: {
   type: VehicleType;
   kind: RegistrationKind;
   value: string;
   onChange: (next: { registration: string; registrationKind: RegistrationKind }) => void;
   showErrors: boolean;
+  quietError?: boolean;
 }): JSX.Element {
   const serial = type === "machinery" && kind === "serial";
   const missing = showErrors && !value.trim();
@@ -113,6 +122,7 @@ export function RegistrationField({
         label={serial ? "Serial number" : "Registration"}
         aria-required
         error={missing ? "Required." : undefined}
+        quietError={quietError}
         hint={serial ? "From the machine's plate or its papers." : "Spaced and uppercased as you type."}
         value={value}
         onChange={(e) => onChange(registrationText(e.target.value, serial))}

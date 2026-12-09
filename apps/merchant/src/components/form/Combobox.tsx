@@ -8,8 +8,8 @@ import "./form.css";
  * and the list only offers shortcuts. A merchant whose vehicle isn't in the
  * catalogue just keeps typing - the logbook is the authority, not our list.
  *
- * On v2 since Phase 7 M10a2 (moved from `components/onboarding/`, which
- * re-exports it until M10c): the input sits in a `cr-field__box`, takes
+ * On v2 since Phase 7 M10a2 (moved from `components/onboarding/`; the
+ * re-export there went in M10c1): the input sits in a `cr-field__box`, takes
  * its id and ARIA from the `FormRow` around it (`aria` = `rowAria(...)`),
  * points `aria-activedescendant` at the highlighted option (none until an
  * arrow key picks one, so Enter keeps what was typed), scrolls it into
@@ -17,7 +17,7 @@ import "./form.css";
  * in this input is caught on `window` in the capture phase (before a v2
  * `Sheet`'s document listener), so it closes the list, not the sheet.
  * Options are 44 px rows; "no match" is a status line outside the list.
- * Without a row (onboarding until M10c), `label` names the input and list.
+ * Without a row, `label` names the input and list.
  * Not from a canvas or preview screen: v2 tokens.
  */
 export function Combobox({

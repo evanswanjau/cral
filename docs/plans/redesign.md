@@ -434,7 +434,8 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | M10a2 | built (2026-12-09): the vehicle and driver fields, `DriverPhoto`, `RateField`, `Combobox` and a `Switch` on v2; payload rules moved unchanged to `lib/vehicle-form-view.ts` and `lib/driver-view.ts` and pinned by tests; `rateSplit` tested equal to the old fee sums and used for display only; "CRAL's service fee" wording in RateField and the price sheet; Add a vehicle, Add a driver and VehicleSheets have no v1 imports left |
 | M10b1 | built (2026-12-09): the onboarding frame (top bar, v2 Stepper with a new optional `reached` prop, assist banner, footer), step 1 "What you offer" and the three short step-3 screens on v2; same calls, payloads and commit points; a failed load shows an error (was a blank page), and under assist a 401 or 409 `onboarding_submitted` leaves for `/assist?ended=1`; leaving an assist clears this device's draft; save words only after a sync; Log out and Exit never disabled; support email and WhatsApp from `lib/support.ts`; earnings example, "Free to list", "no cut of the sale", "It's free" and time claims dropped. Split for size: Your details moved to M10b2 |
 | M10b2 | built (2026-12-10): onboarding Your details on v2; same fields, sanitisers, patches and calls; `detailsBlockers` empty exactly when v1's `requiredFilled` was (fixture-tested, assist cases: verified phone still needed, payout not asked); company flips to bank (runs on the 1st); payout timing as Settings says it ("added to a payout run on Mondays / on the 1st of each month"), no same-day or working-days claim; masked number from the start call; under assist the phone is read-only, no Send code, no payout inputs; Send, Confirm and Resend off offline; labels and errors linked, 44 px radio cards |
-| M10c, M10d | not started (M10c later steps, M10d auth pages; M11 shell sweep deferred) |
+| M10c1 | built (2026-12-10): onboarding's vehicle step on v2 (fleet list, vehicle form on the shared `VehicleDetailsFields` in the v2 `.m-form` grid, `PhotoUpload`); same calls and draft keys; the form's gate matches v1's `requiredFilled` (fixture-tested); Remove asks first in a Sheet and waits for the server; a failed Save shows an error; Save, Remove and photo slots off offline; the "What you earn" aside and its "nothing is charged while the vehicle sits idle" lines dropped (the rate field shows the shillings); no middle dot, ellipsis or minus sign; the M10a `Combobox`/`RateField` re-exports deleted. Split for size: Documents, Review, Done and the v1 style deletes are M10c2 |
+| M10c2, M10d | not started (M10c2 Documents, Review, Done, then delete `onboarding/styles.ts` and `primitives.tsx`; M10d auth pages; M11 shell sweep deferred) |
 | O1+ | not started |
 
 **Owner items from the merchant PRs (not blockers):**
@@ -555,3 +556,10 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
   now says "M-Pesa payouts go to your phone number above." Follow-up,
   with an API change: drop the other-number field and `payout_detail`
   from onboarding (client, PATCH schema and the submit check).
+- **"Reviews take up to two working days" in API copy (M10c, API):** the
+  vehicle and driver event bodies a merchant reads on the vehicle and
+  driver pages promise a review time nothing backs (no SLA):
+  `merchant/service.ts:1283` (onboarding submit), `vehicles/service.ts:736`
+  and `:755`, `drivers/service.ts:604`, and the demo seeds. The screens
+  dropped the same claim (M3a, M10c). Follow-up, API side: drop the
+  sentence.

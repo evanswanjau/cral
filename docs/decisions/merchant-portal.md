@@ -179,7 +179,7 @@ dashboard or notifications. Bookings and payouts are in
 - **Price entry offers two views**: "Set the list price" or "Set what I
   keep" (grossed up by `COMMISSION_RATE`). `vehicles.rate_mode`
   (`list`/`net`) only remembers the view; `daily_rate_amount` is always
-  the gross price. Shared `components/onboarding/RateField.tsx`: a
+  the gross price. Shared `components/form/RateField.tsx` (moved in M10a2): a
   bordered full-row block with a segmented control and a one-line
   "Hirer pays / CRAL fee / You keep" summary.
 - The onboarding vehicle form has the driver toggle ("With driver
@@ -1199,8 +1199,8 @@ logo, the save words and Log out, or Exit in an agent's assist; the
 stepper; the assist banner and offline line; a footer), and step 1
 ("What you offer") and the three short step-3 screens (Drivers,
 Premises, Cars for sale, sharing `steps/NoFleetStep.tsx`) are v2 bodies.
-Your details is v2 since M10b2; the vehicle step, Documents, Review and
-Done stay v1 bodies in the v2 frame until M10c. Own CSS
+Your details is v2 since M10b2, the vehicle step since M10c1 (below);
+Documents, Review and Done stay v1 bodies in the v2 frame until M10c2. Own CSS
 `components/onboarding/onboarding.css` (`m-ob-`), rules in
 `lib/onboarding-view.ts`, leaving an assist in `lib/assist-exit.ts`. Not
 from a canvas or preview screen: v2 tokens, no skewed rules. Plan
@@ -1320,6 +1320,70 @@ from a canvas or preview screen: v2 tokens, no skewed rules. Plan
     your KRA records"; "Checked against the logbook" and the lede's
     logbook for fleets with no vehicles (drivers, premises, sales). The
     ✓ glyphs became the v2 check icon.
+
+### Onboarding steps on v2 (Phase 7 M10c)
+
+Split for size. **M10c1** (built): the vehicle step. **M10c2** (not
+started): Documents, Review, Done, then deleting
+`components/onboarding/styles.ts` and `primitives.tsx` once nothing
+imports them. Plan
+`docs/superpowers/plans/2026-12-10-m10c-onboarding-steps.md`.
+
+M10c1, `steps/Vehicles.tsx` and `components/onboarding/PhotoUpload.tsx`
+(props add `online`), rules in `lib/onboarding-view.ts`, classes in
+`onboarding.css` (`m-ob-fleet`, `m-ob-photo`). Not from a canvas or
+preview screen: v2 tokens.
+
+- **Same calls and draft keys.** `POST /merchant/onboarding/vehicles`
+  once the required fields are in (so photos can attach), a debounced
+  `PATCH .../vehicles/:id` while typing and on Save, `DELETE
+  .../vehicles/:id` on Cancel of a new vehicle and on Remove, `POST` and
+  `DELETE /merchant/onboarding/documents` for photos, `GET
+  .../documents/:id` for previews: all on `ASSIST_ALLOWED_ROUTES`.
+  Photos already uploaded are kept when the step is revisited (previews
+  come back from the server); a removed photo's blob URL is revoked.
+- **The form** is the shared v2 `VehicleDetailsFields` (M10a2) through
+  `detailsOf`/`detailsPatch` (the draft keys v1 patched, tested), inside
+  the v2 `.m-form` grid (one column at 375 px), plus County, Pickup
+  address, the driver or operator choice and the v2 `RateField`.
+  `VehicleDetailsFields` gained optional make and model placeholders
+  (Isuzu / FRR for a truck, Caterpillar / 320D for a machine; the
+  default is unchanged). Its gate `vehicleFormMissing` is true exactly
+  when v1's `requiredFilled` was falsy (fixture-tested over every type
+  and blank field). Labels and errors are linked by the v2 fields.
+- **Changes from v1:** Remove asks first in a Sheet ("Its photos and
+  papers are removed too": `documents.vehicle_id` cascades) and waits for
+  the server (v1 dropped the row at once and ignored a failed delete); a
+  404 counts as removed; focus then moves to the add button. A photo's
+  tile goes only once its delete succeeded (or 404), else it stays with
+  an error; photo Remove is off offline. Save awaits a lazy create in
+  flight (never a second `POST`) and keeps the new id before its `PATCH`.
+  Errors show the API's words only for an explained 4xx, else a friendly
+  line; typing clears a Save error. Field errors are quiet (`quietError`
+  on the shared fields, `RateField` and `FormRow`): the summary is the
+  one alert. A failed Save shows an error (v1 swallowed it); Save, Remove and the
+  photo slots are off offline with a reason, Back and Cancel never;
+  Continue is off with no vehicle and says "Add at least one vehicle to
+  go on."; photo slots say "Photos can be added once the required
+  details above are filled in." until the vehicle exists.
+- **Copy:** the "What you earn" aside is gone, as on Add a vehicle
+  (M10a2): the rate field shows the three shilling amounts and a link to
+  the merchant terms for how CRAL's service fee works. Its "Only on
+  completed bookings - never while a vehicle sits idle" and "Nothing is
+  charged while the vehicle sits idle" lines are dropped. The fleet row
+  joins its words with commas (v1: U+00B7), "Saving" has no U+2026 (the
+  v2 button spinner), the fee's U+2212 minus is gone with the aside,
+  captions read "Interior and dashboard", "Cab and dashboard", "Whole
+  machine, side on", "Optional, any angle". The upper-case mono count
+  and "+ ADD PHOTO" became sentence case. "/day" stays for trucks and
+  machines (owner item: `daily_rate` is required).
+- **Removed:** the M10a re-exports `components/onboarding/Combobox.tsx`
+  and `RateField.tsx` (tests import `components/form/` now).
+- **Still v1 after M10c1:** `onboarding/styles.ts` (`O`) and
+  `primitives.tsx` are imported by `steps/Documents`, `Review`, `Done`
+  and `VerifyEmailCard`, all M10c2. `portal/styles.ts` (`P`: AppHeader,
+  Modal, Toast, AppLayout) is the deferred M11 shell sweep;
+  `auth/styles.ts` (`S`) is M10d.
 
 ## Notifications
 

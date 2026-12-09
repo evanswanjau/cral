@@ -1,9 +1,9 @@
 /*
- * Merchant onboarding on v2 (Phase 7 M10b1, M10b2), prefix m-ob-. The
- * frame (top bar, stepper, assist banner, footer), step 1, Your details
- * and the three short step-3 screens. Not from a canvas or preview
- * screen: v2
- * tokens. No skewed rules (no masthead skew on v2).
+ * Merchant onboarding on v2 (Phase 7 M10b1, M10b2, M10c1), prefix m-ob-.
+ * The frame (top bar, stepper, assist banner, footer), step 1, Your
+ * details, the three short step-3 screens and the vehicle step (fleet
+ * list, form, photos). Not from a canvas or preview screen: v2 tokens.
+ * No skewed rules (no masthead skew on v2).
  */
 
 .m-ob {
@@ -541,4 +541,211 @@
   margin: 0;
   font: 600 14px/1.4 var(--cr-sans);
   color: var(--cr-verified-text);
+}
+
+/* ---------- Vehicle step (M10c1) ---------- */
+.m-ob__step > .m-ob__card + .m-ob__card {
+  margin-top: 16px;
+}
+.m-ob__card--stack {
+  display: grid;
+  gap: 12px;
+}
+.m-ob__card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.m-ob__card-head .m-ob__card-title {
+  margin: 0;
+}
+.m-ob__count {
+  font: 600 14px/1.3 var(--cr-sans);
+  color: var(--cr-pending-text);
+}
+.m-ob__count.is-ok {
+  color: var(--cr-verified-text);
+}
+.m-ob__back {
+  margin: 0 0 8px -8px;
+}
+.m-ob__add {
+  margin-top: 16px;
+}
+.m-ob__field-error {
+  margin: 0;
+  font: 600 14px/1.4 var(--cr-sans);
+  color: var(--cr-rejected-text);
+}
+.m-ob__sheet-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.m-ob__card a {
+  color: var(--cr-blue);
+  font-weight: 600;
+}
+
+.m-ob-fleet {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m-ob-fleet__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--cr-n200);
+}
+.m-ob-fleet__row:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.m-ob-fleet__main {
+  display: grid;
+  gap: 2px;
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.m-ob-fleet__name {
+  font: 600 16px/1.35 var(--cr-sans);
+  color: var(--cr-ink);
+  overflow-wrap: anywhere;
+}
+.m-ob-fleet__reg {
+  font-family: var(--cr-mono);
+  font-weight: 500;
+}
+.m-ob-fleet__line {
+  font: 400 14px/1.4 var(--cr-sans);
+  color: var(--cr-n600);
+  overflow-wrap: anywhere;
+}
+.m-ob-fleet__acts {
+  display: flex;
+  gap: 8px;
+}
+
+/* Photos: 2 across at 375 px, more as it widens. */
+.m-ob-photos {
+  display: grid;
+  gap: 8px;
+}
+.m-ob-photos__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: 12px;
+}
+.m-ob-photos__grid.is-drag {
+  outline: 2px dashed var(--cr-blue);
+  outline-offset: 4px;
+}
+.m-ob-photos__grid > li {
+  display: grid;
+  min-width: 0;
+}
+.m-ob-photo {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+}
+.m-ob-photo__img {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--cr-n100);
+  color: var(--cr-n400);
+}
+.m-ob-photo__img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.m-ob-photo__file {
+  display: grid;
+  font: 400 13px/1.35 var(--cr-sans);
+  color: var(--cr-n600);
+  min-width: 0;
+}
+.m-ob-photo__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--cr-ink);
+}
+.m-ob-photo__remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--cr-ink);
+  cursor: pointer;
+}
+/* A 28 px white disc inside the 44 px hit area. */
+.m-ob-photo__remove::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(11, 15, 26, 0.2);
+}
+.m-ob-photo__remove svg {
+  position: relative;
+}
+.m-ob-photo--add {
+  place-items: center;
+  align-content: center;
+  aspect-ratio: 4 / 3;
+  min-height: 96px;
+  padding: 10px;
+  border: 1.5px dashed var(--cr-n300);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--cr-n600);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+.m-ob-photo--add:hover:not(:disabled) {
+  border-color: var(--cr-blue);
+  color: var(--cr-blue);
+}
+.m-ob-photo--add:disabled {
+  background: var(--cr-n50);
+  cursor: not-allowed;
+}
+.m-ob-photo__add {
+  font: 600 14px/1.3 var(--cr-sans);
+}
+.m-ob-photo__caption {
+  font: 400 13px/1.35 var(--cr-sans);
+}
+.m-ob-photo__remove:focus-visible,
+.m-ob-photo--add:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 2px;
 }

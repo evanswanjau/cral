@@ -5,7 +5,6 @@ import * as ClassFieldsModule from "../../components/vehicle/ClassFields.js";
 import * as VehicleDetailsFieldsModule from "../../components/vehicle/VehicleDetailsFields.js";
 import * as DriverFieldsModule from "../../components/driver/DriverFields.js";
 import { PhotoTile, PhotoView } from "../../components/driver/DriverPhoto.js";
-import * as OldCombobox from "../../components/onboarding/Combobox.js";
 import { Combobox } from "../../components/form/Combobox.js";
 import { RateField } from "../../components/form/RateField.js";
 import { Switch } from "../../components/form/Switch.js";
@@ -111,7 +110,6 @@ describe("vehicle form rules (moved unchanged)", () => {
     expect(VehicleDetailsFieldsModule.classDetailsMissing).toBe(formView.classDetailsMissing);
     expect(VehicleDetailsFieldsModule.formatPlate).toBe(formView.formatPlate);
     expect(VehicleDetailsFieldsModule.EMPTY_VEHICLE_DETAILS).toBe(formView.EMPTY_VEHICLE_DETAILS);
-    expect(OldCombobox.Combobox).toBe(Combobox);
   });
 
   it("the empty form", () => {

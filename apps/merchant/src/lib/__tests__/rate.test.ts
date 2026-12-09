@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { grossFromNet, netFromGross } from "../../components/onboarding/RateField.js";
+import { grossFromNet, netFromGross } from "../../components/form/RateField.js";
 
 /**
  * The rate field's take-home <-> list price conversion (review finding

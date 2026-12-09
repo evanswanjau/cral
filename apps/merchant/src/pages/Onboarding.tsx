@@ -52,8 +52,9 @@ import { useLaunchState } from "../lib/launch.js";
 /**
  * Merchant onboarding wizard. The frame (top bar, stepper, assist banner,
  * footer), step 1 and the three short step-3 screens are on v2 since
- * Phase 7 M10b1, Your details since M10b2; the vehicle step, Documents,
- * Review and Done are v1 bodies inside the v2 frame until M10c.
+ * Phase 7 M10b1, Your details since M10b2, the vehicle step since M10c1;
+ * Documents, Review and Done are v1 bodies inside the v2 frame until
+ * M10c2.
  *
  * Progress lives server-side (apps/api/src/modules/merchant) so it resumes
  * on any device - GET /merchant/onboarding on mount, a PATCH at each
@@ -439,6 +440,7 @@ export function Onboarding(): JSX.Element {
           draft={draft}
           fleet={fleet}
           newVehicleType={defaultCategory(offers)}
+          online={online}
           onChange={patch}
           onBack={() => goStep(2)}
           onContinue={() => goStep(4)}
