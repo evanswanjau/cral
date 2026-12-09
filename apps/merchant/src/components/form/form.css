@@ -15,8 +15,12 @@
   min-width: 0;
 }
 
-/* Required: a visible mark the screen reader skips (the control says aria-required). */
-.m-form .cr-field:has(> .cr-field__box > [aria-required="true"]) > .cr-field__label::after {
+/*
+ * Required: a visible mark the screen reader skips (the control says
+ * aria-required). Not scoped to .m-form since M10a2: the vehicle class
+ * fields also sit in onboarding's v1 grid until M10c.
+ */
+.cr-field:has(> .cr-field__box > [aria-required="true"]) > .cr-field__label:not(:has(.m-form__req))::after {
   content: " *";
   content: " *" / "";
   color: var(--cr-rejected-text);
@@ -60,8 +64,9 @@
   border-color: var(--cr-red);
 }
 
-/* A car row's fields named by its error (aria-invalid set by the form). */
-.m-form__fit .cr-field__box:has(> [aria-invalid="true"]) {
+/* A car row's (or a rate set's) fields named by its error (aria-invalid set by the form). */
+.m-form__fit .cr-field__box:has(> [aria-invalid="true"]),
+.m-form__set .cr-field__box:has(> [aria-invalid="true"]) {
   border-color: var(--cr-red);
 }
 
@@ -130,4 +135,138 @@
   align-items: center;
   gap: 10px;
   min-height: 44px;
+}
+
+/* ---------------------------------------------------------------- M10a2 */
+
+/* Combobox: free text with a suggestion list under the box. */
+.m-form__combo {
+  position: relative;
+  min-width: 0;
+}
+.m-form__combo .cr-field__box:has(> [aria-invalid="true"]) {
+  border-color: var(--cr-red);
+}
+.m-form__combo-list {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 280px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--cr-n200);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(11, 15, 26, 0.12);
+}
+.m-form__combo-opt,
+.m-form__combo-empty {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font: 400 15px/1.3 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.m-form__combo-opt {
+  cursor: pointer;
+}
+.m-form__combo-opt.is-active {
+  background: var(--cr-blue-50);
+  color: var(--cr-blue);
+  font-weight: 600;
+}
+.m-form__combo-empty {
+  color: var(--cr-n600);
+  font-size: 14px;
+}
+
+/* A "KES" tag at the front of a money box. */
+.m-form__prefix {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  padding: 0 12px;
+  border-right: 1px solid var(--cr-n200);
+  background: var(--cr-n50);
+  font: 600 14px/1 var(--cr-sans);
+  color: var(--cr-n600);
+}
+
+/* The rate field: which number you type, the box, and the three amounts. */
+.m-form__rate {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--cr-n200);
+  border-radius: 12px;
+  min-width: 0;
+}
+.m-form__split:empty {
+  display: none;
+}
+.m-form__rate-box {
+  max-width: 320px;
+}
+.m-form__split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  margin: 0;
+  font: 400 14px/1.4 var(--cr-sans);
+  color: var(--cr-n600);
+}
+.m-form__split > div {
+  display: flex;
+  gap: 6px;
+}
+.m-form__split dd {
+  margin: 0;
+}
+.m-form__split strong {
+  color: var(--cr-ink);
+}
+
+/* A switch row: a title, a line under it, and a 44 px tall checkbox switch. */
+.m-form__switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 12px 14px;
+  border: 1px solid var(--cr-n200);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.m-form__switch > span {
+  display: grid;
+  gap: 2px;
+}
+.m-form__switch-title {
+  font: 600 15px/1.3 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.m-form__switch-sub {
+  font: 400 13px/1.4 var(--cr-sans);
+  color: var(--cr-n600);
+}
+.m-form__switch input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--cr-blue);
+}
+.m-form__switch:has(input:disabled) {
+  cursor: default;
+}
+.m-form__switch input:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 2px;
 }

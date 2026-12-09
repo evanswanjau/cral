@@ -77,7 +77,6 @@ export function EditDriverSheet({ d, onClose }: { d: Driver; onClose: () => void
           {error && <p className="m-vh__error">{error}</p>}
           {showErrors && driverFormMissing(form) && <p className="m-vh__error">Check the highlighted fields.</p>}
         </div>
-        {/* The shared driver fields (v1 look) until the Onboarding PR moves the form primitives. */}
         <DriverFields value={form} onChange={setForm} showErrors={showErrors} identityLocked={locked} />
       </div>
     </Sheet>

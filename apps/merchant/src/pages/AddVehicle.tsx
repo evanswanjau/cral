@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Button, Icon } from "@cral/ui/v2";
-import { Earnings } from "../components/onboarding/steps/Vehicles.js";
-import { RateField } from "../components/onboarding/RateField.js";
+import { Button, Field, Icon, Select } from "@cral/ui/v2";
+import { RateField } from "../components/form/RateField.js";
 import {
   EMPTY_VEHICLE_DETAILS,
   truckDetailsMissing,
@@ -12,15 +11,16 @@ import {
   VehicleDetailsFields,
   type VehicleDetailsValue,
 } from "../components/vehicle/VehicleDetailsFields.js";
+import { customerLegalUrl } from "../lib/customer-site.js";
 import { COUNTIES } from "../lib/kenya.js";
-import { FormField, Select, TextInput } from "../components/onboarding/primitives.js";
-import { O } from "../components/onboarding/styles.js";
-import { P } from "../components/portal/styles.js";
 import { useToast } from "../components/portal/Toast.js";
 import { createVehicle } from "../lib/vehicles-api.js";
 import { usePageTitle } from "../lib/use-page-title.js";
 import { useOffering } from "../lib/use-offering.js";
+import "../components/form/form.css";
 import "../components/vehicles/vehicles.css";
+
+const COUNTY_OPTIONS = [{ value: "", label: "Select a county" }, ...COUNTIES.map((c) => ({ value: c, label: c }))];
 
 /**
  * A standalone "add a vehicle to an already-submitted fleet" screen - the
@@ -32,10 +32,11 @@ import "../components/vehicles/vehicles.css";
  * are the shared `VehicleDetailsFields` (also used by the edit modal on
  * VehicleDetail).
  *
- * Phase 7 M3a: the frame (back link, head, error, buttons) is v2; the
- * fields, `RateField` and `Earnings` stay the shared onboarding
- * components (v1 look, shilling amounts only, no percentage) until the
- * Onboarding PR moves them, as C6 kept v1 `CodeInput`.
+ * Phase 7 M3a put the frame (back link, head, error, buttons) on v2;
+ * M10a2 the fields and the v2 `RateField`. The onboarding "What you
+ * earn" aside is gone from this page: the rate field shows the same
+ * three shilling amounts (hirer pays, CRAL fee, you keep), never a
+ * percentage. Not from a canvas or preview screen: v2 tokens.
  */
 export function AddVehicle(): JSX.Element {
   const { fleet } = useOffering();
@@ -97,7 +98,7 @@ export function AddVehicle(): JSX.Element {
   }
 
   return (
-    <div className="m-vh" style={{ maxWidth: 1080 }}>
+    <div className="m-vh m-vh--add">
       <Link to="/vehicles" className="m-vh__back">
         <Icon name="chevron-left" size={18} /> All {fleet.many}
       </Link>
@@ -108,23 +109,28 @@ export function AddVehicle(): JSX.Element {
 
       <div role="alert">{error && <p className="m-vh__error">{error}</p>}</div>
 
-      <div style={O.formRow}>
-        <div style={O.formMain}>
-      <div style={{ ...P.card, padding: 20 }}>
-        <div style={O.formFields}>
+      <section className="m-vh-card">
+        <div className="m-form">
           <VehicleDetailsFields value={details} onChange={setDetails} showErrors={showErrors} />
-          <FormField label="County" required error={showErrors && !county.trim() ? "Required." : undefined} helper="Where this vehicle is based.">
-            <Select value={county} onChange={(e) => setCounty(e.target.value)}>
-              <option value="">Select a county</option>
-              {COUNTIES.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </Select>
-          </FormField>
-          <FormField label="Pickup address" required error={showErrors && !pickupAddress.trim() ? "Required." : undefined} helper="Road or estate, plus town - hirers see the area only.">
-            <TextInput value={pickupAddress} onChange={(e) => setPickupAddress(e.target.value)} placeholder="Westlands, Nairobi" error={showErrors && !pickupAddress.trim()} />
-          </FormField>
-          <div style={{ gridColumn: "1 / -1" }}>
+          <Select
+            label="County"
+            aria-required
+            error={showErrors && !county.trim() ? "Required." : undefined}
+            hint="Where this vehicle is based."
+            value={county}
+            onChange={(e) => setCounty(e.target.value)}
+            options={COUNTY_OPTIONS}
+          />
+          <Field
+            label="Pickup address"
+            aria-required
+            error={showErrors && !pickupAddress.trim() ? "Required." : undefined}
+            hint="Road or estate, plus town - hirers see the area only."
+            value={pickupAddress}
+            onChange={(e) => setPickupAddress(e.target.value)}
+            placeholder="Westlands, Nairobi"
+          />
+          <div className="m-form__full">
             <RateField
               grossValue={dailyRate}
               mode={rateMode}
@@ -134,11 +140,19 @@ export function AddVehicle(): JSX.Element {
               }}
               error={showErrors && !dailyRate.trim()}
             />
+            {/* No fee rules on screen: the terms say how the fee works. */}
+            <p className="m-vh__muted m-vh-add__terms">
+              See the{" "}
+              <a href={customerLegalUrl()} target="_blank" rel="noreferrer">
+                merchant terms
+              </a>{" "}
+              for how CRAL's service fee works.
+            </p>
           </div>
         </div>
-      </div>
+      </section>
 
-      <div className="m-vh__foot" style={{ marginTop: 16 }}>
+      <div className="m-vh__foot">
         <Button variant="secondary" onClick={() => navigate("/vehicles")}>
           Cancel
         </Button>
@@ -148,10 +162,6 @@ export function AddVehicle(): JSX.Element {
             Save {fleet.one}
           </Button>
         </div>
-      </div>
-        </div>
-
-        <Earnings dailyRate={dailyRate} />
       </div>
     </div>
   );

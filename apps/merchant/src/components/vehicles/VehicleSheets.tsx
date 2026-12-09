@@ -1,4 +1,3 @@
-import { commissionOn } from "@cral/types";
 import { useState } from "react";
 import { Button, Chip, ChipRow, Field, Select, Sheet, formatKes } from "@cral/ui/v2";
 import { useToast } from "../portal/Toast.js";
@@ -13,7 +12,6 @@ import {
   useUpdateVehicleDetails,
   type VehicleDetail,
 } from "../../lib/vehicles-api.js";
-import { O } from "../onboarding/styles.js";
 import {
   tonnesFromKg,
   truckDetailsMissing,
@@ -23,6 +21,8 @@ import {
   VehicleDetailsFields,
   type VehicleDetailsValue,
 } from "../vehicle/VehicleDetailsFields.js";
+import { rateSplit } from "../../lib/rate-view.js";
+import "../form/form.css";
 import "./vehicles.css";
 
 /**
@@ -30,6 +30,8 @@ import "./vehicles.css";
  * logbook details, message the reviewer, delete. Same
  * calls and rules as before M3b; only the surface moved from the portal
  * modal to the v2 `Sheet`. Shilling amounts only, never a percentage.
+ * M10a2: the logbook fields are v2, the fee comes from `rateSplit` (the
+ * same `commissionOn` sum) and is called "CRAL's service fee".
  */
 
 const errText = (err: unknown, fallback: string) => (err instanceof ApiClientError ? err.message : fallback);
@@ -90,8 +92,7 @@ export function PriceSheet({ v, onClose }: Base): JSX.Element {
   const typed = unit === "trip" ? tripRate : unit === "km" ? kmRate : unit === "tonne" ? tonneRate : rate;
   const rateNum = parseInt(digits(typed), 10) || 0;
   // Unchanged from before M3b: the shilling preview of what you keep. Never the percentage.
-  const comm = commissionOn(rateNum);
-  const net = rateNum - comm;
+  const { fee: comm, net } = rateSplit(rateNum, "list");
   const days = Math.max(1, parseInt(minDays, 10) || 1);
   const per = `per ${unit}`;
 
@@ -192,7 +193,7 @@ export function PriceSheet({ v, onClose }: Base): JSX.Element {
             <dd className="cr-money">{rateNum ? formatKes(rateNum * 100) : "-"}</dd>
           </div>
           <div>
-            <dt>CRAL commission</dt>
+            <dt>CRAL's service fee</dt>
             <dd className="cr-money">{rateNum ? `- ${formatKes(comm * 100)}` : "-"}</dd>
           </div>
           <div className="m-vh-sheet__keep">
@@ -206,8 +207,8 @@ export function PriceSheet({ v, onClose }: Base): JSX.Element {
             : quoteUnit
               ? "A guide only. You see what you keep on each quote before you send it."
               : isTrip
-                ? `Each trip pays you ${formatKes(net * 100)}: ${formatKes(rateNum * 100)} less ${formatKes(comm * 100)} commission.`
-                : `A ${days}-day hire pays you ${formatKes(net * days * 100)}: ${formatKes(rateNum * days * 100)} less ${formatKes(comm * days * 100)} commission.`}
+                ? `Each trip pays you ${formatKes(net * 100)}: ${formatKes(rateNum * 100)} less ${formatKes(comm * 100)} service fee.`
+                : `A ${days}-day hire pays you ${formatKes(net * days * 100)}: ${formatKes(rateNum * days * 100)} less ${formatKes(comm * days * 100)} service fee.`}
         </p>
       </div>
     </Sheet>
@@ -284,8 +285,7 @@ export function DetailsSheet({ v, onClose }: Base): JSX.Element {
     >
       <div className="m-vh-sheet">
         <div role="alert">{error && <p className="m-vh__error">{error}</p>}</div>
-        {/* The shared logbook fields (onboarding look) until the Onboarding PR moves them. */}
-        <div style={O.formFields}>
+        <div className="m-form">
           <VehicleDetailsFields value={value} onChange={setValue} showErrors={showErrors} />
         </div>
       </div>

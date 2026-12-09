@@ -385,10 +385,11 @@ vehicle page. Not from a canvas or preview screen: v2 tokens.
   enforces it; the API's event and notification copy still says it).
 - Dropped: the submitted date and "NOT SENT" column, the footer count.
 - Every page through the cursor ("Show more").
-- Add a vehicle: v2 frame; the fields, `RateField` and `Earnings` stay
-  the shared onboarding components (v1 look, shilling amounts, no %)
-  until the Onboarding PR. Known gap kept: the rate field says "per day"
-  for trucks and machines too (`daily_rate` is required).
+- Add a vehicle: v2 frame; the fields and `RateField` moved to v2 in
+  M10a2, and the onboarding "What you earn" aside left this page (the
+  rate field shows the same shilling amounts). Known gap kept: the rate
+  field says "per day" for trucks and machines too (`daily_rate` is
+  required).
 
 ### Vehicle page on v2 (Phase 7 M3b)
 
@@ -460,8 +461,8 @@ screen: v2 tokens.
   see". Kept: reviewers check each driver before booking; the photo shows
   on the hirer's driver card. The photo is not reviewed, so nothing calls
   it verified.
-- The fields, "This is me" toggle and photo tile stay the shared
-  components (v1 look) until the Onboarding PR.
+- The fields, the "This is me" switch and the photo tile moved to v2 in
+  M10a2.
 
 ### Cars for sale on v2 (Phase 7 M5a)
 
@@ -1090,10 +1091,9 @@ on `@cral/ui/v2` (`Field`, `Select`, toggle `Chip`s, `Button`), plus
 `m-form-`) for controls v2 lacks. Add a car for sale, Add premises, Add
 a product and their edit sheets are now v2 all through. Not from a
 canvas or preview screen: v2 tokens. Plan
-`docs/superpowers/plans/2026-12-09-m10a-form-fields.md`. **M10a2** (not
-built) takes the vehicle and driver fields, `DriverPhoto`, `RateField`,
-`Combobox` and the AddVehicle / AddDriver / VehicleSheets leftovers;
-until then M3a and M4's "v1 look" notes stand.
+`docs/superpowers/plans/2026-12-09-m10a-form-fields.md`. **M10a2** (built,
+below) takes the vehicle and driver fields, `DriverPhoto`, `RateField`,
+`Combobox` and the AddVehicle / AddDriver / VehicleSheets leftovers.
 
 - **Payloads unchanged, provably:** the sale mappers (`toInput`,
   `fromListing`, `saleFormErrors`, `EMPTY_SALE`) moved byte for byte to
@@ -1124,6 +1124,72 @@ until then M3a and M4's "v1 look" notes stand.
 - **Copy unchanged.** The fitment row's v1 `aria-label`s are now visible
   labels; each car row is a fieldset ("Car N", hidden) and its remove
   button reads "Remove car N" to a screen reader.
+
+M10a2: `components/vehicle/{ClassFields,VehicleDetailsFields}.tsx`,
+`components/driver/{DriverFields,DriverPhoto}.tsx`, and
+`components/form/{RateField,Combobox,Switch}.tsx` (RateField and
+Combobox moved from `components/onboarding/`, which re-exports them for
+onboarding's Vehicles step until M10c). Add a vehicle, Add a driver, the
+logbook sheet and the driver edit sheet are v2 all through; no v1 style
+or primitive import is left in AddVehicle, AddDriver or VehicleSheets.
+
+- **Payloads unchanged, provably:** `VehicleDetailsValue`,
+  `EMPTY_VEHICLE_DETAILS`, `classPayload`, `truckPayload`,
+  `payloadKgFromTonnes`, `tonnesFromKg`, the "missing" checks,
+  `formatPlate`/`formatSerial`, `asksSeats`, `seatsFromText` moved byte
+  for byte to `lib/vehicle-form-view.ts`; `DriverFormValue`,
+  `EMPTY_DRIVER`, `driverFormMissing` to `lib/driver-view.ts`. The
+  components re-export every old name (onboarding's Vehicles step imports
+  `payloadKgFromTonnes` and the class fields unchanged).
+  `vehicle-fields.test.ts` pins their outputs on literal fixtures and that
+  the re-exports are the same functions. `DriverAvatar`, `PhotoTile` and
+  `useFilePreview` stay in `DriverPhoto.tsx` (they hold state and fetch).
+- **Sanitisers unchanged, named and tested:** seats two digits
+  (`seatsText`), tonnes digits and dots to 5 (`tonnesText`), year four
+  digits (`vehicleYearText`), the plate spaced and upper-cased or the
+  serial upper-cased (`registrationText`), driver rates digits only
+  (`driverRateText`); the licence expiry's `min` is still `todayIso()`.
+- **Rate sums:** `lib/rate-view.ts#rateSplit` returns hirer pays, CRAL
+  fee and you keep in shillings. Its list-mode fee is tested equal to
+  RateField's old `Math.round(gross * PCT / 100)` for every shilling to
+  200,000, and to `commissionOn`, so RateField, onboarding's Earnings and
+  the price sheet now show it through `rateSplit` (display only; no money
+  rule changed; the API prices every booking). `COMMISSION_PCT` left
+  RateField (nothing imported it).
+- **Copy changes (recorded):** RateField's net-mode helper says "CRAL's
+  service fee is added on top for the price hirers see." (was
+  "commission"); the price sheet's row reads "CRAL's service fee" and its
+  sums "less KES X service fee" (were "commission"); RateField's and
+  onboarding's Earnings row reads "CRAL's service fee" (was "CRAL fee"),
+  one term everywhere. Add a vehicle adds one line under the rate field,
+  "See the merchant terms for how CRAL's service fee works.", linked to
+  `customerLegalUrl()` as sign-up's terms link is; no fee rule on screen.
+  Shillings only, never a percentage. The photo tile's hint is "Optional. Face and shoulders."
+  (was an upper-case line with a middle dot), and its symbols are v2
+  icons. A machine's logbook form no longer asks the gearbox (as
+  onboarding, PR H6): the field is hidden, but `transmission` is still
+  sent, unchanged (the stored value, or the default for a new vehicle).
+- **Selects:** truck type, machine type and county start with `""` and
+  v1's placeholder. Vehicle type, transmission, fuel and "Number plate"
+  (has a plate or not) always hold a value, so no blank, as in v1.
+- **Accessible:** labels linked, errors on the field they name with a
+  `role="alert"` message, required controls carry `aria-required` (the
+  visible mark now shows wherever a v2 field is required, onboarding's
+  grid included). The driver rates are a fieldset whose legend says
+  "(required)" hidden; the fieldset is described by the hint, and on an
+  error each rate box is flagged and points at the one alert. The
+  Combobox takes its id and ARIA from its row (or, without one, a
+  `label` that names the input and list), points `aria-activedescendant`
+  at the highlighted option (options have ids; none is highlighted until
+  an arrow key moves, so Enter keeps the typed text), scrolls it into
+  view, labels its listbox by the row's label, closes on blur and on
+  Escape, reopens on click, and has 44 px options. Escape while the list
+  is open is caught on `window` in the capture phase, so inside a v2
+  `Sheet` it closes the list, not the sheet. "No match" is a status line
+  outside the list. RateField's amounts sit in a live region that stays
+  mounted. "This is me" is a plain checkbox in its label (drawn as a
+  checkbox, so no `role="switch"`), named by its title and described by
+  its line.
 
 ## Notifications
 

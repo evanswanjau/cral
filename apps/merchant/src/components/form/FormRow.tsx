@@ -64,7 +64,7 @@ export function FormRow({
           {mark}
         </span>
       ) : (
-        <label className="cr-field__label" htmlFor={id}>
+        <label className="cr-field__label" htmlFor={id} id={`${id}-label`}>
           {label}
           {mark}
         </label>

@@ -507,7 +507,7 @@ describe("ProductFields on v2", () => {
 describe("FormRow", () => {
   it("links label, control and message; marks required without reading the mark", () => {
     const html = renderToStaticMarkup(createElement(TextArea, { id: "t1", label: "Note", required: true, hint: "Say why." }));
-    expect(html).toContain('<label class="cr-field__label" for="t1">Note<span class="m-form__req" aria-hidden="true"> *</span></label>');
+    expect(html).toContain('<label class="cr-field__label" for="t1" id="t1-label">Note<span class="m-form__req" aria-hidden="true"> *</span></label>');
     expect(html).toMatch(/<textarea[^>]*id="t1"[^>]*aria-required="true"[^>]*aria-describedby="t1-msg"/);
     expect(html).toContain('<p class="cr-field__msg" id="t1-msg">Say why.</p>');
   });
