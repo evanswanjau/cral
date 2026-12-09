@@ -283,6 +283,12 @@
   color: var(--cr-ink);
   cursor: pointer;
 }
+/* 32px to see, 44px to tap. */
+.m-vh-photo__remove::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
 .m-vh-doc {
   display: flex;
   flex-wrap: wrap;
@@ -495,4 +501,41 @@
 }
 .m-fee__ref {
   color: var(--cr-blue);
+}
+
+/* ------------------------------------- Sale page sections (Phase 7 M5b) */
+.m-vh-card .m-vh__rows {
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+}
+/* A sale on hold (disputed): waiting on CRAL, not an error. */
+.m-vh-note.m-vh-note--held {
+  border-color: var(--cr-pending-tint);
+  background: var(--cr-pending-tint);
+}
+.m-vh-tel {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.m-vh-card .m-fee {
+  padding: 12px 0;
+  border-top: 1px solid var(--cr-n100);
+}
+.m-vh-card details > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+fieldset.m-vh-sheet {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+fieldset.m-vh-sheet > legend {
+  margin-bottom: 8px;
+  padding: 0;
 }

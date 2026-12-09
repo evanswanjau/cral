@@ -420,7 +420,8 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | M3b | built (2026-12-07): the vehicle page (`/vehicles/:id`) on v2; the API's seven submit checks; take-home from `netFromGross`; the unbacked badge request hidden |
 | M4 | built (2026-12-07): Drivers (`/drivers`, `/drivers/:id`, `/drivers/new` frame) on v2; every page through the cursor; licence expiry asked on upload while editable; live-with-expired-licence never verified |
 | M5a | built (2026-12-07): Cars for sale list, listing page frame and sheets, add frame, Fees on v2; listing fee from the API, never assumed free |
-| M5b+ | not started (M5b: the sale listing's files, boost and viewing requests) |
+| M5b | built (2026-12-09): the sale listing's photos and logbook, boost, viewing requests and the sold picker on v2; boost copy says "can show" in the strip (up to four, random); no "viewed" or "outside CRAL" claim; viewing answers checked before sending |
+| M6+ | not started (M6: Premises) |
 | O1+ | not started |
 
 **Owner items from the merchant PRs (not blockers):**
