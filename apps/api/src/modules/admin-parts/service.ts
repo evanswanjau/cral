@@ -2,6 +2,7 @@ import { ApiError } from "@cral/types";
 import { db } from "../../db/client.js";
 import { writeAuditEntry } from "../../lib/audit.js";
 import { applyCursor, toPaginatedResult } from "../../lib/pagination.js";
+import { countWaiting, type InboxCount } from "../../lib/inbox-count.js";
 import { notify } from "../../lib/notifications.js";
 import { enqueueNotificationDelivery } from "../../jobs/notification-delivery.js";
 import { merchantDisplayName } from "../../lib/merchant-display.js";
@@ -53,6 +54,11 @@ const FILTER_STATUSES: Record<string, ProductStatus[]> = {
   all: ["pending", "review", "action", "rejected", "live", "paused", "removed"],
 };
 export const PARTS_QUEUE_FILTERS = Object.keys(FILTER_STATUSES);
+
+/** Ops Inbox (O1): submitted parts waiting on a reviewer (the queue's `open` filter, as the list pages it), and the longest wait. */
+export function countOpenParts(): Promise<InboxCount> {
+  return countWaiting(db("parts_products").whereIn("status", FILTER_STATUSES.open!).whereNotNull("submitted_at"), "submitted_at");
+}
 export const PARTS_REPORT_FILTERS = ["open", "handled", "all"] as const;
 
 function invalid(code: string, message: string, field?: string): never {
@@ -127,7 +133,7 @@ async function partsChecklist(product: ProductRow, photos: ProductPhotoRow[]) {
 
 export async function listPartsQueue(query: { filter: string; cursor?: string | undefined; limit: number }) {
   const statuses = FILTER_STATUSES[query.filter] ?? FILTER_STATUSES.open!;
-  const total = Number((await db("parts_products").whereIn("status", statuses).count<{ count: string }[]>("* as count"))[0]?.count ?? 0);
+  const total = Number((await db("parts_products").whereIn("status", statuses).whereNotNull("submitted_at").count<{ count: string }[]>("* as count"))[0]?.count ?? 0);
   const rows = (await applyCursor(db<ProductRow>("parts_products").whereIn("status", statuses).whereNotNull("submitted_at").select("*"), {
     sortColumn: "submitted_at",
     direction: "asc",

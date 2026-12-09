@@ -1,8 +1,9 @@
-import { useState, type CSSProperties } from "react";
-import { useNavigate } from "react-router-dom";
+import type { CSSProperties } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { fetchRenters, type RenterQueueRow, type RenterQueueStatus } from "../lib/renters-api.js";
 import { usePageTitle } from "../lib/use-page-title.js";
+import { renterFilterFrom } from "../lib/renters-filter.js";
 
 /** The renter document review queue - the real decision path the
  * documents_required booking gate and the pickup handover gate both key
@@ -26,7 +27,10 @@ const FILTERS: Array<{ key: string; label: string }> = [
 export function Renters(): JSX.Element {
   usePageTitle("Renters");
   const navigate = useNavigate();
-  const [filter, setFilter] = useState("all");
+  // In the URL, so the Inbox's Renters row opens on Pending (O1).
+  const [params, setParams] = useSearchParams();
+  const filter = renterFilterFrom(params);
+  const setFilter = (key: string) => setParams(key === "all" ? {} : { filter: key }, { replace: true });
   const { data, isLoading, error } = useQuery({
     queryKey: ["admin", "renters", "list", filter],
     queryFn: () => fetchRenters({ filter }),

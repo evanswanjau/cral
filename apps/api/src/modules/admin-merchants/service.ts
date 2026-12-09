@@ -1,6 +1,7 @@
 import { ApiError, kes, type Money } from "@cral/types";
 import { db } from "../../db/client.js";
 import { encodeCursor, decodeCursor } from "../../lib/pagination.js";
+import type { InboxCount } from "../../lib/inbox-count.js";
 import { merchantDisplayName, initials } from "../../lib/merchant-display.js";
 import { writeAuditEntry } from "../../lib/audit.js";
 import { notify } from "../../lib/notifications.js";
@@ -137,6 +138,34 @@ async function loadAggregates(): Promise<MerchantAggregate[]> {
       drivers: crew.length,
     };
   });
+}
+
+/**
+ * Ops Inbox (O1): merchants with something waiting (`waiting > 0` in
+ * `loadAggregates`), counted in SQL: an open vehicle or driver, or an
+ * approved merchant's re-uploaded account paper. No oldest time. Parity
+ * with the list's `waiting > 0` rows is tested.
+ */
+export async function countMerchantsWaiting(): Promise<InboxCount> {
+  const ids = db("vehicles")
+    .whereIn("status", [...OPEN_STATUSES])
+    .select("merchant_id")
+    .union(db("drivers").whereIn("status", [...OPEN_STATUSES]).select("merchant_id"))
+    .union(
+      db("documents as d")
+        .join("merchants as m", "m.id", "d.merchant_id")
+        .whereNotNull("m.approved_at")
+        .whereNull("d.vehicle_id")
+        .whereNull("d.driver_id")
+        .whereIn("d.kind", ACCOUNT_DOC_KINDS)
+        .where("d.review_state", "pending")
+        .select("d.merchant_id"),
+    );
+  const row = (await db
+    .from(ids.as("w"))
+    .select(db.raw("count(distinct w.merchant_id)::int as count"))
+    .first()) as { count: number | string } | undefined;
+  return { count: Number(row?.count ?? 0), oldest_at: null };
 }
 
 function contactLine(a: MerchantAggregate): string {

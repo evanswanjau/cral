@@ -1,4 +1,5 @@
 import jwt from "jsonwebtoken";
+import type { AdminRole } from "@cral/types";
 
 const ACCESS_TOKEN_TTL_MINUTES = Number(process.env.ACCESS_TOKEN_TTL_MINUTES ?? 15);
 // Spec §8: the ops audience gets a deliberately shorter access token.
@@ -20,13 +21,10 @@ export interface AccessTokenClaims {
 /**
  * `admin_sales` ("Sales agent", 2026-11-18) adds merchants and tracks the
  * ones it brought in - `modules/admin-agents`. It reaches nothing else.
+ * Defined once in `packages/types/src/ops-access.ts` (Phase 7 O1), with
+ * the access table the API and the admin app share.
  */
-export type AdminRole =
-  | "admin_reviewer"
-  | "admin_finance"
-  | "admin_support"
-  | "admin_sales"
-  | "admin_super";
+export type { AdminRole };
 
 export interface AdminAccessTokenClaims {
   sub: string; // admin_users.id

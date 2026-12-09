@@ -1,6 +1,7 @@
 import { ApiError, kes, type Money, type PaginatedResult } from "@cral/types";
 import { db } from "../../db/client.js";
 import { applyCursor, toPaginatedResult } from "../../lib/pagination.js";
+import { countWaiting, type InboxCount } from "../../lib/inbox-count.js";
 import { merchantDisplayName } from "../../lib/merchant-display.js";
 import {
   createPayoutDisbursement,
@@ -146,11 +147,19 @@ async function decorate(runs: PayoutRunRow[]): Promise<RunListItem[]> {
   });
 }
 
+/** A run Finance still has to send: not yet sent, or sent and failed. The `open` view and the Ops Inbox (O1). */
+export const OPEN_RUN_STATUSES: PayoutRunStatus[] = ["scheduled", "failed"];
+
+/** Ops Inbox (O1): payout runs to send, and the oldest. */
+export function countOpenPayoutRuns(): Promise<InboxCount> {
+  return countWaiting(db("payout_runs").whereIn("status", OPEN_RUN_STATUSES), "created_at");
+}
+
 export async function listRuns(
   query: RunListQuery,
 ): Promise<PaginatedResult<RunListItem> & { counts: Record<PayoutRunStatus, number> }> {
   let q = db<PayoutRunRow>("payout_runs");
-  if (query.status === "open") q = q.whereIn("status", ["scheduled", "failed"]);
+  if (query.status === "open") q = q.whereIn("status", OPEN_RUN_STATUSES);
   else if (query.status !== "all") q = q.where({ status: query.status });
 
   // Work queues read oldest first; history reads newest first.

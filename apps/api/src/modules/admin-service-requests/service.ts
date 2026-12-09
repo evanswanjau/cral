@@ -2,6 +2,7 @@ import { ApiError, kes, type Money, type PaginatedResult } from "@cral/types";
 import { db } from "../../db/client.js";
 import { writeAuditEntry } from "../../lib/audit.js";
 import { applyCursor, toPaginatedResult } from "../../lib/pagination.js";
+import { countWaiting, type InboxCount } from "../../lib/inbox-count.js";
 import { emailAdapter } from "../../lib/adapters.js";
 import { emailButton, emailHeading, emailLayout, emailMuted, emailParagraph } from "../../lib/email-templates.js";
 import type { ServiceRequestRow, ServiceRequestStatus } from "../service-requests/db-types.js";
@@ -97,14 +98,24 @@ async function requesterOf(userId: string): Promise<Requester> {
   return { full_name: row?.full_name ?? null, email: row?.email ?? "" };
 }
 
+/**
+ * "Open" = everything Ops still has to act on: quote it, chase it, or
+ * dispatch it. An accepted job is the most urgent of the three. The queue's
+ * default view and the Ops Inbox (O1) both read this.
+ */
+export const OPEN_SERVICE_STATUSES: ServiceRequestStatus[] = ["requested", "quoted", "accepted"];
+
+/** Ops Inbox (O1): open service requests, and the oldest. */
+export function countOpenServiceRequests(): Promise<InboxCount> {
+  return countWaiting(db("service_requests").whereIn("status", OPEN_SERVICE_STATUSES), "created_at");
+}
+
 export async function listQueue(query: QueueQuery): Promise<PaginatedResult<ServiceRequestQueueItem>> {
   let q = db<ServiceRequestRow>("service_requests");
   if (query.status && query.status !== "all") {
     q = q.where({ status: query.status });
   } else if (!query.status) {
-    // "Open" = everything Ops still has to act on: quote it, chase it, or
-    // dispatch it. An accepted job is the most urgent of the three.
-    q = q.whereIn("status", ["requested", "quoted", "accepted"]);
+    q = q.whereIn("status", OPEN_SERVICE_STATUSES);
   }
   q = applyCursor(q, {
     sortColumn: "created_at",

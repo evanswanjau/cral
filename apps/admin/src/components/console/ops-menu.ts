@@ -1,5 +1,5 @@
 import type { IconName } from "@cral/ui/v2";
-import type { AdminRole } from "../../lib/auth-api.js";
+import { canOpenOps, type AdminRole, type OpsAccess, type OpsViewer } from "@cral/types/src/ops-access";
 
 /**
  * The Ops console menu (Phase 7 R6, spec 5.3): six groups and a pinned
@@ -10,20 +10,16 @@ import type { AdminRole } from "../../lib/auth-api.js";
  * so a narrow role never sees a link that answers 403. `roles: []` reads
  * as "owner only": `admin_super` passes every check.
  *
- * Only built pages show; Inbox lands with O1, Disputes and Invoicing later.
+ * The role and queue check itself is `canOpenOps` in
+ * `packages/types/src/ops-access.ts`, the table the API's Inbox scopes by
+ * too (Phase 7 O1). Only built pages show; Disputes and Invoicing later.
  */
 
 export type OpsGroupId = "inbox" | "review" | "orders" | "money" | "people" | "comms";
 
-export interface Access {
-  roles: AdminRole[];
-  queue?: string;
-}
+export type Access = OpsAccess;
 
-export interface OpsMe {
-  role: AdminRole;
-  assigned_queues: string[];
-}
+export type OpsMe = OpsViewer;
 
 export interface OpsLink {
   to: string;
@@ -51,7 +47,7 @@ export const OPS_MENU: OpsGroup[] = [
     id: "inbox",
     label: "Inbox",
     icon: "inbox",
-    links: [{ to: "/inbox", label: "Inbox", access: { roles: ALL }, built: false }],
+    links: [{ to: "/inbox", label: "Inbox", access: { roles: ALL }, built: true }],
   },
   {
     id: "review",
@@ -112,9 +108,7 @@ export const OPS_MENU: OpsGroup[] = [
 export const OPS_PINNED: OpsLink[] = [{ to: "/settings", label: "Settings", access: OWNER, built: true }];
 
 export function canOpen(me: OpsMe, a: Access): boolean {
-  if (me.role === "admin_super") return true;
-  if (!a.roles.includes(me.role)) return false;
-  return a.queue === undefined || me.assigned_queues.includes(a.queue);
+  return canOpenOps(me, a);
 }
 
 export function opsMenu(me: OpsMe): { groups: OpsGroup[]; pinned: OpsLink[] } {
@@ -123,10 +117,27 @@ export function opsMenu(me: OpsMe): { groups: OpsGroup[]; pinned: OpsLink[] } {
   return { groups, pinned: OPS_PINNED.filter(open) };
 }
 
-/** Where `/` lands: the first page this person can open, or null for "nothing assigned yet". */
+/** The first page this person can open, or null. Inbox is first and open to every role (O1). */
 export function firstLink(me: OpsMe): string | null {
   const { groups, pinned } = opsMenu(me);
   return groups[0]?.links[0]?.to ?? pinned[0]?.to ?? null;
+}
+
+/**
+ * Where `/` lands. A sales agent keeps landing on My merchants (their
+ * whole console; Inbox is one click away); everyone else on the first
+ * page they can open, which is the Inbox.
+ */
+export function landingFor(me: OpsMe): string | null {
+  if (me.role === "admin_sales") return "/my-merchants";
+  return firstLink(me);
+}
+
+/** The paths a sales agent may stay on; any other URL sends them to My merchants. */
+export const AGENT_PATHS = ["/my-merchants", "/inbox", "/profile"];
+
+export function agentMayStay(pathname: string): boolean {
+  return AGENT_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 
 /**

@@ -1,0 +1,29 @@
+import { useQuery } from "@tanstack/react-query";
+import { apiGet } from "./api.js";
+import type { InboxResponse } from "./inbox-view.js";
+
+/** `openapi/admin-inbox.yaml` (Phase 7 O1). */
+export function fetchInbox(): Promise<InboxResponse> {
+  return apiGet<InboxResponse>("/admin/inbox");
+}
+
+export const INBOX_QUERY_KEY = ["admin", "inbox"] as const;
+
+/**
+ * One query for the Inbox page and the nav's counts. No polling: every
+ * call bumps the admin session's idle clock, so a poll would keep an idle
+ * console signed in. It refreshes when the window regains focus and, once
+ * 30 s old, on the next page change (`SideNav`). The Inbox page itself
+ * always refetches when it opens (`refetchOnMount: "always"`), so a count
+ * is fresh after a decision made on a queue page. The decision mutations
+ * have no shared invalidation helper to hook, so they don't invalidate it.
+ */
+export function useInbox(opts: { refetchOnMount?: boolean | "always" } = {}) {
+  return useQuery({
+    queryKey: INBOX_QUERY_KEY,
+    queryFn: fetchInbox,
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
+    ...opts,
+  });
+}
