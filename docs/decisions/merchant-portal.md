@@ -572,7 +572,7 @@ in `components/garage/`, rules in `lib/garage-view.ts` (tested). Same
 calls, payloads and invalidations. Not from a canvas or preview screen:
 v2 tokens. Plan `docs/superpowers/plans/2026-12-09-m6b-garage.md`. The
 jobs half (`/garage/orders*`, extra work, "Your work on this car") is
-M6c and stays v1 until then.
+M6c (below).
 
 - **Status words**, in order: "You said no", "Closed by customer",
   accepted ("Accepted", "Customer chose another", or "Closed" when the
@@ -607,6 +607,61 @@ M6c and stays v1 until then.
   Every list page through the cursor (v1 stopped at 100);
   `useGarageRequests` stays for the nav badge and Today.
 - Times are Nairobi's (v1's request page used the device's zone).
+
+### Garage jobs on v2 (Phase 7 M6c)
+
+`pages/GarageOrderList.tsx` and `pages/GarageOrderDetail.tsx` on
+`@cral/ui/v2`, serving garage jobs and parts orders (PT1). Rows, the page
+parts (mast, quote cards, money card, what the customer said), the
+extra-work form and "Your work on this car" in `components/garage/`,
+rules in `lib/garage-jobs-view.ts` (tested). M6b's `QuoteSlip`,
+`QuoteLinesEditor`, `ConfirmSheet` and preview hook are reused. Same
+calls, payloads and invalidations; start, ready and the extra moves take
+no Idempotency-Key, as before (they move no money). Not from a canvas or
+preview screen: v2 tokens. Plan
+`docs/superpowers/plans/2026-12-09-m6c-garage-jobs.md`.
+
+- **Money shows by status, never by amount.** The API writes an order's
+  `total` and `take_home` at accept (before payment) and keeps them after
+  a refund. Waiting for payment and cancelled: no money card, no keep
+  figure (rows say "Quoted X" from `amount_due` while unpaid). Refunded:
+  "Refunded to the customer. Nothing from this job is paid to you", no
+  figures. Problem: what was paid and "The payment stays with CRAL until
+  it's settled" (the API's `raiseProblem` notice words), no keep line;
+  rows say "Paid X, held". Paid, in progress, ready, completed: paid so
+  far and "You keep" from `take_home`, after CRAL's service fee in
+  shillings. Nothing is added or subtracted on the client.
+- **A quote card's take-home**: a paid quote's only on those four
+  statuses; an unpaid quote's only on an extra the customer can still
+  accept or pay (job in progress), never the original while unpaid. An
+  Ops release or refund, or a cancel, can leave a quote sent or
+  accepted-unpaid on a closed order: it reads "Closed, not paid", its
+  total "Quoted", and no keep. The slip's total is the API's; its label
+  says "Customer paid", "Customer pays" or "Quoted". Read-only slips
+  don't announce their totals (PriceSlip `announce={false}`).
+- **An open extra** is the API's `openExtra`: sent (expired too) or
+  accepted and unpaid. It hides "The car is ready" and "Quote extra
+  work" (409 `extra_pending`), and a line says why, by the extra's state.
+  An expired sent extra offers Withdraw only, with words that it still
+  blocks "ready" until withdrawn (there is no send-again on an extra).
+  Withdraw asks first in a sheet.
+- **Copy fixes:** "accepted your quote and hasn't paid yet" (v1 said "is
+  paying CRAL"; unpaid orders never expire). "Done, joins your payout"
+  is "Done", with "What you keep is paid in a payout run". The problem
+  line uses the API's words ("CRAL is looking into it and will be in
+  touch") instead of "CRAL support will contact you".
+- **A parts order never says "garage" or "job"**: "Order", "All
+  orders", the dealer's status words, the dispute words.
+- "Your work on this car" (garage only) has a loading line and a retry on
+  error (v1 rendered nothing), and "Show older jobs" is off offline.
+- After a failed start, ready, extra send or withdraw the page re-reads
+  the order. The withdraw sheet stays open while its call runs; offline,
+  every move is off. Every list page through the cursor (v1 stopped at
+  100); `useGarageOrders` stays for the nav badge and Today. The page's
+  state resets when the order id changes on the same route.
+- **Dropped:** the money card and keep figure on unpaid, cancelled,
+  refunded and disputed orders (v1 said "You keep X ... joins your payout
+  run" after a refund); "You keep" on unpaid list rows.
 
 ## Notifications
 

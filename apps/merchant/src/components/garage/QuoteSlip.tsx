@@ -15,6 +15,8 @@ export function QuoteSlip({
   keepCents,
   facts,
   busy = false,
+  totalLabel = "Customer pays",
+  announce = true,
 }: {
   title: string;
   lines: SlipLine[];
@@ -22,6 +24,10 @@ export function QuoteSlip({
   keepCents: number | null;
   facts?: string | undefined;
   busy?: boolean;
+  /** "Customer pays" by default; a job's quotes say "Customer paid" or "Quoted" (M6c). */
+  totalLabel?: string;
+  /** Off on read-only slips (a job's quotes, past work); on for the live form. */
+  announce?: boolean;
 }): JSX.Element {
   const foot =
     facts || keepCents !== null ? (
@@ -32,7 +38,7 @@ export function QuoteSlip({
     ) : undefined;
   return (
     <div className="m-gq-slip">
-      <PriceSlip title={title} lines={lines} totalLabel="Customer pays" totalCents={totalCents} busy={busy} footnote={foot} />
+      <PriceSlip title={title} lines={lines} totalLabel={totalLabel} totalCents={totalCents} busy={busy} announce={announce} footnote={foot} />
     </div>
   );
 }

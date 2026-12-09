@@ -38,9 +38,9 @@ type Preview = { key: string; lines: QuoteLineInput[]; total: Money; take_home: 
 /**
  * What the customer pays and the merchant keeps, from the API's preview
  * (never a rate here). A late answer for older lines is dropped; the slip
- * dims while a newer one loads.
+ * dims while a newer one loads. Shared with the extra-work form (M6c).
  */
-function useQuotePreview(lines: QuoteLineInput[], kind: RequestKind, online: boolean) {
+export function useQuotePreview(lines: QuoteLineInput[], kind: RequestKind, online: boolean) {
   const key = JSON.stringify(lines);
   const [last, setLast] = useState<Preview | null>(null);
   const [failed, setFailed] = useState(false);

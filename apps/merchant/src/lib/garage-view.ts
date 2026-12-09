@@ -237,7 +237,12 @@ export function quoteBody(d: QuoteDraft, kind: RequestKind, scope: "quote" | "ex
   if (used.length > MAX_LINES) return { error: `Up to ${MAX_LINES} lines.`, field: "lines" };
   const days = Number(d.days);
   if (!Number.isInteger(days) || days < 1 || days > 60) {
-    return { error: isPart ? "Say how many days until the part is fitted or delivered, 1 to 60." : "Say how many days the work takes, 1 to 60.", field: "days" };
+    const words = isPart
+      ? "Say how many days until the part is fitted or delivered, 1 to 60."
+      : scope === "extra"
+        ? "Say how many more days the work takes, 1 to 60."
+        : "Say how many days the work takes, 1 to 60.";
+    return { error: words, field: "days" };
   }
   if (d.note.trim().length > MAX_NOTE) return { error: "Keep the note to 1,000 characters.", field: "note" };
   const lines = previewLines(used);
