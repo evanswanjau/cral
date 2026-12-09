@@ -2,6 +2,7 @@ import { ApiError } from "@cral/types";
 import { db } from "../../db/client.js";
 import { writeAuditEntry } from "../../lib/audit.js";
 import { applyCursor, toPaginatedResult } from "../../lib/pagination.js";
+import { countWaiting, type InboxCount } from "../../lib/inbox-count.js";
 import { notify } from "../../lib/notifications.js";
 import { enqueueNotificationDelivery } from "../../jobs/notification-delivery.js";
 import { merchantDisplayName } from "../../lib/merchant-display.js";
@@ -43,6 +44,11 @@ const FILTER_STATUSES: Record<string, DriverStatus[]> = {
   rejected: ["rejected"],
 };
 export const DRIVER_QUEUE_FILTERS = Object.keys(FILTER_STATUSES);
+
+/** Ops Inbox (O1): drivers waiting on a reviewer (the queue's `open` filter), and the longest wait. */
+export function countOpenDrivers(): Promise<InboxCount> {
+  return countWaiting(db("drivers").whereIn("status", FILTER_STATUSES.open!), "submitted_at");
+}
 
 async function requireCase(driverId: string): Promise<{ driver: DriverRow; merchant: MerchantRow }> {
   const driver = await db<DriverRow>("drivers").where({ id: driverId }).first();

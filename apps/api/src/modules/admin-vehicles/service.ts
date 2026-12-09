@@ -2,6 +2,7 @@ import { ApiError, kes, type Money } from "@cral/types";
 import { db } from "../../db/client.js";
 import { writeAuditEntry } from "../../lib/audit.js";
 import { applyCursor, toPaginatedResult } from "../../lib/pagination.js";
+import { countWaiting, type InboxCount } from "../../lib/inbox-count.js";
 import { appendVehicleEvent, nextListingRef } from "../../lib/vehicle-events.js";
 import { notify } from "../../lib/notifications.js";
 import { enqueueNotificationDelivery } from "../../jobs/notification-delivery.js";
@@ -57,6 +58,8 @@ const STATUS_TO_BUCKET = {
 } as const;
 type Bucket = (typeof STATUS_TO_BUCKET)[keyof typeof STATUS_TO_BUCKET];
 const QUEUE_STATUSES = Object.keys(STATUS_TO_BUCKET) as Array<keyof typeof STATUS_TO_BUCKET>;
+/** Waiting on a reviewer: the queue's "needs review" and "with you" buckets. */
+const OPEN_STATUSES = ["pending", "review"];
 const BUCKET_TO_STATUS: Record<Bucket, keyof typeof STATUS_TO_BUCKET> = {
   needs_review: "pending",
   with_you: "review",
@@ -222,7 +225,7 @@ export async function listReviewQueue(admin: AdminContextInput, query: QueueQuer
     counts.all += Number(g.count);
   }
 
-  const openStatuses = ["pending", "review"];
+  const openStatuses = OPEN_STATUSES;
   const mineOpen = await db<VehicleRow>("vehicles")
     .where({ review_assignee: admin.adminId })
     .whereIn("status", openStatuses)
@@ -436,13 +439,18 @@ async function serializeCase(vehicle: VehicleRow, merchant: MerchantRow) {
   };
 }
 
+/** Ops Inbox (O1): vehicles waiting on a reviewer, and the longest wait. */
+export function countOpenVehicles(): Promise<InboxCount> {
+  return countWaiting(db("vehicles").whereIn("status", OPEN_STATUSES), "coalesce(submitted_at, created_at)");
+}
+
 /** The oldest open (pending / review) case other than `excludeId`, optionally for one merchant. */
 async function nextOpenCase(opts: {
   excludeId: string;
   merchantId?: string;
 }): Promise<{ id: string; registration: string } | null> {
   const q = db<VehicleRow>("vehicles")
-    .whereIn("status", ["pending", "review"])
+    .whereIn("status", OPEN_STATUSES)
     .andWhereNot({ id: opts.excludeId })
     .orderByRaw("coalesce(submitted_at, created_at) asc")
     .orderBy("id", "asc")

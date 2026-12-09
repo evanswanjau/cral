@@ -7,12 +7,10 @@ import { ApiClientError } from "../lib/api.js";
 import { Masthead } from "../components/console/Masthead.js";
 import { SideNav } from "../components/console/SideNav.js";
 import { CommandPalette, LookupPanel } from "../components/console/CommandPalette.js";
-import { canSearch, firstLink } from "../components/console/ops-menu.js";
+import { agentMayStay, canSearch, landingFor } from "../components/console/ops-menu.js";
 import type { SearchHit } from "../lib/search-api.js";
 import { ErrorBoundary } from "../components/ErrorBoundary.js";
 import { C } from "../components/console/styles.js";
-
-const AGENT_PATHS = ["/my-merchants", "/profile"];
 
 export function AppLayout(): ReactNode {
   const navigate = useNavigate();
@@ -61,18 +59,18 @@ export function AppLayout(): ReactNode {
     );
   }
 
-  // A sales agent has two screens. Any other URL (a bookmark, `/`, a typed
-  // path) lands on My merchants instead of a page whose API answers 403.
-  // The API is what actually enforces this; this only keeps the agent off
-  // dead ends.
-  if (me.role === "admin_sales" && !AGENT_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
+  // A sales agent has My merchants and the Inbox. Any other URL (a
+  // bookmark, `/`, a typed path) lands on My merchants instead of a page
+  // whose API answers 403. The API is what actually enforces this; this
+  // only keeps the agent off dead ends.
+  if (me.role === "admin_sales" && !agentMayStay(pathname)) {
     return <Navigate to="/my-merchants" replace />;
   }
 
-  // `/` lands on the first page this person can open (R6); with nothing
-  // assigned there is nothing to land on, so say so instead of a 403.
+  // `/` lands on the Inbox for everyone else (O1; every role can open it,
+  // and it says "Nothing assigned yet" itself when there are no queues).
   if (pathname === "/") {
-    const to = firstLink(me);
+    const to = landingFor(me);
     if (to) return <Navigate to={to} replace />;
   }
 
@@ -86,7 +84,7 @@ export function AppLayout(): ReactNode {
             {/* Scoped to the page: a screen that throws leaves the nav
                 standing. Keyed on the path so navigating away clears it. */}
             <ErrorBoundary resetKey={pathname} compact>
-              {pathname === "/" ? <NothingAssigned /> : <Outlet />}
+              {pathname === "/" ? <NothingAssigned /> : <Outlet context={me} />}
             </ErrorBoundary>
           </div>
         </div>

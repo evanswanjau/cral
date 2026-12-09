@@ -58,15 +58,56 @@ merchant review, team, communications or Ops payouts. Plans:
     left is dropped. `admin_super` sees everything. Before R6 the nav
     checked roles only, so a reviewer without a queue (or support, on
     Merchants) saw links that 403'd.
-  - **Only built screens show** (`built` flag). Inbox lands with O1,
-    Disputes and Invoicing later; their routes still resolve to
-    `Placeholder` so a direct URL doesn't 404.
+  - **Only built screens show** (`built` flag). Disputes and Invoicing
+    come later; their routes still resolve to `Placeholder` so a direct
+    URL doesn't 404.
   - "Add merchant" is the button inside My merchants (spec 5.3), no longer
     a nav item.
-  - `/` lands on the first link the person can open (`firstLink`); with
-    none (a reviewer with no queues) it says "Nothing assigned yet"
-    instead of a 403. A sales agent still lands on My merchants.
+  - `/` lands on the Inbox for every role but sales (`landingFor`, O1);
+    a reviewer with no queues sees "Nothing assigned yet" there instead
+    of a 403. A sales agent still lands on My merchants (owner's call
+    2026-12-10, O1); `/inbox` is one of the agent's paths.
   - Groups open when a child route is active and can be toggled by hand.
+- **Inbox** (Phase 7 O1, 2026-12-10, replaces the Dashboard):
+  `GET /admin/inbox` (contract `openapi/admin-inbox.yaml`, module
+  `admin-inbox`) returns `{ data: [{ key, count, oldest_at }], total }`:
+  counts and one time per queue, no names, phones, refs or amounts.
+  Read-only, no audit row.
+  - **One access table** for the API and the console:
+    `packages/types/src/ops-access.ts` (`AdminRole`, `canOpenOps`,
+    `INBOX_QUEUES`). The API filters the queues by role and queue
+    *before* counting, so a queue the admin can't open is never queried.
+    The menu's `canOpen` delegates to the same check, and a test pins each
+    queue's access to its menu link.
+  - **Queues** (each its module's own "open" rule, exported as a SQL
+    count, never re-derived): vehicles, drivers, outlets, car sales and
+    parts waiting on review; renters pending (`countPending`, the
+    queue's `statusOf` in SQL); service requests requested, quoted or
+    accepted; garage jobs and parts orders with a problem; payout runs
+    scheduled or failed; merchants with something waiting; a sales
+    agent's merchants still onboarding (the owner sees every agent's,
+    as "Agent sign-ups still onboarding").
+  - **The total** leaves out merchants (the same vehicles and drivers
+    again) and, for the owner, agent sign-ups (the agents' work). It
+    sits on the Inbox nav item; the Renters nav count comes from the same
+    answer. Decided 2026-12-10 (O1 review): the merchants row stays
+    outside the total even for its one unique item, an approved
+    merchant's re-uploaded account paper, so the Inbox badge can read 0
+    while the Merchants row shows N.
+  - **Rows open the queue's waiting view**: Renters reads `?filter=`, so
+    its row opens `/renters?filter=pending`. Merchants has no waiting
+    filter (the list is sorted most-waiting-first), so its row opens the
+    plain list. The other queues open on their waiting view by default.
+  - **No polling**: every admin call bumps the session's idle clock, so
+    a poll would keep an idle console signed in. It refreshes on window
+    focus, once 30 s old on a page change, and always when the Inbox page
+    opens.
+  - Not in the Inbox yet: Bookings (no "waiting" state), Disputes and
+    Invoicing (not built), sale and parts reports, viewings, disputes and
+    reviews (O2). The preview's "Recent" table was dropped (no endpoint,
+    and it would show names, phones and amounts).
+  - `/dashboard` redirects to `/inbox`. The Inbox is built from the
+    approved R5 preview, not a canvas file.
 - **Ctrl-K search** (R6): `GET /admin/search?q=` (contract
   `openapi/admin-search.yaml`, module `admin-search`) finds a booking by
   its car's `H-` ref or its own `CB-` ref, a car for sale by `S-`, a
@@ -418,6 +459,7 @@ Migration `20261119100000_assist_sessions`; `lib/assist.ts`,
 
 ## Code anchors
 
+- Inbox: `openapi/admin-inbox.yaml`, `apps/api/src/modules/admin-inbox`, `packages/types/src/ops-access.ts`, `apps/admin/src/pages/Inbox.tsx`, `apps/admin/src/lib/inbox-view.ts`.
 - Contract for `/admin/auth/*`: `openapi/admin-identity.yaml`. Team: `GET/POST/PATCH /admin/team`, `.../deactivate`, `.../reactivate`, `.../reset-invite`.
 - Vehicle review: `POST /admin/vehicles/{id}/{assign,documents/{kind}/decision,decision}` and `.../checklist` (`setChecklistItem`); `decideListing`; `serializeCase` returns per-document `documents[].checklist` and `photos_checklist`. Queue rows show a `n/3` car-doc chip; `mine` / `decided_today` stay in the queue response for a future Dashboard. Screens `apps/admin/src/pages/vehicles/{Queue,Case}.tsx`, `pages/{Merchants,MerchantFile}.tsx` (cross-linked: queue row -> `/merchants/:id`, file -> `/vehicles/:id`), `pages/payouts/{Queue,Run}.tsx`.
 - Merchant file `GET /admin/merchants/{id}`; badges `new_merchant` / `verified` / `changes_requested`.

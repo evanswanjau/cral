@@ -1,3 +1,4 @@
+import type { AdminRole } from "@cral/types/src/ops-access";
 import { apiGet, apiPost } from "./api.js";
 
 export interface TokenPair {
@@ -13,7 +14,8 @@ export interface TwoFactorRequired {
   expires_in: number;
 }
 
-export type AdminRole = "admin_reviewer" | "admin_finance" | "admin_support" | "admin_sales" | "admin_super";
+// One definition, shared with the API (Phase 7 O1).
+export type { AdminRole };
 
 export interface AdminMe {
   id: string;

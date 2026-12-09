@@ -4,6 +4,7 @@ import { db } from "../../db/client.js";
 import { generateId } from "../../lib/ids.js";
 import { writeAuditEntry } from "../../lib/audit.js";
 import { applyCursor, toPaginatedResult } from "../../lib/pagination.js";
+import { countWaiting, type InboxCount } from "../../lib/inbox-count.js";
 import { notify } from "../../lib/notifications.js";
 import { normalizePhone } from "../../lib/identifier.js";
 import { executeRefund, recordOrderRefund } from "../../lib/refunds.js";
@@ -918,6 +919,11 @@ export async function autoConfirmReadyOrders(now: Date = new Date(), onlyOrderId
 // ---------------------------------------------------------------------
 // Ops
 // ---------------------------------------------------------------------
+
+/** Ops Inbox (O1): garage jobs with a problem raised (the queue's default view), and the oldest raise. */
+export function countProblemGarageOrders(): Promise<InboxCount> {
+  return countWaiting(db("orders").whereNull("checkout_id").where({ status: "problem" }), "problem_raised_at");
+}
 
 export async function listAdminOrders(query: {
   status?: OrderStatus | undefined;

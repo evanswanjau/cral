@@ -1,6 +1,7 @@
 import { ApiError } from "@cral/types";
 import { db } from "../../db/client.js";
 import { encodeCursor, decodeCursor } from "../../lib/pagination.js";
+import type { InboxCount } from "../../lib/inbox-count.js";
 import { writeAuditEntry } from "../../lib/audit.js";
 import { emailAdapter } from "../../lib/adapters.js";
 import { emailHeading, emailLayout, emailMuted, emailParagraph } from "../../lib/email-templates.js";
@@ -59,6 +60,47 @@ function statusOf(docs: DocumentRow[]): "pending" | "verified" | "rejected" {
   if (states.some((s) => s === "rejected" || s === "expiring")) return "rejected";
   if (byKind.get("national_id")?.review_state === "ok") return "verified";
   return "pending";
+}
+
+/**
+ * Ops Inbox (O1) and the nav count: renters `statusOf` calls `pending`,
+ * counted in SQL rather than by loading every renter. Same rule, per
+ * renter, over one paper per kind (the latest, as `statusOf`'s by-kind
+ * map keeps one; a re-upload replaces the old row anyway): a paper is
+ * waiting, or (nothing waiting, nothing rejected or expiring) the national
+ * ID is not cleared. Oldest: the oldest waiting paper, else the first
+ * upload. Parity with `listRenters({ filter: "pending" }).total` is tested.
+ */
+export async function countPending(): Promise<InboxCount> {
+  const latest = db("documents as d")
+    .join("users as u", "u.id", "d.user_id")
+    .whereIn("d.kind", RENTER_DOC_KINDS)
+    .whereNotNull("d.user_id")
+    .distinctOn("d.user_id", "d.kind")
+    .select("d.user_id", "d.kind", "d.review_state", "d.created_at")
+    .orderBy([
+      { column: "d.user_id" },
+      { column: "d.kind" },
+      { column: "d.created_at", order: "desc" },
+      { column: "d.id", order: "desc" },
+    ]);
+  const perRenter = db
+    .from(latest.as("l"))
+    .groupBy("l.user_id")
+    .select(
+      db.raw("bool_or(l.review_state = 'pending') as any_pending"),
+      db.raw("bool_or(l.review_state in ('rejected', 'expiring')) as any_rejected"),
+      db.raw("bool_or(l.kind = 'national_id' and l.review_state = 'ok') as id_ok"),
+      db.raw("coalesce(min(l.created_at) filter (where l.review_state = 'pending'), min(l.created_at)) as waiting_since"),
+    );
+  const row = (await db
+    .from(perRenter.as("r"))
+    .where((w) => w.where("r.any_pending", true).orWhere((o) => o.where("r.any_rejected", false).andWhere("r.id_ok", false)))
+    .select(db.raw("count(*)::int as count"), db.raw("min(r.waiting_since) as oldest_at"))
+    .first()) as
+    | { count: number | string; oldest_at: Date | null }
+    | undefined;
+  return { count: Number(row?.count ?? 0), oldest_at: row?.oldest_at ?? null };
 }
 
 /**
