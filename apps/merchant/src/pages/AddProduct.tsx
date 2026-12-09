@@ -23,8 +23,8 @@ function ButtonLink({ to, children }: { to: string; children: string }): JSX.Ele
 
 /**
  * Add a product (Phase 5 PT4). Saves a draft; photos and "Send" happen on
- * the product page next. The frame is on v2 (Phase 7 M7a); the fields stay
- * the shared `ProductFields` (v1 look) until the Onboarding PR, with their
+ * the product page next. The frame is on v2 (Phase 7 M7a); the shared
+ * `ProductFields` moved to v2 in M10a, with their
  * rules in `lib/product-view.ts` (a price keeps its cents). Not from a
  * canvas file.
  */

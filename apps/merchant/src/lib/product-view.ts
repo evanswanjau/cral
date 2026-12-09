@@ -232,6 +232,8 @@ export function emptyProduct(outletId = ""): ProductFormValue {
 }
 
 export const digits = (s: string) => s.replace(/[^\d]/g, "");
+/** A fitment year as typed: digits only, at most four (the form's old inline rule, M10a). */
+export const yearText = (s: string) => digits(s).slice(0, 4);
 const int = (s: string) => Number(digits(s));
 
 /** API price bounds: KES 10 to KES 5M (`MoneySchema`). */

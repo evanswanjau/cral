@@ -1,6 +1,24 @@
 import { formatKes, type StatusTone } from "@cral/ui/v2";
 import type { SaleStatus } from "../components/portal/status.js";
-import { FULLY_EDITABLE, MIN_SALE_PHOTOS, OPEN_EDITABLE, type ListingSale, type Money, type SaleFeeInvoice, type SaleFeePaymentState, type SaleFeeStatus, type SaleListing, type SaleListingInput, type SaleViewing } from "./sales-api.js";
+import {
+  FULLY_EDITABLE,
+  MIN_SALE_PHOTOS,
+  OPEN_EDITABLE,
+  feeForAsking,
+  fmtKes,
+  type AccidentHistory,
+  type BodyType,
+  type ImportStatus,
+  type ListingSale,
+  type Money,
+  type SaleFeeBands,
+  type SaleFeeInvoice,
+  type SaleFeePaymentState,
+  type SaleFeeStatus,
+  type SaleListing,
+  type SaleListingInput,
+  type SaleViewing,
+} from "./sales-api.js";
 import { vehicleStatus } from "./vehicle-view.js";
 
 /**
@@ -245,3 +263,142 @@ export function sellerAnswerWords(answer: "sold" | "available", v: Pick<SaleView
 /** The boost purchase shows only on a car buyers can see, once CRAL has set its prices. */
 export const canOfferBoost = (status: SaleListing["status"], packages: unknown[] | null | undefined, overdue: boolean): boolean =>
   status === "live" && !!packages?.length && !overdue;
+
+// ---------------------------------------------------------------------
+// The sale form (Phase 7 M10a): moved here unchanged from
+// `components/sale/SaleFields.tsx`, which re-exports the old names.
+// Numbers are kept as typed text and turned into the API's shape by
+// `toInput`. Pinned by `form-fields.test.ts`.
+// ---------------------------------------------------------------------
+
+export interface SaleFormValue {
+  body_type: BodyType | "";
+  make: string;
+  model: string;
+  year: string;
+  registration: string;
+  mileage_km: string;
+  transmission: "automatic" | "manual" | "";
+  fuel: "petrol" | "diesel" | "hybrid" | "electric" | "";
+  engine_cc: string;
+  colour: string;
+  import_status: ImportStatus | "";
+  accident_history: AccidentHistory | "";
+  known_faults: string;
+  encumbered: "yes" | "no" | "";
+  price: string;
+  negotiable: boolean;
+  county: string;
+  viewing_area: string;
+  description: string;
+}
+
+export const EMPTY_SALE: SaleFormValue = {
+  body_type: "",
+  make: "",
+  model: "",
+  year: "",
+  registration: "",
+  mileage_km: "",
+  transmission: "",
+  fuel: "",
+  engine_cc: "",
+  colour: "",
+  import_status: "",
+  accident_history: "",
+  known_faults: "",
+  encumbered: "",
+  price: "",
+  negotiable: true,
+  county: "",
+  viewing_area: "",
+  description: "",
+};
+
+const digits = (s: string) => s.replace(/[^\d]/g, "");
+const num = (s: string) => Number(digits(s));
+
+export function fromListing(l: SaleListing): SaleFormValue {
+  return {
+    body_type: l.body_type,
+    make: l.make,
+    model: l.model,
+    year: String(l.year),
+    registration: l.registration,
+    mileage_km: String(l.mileage_km),
+    transmission: l.transmission,
+    fuel: l.fuel,
+    engine_cc: l.engine_cc ? String(l.engine_cc) : "",
+    colour: l.colour ?? "",
+    import_status: l.import_status,
+    accident_history: l.accident_history,
+    known_faults: l.known_faults,
+    encumbered: l.encumbered ? "yes" : "no",
+    price: String(Math.round(l.asking_price.amount / 100)),
+    negotiable: l.negotiable,
+    county: l.county,
+    viewing_area: l.viewing_area,
+    description: l.description ?? "",
+  };
+}
+
+/** Which fields are missing or wrong; empty when the form can be saved. */
+export function saleFormErrors(v: SaleFormValue): Partial<Record<keyof SaleFormValue, string>> {
+  const e: Partial<Record<keyof SaleFormValue, string>> = {};
+  const year = num(v.year);
+  if (!v.body_type) e.body_type = "Pick the body type.";
+  if (!v.make.trim()) e.make = "Enter the make.";
+  if (!v.model.trim()) e.model = "Enter the model.";
+  if (year < 1950 || year > new Date().getFullYear() + 1) e.year = "Enter the year of manufacture.";
+  if (v.registration.trim().length < 4) e.registration = "Enter the registration plate.";
+  if (!digits(v.mileage_km)) e.mileage_km = "Enter the mileage in km.";
+  if (!v.transmission) e.transmission = "Pick the gearbox.";
+  if (!v.fuel) e.fuel = "Pick the fuel.";
+  if (!v.import_status) e.import_status = "Pick one.";
+  if (!v.accident_history) e.accident_history = "Pick one.";
+  if (v.known_faults.trim().length < 2) e.known_faults = 'Describe any known faults, or write "None known".';
+  if (!v.encumbered) e.encumbered = "Pick one.";
+  if (num(v.price) < 1000) e.price = "Enter the asking price in shillings.";
+  if (!v.county) e.county = "Pick the county the car is in.";
+  if (v.viewing_area.trim().length < 2) e.viewing_area = "Say roughly where a buyer can view it.";
+  return e;
+}
+
+export function toInput(v: SaleFormValue): SaleListingInput {
+  return {
+    body_type: v.body_type as BodyType,
+    make: v.make.trim(),
+    model: v.model.trim(),
+    year: num(v.year),
+    registration: v.registration.trim().toUpperCase(),
+    mileage_km: num(v.mileage_km),
+    transmission: v.transmission as SaleListingInput["transmission"],
+    fuel: v.fuel as SaleListingInput["fuel"],
+    engine_cc: digits(v.engine_cc) ? num(v.engine_cc) : null,
+    colour: v.colour.trim() || null,
+    import_status: v.import_status as ImportStatus,
+    accident_history: v.accident_history as AccidentHistory,
+    known_faults: v.known_faults.trim(),
+    encumbered: v.encumbered === "yes",
+    asking_price: { amount: num(v.price) * 100, currency: "KES" },
+    negotiable: v.negotiable,
+    county: v.county,
+    viewing_area: v.viewing_area.trim(),
+    description: v.description.trim() || null,
+  };
+}
+
+/**
+ * The asking price's helper line, in the form's old words: CRAL's fee for
+ * this price (CS3e) once CRAL has set its fees, and the API's own listing
+ * fee ("free" only when it is null or 0). Shillings only, never a rate.
+ */
+export function saleFeeLine(
+  data: { fee_bands: SaleFeeBands | null; listing_fee: Money | null } | undefined,
+  priceText: string,
+): string | undefined {
+  const fee = feeForAsking(data?.fee_bands, num(priceText) * 100);
+  const listingFee = data ? data.listing_fee : undefined;
+  const listingWords = listingFee === undefined ? "" : listingFee && listingFee.amount > 0 ? ` Listing it costs ${fmtKes(listingFee)}.` : " Listing is free.";
+  return fee ? `When this car sells, CRAL's fee is ${fmtKes(fee)}.${listingWords}` : undefined;
+}

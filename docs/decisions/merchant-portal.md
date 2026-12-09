@@ -470,8 +470,8 @@ sheets), `pages/SaleFees.tsx` and the `pages/AddSaleListing.tsx` frame on
 `@cral/ui/v2`; rows and sheets in `components/sales/`, rules in
 `lib/sale-view.ts` (tested). M5b moved the listing page's sections
 (photos and logbook, boost, viewing requests, the sold picker) to
-`components/sales/`; only the shared `components/sale/SaleFields.tsx`
-form keeps the v1 look. Not from a canvas or preview screen: v2 tokens.
+`components/sales/`; the shared `components/sale/SaleFields.tsx` form
+moved to v2 in M10a. Not from a canvas or preview screen: v2 tokens.
 
 - **Status words**: the Vehicles ones, plus For sale and Sold
   (verified), Withdrawn (pending), On hold (review: a disputed sale,
@@ -562,8 +562,8 @@ v2 tokens. Plan `docs/superpowers/plans/2026-12-09-m6a-premises.md`.
   schedules a visit); "so customers know the garage is real" (a trust
   claim); the footer's "N APPROVED", which counted live only, now reads
   "N live".
-- `OutletFields` (v1 look) stays until the Onboarding PR; a parts shop's
-  `DeliveryFees` card mounts unchanged until the Parts PR.
+- `OutletFields` moved to v2 in M10a; a parts shop's `DeliveryFees`
+  card moved in M7b.
 
 ### Garage quotes and jobs on v2 (Phase 7 M6b)
 
@@ -672,8 +672,8 @@ preview screen: v2 tokens. Plan
 `pages/AddProduct.tsx` frame on `@cral/ui/v2`; rows and overview tiles,
 the page parts (mast, notes, facts), stock card, photos and the edit,
 stock and delete sheets in `components/products/`, rules in
-`lib/product-view.ts` (tested). `ProductFields` keeps the v1 look until
-the Onboarding PR; its rules moved to `product-view.ts`. The CSV import
+`lib/product-view.ts` (tested). `ProductFields` moved to v2 in M10a;
+its rules moved to `product-view.ts`. The CSV import
 page (`/products/import`) stays v1 until **M7a2** (split for size). Not
 from a canvas or preview screen: v2 tokens. Plan
 `docs/superpowers/plans/2026-12-09-m7a-products.md`.
@@ -1080,6 +1080,50 @@ are deleted. Not from a canvas or preview screen: v2 tokens. Plan
   refresh-and-retry on a 401 `invalid_credentials`, so a wrong password on
   the password change or 2FA off counts once toward the lockout (tested in
   `api.test.ts`).
+
+### Form fields on v2 (Phase 7 M10a)
+
+M10a1 (split for size): the shared `components/sale/SaleFields.tsx`,
+`components/outlet/OutletFields.tsx` and `components/parts/ProductFields.tsx`
+on `@cral/ui/v2` (`Field`, `Select`, toggle `Chip`s, `Button`), plus
+`components/form/` (`FormRow`, `TextArea`, `rowAria`, `form.css`, prefix
+`m-form-`) for controls v2 lacks. Add a car for sale, Add premises, Add
+a product and their edit sheets are now v2 all through. Not from a
+canvas or preview screen: v2 tokens. Plan
+`docs/superpowers/plans/2026-12-09-m10a-form-fields.md`. **M10a2** (not
+built) takes the vehicle and driver fields, `DriverPhoto`, `RateField`,
+`Combobox` and the AddVehicle / AddDriver / VehicleSheets leftovers;
+until then M3a and M4's "v1 look" notes stand.
+
+- **Payloads unchanged, provably:** the sale mappers (`toInput`,
+  `fromListing`, `saleFormErrors`, `EMPTY_SALE`) moved byte for byte to
+  `lib/sale-view.ts`, the premises rule (`outletFormMissing`,
+  `EMPTY_OUTLET`) to `lib/premises-view.ts`; the components re-export
+  the old names. `form-fields.test.ts` pins their outputs on fixtures
+  and checks the re-exports are the same functions. The price helper is
+  `saleFeeLine` (same words, shillings only). Locked edits still send
+  `saleEditBody` / `outletEditBody`; product edits `productEditBody`.
+- **Sanitisers unchanged:** stock and threshold digits only; a fitment
+  year four digits (`yearText`); the plate trimmed and upper-cased on
+  send; the same `maxLength`s.
+- **Accessible:** every label is linked to its control; an error sits on
+  the field it names (`aria-invalid`, `aria-describedby` to a
+  `role="alert"` message); required inputs, selects and text areas carry
+  `aria-required` and show a mark the screen reader skips; the required
+  services group (where `aria-required` isn't allowed) says "(required)"
+  in its label, visually hidden. The services are a labelled group of
+  toggle chips described by their hint or error. A car row's error flags
+  only the controls it names (make and model, or the years). Fields are
+  48 px, buttons 44 px; chips are 40 px with a 46 px hit area.
+- **Selects:** every options list starts with `""` and v1's placeholder,
+  except "Open to offers?" and "What these premises are", whose value is
+  never blank (v1 had no blank either). Locked fields and selects are
+  disabled: a live or paused listing keeps only price, offers, viewing
+  area and description open; locked premises keep hours, phone and
+  services open.
+- **Copy unchanged.** The fitment row's v1 `aria-label`s are now visible
+  labels; each car row is a fieldset ("Car N", hidden) and its remove
+  button reads "Remove car N" to a screen reader.
 
 ## Notifications
 
