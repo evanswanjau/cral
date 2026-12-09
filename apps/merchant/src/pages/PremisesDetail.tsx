@@ -20,8 +20,7 @@ const errText = (err: unknown) => (err instanceof ApiClientError ? err.message :
 /**
  * One set of premises on v2 (Phase 7 M6a): the mast with send, pause,
  * edit and remove, the facts, services, the reviewer's note and the
- * photos. A parts shop keeps its Delivery card (v1 look) until the Parts
- * PR. Same calls and rules as before. Not from a canvas file: v2 tokens.
+ * photos. A parts shop has its Delivery card (v2 since M7b). Same calls and rules as before. Not from a canvas file: v2 tokens.
  */
 export function PremisesDetail(): JSX.Element {
   const { outletId } = useParams();
@@ -114,8 +113,8 @@ export function PremisesDetail(): JSX.Element {
       <PremisesNote o={o} />
       <PremisesFacts o={o} />
       <PremisesServices o={o} />
-      {/* A parts shop's delivery fees (PT4): unchanged, moves with the Parts PR. */}
-      {o.kind === "parts" && <DeliveryFees o={o} flash={flash} />}
+      {/* A parts shop's delivery fees (PT4), on v2 since M7b. */}
+      {o.kind === "parts" && <DeliveryFees o={o} flash={flash} onRefresh={refresh} />}
       <OutletPhotos o={o} flash={flash} onRefresh={refresh} />
 
       {sheet === "edit" && <EditPremisesSheet o={o} onClose={() => setSheet(null)} onRefresh={refresh} />}

@@ -1,318 +1,343 @@
-import { useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { P } from "../components/portal/styles.js";
-import { O } from "../components/onboarding/styles.js";
-import {
-  CONDITION_SHORT,
-  fmtKes,
-  useShopOrder,
-  useShopOrderAction,
-  useShopOrders,
-  type PartCondition,
-  type ShopOrder,
-  type ShopOrderStatus,
-} from "../lib/parts-products-api.js";
+import { useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Link, useParams } from "react-router-dom";
+import { Button, Chip, ChipRow, EmptyState, ErrorState, Icon, OfflineState, Skeleton, SlowBar, useOnline } from "@cral/ui/v2";
 import { useToast } from "../components/portal/Toast.js";
+import { OrderRows } from "../components/parts-orders/OrderRows.js";
+import { CustomerCard, OrderLines, OrderMast, OrderMoneyCard, ProblemCard, RefundPicks } from "../components/parts-orders/OrderParts.js";
+import { DisputeSheet, RefundSheet } from "../components/parts-orders/OrderSheets.js";
+import { ApiClientError } from "../lib/api.js";
+import { useShopOrder, useShopOrderAction, useShopOrderPages, type ShopOrderFilter } from "../lib/parts-products-api.js";
+import {
+  ORDER_EMPTY,
+  ORDER_FILTERS,
+  REFUND_UNSURE,
+  apiWords,
+  movedWords,
+  orderActions,
+  orderPageCounts,
+  refundAttempt,
+  refundOutcome,
+  type RefundAttempt,
+} from "../lib/parts-orders-view.js";
 import { usePageTitle } from "../lib/use-page-title.js";
+import { useSlow } from "../lib/use-slow.js";
+import "../components/vehicles/vehicles.css";
 
-const REASON_WORDS: Record<string, string> = {
-  wrong_part: "Wrong part",
-  damaged: "Damaged",
-  not_as_described: "Not as described",
-  not_received: "Not received",
-};
+const GREEN = "#57D69E";
+const GREY = "#8C97A8";
 
 /**
- * "Parts orders" (Phase 5 PT7, docs/decisions/parts.md): what customers
- * bought from this shop through the store, one order per checkout. The
- * shop sees what it keeps in shillings, never CRAL's fee or its rate; the
- * customer's phone and address only on a delivery while it is open. PT8
- * adds dispatch, ready for collection and problems.
- *
- * Not from a canvas; built from tokens.ts and the portal's list idiom.
+ * "Parts orders" on v2 (Phase 7 M7b, docs/decisions/parts.md PT7, PT8):
+ * what customers bought from this shop through the store, filter chips
+ * with the API's whole-set count, every page through the cursor (v1
+ * stopped at 50). Money by status only (`lib/parts-orders-view.ts`).
+ * Not from a canvas file: v2 tokens.
  */
-
-const STATUS: Record<ShopOrderStatus, { label: string; core: string; tint: string; border: string; text: string }> = {
-  paid: { label: "Paid · to send", core: "#C77400", tint: "#FFF3DB", border: "#F5D9A3", text: "#8A5200" },
-  in_progress: { label: "Getting it ready", core: "#0B7BC1", tint: "#E1F1FA", border: "#A9D6EE", text: "#075D93" },
-  ready: { label: "Handed over", core: "#0B7BC1", tint: "#E1F1FA", border: "#A9D6EE", text: "#075D93" },
-  completed: { label: "Confirmed", core: "#0B8A5B", tint: "#DDF3E9", border: "#A8DEC7", text: "#076945" },
-  problem: { label: "Problem reported", core: "#D81E32", tint: "#FDE7EA", border: "#F7BDC5", text: "#A50E22" },
-  cancelled: { label: "Cancelled", core: "#838C9B", tint: "#F1F3F6", border: "#CDD2DA", text: "#5A6373" },
-  refunded: { label: "Refunded", core: "#838C9B", tint: "#F1F3F6", border: "#CDD2DA", text: "#5A6373" },
-};
-
-const FILTERS: { key: "active" | "to_send" | "done" | "all"; label: string }[] = [
-  { key: "active", label: "Open" },
-  { key: "to_send", label: "To send" },
-  { key: "done", label: "Done" },
-  { key: "all", label: "All" },
-];
-
-function StatusTag({ s }: { s: ShopOrderStatus }): JSX.Element {
-  const m = STATUS[s];
-  return (
-    <span style={{ ...P.statusTag, background: m.tint, border: `1px solid ${m.border}`, color: m.text }}>
-      <span style={{ ...P.statusDot, background: m.core }} />
-      {m.label}
-    </span>
-  );
-}
-
 export function PartsOrderList(): JSX.Element {
   usePageTitle("Parts orders");
-  const navigate = useNavigate();
-  const [filter, setFilter] = useState<(typeof FILTERS)[number]["key"]>("active");
-  const { data, isPending } = useShopOrders(filter);
-  return (
-    <div>
-      <div style={P.listHead}>
-        <div>
-          <h1 style={P.h1}>Parts orders</h1>
-          <p style={P.lede}>
-            Parts customers bought from your shop. They have paid CRAL; you're paid once they confirm the part arrived.
-          </p>
-        </div>
-      </div>
-      <div style={P.filterRow}>
-        {FILTERS.map((f) => (
-          <button
-            key={f.key}
-            type="button"
-            onClick={() => setFilter(f.key)}
-            style={{ ...P.filterPill, background: filter === f.key ? "#0F23A8" : "#FFFFFF", color: filter === f.key ? "#FFFFFF" : "#333B4A", borderColor: filter === f.key ? "#0F23A8" : "#E4E7EC" }}
-          >
-            {f.label}
-            {f.key === "to_send" && data?.counts.to_send ? ` · ${data.counts.to_send}` : ""}
-          </button>
-        ))}
-      </div>
-      <div style={P.table}>
-        {isPending || !data ? (
-          <div style={{ ...P.emptyWrap, color: "#838C9B" }}>Loading…</div>
-        ) : data.data.length === 0 ? (
-          <div style={P.emptyWrap}>
-            <div style={P.emptyTitle}>No orders here</div>
-            <p style={P.emptyBody}>When a customer buys one of your products, the order shows here and you get a notification.</p>
-          </div>
-        ) : (
-          data.data.map((o) => (
-            <div
-              key={o.id}
-              className="m-trow"
-              style={{ ...P.row, gridTemplateColumns: "minmax(0,2fr) 170px 120px 20px" }}
-              onClick={() => navigate(`/parts-orders/${o.id}`)}
-              onMouseEnter={(e) => (e.currentTarget.style.background = "#FAFBFC")}
-              onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
-            >
-              <div style={P.rowTitleWrap}>
-                <div style={P.rowTitleLine}>
-                  <span style={P.rowTitle}>{o.ref}</span>
-                </div>
-                <div style={P.rowMeta}>
-                  {o.items.map((i) => `${i.qty} × ${i.title}`).join(", ")} · {o.fulfilment === "delivery" ? "Deliver" : "Collect"}
-                </div>
-              </div>
-              <StatusTag s={o.status} />
-              <span style={{ ...P.rateLabel, textAlign: "left", color: "#0B0F1A" }}>{fmtKes(o.take_home)}</span>
-              <span style={P.chevron}>›</span>
-            </div>
-          ))
-        )}
-      </div>
-    </div>
-  );
-}
+  const online = useOnline();
+  const [filter, setFilter] = useState<ShopOrderFilter>("active");
+  const q = useShopOrderPages(filter);
+  const loading = !q.data && q.fetchStatus === "fetching";
+  const slow = useSlow(loading);
 
-export function PartsOrderDetail(): JSX.Element {
-  const { orderId } = useParams();
-  const navigate = useNavigate();
-  const { data: o, isPending, error } = useShopOrder(orderId);
-  usePageTitle(o ? `Order ${o.ref}` : "Parts order");
-  if (isPending) return <div style={{ color: "#838C9B" }}>Loading…</div>;
-  if (error || !o) {
-    return (
-      <div>
-        <button type="button" style={P.backLink} onClick={() => navigate("/parts-orders")}>← Parts orders</button>
-        <p style={P.lede}>That order isn't on your account.</p>
-      </div>
+  // Keep the last whole-set count while a new filter's first page loads, so the chip doesn't blank.
+  const lastCounts = useRef(orderPageCounts(q.data?.pages));
+  const fresh = orderPageCounts(q.data?.pages);
+  if (fresh) lastCounts.current = fresh;
+  const counts = lastCounts.current;
+  const rows = q.data?.pages.flatMap((p) => p.data) ?? [];
+
+  let body: JSX.Element;
+  if (!q.data) {
+    if (loading && online) {
+      body = (
+        <>
+          {slow && <SlowBar />}
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} h={88} r={12} />
+          ))}
+        </>
+      );
+    } else if (online && !q.isPending) {
+      body = <ErrorState onRetry={() => void q.refetch()} />;
+    } else {
+      body = <OfflineState onRetry={() => void q.refetch()} />;
+    }
+  } else if (rows.length === 0) {
+    body = <EmptyState title={ORDER_EMPTY[filter].title}>{ORDER_EMPTY[filter].body}</EmptyState>;
+  } else {
+    body = (
+      <>
+        <OrderRows rows={rows} />
+        {q.isFetchNextPageError && (
+          <p className="m-vh__error" role="alert">
+            Couldn't load more. Try again.
+          </p>
+        )}
+        {q.hasNextPage && (
+          <Button variant="secondary" className="m-vh__more" loading={q.isFetchingNextPage} disabled={!online} onClick={() => void q.fetchNextPage()}>
+            Show more
+          </Button>
+        )}
+      </>
     );
   }
-  return <Detail o={o} onBack={() => navigate("/parts-orders")} />;
-}
 
-function Detail({ o, onBack }: { o: ShopOrder; onBack: () => void }): JSX.Element {
   return (
-    <div>
-      <button type="button" style={P.backLink} onClick={onBack}>← Parts orders</button>
-      <div style={P.mastCard}>
-        <div style={P.mastTop}>
-          <div>
-            <div style={P.mastTagRow}>
-              <StatusTag s={o.status} />
-            </div>
-            <h1 style={P.mastH1}>{o.ref}</h1>
-            <div style={P.mastSub}>
-              {o.fulfilment === "delivery" ? `Deliver with your own rider${o.delivery_county ? ` to ${o.delivery_county}` : ""}` : "The customer collects it from your shop"}
-            </div>
-          </div>
-          <div style={{ textAlign: "right" }}>
-            <div style={P.mastRefLabel}>YOU KEEP</div>
-            <div style={P.mastRef}>{fmtKes(o.take_home)}</div>
-          </div>
+    <div className="m-vh" aria-busy={loading || undefined}>
+      <header className="m-vh__head">
+        <div>
+          <h1 className="cr-title m-vh__h">Parts orders</h1>
+          <p className="m-vh__muted">Parts customers bought from your shop. They have paid CRAL before an order shows here.</p>
         </div>
-      </div>
-
-      <ShopActions o={o} />
-
-      <div style={{ ...P.card, marginTop: 16, maxWidth: 820 }}>
-        <div style={P.cardHead}>
-          <span style={P.cardTitle}>Parts</span>
-        </div>
-        {o.items.map((i) => (
-          <div key={i.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "12px 18px", borderBottom: "1px solid #F1F3F6", flexWrap: "wrap" }}>
-            <div>
-              <div style={{ font: "600 14px/1.35 'Instrument Sans',sans-serif", color: "#0B0F1A" }}>
-                {i.qty} × {i.title}
-              </div>
-              <div style={{ font: "400 12.5px/1.4 'Instrument Sans',sans-serif", color: "#5A6373" }}>{CONDITION_SHORT[i.condition as PartCondition] ?? i.condition}</div>
-              {i.status !== "ok" && (
-                <div style={{ font: "600 12.5px/1.4 'Instrument Sans',sans-serif", color: i.status === "refunded" ? "#5A6373" : "#A50E22" }}>
-                  {i.status === "refunded" ? "Refunded" : `Problem: ${REASON_WORDS[i.problem_reason ?? ""] ?? "reported"}`}
-                  {i.problem_note && i.status === "problem" ? ` · "${i.problem_note}"` : ""}
-                </div>
-              )}
-            </div>
-            <div style={{ textAlign: "right", font: "400 13px/1.45 'Instrument Sans',sans-serif", color: "#5A6373" }}>
-              <div style={{ color: "#0B0F1A", fontWeight: 600 }}>{fmtKes(i.line)}</div>
-              you keep {fmtKes(i.take_home)}
-            </div>
-          </div>
+      </header>
+      {!online && q.data && (
+        <p className="m-vh__offline" role="status">
+          You're offline. This is what we last saw.
+        </p>
+      )}
+      <ChipRow label="Filter parts orders">
+        {ORDER_FILTERS.map((f) => (
+          <Chip key={f.key} selected={filter === f.key} onClick={() => setFilter(f.key)}>
+            {f.label}
+            {f.key === "to_send" && counts?.to_send ? ` (${counts.to_send})` : ""}
+          </Chip>
         ))}
-        <dl style={{ margin: 0, padding: 18, display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(180px,1fr))", gap: "12px 20px" }}>
-          {(
-            [
-              ["CUSTOMER PAID", fmtKes(o.total)],
-              ["DELIVERY FEE (ALL YOURS)", fmtKes(o.delivery_fee)],
-              ["YOU KEEP", fmtKes(o.take_home)],
-            ] as const
-          ).map(([k, v]) => (
-            <div key={k}>
-              <dt style={O.panelGroupLabel}>{k}</dt>
-              <dd style={{ margin: "4px 0 0", font: "600 15px/1.3 'IBM Plex Mono',monospace", color: "#0B0F1A" }}>{v}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-
-      <div style={{ ...P.card, marginTop: 16, maxWidth: 820 }}>
-        <div style={P.cardHead}>
-          <span style={P.cardTitle}>Customer</span>
-        </div>
-        <div style={{ padding: 18, display: "grid", gap: 6, font: "400 14px/1.5 'Instrument Sans',sans-serif", color: "#0B0F1A" }}>
-          <span>{o.customer.first_name ?? "Customer"}</span>
-          {o.customer.phone && <span style={{ fontFamily: "'IBM Plex Mono',monospace" }}>{o.customer.phone}</span>}
-          {o.customer.delivery_address && <span>{o.customer.delivery_address}</span>}
-        </div>
-        <div style={P.cardFoot}>
-          {o.fulfilment === "delivery"
-            ? "Their phone and address are for this delivery only, and disappear once the order is done."
-            : "They come to your shop to collect. Have the part ready and check it's the one on this order."}
-        </div>
-      </div>
+      </ChipRow>
+      {body}
     </div>
   );
 }
 
 /**
- * What the shop can do next (PT8): mark it sent / ready to collect, then
- * delivered / collected; on a problem, refund the reported parts (once
- * they're back, at the shop's cost) or tell CRAL why not.
+ * One store order on v2 (Phase 7 M7b): mark it sent or ready, then handed
+ * over; on a problem, refund the parts behind a confirm sheet or tell CRAL
+ * why not. Same calls and payloads as v1, except the refund's
+ * Idempotency-Key: one per attempt, bound to the picked items, reused on
+ * a retry (`refundAttempt`). After a failed move the order is re-read.
+ * Not from a canvas file: v2 tokens.
  */
-function ShopActions({ o }: { o: ShopOrder }): JSX.Element | null {
+export function PartsOrderDetail(): JSX.Element {
+  const { orderId } = useParams();
   const flash = useToast();
-  const a = useShopOrderAction(o.id);
-  const [pick, setPick] = useState<string[]>([]);
-  const [disputing, setDisputing] = useState(false);
-  const [note, setNote] = useState("");
-  const fail = (err: unknown) => flash(err instanceof Error ? err.message : "Something went wrong. Try again.", "#FF8A8A");
-  const primary = { ...P.actionBtn, minHeight: 44, background: "#0F23A8", color: "#FFFFFF", borderColor: "#0F23A8" };
-  const delivery = o.fulfilment === "delivery";
-  const problemItems = o.items.filter((i) => i.status === "problem");
+  const online = useOnline();
+  const qc = useQueryClient();
+  const q = useShopOrder(orderId);
+  const o = q.data;
+  const loading = !o && q.fetchStatus === "fetching";
+  const slow = useSlow(loading);
+  usePageTitle(o ? `Order ${o.ref}` : "Parts order");
 
-  if (o.status === "paid" || o.status === "in_progress") {
+  const a = useShopOrderAction(orderId ?? "");
+  const [picked, setPicked] = useState<string[]>([]);
+  const [sheet, setSheet] = useState<null | "refund" | "dispute">(null);
+  const [attempt, setAttempt] = useState<RefundAttempt | null>(null);
+  const [sheetError, setSheetError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  // What is open now, for a re-read that lands after the sheet closed or reopened.
+  const sheetRef = useRef(sheet);
+  sheetRef.current = sheet;
+  const attemptRef = useRef(attempt);
+  attemptRef.current = attempt;
+  // Another order on the same route: nothing of the last one's carries over.
+  const [shownId, setShownId] = useState(orderId);
+  if (shownId !== orderId) {
+    setShownId(orderId);
+    setPicked([]);
+    setSheet(null);
+    setAttempt(null);
+    setSheetError(null);
+    setActionError(null);
+  }
+
+  /** After a failed move: a lost response may have landed, so read the order again. */
+  const reread = async () => {
+    void qc.invalidateQueries({ queryKey: ["parts-orders"] });
+    const r = await q.refetch();
+    return r.data;
+  };
+
+  const notFound = !orderId || (q.error instanceof ApiClientError && q.error.status === 404);
+  const back = (
+    <Link to="/parts-orders" className="m-vh__back">
+      <Icon name="chevron-left" size={18} /> All parts orders
+    </Link>
+  );
+
+  if (!o || notFound) {
+    let state: JSX.Element;
+    if (notFound) {
+      // The API's own words for 404 `order_not_found`.
+      state = <EmptyState title="Order not found">That order isn't on your account.</EmptyState>;
+    } else if (loading && online) {
+      state = (
+        <>
+          {slow && <SlowBar />}
+          <Skeleton h={28} w={160} />
+          <Skeleton h={40} w={260} />
+          <Skeleton h={200} r={16} />
+        </>
+      );
+    } else if (online && !q.isPending) {
+      state = <ErrorState onRetry={() => void q.refetch()} />;
+    } else {
+      state = <OfflineState onRetry={() => void q.refetch()} />;
+    }
     return (
-      <div style={{ ...P.card, marginTop: 16, maxWidth: 820, padding: 18, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-        {o.status === "paid" && (
-          <button type="button" style={{ ...P.actionBtn, minHeight: 44 }} disabled={a.sent.isPending} onClick={() => a.sent.mutate(undefined, { onError: fail })}>
-            {delivery ? "Mark sent" : "Ready to collect"}
-          </button>
-        )}
-        <button type="button" style={primary} disabled={a.handedOver.isPending} onClick={() => a.handedOver.mutate(undefined, { onSuccess: () => flash("Handed over. The customer has 72 hours to check.", "#57D69E"), onError: fail })}>
-          {delivery ? "Delivered" : "Collected"}
-        </button>
-        <span style={{ ...P.lede, margin: 0, fontSize: 13 }}>
-          {o.status === "paid" ? "Not sent 3 days after payment, the customer may cancel and be refunded." : "Mark it handed over once the customer has it."}
-        </span>
+      <div className="m-vh" aria-busy={loading || undefined}>
+        {back}
+        {state}
       </div>
     );
   }
-  if (o.status === "ready") {
-    return (
-      <div style={{ ...P.card, marginTop: 16, maxWidth: 820, padding: 18 }}>
-        <span style={{ ...P.lede, margin: 0 }}>Handed over. The customer has until {o.auto_confirm_at ? new Date(o.auto_confirm_at).toLocaleString("en-KE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "72 hours"} to report a problem; after that it confirms and joins your next payout.</span>
-      </div>
+
+  const acts = orderActions(o);
+  // Only picks that are still open problem items count (a re-read may have settled some).
+  const picks = picked.filter((id) => acts.refundable.some((i) => i.id === id));
+  const busy = a.sent.isPending || a.handedOver.isPending;
+  const fail = (err: unknown) => {
+    setActionError(apiWords(err));
+    void reread();
+  };
+
+  const closeSheet = () => {
+    setSheet(null);
+    setSheetError(null);
+  };
+
+  const refundDone = () => {
+    closeSheet();
+    setPicked([]);
+    flash("Refund on its way to the customer.", GREEN);
+  };
+
+  function confirmRefund() {
+    if (!attempt) return;
+    const tried = attempt;
+    setSheetError(null);
+    a.refundItems.mutate(
+      { itemIds: tried.ids, key: tried.key },
+      {
+        onSuccess: refundDone,
+        onError: (err) => {
+          setSheetError(apiWords(err, REFUND_UNSURE));
+          // A lost response may have landed: read again, and close as done if it did (or the order moved on),
+          // but only if this sheet and this attempt are still the ones open.
+          void reread().then((next) => {
+            if (!next || sheetRef.current !== "refund" || attemptRef.current !== tried) return;
+            const outcome = refundOutcome(next, tried.ids);
+            if (outcome === "done") refundDone();
+            else if (outcome === "moved") {
+              closeSheet();
+              setPicked([]);
+              flash("This order has moved on. This is where it stands now.", GREY);
+            }
+          });
+        },
+      },
     );
   }
-  if (o.status !== "problem") return null;
+
   return (
-    <div style={{ ...P.noteCard, marginTop: 16, maxWidth: 820 }}>
-      <div style={{ ...P.noteBar, background: "#D81E32" }} />
-      <div style={{ ...P.noteBody, display: "grid", gap: 10 }}>
-        <div style={P.noteKickerRow}>
-          <span style={{ ...P.noteRule, background: "#D81E32" }} />
-          <span style={P.noteKicker}>PROBLEM REPORTED</span>
-        </div>
-        <p style={P.noteText}>
-          {o.problem_note ? `"${o.problem_note}" ` : ""}
-          {o.seller_disputed
-            ? "You told CRAL why you disagree. CRAL support decides and you'll get a notification."
-            : `Refund the parts if they come back to you, or tell CRAL why not${o.seller_answer_by ? ` by ${new Date(o.seller_answer_by).toLocaleString("en-KE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}. After that CRAL decides.`}
+    <div className="m-vh m-vh--detail">
+      {back}
+      {!online && (
+        <p className="m-vh__offline" role="status">
+          You're offline. This is what we last saw.
         </p>
-        {!o.seller_disputed && (
-          <>
-            {problemItems.map((i) => (
-              <label key={i.id} style={{ display: "flex", gap: 8, alignItems: "center", font: "400 14px/1.4 'Instrument Sans',sans-serif" }}>
-                <input type="checkbox" checked={pick.includes(i.id)} onChange={(e) => setPick(e.target.checked ? [...pick, i.id] : pick.filter((x) => x !== i.id))} style={{ width: 20, height: 20 }} />
-                {i.qty} × {i.title} · {fmtKes(i.line)}
-              </label>
-            ))}
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <button
-                type="button"
-                style={primary}
-                disabled={!pick.length || a.refundItems.isPending}
-                onClick={() => a.refundItems.mutate(pick, { onSuccess: () => flash("Refund sent to the customer.", "#57D69E"), onError: fail })}
+      )}
+      <OrderMast o={o}>
+        {(acts.sent || acts.handedOver) && (
+          <div className="m-vh-mast__acts">
+            {acts.sent && (
+              <Button
+                loading={a.sent.isPending}
+                disabled={!online || busy}
+                onClick={() => {
+                  setActionError(null);
+                  a.sent.mutate(undefined, { onSuccess: () => flash(movedWords("sent", o), GREEN), onError: fail });
+                }}
               >
-                The parts are back: refund them
-              </button>
-              <button type="button" style={{ ...P.actionBtn, minHeight: 44 }} onClick={() => setDisputing(!disputing)}>
-                I disagree
-              </button>
-            </div>
-            {disputing && (
-              <div style={{ display: "grid", gap: 8 }}>
-                <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={2000} placeholder="Why the part is right, or what happened. CRAL reads this." style={{ ...P.textarea, width: "100%", boxSizing: "border-box" }} />
-                <div>
-                  <button type="button" style={{ ...P.actionBtn, minHeight: 44 }} disabled={note.trim().length < 5 || a.dispute.isPending} onClick={() => a.dispute.mutate(note.trim(), { onSuccess: () => flash("Sent to CRAL.", "#57D69E"), onError: fail })}>
-                    Send to CRAL
-                  </button>
-                </div>
-              </div>
+                {acts.sent}
+              </Button>
             )}
-          </>
+            {acts.handedOver && (
+              <Button
+                // While paid, "Mark it sent" is the next step; handing over straight away stays available.
+                variant={o.status === "paid" ? "secondary" : "primary"}
+                loading={a.handedOver.isPending}
+                disabled={!online || busy}
+                onClick={() => {
+                  setActionError(null);
+                  a.handedOver.mutate(undefined, { onSuccess: () => flash(movedWords("handedOver", o), GREEN), onError: fail });
+                }}
+              >
+                {acts.handedOver}
+              </Button>
+            )}
+          </div>
         )}
-      </div>
+        <div role="alert">{actionError && <p className="m-vh__error">{actionError}</p>}</div>
+        {!online && (acts.sent || acts.handedOver) && <p className="m-vh__muted">You're offline. You can do this when you're back.</p>}
+      </OrderMast>
+
+      <ProblemCard o={o}>
+        {(acts.refundable.length > 0 || acts.dispute) && (
+          <RefundPicks
+            items={acts.refundable}
+            picked={picks}
+            online={online}
+            dispute={acts.dispute}
+            onPick={(id, on) => setPicked((now) => (on ? [...now.filter((x) => x !== id), id] : now.filter((x) => x !== id)))}
+            onRefund={() => {
+              // A new key each time the sheet opens, bound to these picks; they can't change inside it.
+              setAttempt(refundAttempt(picks, null));
+              setSheetError(null);
+              setActionError(null);
+              setSheet("refund");
+            }}
+            onDispute={() => {
+              setSheetError(null);
+              setActionError(null);
+              setSheet("dispute");
+            }}
+          />
+        )}
+      </ProblemCard>
+
+      <OrderLines o={o} />
+      <OrderMoneyCard o={o} />
+      <CustomerCard o={o} />
+
+      {sheet === "refund" && attempt && (
+        <RefundSheet o={o} ids={attempt.ids} pending={a.refundItems.isPending} error={sheetError} onConfirm={confirmRefund} onClose={closeSheet} />
+      )}
+      {sheet === "dispute" && (
+        <DisputeSheet
+          pending={a.dispute.isPending}
+          error={sheetError}
+          onClose={closeSheet}
+          onSend={(note) => {
+            setSheetError(null);
+            a.dispute.mutate(note, {
+              onSuccess: () => {
+                closeSheet();
+                flash("Sent to CRAL.", GREEN);
+              },
+              onError: (err) => {
+                setSheetError(apiWords(err));
+                void reread().then((next) => {
+                  if (sheetRef.current !== "dispute") return;
+                  // Already with CRAL, or settled meanwhile: nothing left to send.
+                  if (next && (next.seller_disputed || next.status !== "problem")) closeSheet();
+                });
+              },
+            });
+          }}
+        />
+      )}
     </div>
   );
 }
