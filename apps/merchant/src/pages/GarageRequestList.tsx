@@ -1,14 +1,11 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { P } from "../components/portal/styles.js";
-import { kesText, requestTitle, useGarageRequests, type GarageFilter, type GarageRequest } from "../lib/garage-api.js";
+import { useRef, useState } from "react";
+import { Button, Chip, ChipRow, EmptyState, ErrorState, OfflineState, Skeleton, SlowBar, useOnline } from "@cral/ui/v2";
+import { RequestRows } from "../components/garage/RequestRows.js";
+import { useGarageRequestPages, type GarageFilter } from "../lib/garage-api.js";
+import { pageCounts } from "../lib/garage-view.js";
 import { usePageTitle } from "../lib/use-page-title.js";
-
-/**
- * "Quote requests" (Phase 4 GS2): what customers asked this merchant's
- * garages to price. Not from a canvas; built from tokens.ts and the
- * portal's list idiom (PremisesList).
- */
+import { useSlow } from "../lib/use-slow.js";
+import "../components/vehicles/vehicles.css";
 
 const FILTERS: Array<{ key: GarageFilter; label: string }> = [
   { key: "to_quote", label: "To quote" },
@@ -17,96 +14,95 @@ const FILTERS: Array<{ key: GarageFilter; label: string }> = [
   { key: "all", label: "All" },
 ];
 
-function fmtDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "short" }).toUpperCase();
-}
+/** Where requests come from: live premises in the customer's county, matched to what they offer (`pickOutlets`). Kind-neutral. */
+const WHERE = "Requests from customers in your county can come to your live premises. Each one matches what the premises offer.";
 
-function statusWords(r: GarageRequest): { label: string; color: string } {
-  if (r.declined) return { label: "You declined", color: "#5A6373" };
-  if (r.status === "cancelled") return { label: "Closed by customer", color: "#5A6373" };
-  if (r.status === "accepted") return { label: "Closed", color: "#5A6373" };
-  if (r.my_quote?.status === "sent") return r.my_quote.expired ? { label: "Quote expired", color: "#A50E22" } : { label: "Quote sent", color: "#076945" };
-  return { label: "Needs your price", color: "#8A5200" };
-}
+const EMPTY: Record<GarageFilter, { title: string; body: string }> = {
+  to_quote: { title: "Nothing to price", body: WHERE },
+  quoted: { title: "No quotes out", body: "Quotes you've sent show here while the customer decides. Each is valid 48 hours." },
+  closed: { title: "Nothing closed yet", body: "Requests that were accepted, closed by the customer or that you said no to show here." },
+  all: { title: "No requests yet", body: WHERE },
+};
 
+/**
+ * "Quote requests" on v2 (Phase 7 M6b): garage and parts requests to this
+ * merchant's premises, filter chips with the API's whole-set count, every
+ * page through the cursor (the old list stopped at 100). Not from a
+ * canvas file: v2 tokens.
+ */
 export function GarageRequestList(): JSX.Element {
   usePageTitle("Quote requests");
-  const navigate = useNavigate();
+  const online = useOnline();
   const [filter, setFilter] = useState<GarageFilter>("to_quote");
-  const { data, isPending } = useGarageRequests(filter);
+  const q = useGarageRequestPages(filter);
+  const loading = !q.data && q.fetchStatus === "fetching";
+  const slow = useSlow(loading);
+
+  // Keep the last whole-set count while a new filter's first page loads, so the chip doesn't blank.
+  const lastCounts = useRef(pageCounts(q.data?.pages));
+  const fresh = pageCounts(q.data?.pages);
+  if (fresh) lastCounts.current = fresh;
+  const counts = lastCounts.current;
+  const rows = q.data?.pages.flatMap((p) => p.data) ?? [];
+
+  let body: JSX.Element;
+  if (!q.data) {
+    if (loading && online) {
+      body = (
+        <>
+          {slow && <SlowBar />}
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} h={88} r={12} />
+          ))}
+        </>
+      );
+    } else if (online && !q.isPending) {
+      body = <ErrorState onRetry={() => void q.refetch()} />;
+    } else {
+      body = <OfflineState onRetry={() => void q.refetch()} />;
+    }
+  } else if (rows.length === 0) {
+    body = <EmptyState title={EMPTY[filter].title}>{EMPTY[filter].body}</EmptyState>;
+  } else {
+    body = (
+      <>
+        <RequestRows rows={rows} />
+        {q.isFetchNextPageError && (
+          <p className="m-vh__error" role="alert">
+            Couldn't load more requests. Try again.
+          </p>
+        )}
+        {q.hasNextPage && (
+          <Button variant="secondary" className="m-vh__more" loading={q.isFetchingNextPage} disabled={!online} onClick={() => void q.fetchNextPage()}>
+            Show more
+          </Button>
+        )}
+      </>
+    );
+  }
 
   return (
-    <div>
-      <div style={P.listHead}>
+    <div className="m-vh" aria-busy={loading || undefined}>
+      <header className="m-vh__head">
         <div>
-          <h1 style={P.h1}>Quote requests</h1>
-          <p style={P.lede}>
-            Customers near your premises describe what their car needs, or the part they want for it. Send an itemised
-            price: each part, each piece of labour and any delivery on its own line.
-          </p>
+          <h1 className="cr-title m-vh__h">Quote requests</h1>
+          <p className="m-vh__muted">Customers ask for a price for work on their car or for a part. Quotes are valid 48 hours from sending.</p>
         </div>
-      </div>
-
-      <div style={{ display: "flex", gap: 8, marginBottom: 14, flexWrap: "wrap" }}>
+      </header>
+      {!online && q.data && (
+        <p className="m-vh__offline" role="status">
+          You're offline. This is what we last saw.
+        </p>
+      )}
+      <ChipRow label="Filter quote requests">
         {FILTERS.map((f) => (
-          <button
-            key={f.key}
-            type="button"
-            onClick={() => setFilter(f.key)}
-            style={{
-              ...P.actionBtn,
-              minHeight: 44,
-              background: filter === f.key ? "#0B0F1A" : "#FFFFFF",
-              color: filter === f.key ? "#FFFFFF" : "#1A1F2B",
-              borderColor: filter === f.key ? "#0B0F1A" : "#CDD2DA",
-            }}
-          >
+          <Chip key={f.key} selected={filter === f.key} onClick={() => setFilter(f.key)}>
             {f.label}
-            {f.key === "to_quote" && data?.counts.to_quote ? ` (${data.counts.to_quote})` : ""}
-          </button>
+            {f.key === "to_quote" && counts ? ` ${counts.to_quote}` : ""}
+          </Chip>
         ))}
-      </div>
-
-      <div style={P.table}>
-        {isPending || !data ? (
-          <div style={{ ...P.emptyWrap, color: "#838C9B" }}>Loading…</div>
-        ) : data.data.length === 0 ? (
-          <div style={P.emptyWrap}>
-            <div style={P.emptyTitle}>Nothing here</div>
-            <p style={P.emptyBody}>Requests reach approved garages that do the work, and approved parts shops, in the customer’s county.</p>
-          </div>
-        ) : (
-          data.data.map((r) => {
-            const s = statusWords(r);
-            return (
-              <div
-                key={r.id}
-                className="m-trow"
-                style={{ ...P.row, gridTemplateColumns: "minmax(0,2fr) minmax(0,1fr) 150px 70px 20px" }}
-                onClick={() => navigate(`/garage/requests/${r.id}`)}
-                onMouseEnter={(e) => (e.currentTarget.style.background = "#FAFBFC")}
-                onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
-              >
-                <div style={P.rowTitleWrap}>
-                  <div style={P.rowTitleLine}>
-                    <span style={P.rowTitle}>{r.car ? `${r.car.year} ${r.car.make} ${r.car.model}` : "A car"}</span>
-                  </div>
-                  <div style={P.rowMeta}>
-                    {requestTitle(r)} · {r.description}
-                  </div>
-                </div>
-                <span style={{ ...P.rowMeta, marginTop: 0 }}>{r.outlet?.name ?? ""}</span>
-                <span style={{ font: "600 13px/1.3 'Instrument Sans',sans-serif", color: s.color }}>
-                  {s.label}
-                  {r.my_quote?.status === "sent" ? ` · ${kesText(r.my_quote.total)}` : ""}
-                </span>
-                <span style={P.dateLabel}>{fmtDate(r.created_at)}</span>
-                <span style={P.chevron}>›</span>
-              </div>
-            );
-          })
-        )}
-      </div>
+      </ChipRow>
+      {body}
     </div>
   );
 }

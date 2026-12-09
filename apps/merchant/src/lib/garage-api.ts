@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiGet, apiPost } from "./api.js";
 import type { Money } from "./vehicles-api.js";
 
@@ -91,6 +91,33 @@ export function useGarageRequests(filter: GarageFilter, enabled = true) {
     queryKey: ["garage-requests", filter],
     queryFn: () => apiGet<{ data: GarageRequest[]; counts: { to_quote: number } }>(`/merchant/garage-requests?filter=${filter}&limit=100`),
     enabled,
+  });
+}
+
+export interface GarageRequestPage {
+  data: GarageRequest[];
+  next_cursor: string | null;
+  has_more: boolean;
+  /** The whole set's count, on every page. */
+  counts: { to_quote: number };
+}
+
+/** One page of quote requests through the API's cursor (Phase 7 M6b). */
+export const listGarageRequestPage = (filter: GarageFilter, cursor?: string) =>
+  apiGet<GarageRequestPage>(`/merchant/garage-requests?filter=${filter}&limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+
+/**
+ * Every page of quote requests (Phase 7 M6b): the old list stopped at the
+ * first 100. Under the "garage-requests" key, so every quote move's prefix
+ * invalidation refreshes it. `useGarageRequests` stays for the nav badge
+ * and Today.
+ */
+export function useGarageRequestPages(filter: GarageFilter) {
+  return useInfiniteQuery({
+    queryKey: ["garage-requests", filter, "pages"],
+    queryFn: ({ pageParam }) => listGarageRequestPage(filter, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => (last.has_more && last.next_cursor ? last.next_cursor : undefined),
   });
 }
 

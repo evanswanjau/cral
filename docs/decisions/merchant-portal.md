@@ -562,6 +562,52 @@ v2 tokens. Plan `docs/superpowers/plans/2026-12-09-m6a-premises.md`.
 - `OutletFields` (v1 look) stays until the Onboarding PR; a parts shop's
   `DeliveryFees` card mounts unchanged until the Parts PR.
 
+### Garage quotes and jobs on v2 (Phase 7 M6b)
+
+M6b is the quotes half: `pages/GarageRequestList.tsx` and
+`pages/GarageRequestDetail.tsx` on `@cral/ui/v2`, serving garage and
+parts requests (PT1). Rows, the page parts (mast, outcome, sent quote),
+the v2 quote slip, the lines editor, the quote form and the confirm sheet
+in `components/garage/`, rules in `lib/garage-view.ts` (tested). Same
+calls, payloads and invalidations. Not from a canvas or preview screen:
+v2 tokens. Plan `docs/superpowers/plans/2026-12-09-m6b-garage.md`. The
+jobs half (`/garage/orders*`, extra work, "Your work on this car") is
+M6c and stays v1 until then.
+
+- **Status words**, in order: "You said no", "Closed by customer",
+  accepted ("Accepted", "Customer chose another", or "Closed" when the
+  customer took a quote that wasn't one of yours), "Quote expired" (only
+  on a sent quote; the API sets `expired` on any quote), "Quote sent",
+  "Needs your price".
+- **Money:** take-home ("You keep KES X after CRAL's service fee") only
+  on a sent or accepted quote, from the API's `take_home` or
+  `quote-preview`; a withdrawn or superseded quote's estimate isn't
+  shown. The slip's total is the API's (`totalCents`), never summed.
+  Rows show "Quoted X" on the same statuses. Once the customer cancels
+  (their cancel leaves the quote `sent`), no validity, keep line or
+  quoted total shows.
+- **The form** checks what the API checks before sending (lines 2-200
+  characters with an amount, up to 30; days 1-60; note up to 1,000; a
+  part's condition, fulfilment and the delivery line rule), in the API's
+  words, on the field. The API's refusal, like a paused premises' 422
+  `outlet_not_live`, shows at the form. The preview drops late answers
+  and dims the slip while a newer one loads; it has its own error and
+  "Try again".
+- **An expired quote** says the customer can't accept it (409
+  `quote_expired`) and offers "Send again" (sending restarts the 48
+  hours).
+- **Saying no asks first** in a sheet: it withdraws a sent quote and
+  stops any new one (409 `request_declined`). Withdraw asks first too.
+  The toast is by kind (v1 said "job" to a parts dealer), and so is the
+  409 `request_declined` refusal (the API's words say "garage").
+- **A parts request never says "garage" or "job"**: "Parts request",
+  "Open the order", "another dealer", "We can't supply this part".
+- After a failed send, withdraw or say-no the page re-reads the request.
+  Sheets stay open while their call runs; offline, every move is off.
+  Every list page through the cursor (v1 stopped at 100);
+  `useGarageRequests` stays for the nav badge and Today.
+- Times are Nairobi's (v1's request page used the device's zone).
+
 ## Notifications
 
 Contract `openapi/merchant-notifications.yaml`; code

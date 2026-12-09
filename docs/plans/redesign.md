@@ -422,7 +422,9 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | M5a | built (2026-12-07): Cars for sale list, listing page frame and sheets, add frame, Fees on v2; listing fee from the API, never assumed free |
 | M5b | built (2026-12-09): the sale listing's photos and logbook, boost, viewing requests and the sold picker on v2; boost copy says "can show" in the strip (up to four, random); no "viewed" or "outside CRAL" claim; viewing answers checked before sending |
 | M6a | built (2026-12-09): Premises (`/premises`, `/premises/:id`, `/premises/new` frame) on v2; every page through the cursor; visit only from the record; photo remove hidden where the API refuses, asks first; locked edit sends phone, hours, services |
-| M6b+ | not started (M6b: Garage quotes and jobs) |
+| M6b | built (2026-12-09): Quote requests (`/garage/requests`, `/garage/requests/:id`) on v2, garage and parts; every page through the cursor; take-home only on sent or accepted quotes, slip total from the API; say no and withdraw ask first; parts never say garage or job. Split: jobs moved to M6c |
+| M6c | not started (M6c: Garage jobs - `/garage/orders`, `/garage/orders/:id`, extra work, "Your work on this car") |
+| M7+ | not started (M7: Parts) |
 | O1+ | not started |
 
 **Owner items from the merchant PRs (not blockers):**

@@ -139,6 +139,9 @@ customer `pages/garage/{GarageHome,GarageRequestPage}.tsx`,
   under "Coming to CRAL" and `/garage` was reachable only directly.
   "My cars" is in the account menu. The merchant portal adds
   "Quote requests" (with the to-quote count) after Premises.
+- **Merchant quote requests on v2 (Phase 7 M6b, 2026-12-09):** see
+  `merchant-portal.md` "Garage quotes and jobs on v2". Take-home only on
+  a sent or accepted quote; saying no asks first. Jobs follow in M6c.
 
 ## Orders and money (GS3, built 2026-11-19)
 
