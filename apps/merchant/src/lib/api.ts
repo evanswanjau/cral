@@ -91,8 +91,18 @@ async function request<T>(path: string, options: RequestOptions, isRetry = false
   });
 
   if (res.status === 401 && auth && !isRetry) {
-    const refreshed = await tryRefresh();
-    if (refreshed) return request<T>(path, options, true);
+    // A wrong password on a signed-in call (password change, 2FA off) is
+    // 401 `invalid_credentials`, not an expired session: retrying it would
+    // count the same wrong password twice toward the lockout.
+    const code = await res
+      .clone()
+      .json()
+      .then((p: { error?: { code?: string } } | null) => p?.error?.code)
+      .catch(() => undefined);
+    if (code !== "invalid_credentials") {
+      const refreshed = await tryRefresh();
+      if (refreshed) return request<T>(path, options, true);
+    }
   }
 
   if (res.status === 204) return undefined as T;

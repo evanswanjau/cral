@@ -196,11 +196,11 @@ One tabbed page at `/settings` (`pages/Settings.tsx` +
 Payouts · Notifications · Security**. For an individual the first tab is
 labelled **"My profile"** (same key `business`, same URL) and is also
 reached from the account menu. `/settings/security` and
-`/settings/notifications` redirect to `/settings?tab=…`. Since Phase 7
-M9a the frame, Business and Payouts are v2 (see "Settings on v2" below)
-with their own sticky `components/settings/SaveBarV2.tsx`; the v1
-Notifications and Security tabs keep `components/portal/SaveBar.tsx` and
-the `set*` styles in `components/portal/styles.ts` until M9b.
+`/settings/notifications` redirect to `/settings?tab=…`. Every tab is v2
+since Phase 7 (M9a: the frame, Business and Payouts; M9b: Notifications
+and Security, see the two "on v2" sections below), with one sticky
+`components/settings/SaveBarV2.tsx`. v1's `components/portal/SaveBar.tsx`
+and the `set*` / `nt*` styles are deleted.
 
 - **Business / My profile mirrors onboarding's "Your details"** - nothing
   new is asked for after onboarding. The entity type isn't editable (it
@@ -237,8 +237,9 @@ the `set*` styles in `components/portal/styles.ts` until M9b.
 - **Statements are CSV**: up to six months that have a run
   (`GET /merchant/payouts/statements`), downloaded per month through
   `apiBlob` (card tag `CSV`).
-- **Security tab**: the 2FA switch, sessions and close account
-  (`identity-auth.md`). Close-account copy has no retention sentence.
+- **Security tab**: password change, the 2FA switch, sessions and close
+  account (`identity-auth.md`). Close-account copy has no retention
+  sentence and no listing or payout promise (M9b).
 - **The People / team-roles tab is deferred** to its own phase. It's a
   multi-user authorization feature (invite, membership, roles, every
   endpoint re-checked), not a settings screen; a read-only roster would
@@ -997,6 +998,89 @@ preview screen: v2 tokens. Plan
   "NET OF COMMISSION" (now "CSV"); "Back to dashboard" (it went to
   `/vehicles`); the ✓ glyphs.
 
+### Security and Notifications on v2 (Phase 7 M9b)
+
+`pages/settings/SecurityTab.tsx`, `pages/settings/NotificationsTab.tsx`
+and `pages/Notifications.tsx` on `@cral/ui/v2`. Parts in
+`components/settings/` (`Switch`, `SigningIn`, `SessionsCard`,
+`CloseAccount`, `AlertMatrix`) and `components/notifications/`
+(`FeedRow`, `notifications.css`, prefix `m-nt-`); rules in
+`lib/security-view.ts` and `lib/notifications-view.ts` (tested). The
+frame now waits for the profile on every tab: if it fails, Security
+and Notifications show the frame's ErrorState (or OfflineState) too, as
+Business and Payouts do. `components/portal/SaveBar.tsx`,
+the `set*` / `nt*` styles and the merchant copy of `NOTIFICATION_KIND`
+are deleted. Not from a canvas or preview screen: v2 tokens. Plan
+`docs/superpowers/plans/2026-12-09-m9b-security-notifications.md`.
+
+- **Same calls, bodies and order as v1:** `POST /auth/password/change`,
+  `GET /auth/2fa`, `POST /auth/2fa/enable`, `DELETE /auth/2fa
+  {password}` (never a code), `GET /auth/sessions`,
+  `POST /auth/sessions/revoke-all`, `POST|DELETE /auth/account/deletion`
+  (then `["merchant-profile"]`, and `["sessions"]` after closing),
+  `GET|PUT /merchant/notification-preferences`, the feed's read and
+  read-all. A password change also re-reads `["sessions"]` (a GET).
+- **Password:** offered once the current one is typed and the new one has
+  10 characters (`ChangePasswordSchema`); `autoComplete`
+  current-password / new-password; the API's words on the field it names
+  (a wrong current password clears that field).
+- **SMS code at sign-in:** "A code is texted to {masked} every time you
+  sign in": `login` asks at every password sign-in while it is on (v1's
+  "on a new device" was false), and `{masked}` is `GET /auth/2fa`'s
+  `masked_destination`, never the profile phone. Without a verified phone
+  the switch is off and links to `?tab=business`. Turning it off asks in
+  a Sheet for the password only; a failure (wrong password, 429) keeps the
+  sheet open with the API's words in the field and the password cleared.
+- **Sessions:** this device and a count of the others; "Sign out
+  everywhere else" only when others are signed in. Own skeleton and error.
+- **Close account:** asked in a Sheet with the name typed in a labelled
+  `Field` (v1's `canConfirm`: no name confirms at once). Says only what
+  the API does: other devices signed out, 30 days to keep it, then the
+  sign-in, email and phone are removed; "No new payout runs are scheduled
+  while your account is closing. Close it after your last payout."
+  (`cutDuePayoutRuns`, matching M9a's banner). v1's "Listings come down",
+  "Hires already running still finish and still pay out" and "Your
+  account and listings will be permanently deleted" are gone (the sweep
+  keeps the merchant, listings and bookings; an owner item).
+- **Notifications tab:** one switch per category and channel, each with
+  its own name ("Payout sent, SMS"). A locked channel (payout and
+  reviewer rows) is a disabled switch described by "Always sent by SMS",
+  or, without a verified phone, reads off and says "Verify your phone to
+  get this by SMS" (`deliverNotification` texts only verified numbers);
+  unlocked SMS switches are then described by the verify hint. v1
+  toasted "it's about your money". The body always sends every category with locked
+  channels on (`prefsBody`). Saved through `SaveBarV2`.
+- **Feed:** every page through the cursor, 30 a page
+  (`useNotificationPages`, key `["notifications", filter, "pages"]`
+  under the prefix that mark read and mark all invalidate); filter
+  counts, the unread total and the urgent row from page one only, kept
+  across a filter change while the new filter loads. The urgent row
+  (a section labelled "Unread") reads "Unread: {title}" (it is the newest
+  unread booking row, not proof the request still waits) and hides once
+  read in the loaded pages. Rows group Today / Yesterday / Earlier by Nairobi day
+  across loaded pages; each kind is an icon and a word, "Unread" in words.
+  The API's CTA is a link that marks the row read; "Mark read", "Mark all
+  read" and "Show more" are off offline and while the feed refetches.
+  "Where alerts go" claims SMS only with a verified phone.
+- **States:** feed skeleton + SlowBar, ErrorState, OfflineState, the
+  offline line over cached pages, EmptyState per filter; preferences
+  skeleton, error, offline; 2FA and sessions their own. Every server
+  action is off offline; the shell's own sign-out is untouched.
+- **API copy fixed in M9b:** the payout category's body is "Money has
+  left CRAL for your payout account." (it said M-Pesa, wrong for bank
+  payouts); the deletion email says what the sweep does (other devices
+  signed out, sign-in, email and phone removed on the day, no new payout
+  runs while closing), not "listings will be permanently deleted" or
+  "still pay out".
+- **API copy shown verbatim (for the API pass):** the `channel_locked`
+  messages carry U+2014 (unreachable from this screen: locked channels
+  always go on); "Insurance or inspection expiring" (only insurance and
+  licence sweeps exist).
+- **A wrong password is never retried:** `lib/api.ts` skips the
+  refresh-and-retry on a 401 `invalid_credentials`, so a wrong password on
+  the password change or 2FA off counts once toward the lockout (tested in
+  `api.test.ts`).
+
 ## Notifications
 
 Contract `openapi/merchant-notifications.yaml`; code
@@ -1009,9 +1093,10 @@ Contract `openapi/merchant-notifications.yaml`; code
 - **Two taxonomies.** `category` (booking / payout / review / expiry /
   return / rating) drives preferences; `kind` (hire / money / doc / rate)
   drives the feed's filter pills and icon. booking/return -> hire, payout
-  -> money, review/expiry -> doc, rating -> rate. `NOTIFICATION_KIND` is
-  duplicated in `lib/notifications.ts` and
-  `apps/merchant/src/components/portal/status.ts`; keep them in step.
+  -> money, review/expiry -> doc, rating -> rate. `NOTIFICATION_KIND`
+  lives in the API's `lib/notifications.ts` only; since M9b the merchant
+  feed draws each kind as a v2 icon and word from `kind`
+  (`lib/notifications-view.ts#kindIcon`, a default for an unknown kind).
   `rating` is a real category the design's alerts matrix lacks (default
   email on, SMS off); the design's `tips` row is omitted (nothing
   generates it).
@@ -1031,7 +1116,7 @@ Contract `openapi/merchant-notifications.yaml`; code
   idempotency purge. `npm run reminders:sweep -w apps/api` runs it once
   and reports each part.
 - The feed (`/notifications`) is in the nav with the **unread count** as
-  its badge.
+  its badge (`useNotificationUnread`, `["notifications-unread"]`).
 
 ## Handover and reports (merchant side)
 

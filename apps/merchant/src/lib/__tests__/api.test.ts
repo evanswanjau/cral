@@ -64,6 +64,16 @@ describe("cookie requests, 401 refresh and retry", () => {
     expect(getAccessToken()).toBeNull();
   });
 
+  it("never refreshes or retries a wrong password (401 invalid_credentials)", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: Init) =>
+      json(401, { error: { code: "invalid_credentials", message: "That password isn't right.", field: "password" } }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(apiGet("/auth/x")).rejects.toMatchObject({ code: "invalid_credentials", message: "That password isn't right." });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(getAccessToken()).toBe("cookie");
+  });
+
   it("sends a timeout signal with every request", async () => {
     const fetchMock = vi.fn(async (_url: string, _init: Init) => json(200, {}));
     vi.stubGlobal("fetch", fetchMock);

@@ -4,8 +4,8 @@ import "./settings.css";
 /**
  * The sticky "unsaved changes" bar for the v2 Settings tabs (Phase 7
  * M9a), props only. A tab owns its dirty state and drops this in when
- * dirty; only one tab is mounted at a time. The v1 Security and
- * Notifications tabs keep `components/portal/SaveBar.tsx` until M9b.
+ * dirty; only one tab is mounted at a time (M9b moved Notifications onto
+ * it and deleted v1's `components/portal/SaveBar.tsx`).
  * Save is off offline; a hint (what a payout still needs) sits beside it.
  */
 export function SaveBarV2({

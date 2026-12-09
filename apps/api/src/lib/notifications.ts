@@ -30,9 +30,9 @@ import type {
 /**
  * The feed's four `KIND` groups — icon, tint, border, text, filter group.
  * Literal reads off "Cruz Merchant Notifications.dc.html"'s `KIND` const.
- * Mirrored client-side in
- * `apps/merchant/src/components/portal/status.ts#NOTIFICATION_KIND` — keep
- * the two in step.
+ * The merchant feed no longer mirrors it (Phase 7 M9b): it draws each kind
+ * as a v2 icon and word from `kind` alone
+ * (`apps/merchant/src/lib/notifications-view.ts#kindIcon`).
  */
 export const NOTIFICATION_KIND: Record<
   NotificationKind,
@@ -97,7 +97,7 @@ export const NOTIFICATION_CATEGORIES: Record<NotificationCategory, CategoryMeta>
   },
   payout: {
     label: "Payout sent",
-    body: "Money has left CRAL for your M-Pesa.",
+    body: "Money has left CRAL for your payout account.",
     default: { sms: true, email: true },
     locked: ["sms"],
   },

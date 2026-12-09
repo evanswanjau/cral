@@ -1,174 +1,99 @@
-import { useEffect, useMemo, useState } from "react";
-import { P } from "../../components/portal/styles.js";
-import { SaveBar } from "../../components/portal/SaveBar.js";
+import { useMemo, useState } from "react";
+import { ErrorState, OfflineState, Skeleton, SlowBar, useOnline } from "@cral/ui/v2";
+import { useQueryClient } from "@tanstack/react-query";
+import { AlertMatrix } from "../../components/settings/AlertMatrix.js";
+import { SaveBarV2 } from "../../components/settings/SaveBarV2.js";
 import { useToast } from "../../components/portal/Toast.js";
-import { ApiClientError } from "../../lib/api.js";
 import {
   useNotificationPreferences,
   useUpdateNotificationPreferences,
   type NotificationCategory,
-  type NotificationPreferenceRow,
 } from "../../lib/notifications-api.js";
+import { prefsBody, prefsDirty, prefsDraft, type ChannelKey, type PrefsDraft } from "../../lib/notifications-view.js";
+import { apiWords } from "../../lib/parts-orders-view.js";
+import type { MerchantProfile } from "../../lib/settings-api.js";
+import { tabLabel } from "../../lib/settings-view.js";
+import { useSlow } from "../../lib/use-slow.js";
+import "../../components/vehicles/vehicles.css";
+import "../../components/settings/settings.css";
+
+const GREEN = "#57D69E";
+const RED = "#D81E32";
 
 /**
- * Settings → Notifications. The category × channel matrix -
- * shipped as "Notifications" per the 2026-09-02 naming call (the design
- * file names the tab "Alerts"). Formerly the standalone
- * `pages/NotificationSettings.tsx` route; folded in here unchanged except
- * for losing its own page heading (the shell provides one) and using the
- * shared SaveBar.
+ * Settings -> Notifications on v2 (Phase 7 M9b): the category x channel
+ * matrix from `GET /merchant/notification-preferences`, saved with
+ * `PUT` (`prefsBody`: every category, a locked channel always on, so
+ * never a 422 `channel_locked`). A locked switch is disabled and says why
+ * (v1 toasted "it's about your money", wrong for the reviewer row). SMS is
+ * claimed only with a verified phone. Not from a canvas file: v2 tokens.
  */
-
-type ChannelKey = "sms" | "email";
-const CHANNELS: Array<[ChannelKey, string]> = [
-  ["sms", "SMS"],
-  ["email", "EMAIL"],
-];
-
-interface Draft {
-  categories: Record<NotificationCategory, { sms: boolean; email: boolean }>;
-}
-
-function toDraft(rows: NotificationPreferenceRow[]): Draft {
-  const categories = {} as Draft["categories"];
-  for (const row of rows) categories[row.category] = { sms: row.sms, email: row.email };
-  return { categories };
-}
-
-function Toggle({
-  on,
-  locked,
-  onToggle,
-}: {
-  on: boolean;
-  locked: boolean;
-  onToggle: () => void;
-}): JSX.Element {
-  return (
-    <div style={{ display: "flex", justifyContent: "center" }}>
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-pressed={on}
-        style={{
-          ...P.ntToggle,
-          cursor: locked ? "not-allowed" : "pointer",
-          justifyContent: on ? "flex-end" : "flex-start",
-          background: locked ? "#C3CBF5" : on ? "#0F23A8" : "#E4E7EC",
-          borderColor: locked ? "#C3CBF5" : on ? "#0F23A8" : "#CDD2DA",
-        }}
-      >
-        <span style={{ ...P.ntToggleKnob, background: locked ? "#F8F9FB" : "#FFFFFF" }} />
-      </button>
-    </div>
-  );
-}
-
-export function NotificationsTab(): JSX.Element {
+export function NotificationsTab({ profile }: { profile: MerchantProfile }): JSX.Element {
   const toast = useToast();
-  const { data, isLoading } = useNotificationPreferences();
+  const online = useOnline();
+  const qc = useQueryClient();
+  const q = useNotificationPreferences();
   const save = useUpdateNotificationPreferences();
+  const rows = q.data?.categories;
+  const base = useMemo(() => (rows ? prefsDraft(rows) : null), [rows]);
+  const [draft, setDraft] = useState<PrefsDraft | null>(null);
+  const loading = !rows && q.fetchStatus === "fetching";
+  const slow = useSlow(loading);
 
-  const [draft, setDraft] = useState<Draft | null>(null);
-
-  useEffect(() => {
-    if (data) setDraft(toDraft(data.categories));
-  }, [data]);
-
-  const dirty = useMemo(() => {
-    if (!data || !draft) return false;
-    const base = toDraft(data.categories);
-    return JSON.stringify(base) !== JSON.stringify(draft);
-  }, [data, draft]);
-
-  if (isLoading || !data || !draft) {
-    return <div style={{ ...P.card, padding: 20 }}>Loading…</div>;
-  }
-
-  function flip(category: NotificationCategory, channel: ChannelKey, locked: boolean): void {
-    if (locked) {
-      toast("This one always sends by SMS - it's about your money.", "#C77400");
-      return;
+  if (!rows || !base) {
+    if (loading && online) {
+      return (
+        <>
+          {slow && <SlowBar />}
+          <Skeleton h={320} r={16} />
+        </>
+      );
     }
-    setDraft((d) =>
-      d
-        ? {
-            ...d,
-            categories: {
-              ...d.categories,
-              [category]: { ...d.categories[category], [channel]: !d.categories[category][channel] },
-            },
-          }
-        : d,
-    );
+    if (online && !q.isPending) return <ErrorState onRetry={() => void q.refetch()} />;
+    return <OfflineState onRetry={() => void q.refetch()} />;
   }
 
-  function reset(): void {
-    if (data) setDraft(toDraft(data.categories));
+  const list = rows;
+  const current = draft ?? base;
+  const dirty = prefsDirty(base, current);
+
+  function flip(category: NotificationCategory, channel: ChannelKey, next: boolean): void {
+    const row = current[category] ?? { sms: false, email: false };
+    setDraft({ ...current, [category]: { ...row, [channel]: next } });
   }
 
   async function onSave(): Promise<void> {
-    if (!draft) return;
     try {
-      await save.mutateAsync({
-        categories: data!.categories.map((row) => ({
-          category: row.category,
-          sms: draft.categories[row.category].sms,
-          email: draft.categories[row.category].email,
-        })),
-      });
-      toast("Notification settings saved.", "#0B8A5B");
-    } catch (error) {
-      const message =
-        error instanceof ApiClientError ? error.message : "Couldn't save that. Try again in a moment.";
-      toast(message, "#D81E32");
+      await save.mutateAsync(prefsBody(current, list));
+      setDraft(null);
+      toast("Notification settings saved.", GREEN);
+    } catch (e) {
+      void qc.invalidateQueries({ queryKey: ["notification-preferences"] });
+      toast(apiWords(e, "That didn't save. Try again."), RED);
     }
   }
 
   return (
     <>
-      <div style={P.ntSettingsWrap}>
-        <div style={P.ntMatrix}>
-          <div style={P.ntCardHead}>
-            <div style={P.ntCardTitle}>Alerts</div>
-            <div style={P.ntCardSub}>
-              Money and reviewer messages always send by SMS - those rows can't be turned off.
-            </div>
-          </div>
-
-          <div style={P.ntMatrixCols}>
-            <span />
-            {CHANNELS.map(([key, label]) => (
-              <span key={key} style={P.ntMatrixColLabel}>
-                {label}
-              </span>
-            ))}
-          </div>
-
-          {data.categories.map((row) => (
-            <div key={row.category} style={P.ntMatrixRow}>
-              <div style={{ minWidth: 0 }}>
-                <div style={P.ntMatrixRowLabel}>{row.label}</div>
-                <div style={P.ntMatrixRowBody}>{row.body}</div>
-              </div>
-              {CHANNELS.map(([key]) => {
-                const locked = row.locked.includes(key);
-                return (
-                  <Toggle
-                    key={key}
-                    on={draft.categories[row.category][key]}
-                    locked={locked}
-                    onToggle={() => flip(row.category, key, locked)}
-                  />
-                );
-              })}
-            </div>
-          ))}
-        </div>
-
+      <div className="m-vh-body__main">
+        <AlertMatrix
+          rows={list}
+          draft={current}
+          phoneVerified={Boolean(profile.phone_verified)}
+          profileTab={tabLabel("business", profile.owner_type)}
+          online={online}
+          onFlip={flip}
+        />
       </div>
-
-      {dirty && <SaveBar onSave={onSave} onDiscard={reset} saving={save.isPending} />}
+      {dirty && (
+        <SaveBarV2
+          message="Unsaved changes on this page"
+          saving={save.isPending}
+          online={online}
+          onSave={() => void onSave()}
+          onDiscard={() => setDraft(null)}
+        />
+      )}
     </>
   );
 }

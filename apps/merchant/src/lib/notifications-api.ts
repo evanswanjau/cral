@@ -1,5 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiGet, apiPost, apiPut } from "./api.js";
+import { NOTIFICATIONS_PAGE, feedKey, notificationNextPage } from "./notifications-view.js";
 
 /**
  * Merchant Notifications - the feed, its filters, mark-read, and the
@@ -99,9 +100,11 @@ export const FILTER_LABEL: Record<NotificationFilter, string> = {
 // Calls
 // ---------------------------------------------------------------------
 
-export function listNotifications(filter: NotificationFilter, limit?: number) {
-  const query = limit === undefined ? `filter=${filter}` : `filter=${filter}&limit=${limit}`;
-  return apiGet<NotificationListResult>(`/merchant/notifications?${query}`);
+export function listNotifications(filter: NotificationFilter, limit?: number, cursor?: string) {
+  const params = new URLSearchParams({ filter });
+  if (limit !== undefined) params.set("limit", String(limit));
+  if (cursor) params.set("cursor", cursor);
+  return apiGet<NotificationListResult>(`/merchant/notifications?${params.toString()}`);
 }
 
 export function markNotificationRead(id: string) {
@@ -126,10 +129,17 @@ export function updateNotificationPreferences(body: {
 // Hooks
 // ---------------------------------------------------------------------
 
-export function useNotificationList(filter: NotificationFilter) {
-  return useQuery({
-    queryKey: ["notifications", filter],
-    queryFn: () => listNotifications(filter),
+/**
+ * The feed, every page through the cursor (Phase 7 M9b; v1 read the first
+ * 25). Its key sits under the `["notifications"]` prefix, so mark read and
+ * mark all refresh it. Counts, unread and urgent are read from page one.
+ */
+export function useNotificationPages(filter: NotificationFilter) {
+  return useInfiniteQuery({
+    queryKey: feedKey(filter),
+    queryFn: ({ pageParam }) => listNotifications(filter, NOTIFICATIONS_PAGE, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: notificationNextPage,
   });
 }
 
