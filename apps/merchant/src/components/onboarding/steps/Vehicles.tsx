@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { commissionOn } from "@cral/types";
 import { O } from "../styles.js";
 import { Combobox } from "../Combobox.js";
 import { MIN_PHOTOS, PhotoUpload } from "../PhotoUpload.js";
@@ -24,6 +23,7 @@ import {
 } from "../../vehicle/ClassFields.js";
 import { COUNTIES } from "../../../lib/kenya.js";
 import { RateField } from "../RateField.js";
+import { rateSplit } from "../../../lib/rate-view.js";
 import {
   BackButton,
   FormField,
@@ -333,6 +333,7 @@ function VehicleForm({
               )}
               <FormField label="Make" required error={showErrors && !v.make.trim() ? "Required." : undefined} helper="Pick from the list or type your own.">
                 <Combobox
+                  label="Make"
                   value={v.make}
                   onChange={(make) => patch({ make })}
                   options={MAKE_NAMES}
@@ -344,6 +345,7 @@ function VehicleForm({
               </FormField>
               <FormField label="Model" required error={showErrors && !v.model.trim() ? "Required." : undefined} helper="Include the trim if the logbook does.">
                 <Combobox
+                  label="Model"
                   value={v.model}
                   onChange={(model) => patch({ model })}
                   options={modelsForMake(v.make)}
@@ -466,8 +468,8 @@ const fmt = (n: number): string => n.toLocaleString("en-KE");
  */
 export function Earnings({ dailyRate }: { dailyRate: string }): JSX.Element {
   const rate = Number(dailyRate) || 0;
-  const fee = commissionOn(rate);
-  const earns = rate - fee;
+  // The same commissionOn sum, through rateSplit since Phase 7 M10a2 (display only).
+  const { fee, net: earns } = rateSplit(rate, "list");
 
   return (
     <aside style={O.earnAside}>
@@ -486,7 +488,7 @@ export function Earnings({ dailyRate }: { dailyRate: string }): JSX.Element {
 
       <div style={O.earnRow}>
         <span style={O.earnLabel}>
-          CRAL fee
+          CRAL's service fee
           <span style={O.earnSub}>Only on completed bookings - never while a vehicle sits idle</span>
         </span>
         <span style={{ ...O.earnValue, color: rate ? "#A50E22" : "#0B0F1A" }}>

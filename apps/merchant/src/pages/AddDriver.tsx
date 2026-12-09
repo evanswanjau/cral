@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Button, Icon } from "@cral/ui/v2";
-import { Toggle } from "../components/onboarding/primitives.js";
-import { O } from "../components/onboarding/styles.js";
+import { Switch } from "../components/form/Switch.js";
 import { useToast } from "../components/portal/Toast.js";
 import { DriverFields, EMPTY_DRIVER, driverFormMissing, type DriverFormValue } from "../components/driver/DriverFields.js";
 import { PhotoTile, useFilePreview } from "../components/driver/DriverPhoto.js";
@@ -15,10 +14,10 @@ import "../components/vehicles/vehicles.css";
 
 /**
  * Add a driver (owner's call, 2026-10-18 - docs/plans/drivers.md). The
- * frame is on v2 (Phase 7 M4); the fields, "This is me" toggle and photo
- * tile stay the shared components (v1 look) until the Onboarding PR. No
- * canvas for drivers. "This is me" prefills from the account and reuses
- * the account's own ID and KRA PIN documents.
+ * frame is on v2 (Phase 7 M4); the fields, the "This is me" switch and
+ * the photo tile since Phase 7 M10a2. No canvas for drivers. "This is me"
+ * prefills from the account and reuses the account's own ID and KRA PIN
+ * documents.
  */
 export function AddDriver(): JSX.Element {
   usePageTitle("Add a driver");
@@ -89,16 +88,12 @@ export function AddDriver(): JSX.Element {
 
       <section className="m-vh-card">
         {canBeMe && (
-          <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 18, paddingBottom: 16, borderBottom: "1px solid #E4E7EC" }}>
-            <Toggle on={isMe} onToggle={toggleMe} />
-            <div>
-              <div style={{ font: "600 14px/1.3 'Instrument Sans',sans-serif", color: "#0B0F1A" }}>This is me</div>
-              <div style={O.helper}>Uses your account details, ID and KRA PIN. You only add your licence.</div>
-            </div>
+          <div className="m-dr-add__me">
+            <Switch id="add-driver-me" label="This is me" sub="Uses your account details, ID and KRA PIN. You only add your licence." on={isMe} onToggle={toggleMe} />
           </div>
         )}
         <DriverFields value={value} onChange={setValue} showErrors={showErrors} />
-        <div style={{ marginTop: 20, paddingTop: 18, borderTop: "1px solid #E4E7EC", display: "flex", gap: 20, flexWrap: "wrap", alignItems: "flex-start" }}>
+        <div className="m-dr-add__photo">
           <PhotoTile
             name={value.full_name}
             preview={photoPreview}
@@ -108,11 +103,11 @@ export function AddDriver(): JSX.Element {
             onPick={setPhoto}
             onRemove={() => setPhoto(null)}
           />
-          <div style={{ flex: "1 1 220px", minWidth: 0, maxWidth: 380 }}>
-            <div style={{ font: "600 14px/1.3 'Instrument Sans',sans-serif", color: "#0B0F1A", marginBottom: 4 }}>Photo of the driver</div>
-            <div style={O.helper}>
+          <div className="m-dr-add__photo-text">
+            <h2 className="m-dr-add__photo-title">Photo of the driver</h2>
+            <p className="m-vh__muted">
               Optional. Use a clear, recent photo of their face, like a passport photo. It shows on the driver's card on CRAL. JPEG, PNG or WebP, up to 10 MB.
-            </div>
+            </p>
           </div>
         </div>
       </section>

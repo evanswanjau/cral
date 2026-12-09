@@ -556,3 +556,15 @@ fieldset.m-vh-sheet > legend {
   color: var(--cr-ink);
   font: 500 14px/1.3 var(--cr-sans);
 }
+
+/* Add a vehicle (Phase 7 M10a2): one column, the terms line under the rate field. */
+.m-vh--add {
+  max-width: 880px;
+}
+.m-vh-add__terms {
+  margin-top: 8px;
+}
+.m-vh-add__terms a {
+  color: var(--cr-blue);
+  font-weight: 600;
+}

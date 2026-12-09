@@ -1,5 +1,5 @@
 import { formatKes, type StatusTone } from "@cral/ui/v2";
-import { DRIVER_DOC_ORDER, type Driver, type DriverDocKind, type DriverDocSlot } from "./drivers-api.js";
+import { DRIVER_DOC_ORDER, type Driver, type DriverDocKind, type DriverDocSlot, type DriverInput } from "./drivers-api.js";
 import { vehicleStatus } from "./vehicle-view.js";
 import type { VehicleStatus } from "./vehicles-api.js";
 
@@ -92,4 +92,39 @@ export function driverEditBody<T extends { county: string; daily_rate: string; h
 /** "Today" as a date input's `min` (YYYY-MM-DD, local time). */
 export function todayIso(now = new Date()): string {
   return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
+// ---------------------------------------------------------------- the driver form (moved unchanged from components/driver/DriverFields.tsx, Phase 7 M10a2)
+
+export type DriverFormValue = Required<Omit<DriverInput, "is_account_holder">>;
+
+export const EMPTY_DRIVER: DriverFormValue = {
+  full_name: "",
+  phone: "",
+  national_id: "",
+  kra_pin: "",
+  licence_number: "",
+  licence_expiry: "",
+  county: "",
+  daily_rate: "",
+  hourly_rate: "",
+  trip_rate: "",
+};
+
+export function driverFormMissing(v: DriverFormValue): boolean {
+  return (
+    !v.full_name.trim() ||
+    !v.phone.trim() ||
+    !v.national_id.trim() ||
+    !v.kra_pin.trim() ||
+    !v.licence_number.trim() ||
+    !v.licence_expiry ||
+    !v.county ||
+    !(v.daily_rate.trim() || v.hourly_rate.trim() || v.trip_rate.trim())
+  );
+}
+
+/** A driver's rate as typed: digits only (was inline in DriverFields). */
+export function driverRateText(raw: string): string {
+  return raw.replace(/\D/g, "");
 }

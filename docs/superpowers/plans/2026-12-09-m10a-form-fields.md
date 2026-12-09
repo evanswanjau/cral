@@ -144,3 +144,135 @@ No musts. All six applied:
 - 6: `merchant-portal.md` M10a section: chips are 40 px with a 46 px hit
   area; the `aria-required` claim names inputs, selects and text areas,
   and the group's hidden "(required)".
+
+## M10a2
+
+**Goal:** the rest of M10a. `components/vehicle/ClassFields.tsx`,
+`components/vehicle/VehicleDetailsFields.tsx`,
+`components/driver/DriverFields.tsx`, `components/driver/DriverPhoto.tsx`,
+`RateField` and `Combobox` on `@cral/ui/v2`, and the v1 leftovers in
+`pages/AddVehicle.tsx`, `pages/AddDriver.tsx` and
+`components/vehicles/VehicleSheets.tsx` gone. Same props, same values
+sent, same validation; onboarding's Vehicles step (v1 until M10c) keeps
+importing the same names and keeps working. No API, contract, money or
+payout-rule change. No canvas or preview screen shows a form: v2 tokens,
+flagged in each file header.
+
+### Files
+
+- New `lib/vehicle-form-view.ts`: the value shape, the payload mappers
+  and the "missing" checks from `ClassFields`/`VehicleDetailsFields`,
+  moved byte for byte, plus the fields' inline sanitisers named
+  (`seatsText`, `tonnesText`, `vehicleYearText`, `registrationText`).
+- `lib/driver-view.ts`: `DriverFormValue`, `EMPTY_DRIVER`,
+  `driverFormMissing` moved byte for byte; `driverRateText`; the form's
+  own `todayIso` copy dropped for the identical `driver-view` one.
+- New `lib/rate-view.ts`: `rateSplit(value, mode)` and `rateDigits`.
+- New `components/form/RateField.tsx`, `Combobox.tsx` (moved from
+  `components/onboarding/`, which now only re-exports them until M10c)
+  and `Switch.tsx` (the "This is me" row). `FormRow`'s label gets an id
+  so a listbox can be labelled by it. `form.css`: combobox, KES prefix,
+  rate box, switch; the required mark unscoped from `.m-form` (the class
+  fields also sit in onboarding's v1 grid).
+- Rewrite the four field files on v2 `Field`/`DateField`/`Select`;
+  `DriverPhoto` on v2 icons and `drivers.css` (`m-dr-ph-*`).
+- `AddVehicle`: v2 `Select`/`Field` in `.m-form` inside `m-vh-card`; the
+  onboarding `Earnings` aside dropped (RateField shows the same three
+  shilling amounts). `AddDriver`: `Switch`, classes for the photo row.
+  `VehicleSheets`: `.m-form`, `rateSplit`, "service fee" words.
+- Onboarding `steps/Vehicles.tsx`: only its `Earnings` fee goes through
+  `rateSplit` (proved equal); nothing else touched.
+
+### Payload safety (done first)
+
+- Moved code checked against `git show HEAD:` for byte identity, then
+  re-exported under the old names from the components.
+- `lib/__tests__/vehicle-fields.test.ts` pins `classPayload`,
+  `truckPayload`, `payloadKgFromTonnes`, `tonnesFromKg`, the missing
+  checks, `EMPTY_VEHICLE_DETAILS`, `formatPlate`/`formatSerial`, the
+  sanitisers, `EMPTY_DRIVER` and `driverFormMissing` on literal fixtures,
+  and that every re-export is the same function object.
+- `lib/__tests__/rate-view.test.ts`: `rateSplit` list fee equals
+  `Math.round(gross * PCT / 100)` for every shilling 0 to 200,000 and
+  `commissionOn`; net mode equals RateField's old sums; literal pins.
+  Because they are equal, RateField, onboarding's Earnings and the price
+  sheet use `rateSplit` (display only).
+
+### Rules kept
+
+- Seats only for a sedan, SUV or van; a machine's type and serial path;
+  truck type and tonnes for a truck; switching plate/serial clears the
+  value; a non-machine resets to plate.
+- Locked driver identity: name, phone, ID, KRA PIN, licence number and
+  expiry disabled; county and rates open; `driverEditBody` unchanged.
+- "" first in truck type, machine type and county; vehicle type,
+  transmission, fuel and "Number plate" never blank (v1 had no blank).
+- Copy unchanged except: "CRAL's service fee is added on top for the
+  price hirers see." (RateField net helper, was "commission"); the price
+  sheet's "CRAL's service fee" row and "less KES X service fee" (were
+  "commission"); the photo hint "Optional. Face and shoulders."; the
+  logbook form hides the gearbox for a machine (PR H6, value still sent).
+
+### Review focus
+
+1. The moved rules are identical and every caller sends the same keys.
+2. `rateSplit` equality and that only shillings render.
+3. Combobox keyboard, blur and Escape, and its ARIA.
+4. Onboarding's Vehicles step still renders the class fields, Combobox
+   and RateField through the old paths.
+
+### M10a2 plan review - applied
+
+Covered by the M10 Fable plan review (`m10-plan-review.md`), no separate
+review:
+
+- Header decision ("commission" reworded to "CRAL's service fee is added
+  on top", recorded) and item 9 (`VehicleSheets.tsx:195/209`): applied.
+- 10 (mappers moved first, unchanged, re-exported, snapshot tested):
+  applied for `classPayload`, `truckPayload`, `payloadKgFromTonnes`,
+  `driverFormMissing`, `formatPlate`/`formatSerial`. `DriverAvatar`,
+  `PhotoTile`, `useFilePreview` stay in `DriverPhoto.tsx`: they hold
+  state and fetch, so they are not pure.
+- 11 ("" first, disabled when locked): applied; the never-blank selects
+  recorded above; locked driver fields tested.
+- 12 (sanitisers identical incl. date `min` `todayIso`): applied, tested.
+- 13 (Combobox a11y: `aria-activedescendant`, option ids, label link,
+  close on blur/Escape, 44 px rows): applied. Server-rendered tests cover
+  the closed state and the label link; the open list is browser-only.
+- 14 (`rateSplit` equality over a range; route the three fee displays
+  only if equal): equal for 0 to 200,000, so all three routed.
+
+### M10a2 diff review (Fable) - applied
+
+No musts. Applied:
+
+- 1, 2: Escape while the Combobox list is open is caught on `window` in
+  the capture phase (before useDialog's document listener) when the
+  target is the input: it stops there and closes the list only. The
+  listener goes on close and unmount; the header comment rewritten.
+- 3: the active option scrolls into view (`block: "nearest"`).
+- 4: nothing is highlighted until an arrow key moves (`active` -1, reset
+  on typing and focus); Enter with nothing highlighted keeps the text.
+- 5: Add a vehicle has one line under the rate field, "See the merchant
+  terms for how CRAL's service fee works.", linked to `customerLegalUrl()`
+  (the link sign-up uses; merchant terms live there until the owner
+  supplies their own). No fee rule on screen.
+- 6: "CRAL's service fee" in RateField and onboarding's Earnings row.
+- 7, 8: `Switch` is a plain checkbox (drawn as one, so no
+  `role="switch"`), named by its title (`aria-labelledby`), described by
+  its line; no pointer cursor when disabled.
+- 9: the CSS required mark skips a label that already has FormRow's.
+- 11: recorded in `merchant-portal.md`: the gearbox is hidden for a
+  machine and still sent unchanged.
+- 12: a click on the input reopens the list.
+- 13: "no match" is a `role="status"` line outside the list, always
+  mounted; without a row, a `label` prop names the input and listbox
+  (onboarding passes "Make" and "Model").
+- 14: RateField's live `dl` stays mounted, empty until there's an amount.
+- 15: the driver rates' hint describes the fieldset; only an error flags
+  and points each rate box.
+- 17: `.m-dr-ph__problem` margin 0.
+- 18: Add a vehicle's width is `.m-vh--add` in `vehicles.css`.
+- 20: the licence expiry `min` test runs on a fixed clock.
+- Skipped, as the coordinator decided: 10, 16, 19 (onboarding visuals
+  and literals, M10c).
