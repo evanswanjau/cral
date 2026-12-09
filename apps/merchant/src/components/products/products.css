@@ -90,3 +90,62 @@ a.m-pd-tile:focus-visible {
   display: flex;
   gap: 8px;
 }
+
+/* ------------------------------------------------ CSV import (Phase 7 M7a2) */
+.m-pd-import {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m-pd-import__row {
+  display: grid;
+  gap: 2px;
+  padding: 10px 0;
+  border-top: 1px solid var(--cr-n100);
+  min-width: 0;
+}
+.m-pd-import__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.m-pd-import__ref {
+  font-size: 12px;
+  color: var(--cr-n600);
+}
+.m-pd-import__label {
+  font: 600 14px/1.35 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.m-pd-import__name {
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--cr-ink);
+  overflow-wrap: anywhere;
+}
+.m-pd-import__body {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--cr-n700);
+}
+.m-pd-import__row.is-error .m-pd-import__label,
+.m-pd-import__row.is-error .m-pd-import__body {
+  color: var(--cr-rejected-text);
+}
+.m-pd-import-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.m-pd-import-file__name {
+  font-size: 14px;
+  color: var(--cr-n700);
+  overflow-wrap: anywhere;
+}
+.m-pd-import-lede code {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
