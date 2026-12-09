@@ -425,7 +425,7 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | M6b | built (2026-12-09): Quote requests (`/garage/requests`, `/garage/requests/:id`) on v2, garage and parts; every page through the cursor; take-home only on sent or accepted quotes, slip total from the API; say no and withdraw ask first; parts never say garage or job. Split: jobs moved to M6c |
 | M6c | built (2026-12-09): Garage jobs and parts orders (`/garage/orders`, `/garage/orders/:id`) on v2, extra work, "Your work on this car"; every page through the cursor; money by status (none on unpaid, cancelled, refunded; problem shows paid and held, no keep); an expired extra blocks ready, Withdraw only; parts never say garage or job |
 | M7a | built (2026-12-09): Products (`/products`, `/products/:id`, `/products/new` frame) on v2; an edit sends only changed fields (a price edit no longer sends a live product back to CRAL); prices keep cents; API `status=with_cral`, stock filters skip removed; every page and the stock history through the cursor. Split: CSV import to M7a2 |
-| M7a2 | not started (CSV import on v2; preview says update rows change the price at once) |
+| M7a2 | built (2026-12-09): CSV import (`/products/import`) on v2; same call and body, no key; preview from the API with error rows first and update rows saying the price changes at once; a save that may have landed sends the seller to Products before trying again |
 | M7b+ | not started (M7b: Parts orders and delivery fees) |
 | O1+ | not started |
 

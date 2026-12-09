@@ -733,6 +733,28 @@ from a canvas or preview screen: v2 tokens. Plan
   offering check; the product invalidation now also refreshes the
   overview.
 
+### Product import on v2 (Phase 7 M7a2)
+
+`pages/ImportProducts.tsx` on `@cral/ui/v2`, preview in
+`components/products/ImportPreview.tsx`, rules in
+`lib/product-import-view.ts` (tested). Same call and body as v1
+(`POST /merchant/parts/products/import` `{ csv, commit }`), no
+Idempotency-Key (no money), same accept list and 1 MB check. Not from a
+canvas: v2 tokens. Plan `docs/superpowers/plans/2026-12-09-m7a2-import.md`.
+
+- The preview is the API's (`commit: false`): error rows first, ready
+  rows past 50 as a count. An update row says its price and stock change
+  as soon as you save and, on sale, customers see the new price at once
+  (`importCsv` sets them and leaves the status alone) and nothing else
+  in the row changes; a new row becomes a draft that needs a photo, and
+  the cars it fits if the file left that blank, before it's sent
+  (`fitment_required`).
+- Save only from a clean preview. A refused save (4xx) saved nothing and
+  shows the API's words (a 4xx without the API's envelope, such as a
+  proxy's 413 or 429, shows a plain try-again line); a network failure or 5xx may have landed (rows
+  without a SKU would be added twice), so the page says to check
+  Products first, and Save waits for "Check the file again".
+
 ## Notifications
 
 Contract `openapi/merchant-notifications.yaml`; code
