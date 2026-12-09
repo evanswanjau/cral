@@ -456,6 +456,8 @@ contract `openapi/merchant-parts.yaml`; merchant `pages/{ProductList,AddProduct,
   premises screen of a parts shop has a Delivery card.
 - Not from a canvas (none exists for parts products): built from
   `tokens.ts` and the sale-listing screens.
+- Moved to v2 in Phase 7 M7a, with the `with_cral` filter and the
+  changed-fields-only edit: "Merchant products on v2" below.
 
 ## Built in PT5 (2026-12-01)
 
@@ -783,6 +785,23 @@ Client only; no API, money or fee change. Not from a canvas file.
   failed review re-reads what the account has.
 - `/parts`, `/parts/c/:slug`, `/parts/p/:id` stay behind the launch switch
   (R2).
+
+## Merchant products on v2 (Phase 7 M7a, 2026-12-09)
+
+One small API change, contract first; no money or fee change. Screens
+in `docs/decisions/merchant-portal.md` ("Products on v2").
+
+- **`status=with_cral`** on `GET /merchant/parts/products` lists
+  `pending` and `review` together, matching the `with_cral` count (the
+  merchant's "With CRAL" chip sent `pending` and missed products a
+  reviewer had claimed).
+- **`stock=low|out` leave out `removed` products**, as the
+  `low_stock`/`out_of_stock` counts and the overview already did. A
+  removed product still lists under All and `status=removed`.
+- The merchant's edit now sends only changed fields: the API treats any
+  `fitments` list as a reviewed change (`updateProduct`), so v1's
+  always-sent list took a live product of a new seller off sale on a
+  price edit. No API change for it.
 
 ## Found in review, 2026-12-01
 

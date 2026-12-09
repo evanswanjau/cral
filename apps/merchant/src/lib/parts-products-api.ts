@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiBlob, apiDelete, apiGet, apiPatch, apiPost, apiPut, apiUpload } from "./api.js";
 import type { Outlet } from "./outlets-api.js";
 
@@ -91,7 +91,8 @@ export interface ProductInput {
   universal_fit: boolean;
   fitments: FitmentInput[];
   stock_on_hand?: number;
-  low_stock_threshold: number;
+  /** Optional on create: the API defaults it to 2. */
+  low_stock_threshold?: number;
 }
 
 export interface ProductCounts {
@@ -140,8 +141,15 @@ function listUrl(f: ProductFilter, cursor?: string): string {
   return `/merchant/parts/products?${p.toString()}`;
 }
 
-export const listProducts = (f: ProductFilter, cursor?: string) =>
-  apiGet<{ data: Product[]; next_cursor: string | null; has_more: boolean; counts: ProductCounts }>(listUrl(f, cursor));
+export interface ProductPage {
+  data: Product[];
+  next_cursor: string | null;
+  has_more: boolean;
+  /** Over every product of the seller, whatever the filter. */
+  counts: ProductCounts;
+}
+
+export const listProducts = (f: ProductFilter, cursor?: string) => apiGet<ProductPage>(listUrl(f, cursor));
 export const createProduct = (input: ProductInput) => apiPost<Product>("/merchant/parts/products", input);
 export const pricePreview = (amount: number) =>
   apiPost<{ price: Money; take_home: Money }>("/merchant/parts/price-preview", { price: { amount, currency: "KES" } });
@@ -184,14 +192,33 @@ export function useProduct(id: string | undefined) {
   return useQuery({ queryKey: ["parts-product", id], queryFn: () => apiGet<Product>(`/merchant/parts/products/${id}`), enabled: !!id });
 }
 
-export function useMovements(id: string | undefined) {
-  return useQuery({ queryKey: ["parts-product", id, "movements"], queryFn: () => listMovements(id!), enabled: !!id });
+/** Every page of the list through the cursor (Phase 7 M7a); `useProductList`/`useProductCounts` stay for the nav and Today. */
+export function useProductPages(f: ProductFilter) {
+  return useInfiniteQuery({
+    queryKey: ["parts-products", f, "pages"],
+    queryFn: ({ pageParam }) => listProducts(f, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => (last.has_more && last.next_cursor ? last.next_cursor : undefined),
+  });
+}
+
+/** The stock history, every page through the cursor (v1 stopped at 20). */
+export function useMovementPages(id: string | undefined) {
+  return useInfiniteQuery({
+    queryKey: ["parts-product", id, "movements", "pages"],
+    queryFn: ({ pageParam }) => listMovements(id!, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => (last.has_more && last.next_cursor ? last.next_cursor : undefined),
+    enabled: !!id,
+  });
 }
 
 function useInvalidate(id?: string) {
   const qc = useQueryClient();
   return () => {
     void qc.invalidateQueries({ queryKey: ["parts-products"] });
+    // The overview's stock counts move with a product (M7a).
+    void qc.invalidateQueries({ queryKey: ["parts-overview"] });
     if (id) void qc.invalidateQueries({ queryKey: ["parts-product", id] });
   };
 }

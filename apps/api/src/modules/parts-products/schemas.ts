@@ -107,7 +107,7 @@ export const AdjustStockSchema = z.object({
 export type AdjustStockInput = z.infer<typeof AdjustStockSchema>;
 
 export const ListProductsQuerySchema = PaginationQuerySchema.extend({
-  status: z.enum(["all", "needs_action", ...PRODUCT_STATUSES]).default("all"),
+  status: z.enum(["all", "needs_action", "with_cral", ...PRODUCT_STATUSES]).default("all"),
   stock: z.enum(["any", "low", "out"]).default("any"),
   category_id: z.string().max(40).optional(),
   q: z.string().trim().max(80).optional(),

@@ -424,7 +424,9 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | M6a | built (2026-12-09): Premises (`/premises`, `/premises/:id`, `/premises/new` frame) on v2; every page through the cursor; visit only from the record; photo remove hidden where the API refuses, asks first; locked edit sends phone, hours, services |
 | M6b | built (2026-12-09): Quote requests (`/garage/requests`, `/garage/requests/:id`) on v2, garage and parts; every page through the cursor; take-home only on sent or accepted quotes, slip total from the API; say no and withdraw ask first; parts never say garage or job. Split: jobs moved to M6c |
 | M6c | built (2026-12-09): Garage jobs and parts orders (`/garage/orders`, `/garage/orders/:id`) on v2, extra work, "Your work on this car"; every page through the cursor; money by status (none on unpaid, cancelled, refunded; problem shows paid and held, no keep); an expired extra blocks ready, Withdraw only; parts never say garage or job |
-| M7+ | not started (M7: Parts) |
+| M7a | built (2026-12-09): Products (`/products`, `/products/:id`, `/products/new` frame) on v2; an edit sends only changed fields (a price edit no longer sends a live product back to CRAL); prices keep cents; API `status=with_cral`, stock filters skip removed; every page and the stock history through the cursor. Split: CSV import to M7a2 |
+| M7a2 | not started (CSV import on v2; preview says update rows change the price at once) |
+| M7b+ | not started (M7b: Parts orders and delivery fees) |
 | O1+ | not started |
 
 **Owner items from the merchant PRs (not blockers):**
@@ -451,3 +453,7 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
   `total`/`take_home` are set at accept, before payment (M6c).
 - Unpaid garage and parts orders never expire (`garage.md` "Not
   built"), so "Waiting for payment" can sit forever (M6c).
+- Parts order notifications round money (`kesText` in
+  `parts-orders/fulfilment.ts` and `settlement.ts`: "KES 4,055 to you")
+  while the screens show exact cents (KES 4,054.50). API copy unchanged;
+  an owner call (M7a).

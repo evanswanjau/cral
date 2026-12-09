@@ -663,6 +663,76 @@ preview screen: v2 tokens. Plan
   refunded and disputed orders (v1 said "You keep X ... joins your payout
   run" after a refund); "You keep" on unpaid list rows.
 
+### Products on v2 (Phase 7 M7a)
+
+`pages/ProductList.tsx`, `pages/ProductDetail.tsx` and the
+`pages/AddProduct.tsx` frame on `@cral/ui/v2`; rows and overview tiles,
+the page parts (mast, notes, facts), stock card, photos and the edit,
+stock and delete sheets in `components/products/`, rules in
+`lib/product-view.ts` (tested). `ProductFields` keeps the v1 look until
+the Onboarding PR; its rules moved to `product-view.ts`. The CSV import
+page (`/products/import`) stays v1 until **M7a2** (split for size). Not
+from a canvas or preview screen: v2 tokens. Plan
+`docs/superpowers/plans/2026-12-09-m7a-products.md`.
+
+- **An edit sends only what changed** (`productEditBody`), compared
+  after the API's normalising: part numbers upper case, letters and
+  digits, no repeats; blank brand, SKU and engine are null; fitment
+  order ignored. v1 always sent the fitment list, which the API counts
+  as a reviewed change, so a price edit took a live product of a new
+  seller off sale. Nothing changed: no call.
+- **Prices keep cents.** The field shows "4054.50"; typed shillings are
+  parsed by splitting the text, never `Number(x) * 100`; v2
+  `formatKes` shows exact cents (v1 rounded on screen and on re-save).
+- **Status words**: Draft, With CRAL (pending and review), Sent back,
+  Turned down, On sale (the only verified tone), Paused, Taken down.
+  The "With CRAL" chip sends the API's new `with_cral` filter (v1 sent
+  `pending`, so products a reviewer had claimed never listed there).
+- **Send** ("Send", "Send again"; v1 "Put on sale") names the API's
+  checks before the tap: a photo, the cars it fits, a live shop. The
+  toast reads the returned status: on sale now, or with CRAL until
+  checked. No blocker for `paused_by_cral` (a CRAL pause blocks through
+  the merchant's `parts_paused_at`, not on the wire; the 409 shows
+  inline).
+- **The app can't know the seller's trust count**
+  (`parts_approved_products` isn't on the wire). The edit sheet's
+  back-to-CRAL line shows only when a reviewed field changed (category,
+  condition, fits any car, the cars it fits) on a live or paused
+  product, in v1's conditional words ("While CRAL is still checking your
+  first products ..."); the save toast reads the returned status.
+- **Taken down** offers nothing but its record: no edit, photos, stock
+  or send (409 `product_removed`). **Photo remove** is hidden on a
+  non-draft's last photo (422 `photos_required`), with the API's advice,
+  and asks first in a sheet. Resume is hidden while CRAL paused the
+  seller's parts; the note says only CRAL can put them back.
+- **Overview tiles** only from `GET /merchant/parts/overview`: "From
+  orders done this month" (never paid or earned: payout runs pay it),
+  "To hand over" (the API counts paid and in-progress orders), open
+  problems, low and out of stock, best sellers with units sold.
+- Every list page and the whole stock history through the cursor (v1
+  stopped at 50 and 20). A load error is an error; only a 404 reads
+  "Product not found". After a failed send, pause, resume, edit, stock
+  change, delete or photo move the page re-reads the product. Sheets
+  stay open while their call runs; offline, every move and confirm is
+  off. The page resets when the product id changes.
+- **No T&C detail on screen (exception recorded):** only lines tied to
+  the action in view stay: "CRAL checks a new seller's first 20 products
+  before they go on sale" under Send (the submit notice's words), and
+  the back-to-CRAL line in the edit sheet when it applies. Both restate
+  an API rule at the moment it bites; the rest lives in the merchant
+  terms.
+- **Dropped or changed as unbacked:** the list lede's "you're paid after
+  they confirm the part arrived" (auto-confirm and payout runs also
+  decide); the list footer "You keep the amount shown on each product"
+  (rows show the customer price only); the edit sheet's "stock" (not in
+  the form); "contact CRAL support to sort it out" on a CRAL pause (now
+  "Only CRAL can put them back on sale", `resumeMerchantParts`); the
+  fitment helper's "is refunded" (a wrong part is a problem CRAL
+  decides: "can be reported to CRAL as the wrong part").
+- `useProductList`/`useProductCounts` stay for the nav, Today and the
+  offering check; the product invalidation now also refreshes the
+  overview.
+
 ## Notifications
 
 Contract `openapi/merchant-notifications.yaml`; code
