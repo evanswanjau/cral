@@ -426,7 +426,8 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | M6c | built (2026-12-09): Garage jobs and parts orders (`/garage/orders`, `/garage/orders/:id`) on v2, extra work, "Your work on this car"; every page through the cursor; money by status (none on unpaid, cancelled, refunded; problem shows paid and held, no keep); an expired extra blocks ready, Withdraw only; parts never say garage or job |
 | M7a | built (2026-12-09): Products (`/products`, `/products/:id`, `/products/new` frame) on v2; an edit sends only changed fields (a price edit no longer sends a live product back to CRAL); prices keep cents; API `status=with_cral`, stock filters skip removed; every page and the stock history through the cursor. Split: CSV import to M7a2 |
 | M7a2 | built (2026-12-09): CSV import (`/products/import`) on v2; same call and body, no key; preview from the API with error rows first and update rows saying the price changes at once; a save that may have landed sends the seller to Products before trying again |
-| M7b+ | not started (M7b: Parts orders and delivery fees) |
+| M7b | built (2026-12-09): Parts orders (`/parts-orders`, `/parts-orders/:id`) and the premises Delivery card on v2; money by status from API fields only (none on refunded orders or lines, no keep figure on an open problem, "after refunds" on a settled partial refund); refund asks first with one Idempotency-Key per attempt bound to the picked items; a blank delivery fee is refused, free loads as Free, cents kept; every page through the cursor |
+| M8+ | not started (M8: Payouts) |
 | O1+ | not started |
 
 **Owner items from the merchant PRs (not blockers):**
@@ -451,6 +452,10 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 - A refunded garage or parts order still returns the snapshot
   `take_home` to the merchant (the page hides it), and an order's
   `total`/`take_home` are set at accept, before payment (M6c).
+- A refunded parts store order keeps its `take_home` (and `total`) on
+  the wire (`settleIfDone` and `cancelUnsent` leave the money columns);
+  payouts are safe (`payableOrders` takes completed only), so it is
+  display only: the merchant screens hide it (M7b).
 - Unpaid garage and parts orders never expire (`garage.md` "Not
   built"), so "Waiting for payment" can sit forever (M6c).
 - Parts order notifications round money (`kesText` in

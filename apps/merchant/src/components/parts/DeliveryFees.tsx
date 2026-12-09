@@ -1,115 +1,142 @@
 import { useState } from "react";
-import { P } from "../portal/styles.js";
-import { FormField, Select, TextInput } from "../onboarding/primitives.js";
+import { Button, Chip, ChipRow, Field, Sheet, useOnline } from "@cral/ui/v2";
 import type { Outlet } from "../../lib/outlets-api.js";
-import { fmtKes, useSetDeliveryFees, type Money } from "../../lib/parts-products-api.js";
+import { useSetDeliveryFees } from "../../lib/parts-products-api.js";
+import { apiWords, deliveryFeeBody, feeDraft, feeWords, type FeeDraft, type FeeMode } from "../../lib/parts-orders-view.js";
+import "../vehicles/vehicles.css";
+import "../parts-orders/parts-orders.css";
 
 /**
- * A parts shop's own delivery fees (Phase 5 PT4, docs/decisions/parts.md):
- * one within its county, one for the rest of Kenya, either "doesn't
- * deliver". Pickup at the shop is always offered and free. CRAL arranges
- * no riders. Not from a canvas; built from tokens.ts and the portal's card.
+ * A parts shop's own delivery fees on v2 (Phase 5 PT4; Phase 7 M7b): one
+ * within its county, one for the rest of Kenya, each a fee, free, or
+ * doesn't deliver. Pickup at the shop is always offered and free. CRAL
+ * arranges no riders. The sheet sends what was saved unchanged for a zone
+ * left alone, refuses an empty fee (v1 saved it as free) and keeps cents
+ * (`lib/parts-orders-view.ts`). Same call and body as v1. Not from a
+ * canvas file: v2 tokens.
  */
 
-type Mode = "no" | "fee";
+const NONE = { in_county: null, elsewhere: null };
+const MODES: Array<{ key: FeeMode; label: string }> = [
+  { key: "fee", label: "A fee" },
+  { key: "free", label: "Free delivery" },
+  { key: "no", label: "Doesn't deliver" },
+];
 
-function toMode(m: Money | null): { mode: Mode; shillings: string } {
-  return m ? { mode: "fee", shillings: String(Math.round(m.amount / 100)) } : { mode: "no", shillings: "" };
+export function DeliveryFees({ o, flash, onRefresh }: { o: Outlet; flash: (msg: string, color: string) => void; onRefresh: () => void }): JSX.Element {
+  const online = useOnline();
+  const [open, setOpen] = useState(false);
+  const fees = o.delivery_fees ?? NONE;
+  return (
+    <section className="m-vh-card" aria-label="Delivery">
+      <div className="m-vh-card__head">
+        <h2 className="m-vh-card__title">Delivery</h2>
+        <Button variant="secondary" size="sm" disabled={!online} onClick={() => setOpen(true)}>
+          Change
+        </Button>
+      </div>
+      <dl className="m-vh-spec">
+        <div>
+          <dt>Within {o.county}</dt>
+          <dd>{feeWords(fees.in_county)}</dd>
+        </div>
+        <div>
+          <dt>Rest of Kenya</dt>
+          <dd>{feeWords(fees.elsewhere)}</dd>
+        </div>
+        <div>
+          <dt>Pickup at the shop</dt>
+          <dd>Free</dd>
+        </div>
+      </dl>
+      <p className="m-vh__muted">Customers see these at checkout and pick delivery or pickup. You deliver with your own rider and keep the whole delivery fee.</p>
+      {!online && <p className="m-vh__muted">You're offline. You can change these when you're back.</p>}
+      {open && <DeliveryFeesSheet o={o} flash={flash} onRefresh={onRefresh} onClose={() => setOpen(false)} />}
+    </section>
+  );
 }
 
-function fromMode(mode: Mode, shillings: string): Money | null {
-  if (mode === "no") return null;
-  return { amount: Number(shillings.replace(/[^\d]/g, "") || "0") * 100, currency: "KES" };
-}
-
-export function DeliveryFees({ o, flash }: { o: Outlet; flash: (msg: string, color: string) => void }): JSX.Element {
-  const save = useSetDeliveryFees(o.id);
-  const fees = o.delivery_fees ?? { in_county: null, elsewhere: null };
-  const [editing, setEditing] = useState(false);
-  const [inCounty, setInCounty] = useState(toMode(fees.in_county));
-  const [elsewhere, setElsewhere] = useState(toMode(fees.elsewhere));
-
-  const word = (m: Money | null) => (m === null ? "Doesn't deliver" : m.amount === 0 ? "Free" : fmtKes(m));
-
-  function submit() {
-    save.mutate(
-      { delivery_in_county: fromMode(inCounty.mode, inCounty.shillings), delivery_elsewhere: fromMode(elsewhere.mode, elsewhere.shillings) },
-      {
-        onSuccess: () => {
-          setEditing(false);
-          flash("Delivery fees saved.", "#57D69E");
-        },
-        onError: (err) => flash(err instanceof Error ? err.message : "That didn't save. Try again.", "#FF8A8A"),
-      },
-    );
-  }
-
-  const row = (label: string, v: { mode: Mode; shillings: string }, set: (v: { mode: Mode; shillings: string }) => void) => (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,200px),1fr))", gap: 12 }}>
-      <FormField label={label}>
-        <Select value={v.mode} onChange={(e) => set({ ...v, mode: e.target.value as Mode })}>
-          <option value="fee">We deliver, for a fee</option>
-          <option value="no">We don't deliver there</option>
-        </Select>
-      </FormField>
-      {v.mode === "fee" && (
-        <FormField label="Fee (KES)" helper="0 for free delivery.">
-          <TextInput value={v.shillings} onChange={(e) => set({ ...v, shillings: e.target.value })} inputMode="numeric" placeholder="300" />
-        </FormField>
+function Zone({ name, value, error, onChange }: { name: string; value: FeeDraft; error: string | undefined; onChange: (v: FeeDraft) => void }): JSX.Element {
+  return (
+    <div className="m-po-fee">
+      <p className="m-po-fee__name">{name}</p>
+      <ChipRow label={name}>
+        {MODES.map((m) => (
+          <Chip key={m.key} selected={value.mode === m.key} onClick={() => onChange({ ...value, mode: m.key })}>
+            {m.label}
+          </Chip>
+        ))}
+      </ChipRow>
+      {/* Only a fee can be refused (`zoneFee`), so its error sits on the field. */}
+      {value.mode === "fee" && (
+        <Field label="Fee (KES)" inputMode="decimal" placeholder="300" value={value.text} error={error} onChange={(e) => onChange({ ...value, text: e.target.value })} />
       )}
     </div>
   );
+}
+
+function DeliveryFeesSheet({
+  o,
+  flash,
+  onRefresh,
+  onClose,
+}: {
+  o: Outlet;
+  flash: (msg: string, color: string) => void;
+  onRefresh: () => void;
+  onClose: () => void;
+}): JSX.Element {
+  const online = useOnline();
+  const save = useSetDeliveryFees(o.id);
+  const current = o.delivery_fees ?? NONE;
+  const [drafts, setDrafts] = useState(() => ({ in_county: feeDraft(current.in_county), elsewhere: feeDraft(current.elsewhere) }));
+  const [tried, setTried] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const result = deliveryFeeBody(drafts, current);
+  const errors: { in_county?: string; elsewhere?: string } = tried && !result.ok ? result.errors : {};
+  const close = () => {
+    if (!save.isPending) onClose();
+  };
+
+  function submit() {
+    setTried(true);
+    if (!result.ok) return;
+    setError(null);
+    save.mutate(result.body, {
+      onSuccess: () => {
+        onClose();
+        flash("Delivery fees saved.", "#57D69E");
+      },
+      onError: (err) => {
+        setError(apiWords(err, "That didn't save. Try again."));
+        onRefresh();
+      },
+    });
+  }
 
   return (
-    <div style={{ ...P.card, marginTop: 16, maxWidth: 820 }}>
-      <div style={P.cardHead}>
-        <span style={P.cardTitle}>Delivery</span>
-        {!editing && (
-          <button type="button" style={{ ...P.actionBtn, minHeight: 36, color: "#0F23A8" }} onClick={() => setEditing(true)}>
-            Change
-          </button>
-        )}
+    <Sheet
+      open
+      onClose={close}
+      title="Delivery fees"
+      description="Orders already placed keep the fee they were placed with."
+      footer={
+        <div className="m-vh-sheet__foot">
+          <Button variant="secondary" disabled={save.isPending} onClick={close} data-autofocus>
+            Back
+          </Button>
+          <Button loading={save.isPending} disabled={!online} onClick={submit}>
+            Save
+          </Button>
+        </div>
+      }
+    >
+      <div className="m-vh-sheet">
+        <Zone name={`Within ${o.county}`} value={drafts.in_county} error={errors.in_county} onChange={(v) => setDrafts((d) => ({ ...d, in_county: v }))} />
+        <Zone name="Rest of Kenya" value={drafts.elsewhere} error={errors.elsewhere} onChange={(v) => setDrafts((d) => ({ ...d, elsewhere: v }))} />
+        <div role="alert">{error && <p className="m-vh__error">{error}</p>}</div>
+        {!online && <p className="m-vh__muted">You're offline. You can save when you're back.</p>}
       </div>
-      <div style={{ padding: 18, display: "grid", gap: 14 }}>
-        {editing ? (
-          <>
-            {row(`Within ${o.county}`, inCounty, setInCounty)}
-            {row("Rest of Kenya", elsewhere, setElsewhere)}
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <button
-                type="button"
-                style={{ ...P.actionBtn, minHeight: 44, background: "#0F23A8", color: "#FFFFFF", borderColor: "#0F23A8" }}
-                disabled={save.isPending}
-                onClick={submit}
-              >
-                {save.isPending ? "Saving" : "Save"}
-              </button>
-              <button type="button" style={{ ...P.actionBtn, minHeight: 44 }} onClick={() => setEditing(false)}>
-                Cancel
-              </button>
-            </div>
-          </>
-        ) : (
-          <dl style={{ margin: 0, display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(200px,1fr))", gap: "12px 20px" }}>
-            {(
-              [
-                [`WITHIN ${o.county.toUpperCase()}`, word(fees.in_county)],
-                ["REST OF KENYA", word(fees.elsewhere)],
-                ["PICKUP AT THE SHOP", "Free"],
-              ] as const
-            ).map(([k, v]) => (
-              <div key={k}>
-                <dt style={{ font: "600 11px/1 'IBM Plex Mono',monospace", letterSpacing: ".04em", color: "#838C9B" }}>{k}</dt>
-                <dd style={{ margin: "6px 0 0", font: "400 14px/1.4 'Instrument Sans',sans-serif", color: "#0B0F1A" }}>{v}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-      </div>
-      <div style={P.cardFoot}>
-        Customers see these at checkout and pick delivery or pickup. You deliver with your own rider; you keep the whole
-        delivery fee.
-      </div>
-    </div>
+    </Sheet>
   );
 }

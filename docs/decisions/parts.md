@@ -803,6 +803,21 @@ in `docs/decisions/merchant-portal.md` ("Products on v2").
   always-sent list took a live product of a new seller off sale on a
   price edit. No API change for it.
 
+## Merchant parts orders and delivery fees on v2 (Phase 7 M7b, 2026-12-09)
+
+No API or money change. Screens in `docs/decisions/merchant-portal.md`
+("Parts orders and delivery on v2").
+
+- The shop's refund (`POST /merchant/parts-orders/:id/refund-items`) now
+  asks first, and its Idempotency-Key is one per attempt bound to the
+  sorted item ids, reused on a retry (v1 minted a new key per tap).
+- Money on the shop's order follows PT8's columns by status: none on a
+  refunded order (it keeps its numbers on the wire), no keep figure on
+  an open problem, "Customer paid, after refunds" on a settled order
+  with a refunded item.
+- Delivery fees: a blank fee is refused (v1 saved it as free), a saved
+  free zone loads as Free, cents are kept.
+
 ## Found in review, 2026-12-01
 
 - **A delivering seller sees the customer's phone** (owner's call,

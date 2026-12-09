@@ -755,6 +755,94 @@ canvas: v2 tokens. Plan `docs/superpowers/plans/2026-12-09-m7a2-import.md`.
   without a SKU would be added twice), so the page says to check
   Products first, and Save waits for "Check the file again".
 
+### Parts orders and delivery on v2 (Phase 7 M7b)
+
+`pages/PartsOrders.tsx` (list and page) and the Delivery card on the
+premises page (`components/parts/DeliveryFees.tsx`) on `@cral/ui/v2`.
+Rows, the page parts (mast, parts, money card, problem card with the
+refund picks, customer) and the refund and dispute sheets in
+`components/parts-orders/`, rules in `lib/parts-orders-view.ts`
+(tested). Same calls and payloads as v1 except the refund's
+Idempotency-Key. Not from a canvas or preview screen: v2 tokens. Plan
+`docs/superpowers/plans/2026-12-09-m7b-parts-orders.md`.
+
+- **Money shows by status, from API fields only, never summed or
+  subtracted.** Paid, sent, delivered, done: "Customer paid" (`total`),
+  "You keep, after CRAL's service fee" (`take_home`) and, on a delivery
+  with a fee, the fee with "What you keep includes the whole delivery
+  fee" (commission is on items only). A done order with a refunded part
+  reads "Customer paid, after refunds": `settleIfDone` lowered `total`
+  and `take_home` by the refunded lines. An open problem: what was paid
+  (unchanged until it settles) and "What you keep is set once the
+  problem is settled", no keep figure; rows "Paid X, held". Refunded:
+  "Refunded to the customer. Nothing from this order is paid to you", no
+  figures (the API keeps a fully refunded order's money columns, PT8).
+  A line's take-home shows only while the order's does, never on a
+  refunded line. `cancelled` (never set on a store order: `cancelUnsent`
+  writes `refunded`) reads "Cancelled" with no money or refund claim.
+- **Status words:** To send / To get ready, Sent / Ready to collect
+  (v1 said "Getting it ready" for a sent delivery), Delivered /
+  Collected, Done, Problem reported, Refunded to the customer. The "To
+  send" chip is "To hand over" (the API counts paid and in progress).
+- **The clock:** a paid order says "Send it by {time}. After that the
+  customer can cancel." ("Get it ready by" for pickup) from
+  `cancellable_from`; once past, "The customer can cancel this now. Send
+  it." Times in Nairobi. Handed over: the customer can report a problem
+  until `auto_confirm_at`, then it confirms itself. A problem: refund or
+  tell CRAL why not by `seller_answer_by`, then CRAL decides; once past,
+  the shop can still answer until CRAL does (the 48 h is not a lock).
+- **Refund asks first.** The shop picks the problem items on the page
+  (full-row labels, 44 px, focus on the row), then a sheet lists the
+  picked lines with the API's `line` amounts and what follows: what you
+  keep drops by these parts; "the delivery fee goes back too" only when
+  the picks and the already refunded items are every item, on a
+  delivery with a fee (`settleIfDone`); otherwise "the order stays open"
+  while reported parts are left. The picks are fixed in the sheet. **One
+  Idempotency-Key per attempt, bound to the sorted item ids**
+  (`refundAttempt`): a retry in the sheet reuses it, so a lost response
+  is replayed, not refunded again; reopening the sheet or other picks
+  mint a new one (v1 minted one per tap inside the mutation). After a
+  failed refund the order is re-read: picks refunded closes the sheet as
+  done; the order no longer a problem closes it too.
+- **Refund and "Tell CRAL why not" hide once the shop has disputed**
+  (v1 parity; the API would still take a refund). The dispute sheet
+  needs 5 characters (`DisputeSchema`).
+- **Delivery fees:** each zone is a fee, Free delivery or Doesn't
+  deliver (chips). A saved `{amount: 0}` loads as Free (v1 loaded it as
+  a fee of 0); a zone left alone sends what was saved, unchanged; an
+  empty fee is refused (v1 saved it as free); a typed 0 says "Pick Free
+  delivery for no fee"; fees keep cents (`parseShillings`, never
+  `Number(x) * 100`; v1 rounded on re-save); at most KES 1,000,000 (the
+  API's max). The sheet says orders already placed keep their fee
+  (checkout snapshot).
+- Every list page through the cursor (v1 stopped at 50);
+  `useShopOrders` stays for the nav badge and Today. A load error is an
+  error; only a 404 reads "Order not found". After a failed sent, handed
+  over, refund or dispute the page re-reads the order. Sheets stay open
+  while their call runs; offline, every move and confirm is off. The page
+  resets when the order id changes. The customer's phone and address
+  show only as the API sends them (a delivery while open).
+- **No T&C detail on screen (exception recorded, as M7a):** only lines
+  tied to the action in view stay: the cancel-after time on a paid
+  order, the 72 h on a handed-over one, the 48 h on a problem, "the
+  delivery fee goes back too" in the refund sheet. Each restates an API
+  rule where it bites; the rest lives in the merchant terms.
+- **Errors:** the API's words only for a refusal it explained (a 4xx
+  with its envelope); a network failure, a 5xx or a bare proxy 4xx gets
+  a plain line, and a refund that may have landed says "We couldn't tell
+  if it went through. Try again - it won't refund twice." (same key). A
+  "not received" problem never says the parts are back.
+- **Omission (not faked):** a customer's cancel of an unsent order reads
+  "Refunded to the customer" like any other full refund: `cancelUnsent`
+  writes `refunded`, and `cancelled_at` isn't on the wire. Telling them
+  apart needs a contract-first field.
+- **Dropped:** money on refunded orders and rows; "YOU KEEP" on an open
+  problem; "DELIVERY FEE (ALL YOURS)" on pickup and refunded orders;
+  "joins your next payout" (nothing in built Payouts copy says it for
+  parts; payout runs decide); the list lede's "you're paid once they
+  confirm the part arrived"; the duplicate per-line problem note (the
+  API writes the order's note to every item).
+
 ## Notifications
 
 Contract `openapi/merchant-notifications.yaml`; code

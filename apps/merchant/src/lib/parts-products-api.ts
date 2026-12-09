@@ -312,6 +312,8 @@ export interface ShopOrder {
     problem_note: string | null;
   }[];
   auto_confirm_at: string | null;
+  /** PT8: paid only; from then the customer may cancel an unsent order. */
+  cancellable_from: string | null;
   seller_answer_by: string | null;
   seller_disputed: boolean;
   problem_note: string | null;
@@ -325,11 +327,35 @@ export interface ShopOrder {
   created_at: string;
 }
 
-export function useShopOrders(filter: "to_send" | "active" | "done" | "all", enabled = true) {
+export type ShopOrderFilter = "to_send" | "active" | "done" | "all";
+
+export interface ShopOrderPage {
+  data: ShopOrder[];
+  next_cursor: string | null;
+  has_more: boolean;
+  /** Over every store order of the seller, whatever the filter. */
+  counts: { to_send: number };
+}
+
+const listShopOrders = (filter: ShopOrderFilter, cursor?: string) =>
+  apiGet<ShopOrderPage>(`/merchant/parts-orders?filter=${filter}&limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+
+/** The first page and its counts, for the nav badge and Today. */
+export function useShopOrders(filter: ShopOrderFilter, enabled = true) {
   return useQuery({
     queryKey: ["parts-orders", filter],
-    queryFn: () => apiGet<{ data: ShopOrder[]; next_cursor: string | null; has_more: boolean; counts: { to_send: number } }>(`/merchant/parts-orders?filter=${filter}&limit=50`),
+    queryFn: () => listShopOrders(filter),
     enabled,
+  });
+}
+
+/** Every page of the list through the cursor (Phase 7 M7b; v1 stopped at 50). */
+export function useShopOrderPages(filter: ShopOrderFilter) {
+  return useInfiniteQuery({
+    queryKey: ["parts-orders", filter, "pages"],
+    queryFn: ({ pageParam }) => listShopOrders(filter, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => (last.has_more && last.next_cursor ? last.next_cursor : undefined),
   });
 }
 
@@ -340,16 +366,20 @@ export function useShopOrder(id: string | undefined) {
 // PT8: the shop moves its order on, and answers a problem.
 export function useShopOrderAction(id: string) {
   const qc = useQueryClient();
-  const done = () => {
+  // Each move answers with the order as it now stands: show it at once (M7b), then read again.
+  const done = (order: ShopOrder) => {
+    qc.setQueryData(["parts-order", id], order);
     void qc.invalidateQueries({ queryKey: ["parts-orders"] });
     void qc.invalidateQueries({ queryKey: ["parts-order", id] });
   };
   return {
     sent: useMutation({ mutationFn: () => apiPost<ShopOrder>(`/merchant/parts-orders/${id}/sent`), onSuccess: done }),
     handedOver: useMutation({ mutationFn: () => apiPost<ShopOrder>(`/merchant/parts-orders/${id}/handed-over`), onSuccess: done }),
+    // M7b: the caller holds the key, one per attempt bound to the picked items (`refundAttempt`),
+    // so a retry after a lost response replays instead of refunding again.
     refundItems: useMutation({
-      mutationFn: (itemIds: string[]) =>
-        apiPost<ShopOrder>(`/merchant/parts-orders/${id}/refund-items`, { item_ids: itemIds }, { headers: { "Idempotency-Key": `mer-${crypto.randomUUID()}` } }),
+      mutationFn: (v: { itemIds: string[]; key: string }) =>
+        apiPost<ShopOrder>(`/merchant/parts-orders/${id}/refund-items`, { item_ids: v.itemIds }, { headers: { "Idempotency-Key": v.key } }),
       onSuccess: done,
     }),
     dispute: useMutation({ mutationFn: (note: string) => apiPost<ShopOrder>(`/merchant/parts-orders/${id}/dispute`, { note }), onSuccess: done }),
