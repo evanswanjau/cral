@@ -1,0 +1,211 @@
+/*
+ * A merchant's payouts on v2 (Phase 7 M8). Not from a canvas file or a
+ * preview screen: v2 tokens, on the shared `m-vh-*` idiom
+ * (`components/vehicles/vehicles.css`). No skew. Prefix `m-pay-`
+ * (`m-po-` is the parts orders').
+ */
+.m-pay-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.m-pay-tile {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid var(--cr-n200);
+  min-width: 0;
+}
+.m-pay-tile dt {
+  font: 600 13px/1.3 var(--cr-sans);
+  color: var(--cr-n600);
+}
+.m-pay-tile dd {
+  margin: 0;
+}
+.m-pay-tile__amount {
+  display: block;
+  font: 700 24px/1.2 var(--cr-sans);
+  color: var(--cr-ink);
+  overflow-wrap: anywhere;
+}
+.m-pay-tile__note {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--cr-n600);
+}
+.m-pay__net {
+  font: 600 15px/1.3 var(--cr-sans);
+  color: var(--cr-ink);
+  white-space: nowrap;
+}
+.m-pay-mast__amount {
+  margin: 0;
+  font: 700 32px/1.15 var(--cr-sans);
+  color: var(--cr-ink);
+  overflow-wrap: anywhere;
+}
+.m-pay-code {
+  display: grid;
+  gap: 2px;
+}
+.m-pay-code dt {
+  font-size: 13px;
+  color: var(--cr-n600);
+}
+.m-pay-code dd {
+  margin: 0;
+  font: 600 15px/1.35 var(--cr-sans);
+  color: var(--cr-ink);
+  overflow-wrap: anywhere;
+}
+
+/* A run's lines: a header row, then each line (a link when it opens somewhere). */
+.m-pay-lines {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m-pay-lines__head,
+.m-pay-line {
+  display: grid;
+  /* Fixed amount tracks, so the header and every row line up. */
+  grid-template-columns: minmax(0, 1fr) repeat(3, 112px);
+  gap: 4px 12px;
+  align-items: start;
+}
+.m-pay-lines__head {
+  padding: 0 0 8px;
+  font: 600 12px/1.3 var(--cr-sans);
+  color: var(--cr-n600);
+}
+.m-pay-lines__head span:not(:first-child),
+.m-pay-line__amt {
+  text-align: right;
+}
+.m-pay-line {
+  min-height: 44px;
+  padding: 12px 0;
+  border-top: 1px solid var(--cr-n100);
+  color: var(--cr-ink);
+  text-decoration: none;
+}
+a.m-pay-line:hover {
+  background: var(--cr-n50);
+}
+a.m-pay-line:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: -2px;
+}
+.m-pay-line__main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.m-pay-line__title {
+  font: 600 15px/1.35 var(--cr-sans);
+  overflow-wrap: anywhere;
+}
+.m-pay-line__sub {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--cr-n600);
+  overflow-wrap: anywhere;
+}
+.m-pay-line__amt {
+  font: 500 14px/1.35 var(--cr-sans);
+  color: var(--cr-n700);
+  white-space: nowrap;
+}
+.m-pay-line__amt.is-net {
+  font-weight: 600;
+  color: var(--cr-ink);
+}
+/* Each amount's own label: for screen readers beside the header row, shown when the amounts stack. */
+.m-pay-line__k {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+@media (max-width: 560px) {
+  .m-pay-lines__head {
+    display: none;
+  }
+  .m-pay-line {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .m-pay-line__amt {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    text-align: left;
+  }
+  .m-pay-line__k {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+    font-weight: 400;
+    color: var(--cr-n600);
+  }
+}
+.m-pay-totals {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--cr-n200);
+}
+.m-pay-totals > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.m-pay-totals dt {
+  font-size: 14px;
+  color: var(--cr-n700);
+}
+.m-pay-totals dd {
+  margin: 0;
+  font: 500 15px/1.35 var(--cr-sans);
+  color: var(--cr-ink);
+  text-align: right;
+}
+.m-pay-totals .is-net dt,
+.m-pay-totals .is-net dd {
+  font: 700 16px/1.35 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.m-pay-queries {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m-pay-query {
+  display: grid;
+  gap: 6px;
+  padding: 12px 0;
+  border-top: 1px solid var(--cr-n100);
+}
+.m-pay-query:first-child {
+  border-top: 0;
+}
+.m-pay-query__msg {
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--cr-ink);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}

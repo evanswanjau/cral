@@ -427,7 +427,8 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | M7a | built (2026-12-09): Products (`/products`, `/products/:id`, `/products/new` frame) on v2; an edit sends only changed fields (a price edit no longer sends a live product back to CRAL); prices keep cents; API `status=with_cral`, stock filters skip removed; every page and the stock history through the cursor. Split: CSV import to M7a2 |
 | M7a2 | built (2026-12-09): CSV import (`/products/import`) on v2; same call and body, no key; preview from the API with error rows first and update rows saying the price changes at once; a save that may have landed sends the seller to Products before trying again |
 | M7b | built (2026-12-09): Parts orders (`/parts-orders`, `/parts-orders/:id`) and the premises Delivery card on v2; money by status from API fields only (none on refunded orders or lines, no keep figure on an open problem, "after refunds" on a settled partial refund); refund asks first with one Idempotency-Key per attempt bound to the picked items; a blank delivery fee is refused, free loads as Free, cents kept; every page through the cursor |
-| M8+ | not started (M8: Payouts) |
+| M8 | built (2026-12-09): Payouts (`/payouts`, `/payouts/:id`) on v2; display only, API figures with cents, nothing summed on the client, never a rate or deposit; every run through the cursor, tiles and footer from page one; a run's own destination (a bank run never reads M-Pesa); scheduled past its day reads "Waiting to be sent"; query key per sheet open and message; garage and parts lines open their orders |
+| M9+ | not started (M9: Settings and Notifications) |
 | O1+ | not started |
 
 **Owner items from the merchant PRs (not blockers):**
@@ -462,3 +463,27 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
   `parts-orders/fulfilment.ts` and `settlement.ts`: "KES 4,055 to you")
   while the screens show exact cents (KES 4,054.50). API copy unchanged;
   an owner call (M7a).
+- **Payouts, money (M8, stop-and-report, not built):** the payout rail
+  sends whole shillings (`lib/disbursements.ts` `Math.floor(cents / 100)`),
+  so a run's net in cents, shown exactly on screen, can exceed what lands
+  by under KES 1. The receipt PDF, payout notifications and the support
+  email round (`formatAmount`, `Math.round`, `payouts/service.ts:130`), so
+  they can differ from the screen by up to 50 cents. Showing the sent
+  amount needs an API field; a money call.
+- **Payouts, schedule (M8):** `payoutPosition`'s `nextDate` falls back to
+  the next Monday when no run is cut, also for monthly and bank merchants
+  (paid on the 1st), so the "Next payout" tile's date can be wrong. A
+  schedule rule, API side.
+- **Payouts, API copy shown verbatim (M8):** the paid-this-month note says
+  "1 runs"; the Clearing note says "vehicles still out on hire" for
+  drivers and garages; the processing footnote says "The bank usually
+  confirms" on an M-Pesa run; the paid footnote says "completed hires"
+  for garage and parts lines; `destinationFor` always says mpesa and falls
+  back to U+2014 (the screen no longer shows `summary.destination`); the
+  statement CSV's "M-Pesa code" header shows on bank runs; the scheduled
+  footnote states the clearing rule (the screen hides it on scheduled
+  runs). The failed footnote's "CRAL support is looking into it" has no
+  backing process.
+- **Payout queries are never answered in the product (M8):** nothing sets
+  `payout_queries.status = 'answered'` or `response` (no Ops path); the
+  screen shows "With CRAL support" and never claims a reply time.
