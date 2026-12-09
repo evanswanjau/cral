@@ -5,8 +5,9 @@ import type { CSSProperties } from "react";
  * design bundle's "Cruz Merchant Portal.dc.html" (see CLAUDE.md's "Getting
  * the real screen source" note - every value here is a literal read off
  * that file's inline styles, not a screenshot guess). Kept as literal
- * values rather than Tailwind utilities, same reasoning as
- * `apps/merchant/src/components/onboarding/styles.ts`.
+ * values rather than Tailwind utilities, same reasoning as the v1
+ * onboarding styles had (deleted in Phase 7 M10c2; this file goes in the
+ * M11 shell sweep).
  */
 // One shared column template for the vehicles table's header and every
 // row - see `table`/`tableHead`/`row` below for why this lives outside P

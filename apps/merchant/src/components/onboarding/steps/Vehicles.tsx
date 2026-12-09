@@ -57,6 +57,7 @@ export function Vehicles({
   draft,
   fleet,
   newVehicleType,
+  assist = false,
   online,
   onChange,
   onBack,
@@ -67,6 +68,8 @@ export function Vehicles({
   fleet: FleetKind;
   /** Category a new vehicle form opens on, from "What do you offer?". */
   newVehicleType: VehicleType;
+  /** An agent's assist session (a photo 404 is not "removed"). */
+  assist?: boolean;
   online: boolean;
   onChange: (patch: Partial<OnboardingDraft>) => void;
   onBack: () => void;
@@ -89,6 +92,7 @@ export function Vehicles({
         key={editing.id}
         vehicle={editing}
         isNew={!draft.vehicles.some((v) => v.id === editing.id)}
+        assist={assist}
         online={online}
         onDraftChange={(v) => onChange({ vehicleDraft: v })}
         onCancel={() => onChange({ screen: "fleet", editingVehicleId: null, vehicleDraft: null })}
@@ -260,6 +264,7 @@ function RemoveSheet({
 function VehicleForm({
   vehicle,
   isNew,
+  assist,
   online,
   onCancel,
   onSave,
@@ -267,6 +272,7 @@ function VehicleForm({
 }: {
   vehicle: DraftVehicle;
   isNew: boolean;
+  assist: boolean;
   online: boolean;
   onCancel: () => void;
   onSave: (v: DraftVehicle) => void;
@@ -452,6 +458,7 @@ function VehicleForm({
           photos={v.photos}
           onChange={(photos) => patch({ photos })}
           vehicleId={serverVehicleId}
+          assist={assist}
           online={online}
           captions={words.captions}
           describedBy={showErrors && !photosOk ? `${photoHintId} ${photoErrorId}` : photoHintId}

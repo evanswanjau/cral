@@ -9,7 +9,7 @@ import { RatingBadge } from "./RatingBadge.js";
  * Literal values from the design bundle's "Cruz Profile Menu.dc.html" - the
  * account chip in the portal header and its dropdown, including the
  * log-out confirmation state. Local to this component, same reasoning as
- * `components/onboarding/styles.ts`'s header note: kept as literals rather
+ * the v1 onboarding styles' header note (deleted in Phase 7 M10c2): kept as literals rather
  * than Tailwind so this matches the canvas exactly.
  */
 const M = {

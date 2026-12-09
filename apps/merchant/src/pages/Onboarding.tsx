@@ -19,10 +19,12 @@ import {
 import {
   afterTyping,
   canJumpTo,
+  errorWords,
   loadFailure,
   ownerName,
   stepsFor,
   stepTitle,
+  type DraftPatch,
   type SaveState,
 } from "../lib/onboarding-view.js";
 import { AssistBanner } from "../components/onboarding/AssistBanner.js";
@@ -52,9 +54,8 @@ import { useLaunchState } from "../lib/launch.js";
 /**
  * Merchant onboarding wizard. The frame (top bar, stepper, assist banner,
  * footer), step 1 and the three short step-3 screens are on v2 since
- * Phase 7 M10b1, Your details since M10b2, the vehicle step since M10c1;
- * Documents, Review and Done are v1 bodies inside the v2 frame until
- * M10c2.
+ * Phase 7 M10b1, Your details since M10b2, the vehicle step since M10c1,
+ * Documents, Review and Done since M10c2.
  *
  * Progress lives server-side (apps/api/src/modules/merchant) so it resumes
  * on any device - GET /merchant/onboarding on mount, a PATCH at each
@@ -152,11 +153,13 @@ export function Onboarding(): JSX.Element {
    * a field never depends on a debounce window firing before the merchant
    * navigates away.
    */
-  function patch(p: Partial<OnboardingDraft>) {
+  function patch(p: DraftPatch) {
     // Typing makes any commit in flight stale: it never says "Saved".
     commitSeq.current++;
     setSave(afterTyping);
-    setDraft((d) => (d ? { ...d, ...p } : d));
+    // The updater form reads the latest draft, so a patch built after an
+    // await (an upload finishing) never rebuilds from a stale one.
+    setDraft((d) => (d ? { ...d, ...(typeof p === "function" ? p(d) : p) } : d));
   }
 
   useEffect(() => {
@@ -284,10 +287,13 @@ export function Onboarding(): JSX.Element {
       if (err instanceof ApiClientError && err.code === "email_not_verified") {
         // PR H6: Review's "Verify your email" card is the step, not a banner.
         setDraft((d) => (d ? { ...d, emailVerified: false } : d));
+        // The card comes back; the alert says why the submit stopped.
+        setSubmitError("Verify your email first.");
         window.scrollTo({ top: 0 });
         return;
       }
-      setSubmitError(err instanceof Error ? err.message : "Couldn't submit. Please try again.");
+      // The API's words for an explained 4xx (the 422 says what is missing), else a friendly line.
+      setSubmitError(errorWords(err, "Couldn't submit. Check your connection and try again."));
     } finally {
       setSubmitting(false);
     }
@@ -409,7 +415,7 @@ export function Onboarding(): JSX.Element {
       }
     >
       {draft.submitted ? (
-        <Done draft={draft} onAddAnother={handleAddAnother} />
+        <Done draft={draft} offers={offers} onAddAnother={handleAddAnother} />
       ) : draft.step === 1 ? (
         <WhatYouOffer
           offers={offers}
@@ -440,29 +446,35 @@ export function Onboarding(): JSX.Element {
           draft={draft}
           fleet={fleet}
           newVehicleType={defaultCategory(offers)}
+          assist={assist}
           online={online}
           onChange={patch}
           onBack={() => goStep(2)}
           onContinue={() => goStep(4)}
         />
       ) : draft.step === 4 ? (
-        <Documents draft={draft} fleet={fleet} onChange={patch} onBack={() => goStep(3)} onContinue={() => goStep(5)} />
+        <Documents
+          draft={draft}
+          fleet={fleet}
+          assist={assist}
+          online={online}
+          onChange={patch}
+          onBack={() => goStep(3)}
+          onContinue={() => goStep(5)}
+        />
       ) : (
-        <>
-          {submitError && (
-            <p className="m-ob__error" role="alert" style={{ margin: "0 0 16px" }}>
-              {submitError}
-            </p>
-          )}
-          <Review
-            draft={draft}
-            onChange={patch}
-            onEditStep={goStep}
-            onBack={() => goStep(4)}
-            onSubmit={handleSubmit}
-            submitting={submitting}
-          />
-        </>
+        <Review
+          draft={draft}
+          fleet={fleet}
+          assist={assist}
+          online={online}
+          submitting={submitting}
+          submitError={submitError}
+          onChange={patch}
+          onEditStep={goStep}
+          onBack={() => goStep(4)}
+          onSubmit={() => void handleSubmit()}
+        />
       )}
     </OnboardingFrame>
   );

@@ -1,133 +1,141 @@
-import { useNavigate } from "react-router-dom";
-import { O } from "../styles.js";
-import { ImageSquare } from "@phosphor-icons/react/dist/ssr/ImageSquare";
-import { PlateBadge, PrimaryButton, SecondaryButton, StatusPill } from "../primitives.js";
+import { Link } from "react-router-dom";
+import { Button, Icon, StatusBadge } from "@cral/ui/v2";
 import { usePhotoPreview } from "../../../lib/use-photo-preview.js";
 import type { DraftPhoto, OnboardingDraft } from "../../../lib/onboarding-draft.js";
-import { vehicleTypeLabel } from "../../../lib/vehicle-categories.js";
+import type { Offer } from "../../../lib/onboarding-offer.js";
+import { doneNext, fleetCountWords, fleetLine, fleetNoun, fleetRate } from "../../../lib/onboarding-view.js";
+import { formWords } from "../vehicle-form-words.js";
+import "../onboarding.css";
 
-/** "1 MACHINE", "2 TRUCKS", "3 VEHICLES" - the noun follows what was listed (PR H6). */
-function fleetCount(vehicles: OnboardingDraft["vehicles"]): string {
-  const n = vehicles.length;
-  const all = (t: string) => n > 0 && vehicles.every((v) => v.type === t);
-  const [one, many] = all("machinery") ? ["MACHINE", "MACHINES"] : all("truck") ? ["TRUCK", "TRUCKS"] : ["VEHICLE", "VEHICLES"];
-  return `${n} ${n === 1 ? one : many}`;
-}
-
-const NEXT_STEPS = [
-  {
-    color: "#C77400",
-    title: "Document review · free",
-    body: "Logbook matched to your ID, insurance dates confirmed, tracker certificate checked",
-  },
-  {
-    color: "#CDD2DA",
-    title: "Approved and live",
-    body: "We let you know as soon as your listing is approved and can be booked",
-  },
-  {
-    color: "#CDD2DA",
-    title: "Manage everything from your dashboard",
-    body: "Add vehicles, update rates, renew documents before they expire - and add the verified badge once you're approved",
-  },
-];
-
-/** Cover thumbnail for a submitted vehicle; re-fetches its bytes after a reload. */
-function DoneVehicleCover({ photo }: { photo: DraftPhoto | undefined }): JSX.Element {
-  const cover = usePhotoPreview(photo?.documentId);
-  return cover && photo ? (
-    <img src={cover} alt={photo.name} style={O.doneVehicleThumb} />
-  ) : (
-    <span style={O.doneVehicleThumbFallback}>
-      <ImageSquare size={18} weight="fill" color="#CDD2DA" />
-    </span>
-  );
-}
-
-export function Done({ draft, onAddAnother }: { draft: OnboardingDraft; onAddAnother: () => void }): JSX.Element {
-  const navigate = useNavigate();
+/**
+ * After the submit, on v2 (Phase 7 M10c2): what was sent and what happens
+ * next, by what the merchant offers (`doneNext`: each line backed by a
+ * real review and its notification). No call of its own: "Add another
+ * vehicle" goes back to step 3 through the page. The drivers-only,
+ * sells-only and premises-only merchants normally never see this (the
+ * page lands them on `/drivers/new`, `/sales/new` or `/premises/new`, with
+ * `?kind=parts` for spare parts alone), so their buttons are the same
+ * landings.
+ *
+ * Copy: v1's "We pick this up within two working days", "Document review
+ * - free", "add the verified badge once you're approved", its
+ * vehicle-only next steps for every offering, and the decorative check
+ * glyph are gone. Not from a canvas or preview screen: v2 tokens.
+ */
+export function Done({
+  draft,
+  offers,
+  onAddAnother,
+}: {
+  draft: OnboardingDraft;
+  offers: readonly Offer[];
+  onAddAnother: () => void;
+}): JSX.Element {
+  const next = doneNext(draft, offers);
+  const none = draft.vehicles.length === 0;
   return (
-    <div style={O.doneWrap}>
-      <div style={O.doneCheck}>✓</div>
-      <h1 style={O.doneHeading}>Submitted for review</h1>
-      <p style={O.doneLede}>
-        We pick this up within two working days. Your listing goes live once it is approved and we
-        let you know the moment it does.
-      </p>
+    <div className="m-ob__step">
+      <h1 className="m-ob__h1">Submitted for review</h1>
+      <p className="m-ob__lede">We have your details and papers. Here is what happens next.</p>
 
-      {draft.vehicles.length > 0 && (
-        <div style={O.reviewCard}>
-          <div style={O.reviewCardHead}>
-            <StatusPill status="pending" />
-            <span style={O.sectionAside}>
-              {fleetCount(draft.vehicles)}
-            </span>
+      {!none && (
+        <section className="m-ob__card m-ob__card--stack" aria-labelledby="m-ob-done-fleet">
+          <div className="m-ob__card-head">
+            <h2 className="m-ob__card-title" id="m-ob-done-fleet">
+              {fleetCountWords(draft.vehicles)}
+            </h2>
+            <StatusBadge tone="pending" label="Pending review" />
           </div>
-          {draft.vehicles.map((v, i) => {
-            const firstPhoto = v.photos[0];
-            return (
-              <div
-                key={v.id}
-                style={{
-                  ...O.doneVehicleRow,
-                  ...(i > 0 ? { borderTop: "1px solid #F1F3F6" } : {}),
-                }}
-              >
-                <DoneVehicleCover photo={firstPhoto} />
-                <div style={{ flex: "1 1 0%", minWidth: "min(100%,140px)" }}>
-                  <div style={O.fleetName}>{v.make} {v.model}</div>
-                  <div style={O.fleetSub}>
-                    {vehicleTypeLabel(v.type)} · {v.year} · {v.photos.length} photo{v.photos.length === 1 ? "" : "s"}
+          <ul className="m-ob-fleet">
+            {draft.vehicles.map((v) => {
+              const name = [v.make, v.model].filter(Boolean).join(" ") || `This ${formWords(v).noun}`;
+              return (
+                <li key={v.id} className="m-ob-fleet__row m-ob-done__row">
+                  <Cover photo={v.photos[0]} />
+                  <div className="m-ob-fleet__main">
+                    <span className="m-ob-fleet__name">
+                      {name}
+                      {v.registration && <span className="m-ob-fleet__reg"> - {v.registration}</span>}
+                    </span>
+                    <span className="m-ob-fleet__line">{fleetLine(v, formWords(v))}</span>
+                    <span className="m-ob-fleet__line">{fleetRate(v)}</span>
                   </div>
-                </div>
-                <PlateBadge>{v.registration || "-"}</PlateBadge>
-                <div style={{ textAlign: "right" }}>
-                  <span style={O.fleetRatePrefix}>KES</span>{" "}
-                  <span style={O.fleetRate}>{Number(v.dailyRate || 0).toLocaleString("en-KE")}</span>
-                  <span style={O.fleetRateSuffix}>/day</span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
 
-      <div style={O.nextStepsCard}>
-        <div style={O.nextStepEyebrow}>WHAT HAPPENS NEXT</div>
-        {NEXT_STEPS.map((s) => (
-          <div key={s.title} style={O.nextStepRow}>
-            <span style={{ ...O.nextStepDot, background: s.color }} />
-            <div>
-              <div style={O.nextStepTitle}>{s.title}</div>
-              <div style={O.nextStepBody}>{s.body}</div>
-            </div>
-          </div>
-        ))}
-      </div>
+      <section className="m-ob__card m-ob__card--stack" aria-labelledby="m-ob-done-next">
+        <h2 className="m-ob__card-title" id="m-ob-done-next">
+          What happens next
+        </h2>
+        <ol className="m-ob-done__next">
+          {next.map((s) => (
+            <li key={s.key}>
+              <span className="m-ob-done__next-title">{s.title}</span>
+              <span className="m-ob-done__next-body">{s.body}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
 
-      <div style={{ ...O.actionsRow, justifyContent: "center", marginTop: 24 }}>
-        {draft.garageOnly && draft.vehicles.length === 0 ? (
+      <div className="m-ob__actions m-ob__actions--start">
+        {none && draft.garageOnly ? (
           <>
-            <PrimaryButton onClick={() => navigate("/premises/new")}>Add your premises</PrimaryButton>
-            <SecondaryButton onClick={() => navigate("/")}>Go to dashboard</SecondaryButton>
+            {/* Spare parts without garage services adds a parts shop, as the submit's own landing. */}
+            <LinkButton to={offers.includes("parts") && !offers.includes("garage") ? "/premises/new?kind=parts" : "/premises/new"} primary>
+              Add your premises
+            </LinkButton>
+            <LinkButton to="/">Go to dashboard</LinkButton>
           </>
-        ) : draft.sellsOnly && draft.vehicles.length === 0 ? (
+        ) : none && draft.sellsOnly ? (
           <>
-            <PrimaryButton onClick={() => navigate("/sales/new")}>List a car for sale</PrimaryButton>
-            <SecondaryButton onClick={() => navigate("/")}>Go to dashboard</SecondaryButton>
+            <LinkButton to="/sales/new" primary>
+              List a car for sale
+            </LinkButton>
+            <LinkButton to="/">Go to dashboard</LinkButton>
           </>
-        ) : draft.driversOnly && draft.vehicles.length === 0 ? (
+        ) : none && draft.driversOnly ? (
           <>
-            <PrimaryButton onClick={() => navigate("/drivers/new")}>Add your drivers</PrimaryButton>
-            <SecondaryButton onClick={() => navigate("/")}>Go to dashboard</SecondaryButton>
+            <LinkButton to="/drivers/new" primary>
+              Add your drivers
+            </LinkButton>
+            <LinkButton to="/">Go to dashboard</LinkButton>
           </>
         ) : (
           <>
-            <PrimaryButton onClick={() => navigate("/")}>Proceed to dashboard</PrimaryButton>
-            <SecondaryButton onClick={onAddAnother}>Add another vehicle</SecondaryButton>
+            <LinkButton to="/" primary>
+              Go to dashboard
+            </LinkButton>
+            <Button variant="secondary" onClick={onAddAnother}>
+              Add another {fleetNoun(draft.vehicles)}
+            </Button>
           </>
         )}
       </div>
     </div>
+  );
+}
+
+/** A link drawn as a v2 button (a real link: it can open in a new tab). */
+function LinkButton({ to, primary, children }: { to: string; primary?: boolean; children: string }): JSX.Element {
+  return (
+    <Link to={to} className={`cr-btn cr-btn--${primary ? "primary" : "secondary"} cr-btn--md`}>
+      <span className="cr-btn__face">
+        <span className="cr-btn__label">{children}</span>
+      </span>
+    </Link>
+  );
+}
+
+/** The first photo, re-fetched from the server after a reload. */
+function Cover({ photo }: { photo: DraftPhoto | undefined }): JSX.Element {
+  const cover = usePhotoPreview(photo?.documentId);
+  return (
+    <span className="m-ob-done__cover" aria-hidden="true">
+      {cover ? <img src={cover} alt="" /> : <Icon name="camera" size={18} />}
+    </span>
   );
 }

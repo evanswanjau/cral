@@ -1323,10 +1323,9 @@ from a canvas or preview screen: v2 tokens, no skewed rules. Plan
 
 ### Onboarding steps on v2 (Phase 7 M10c)
 
-Split for size. **M10c1** (built): the vehicle step. **M10c2** (not
-started): Documents, Review, Done, then deleting
-`components/onboarding/styles.ts` and `primitives.tsx` once nothing
-imports them. Plan
+Split for size. **M10c1** (built): the vehicle step. **M10c2** (built):
+Documents, Review, Done, the verify-email card, then deleting
+`components/onboarding/styles.ts` and `primitives.tsx`. Plan
 `docs/superpowers/plans/2026-12-10-m10c-onboarding-steps.md`.
 
 M10c1, `steps/Vehicles.tsx` and `components/onboarding/PhotoUpload.tsx`
@@ -1380,10 +1379,85 @@ preview screen: v2 tokens.
 - **Removed:** the M10a re-exports `components/onboarding/Combobox.tsx`
   and `RateField.tsx` (tests import `components/form/` now).
 - **Still v1 after M10c1:** `onboarding/styles.ts` (`O`) and
-  `primitives.tsx` are imported by `steps/Documents`, `Review`, `Done`
-  and `VerifyEmailCard`, all M10c2. `portal/styles.ts` (`P`: AppHeader,
-  Modal, Toast, AppLayout) is the deferred M11 shell sweep;
-  `auth/styles.ts` (`S`) is M10d.
+  `primitives.tsx` were imported by `steps/Documents`, `Review`, `Done`
+  and `VerifyEmailCard`, all moved in M10c2 (below).
+
+M10c2, `steps/{Documents,Review,Done}.tsx` and
+`components/onboarding/VerifyEmailCard.tsx` (props add `online`,
+`assist`, `offers`, `submitError`), rules in `lib/onboarding-view.ts`
+(`submitBlockers`, `docGroups`, `expiryError`, `docDeleteOutcome`,
+`doneNext`), classes in `onboarding.css` (`m-ob-doc`, `m-ob-review`,
+`m-ob-done`). Not from a canvas or preview screen: v2 tokens.
+
+- **Same calls and payloads.** Documents: `POST
+  /merchant/onboarding/documents` per file (owner kinds, or a vehicle
+  kind with `vehicle_id`; a second file replaces the first server-side),
+  `DELETE .../documents/:id` on Remove, `PATCH .../vehicles/:id` for the
+  insurance expiry; all on `ASSIST_ALLOWED_ROUTES`. Review: the verify
+  card's `/auth/otp/request` and `/auth/otp/verify` (purpose `signup`;
+  not on the allowlist, so hidden under assist); the page syncs the
+  draft, then `POST /merchant/onboarding/submit`. Landings unchanged
+  (drivers-only `/drivers/new`, sells-only `/sales/new`, garage or parts
+  `/premises/new`, `?kind=parts`), the cache set before navigate;
+  `email_not_verified` flips back to the card.
+- **Submit checks what the API checks, in its order.**
+  `submitBlockers` mirrors `assertCompleteForSubmission`: email; Your
+  details (`detailsBlockers`: names, ID, KRA, phone, phone verified,
+  company fields, payout); at least one vehicle unless drivers-only,
+  garage-only or sells-only; per vehicle county, truck type and payload,
+  machine type, 3 photos, the three papers, the insurance expiry; the
+  owner's papers (plus the three company kinds); the terms last. The test
+  reads the API file and checks the order, then breaks each rule alone
+  and every pair (the earlier wins). Review shows the first one in its
+  one alert with a "Go to" button for its step (v1 checked only the
+  email, phone and terms); Documents' Continue lists the step-4 ones.
+  Under the API's instant compare a cover that runs out today already
+  stops the submit, though the date field accepts today
+  (`assertNotPast`): Review says "runs out today"; API follow-up in
+  `redesign.md`.
+- **Changes from v1:** document Remove waits for the server (v1 cleared
+  it at once and ignored a failed delete); a 404 counts as removed,
+  except under an assist, where the API also 404s a file the agent did
+  not attach: the draft is reloaded and the row goes only if the file is
+  gone, else it says it can't be removed in this assist session (the
+  vehicle step's photo Remove does the same since M10c2). Draft changes
+  after an upload or delete use the page's updater form (`DraftPatch`),
+  so two finishing together both stay; only the latest expiry PATCH may
+  show an error. Dates are UTC calendar days, as the API's; a card is
+  complete only with cover running past today (the submit's rule). The
+  Done button for spare parts alone goes to `/premises/new?kind=parts`;
+  a server `email_not_verified` brings the card back and says "Verify
+  your email first." in the alert.
+  Upload, expiry-save, code and submit errors show the API's words for
+  an explained 4xx only, else a friendly line (v1 ignored a failed
+  expiry save). The terms toggle is a real checkbox with its label.
+  Attach, Replace, Remove, the expiry date, the email code buttons and
+  Submit are off offline with a reason; Back, Edit and Continue never.
+  The submit error moved from the page (inline `style`) into Review's
+  one alert. Two vehicles' paper buttons are named with the
+  registration.
+- **Copy:** dropped Review's "Usually within two working days" and
+  "Nothing to pay to list - our fee applies only to completed bookings"
+  (no review time is promised; listing fees and boosts exist), its
+  "Everything we need is attached" whatever the state, Done's "We pick
+  this up within two working days", "Document review - free", "add the
+  verified badge once you're approved", its vehicle-only next steps for
+  every offering, and the check glyph; U+00B7 and U+2026 gone. Done's
+  "What happens next" is by offering (`doneNext`), each line backed by a
+  real review and its notification: the account ("Your account is
+  verified" or "need a change", `admin-merchants`), each vehicle ("{reg}
+  is live", `admin-vehicles`), each driver ("can take bookings",
+  `admin-drivers`), each garage or shop ("CRAL visited ... approved",
+  `admin-outlets`), each car for sale ("CRAL checked the logbook and
+  photos", `admin-sale-listings`). Tests ban "nothing to pay", "working
+  days", "free to list", "no cut", "same-day", "verified badge", "%",
+  deposit and commission.
+- **Deleted:** `components/onboarding/styles.ts` and `primitives.tsx`
+  (nothing in `apps/merchant` imports them; three comments that named
+  them updated). Still v1, named: `portal/styles.ts` (`P`: AppHeader,
+  Modal, Toast, AppLayout; the deferred M11 shell sweep) and
+  `auth/styles.ts` with `auth/primitives.tsx` (`S`: AuthShell, SignIn,
+  CreateAccount, ForgotPassword, ResetPassword; M10d).
 
 ## Notifications
 
