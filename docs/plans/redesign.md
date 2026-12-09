@@ -429,7 +429,8 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | M7b | built (2026-12-09): Parts orders (`/parts-orders`, `/parts-orders/:id`) and the premises Delivery card on v2; money by status from API fields only (none on refunded orders or lines, no keep figure on an open problem, "after refunds" on a settled partial refund); refund asks first with one Idempotency-Key per attempt bound to the picked items; a blank delivery fee is refused, free loads as Free, cents kept; every page through the cursor |
 | M8 | built (2026-12-09): Payouts (`/payouts`, `/payouts/:id`) on v2; display only, API figures with cents, nothing summed on the client, never a rate or deposit; every run through the cursor, tiles and footer from page one; a run's own destination (a bank run never reads M-Pesa); scheduled past its day reads "Waiting to be sent"; query key per sheet open and message; garage and parts lines open their orders |
 | M9a | built (2026-12-09): Settings frame, Business / My profile and Payouts (`/settings`, `?tab=business`, `?tab=payouts`) on v2; same calls and payloads except phone verification (offered on a locked profile, start call only, masked number from the API); "Approved" only from `approved_at`; no payout timing, fee or commission claim, run days say "added to a payout run"; bank and phone gaps as hints |
-| M9b | not started (Security, Notifications settings and feed) |
+| M9b | built (2026-12-09): Settings Security and Notifications tabs and the Notifications feed (`?tab=security`, `?tab=notifications`, `/notifications`) on v2; same calls and bodies (2FA off is the password only); the 2FA line names the 2FA number and every sign-in; close account promises no listing or payout outcome; locked SMS rows claim SMS only with a verified phone, each switch named; the feed reads every page, counts and urgent from page one; v1 SaveBar and `set*` / `nt*` styles deleted |
+| M10+ | not started (M10: Onboarding, auth pages) |
 | O1+ | not started |
 
 **Owner items from the merchant PRs (not blockers):**
@@ -499,6 +500,18 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
   promised neither; Settings now says "No new payout runs are scheduled while it is
   closing" (Finance's cut-now in Ops has no status check) and nothing
   about listings. A money call.
+- **2FA codes go to the old number after a phone change (M9b, API):**
+  an approved profile phone change moves `users.phone` but not
+  `two_factor_phone`, so sign-in codes keep going to the old handset until
+  the merchant turns 2FA off and on. Settings names the 2FA number from
+  `GET /auth/2fa`, so it at least shows the old one.
+- **Closing account and payouts (M9b):** the Security tab now says "No
+  new payout runs are scheduled while your account is closing. Close it
+  after your last payout." and drops v1's "Hires already running still
+  finish and still pay out" and "Listings come down". Whether a closing
+  merchant should still be paid (and listings hidden) is the money call
+  in the M9a item above. The deletion email (`requestAccountDeletion`)
+  was aligned in M9b (no listing or payout promise).
 - **Account documents never uploaded read `pending` on the wire (M9a,
   API):** `getProfile` defaults `review_state` to `pending`; the screen
   shows "Needed" when `document_id` is null.

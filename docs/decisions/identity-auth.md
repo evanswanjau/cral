@@ -46,7 +46,12 @@ Everything else goes by email.
   (`pages/settings/SecurityTab.tsx`). On calls `POST /auth/2fa/enable`,
   which points the factor at the already-verified `users.phone` and
   returns `{ enabled: true }`. Off (`DELETE /auth/2fa`) needs the
-  **password only** (a texted code is still honoured if supplied).
+  **password only** (a texted code is still honoured if supplied; the
+  Settings switch never sends one).
+- **Copy (Phase 7 M9b):** "A code is texted to {masked} every time you
+  sign in": `login` challenges every password sign-in while it is on,
+  so never "on a new device". `{masked}` is `GET /auth/2fa`'s
+  `masked_destination` (`two_factor_phone`), never the profile phone.
 - **There are no recovery codes** (owner's call, 2026-09-04). The sign-in
   fallback is an emailed code -
   `POST /auth/2fa/challenge/resend { challenge_id, channel: sms|email }` -
@@ -59,7 +64,10 @@ Everything else goes by email.
 - **`two_factor_phone` is separate from `users.phone`.** The latter is the
   payout number; changing payout details must not silently move the
   second factor. `enroll2fa` + `verify2fa` (pick a different handset) stay
-  in the API for that future need; the UI doesn't use them.
+  in the API for that future need; the UI doesn't use them. **Open (owner
+  item, M9b):** an approved phone change moves `users.phone` but not
+  `two_factor_phone`, so sign-in codes keep going to the old number until
+  2FA is switched off and on again; nothing in the product says so.
 - This deviates from the frozen contract's original TOTP design: the phone
   is already on file and an authenticator app is a bigger ask of this
   audience.
@@ -101,6 +109,12 @@ and bank fields. Follow-up: reject those keys after submission (409
 `profile_locked`), contract first.
 
 ## Sessions
+
+- **A signed-in 401 `invalid_credentials` is not a dead session**
+  (M9b): the merchant `lib/api.ts` refreshes and retries a 401 once,
+  except that code, so a wrong password on `POST /auth/password/change`
+  or `DELETE /auth/2fa` counts once toward `registerFailedAttempt`, not
+  twice.
 
 - "Where you are signed in" shows the current device plus a count of the
   others; `POST /auth/sessions/revoke-all` ("sign out everywhere else")
@@ -165,6 +179,11 @@ Design: `docs/superpowers/specs/2026-12-05-one-login-switch-design.md`.
   pending: sign-in, email and phone go on that day, and no new payout
   runs are scheduled while it is closing (`cutDuePayoutRuns` takes active
   users only; Finance's cut-now in Ops has no status check).
+- Settings -> Security's close-account card and confirm (M9b) say the
+  same and no more: other devices signed out, 30 days to keep it, then
+  the sign-in, email and phone are removed; no new payout runs while it
+  is closing. No listing or "pays out" promise (v1 made both). The
+  deletion email (`requestAccountDeletion`) says the same since M9b.
 - `runAccountDeletionSweep` (in the daily sweep): past 30 days it scrubs
   the user row's PII, sets `deleted`, revokes sessions and drops
   credentials. It **keeps** `merchants`, `vehicles`, `bookings`,

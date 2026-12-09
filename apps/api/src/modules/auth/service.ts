@@ -921,7 +921,10 @@ export async function requestAccountDeletion(
       bodyHtml: [
         emailHeading("Account scheduled for deletion"),
         emailParagraph(
-          `Your account and listings will be permanently deleted on ${when}. Bookings already running still finish and still pay out.`,
+          // Says what the sweep does and no more (Phase 7 M9b): it scrubs the
+          // user row and keeps the merchant, listings and bookings; payout
+          // runs are cut for active users only (`cutDuePayoutRuns`).
+          `Other devices are signed out. On ${when} your sign-in, email and phone number are removed. No new payout runs are scheduled while your account is closing.`,
         ),
         emailParagraph(
           'Changed your mind? Sign in any time before then and choose "Keep my account".',

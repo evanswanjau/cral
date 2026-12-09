@@ -13,10 +13,11 @@ import "../components/vehicles/vehicles.css";
 import "../components/settings/settings.css";
 
 /**
- * Settings - one tabbed page (Phase 7 M9a: the frame, Business / My
- * profile and Payouts on `@cral/ui/v2`; Notifications and Security stay
- * v1 until M9b). Four tabs, same keys and URLs: "People" (team roles) is
- * deferred to its own phase - a read-only roster would fabricate trust.
+ * Settings - one tabbed page on `@cral/ui/v2` (Phase 7 M9a: the frame,
+ * Business / My profile and Payouts; M9b: Notifications and Security).
+ * Every tab reads the profile, so the frame owns its states. Four tabs,
+ * same keys and URLs: "People" (team roles) is deferred to its own phase
+ * - a read-only roster would fabricate trust.
  * `/settings/security` and `/settings/notifications` still redirect to
  * `?tab=<key>` (App.tsx). Not from a canvas file: v2 tokens.
  */
@@ -33,10 +34,10 @@ export function Settings(): JSX.Element {
 
   usePageTitle(`Settings - ${tabLabel(tab, profile?.owner_type)}`);
 
-  // Business and Payouts read the profile; the v1 tabs load their own.
-  const needsProfile = tab === "business" || tab === "payouts";
+  // Every tab reads the profile (Security and Notifications need the
+  // verified phone, the name and the account status).
   let panel: JSX.Element;
-  if (needsProfile && !profile) {
+  if (!profile) {
     if (loading && online) {
       panel = (
         <>
@@ -51,13 +52,13 @@ export function Settings(): JSX.Element {
       panel = <OfflineState onRetry={() => void q.refetch()} />;
     }
   } else if (tab === "business") {
-    panel = <BusinessTab profile={profile!} />;
+    panel = <BusinessTab profile={profile} />;
   } else if (tab === "payouts") {
-    panel = <PayoutsTab profile={profile!} />;
+    panel = <PayoutsTab profile={profile} />;
   } else if (tab === "notifications") {
-    panel = <NotificationsTab />;
+    panel = <NotificationsTab profile={profile} />;
   } else {
-    panel = <SecurityTab />;
+    panel = <SecurityTab profile={profile} />;
   }
 
   return (

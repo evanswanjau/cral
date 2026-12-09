@@ -1,8 +1,9 @@
 import { useState } from "react";
+import { Button, Sheet, useOnline } from "@cral/ui/v2";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FormField, PrimaryButton, TextInput } from "../../components/onboarding/primitives.js";
-import { O } from "../../components/onboarding/styles.js";
-import { P } from "../../components/portal/styles.js";
+import { CloseAccount, CloseAccountConfirm } from "../../components/settings/CloseAccount.js";
+import { SessionsCard } from "../../components/settings/SessionsCard.js";
+import { SigningIn, TwoFactorOffForm, type PasswordForm } from "../../components/settings/SigningIn.js";
 import { useToast } from "../../components/portal/Toast.js";
 import { ApiClientError } from "../../lib/api.js";
 import {
@@ -10,467 +11,275 @@ import {
   changePassword,
   disable2fa,
   enable2fa,
+  getTwoFactorState,
   listSessions,
   requestAccountDeletion,
   revokeAllSessions,
-  getTwoFactorState,
-  type SessionRow,
 } from "../../lib/auth-api.js";
-import { useProfile } from "../../lib/settings-api.js";
+import { apiWords } from "../../lib/parts-orders-view.js";
+import type { MerchantProfile } from "../../lib/settings-api.js";
+import { canConfirm, confirmName, passwordDoneWords, revokedWords } from "../../lib/security-view.js";
+import { tabLabel } from "../../lib/settings-view.js";
+import "../../components/vehicles/vehicles.css";
+import "../../components/settings/settings.css";
+
+const GREEN = "#57D69E";
+const RED = "#D81E32";
+
+const CLOSED_PASSWORD: PasswordForm = { open: false, current: "", next: "", error: null, saving: false };
 
 /**
- * Settings → Security. 2FA is a plain switch now (the account phone is
- * already verified, so there's no handset step); the former
- * enrol-by-phone flow is gone. Close-account is real self-service with a
- * 30-day grace period, not a support hand-off.
+ * Settings -> Security on v2 (Phase 7 M9b). Same calls, bodies and order
+ * as v1: `POST /auth/password/change`, `GET /auth/2fa`,
+ * `POST /auth/2fa/enable`, `DELETE /auth/2fa {password}` (never a code),
+ * `GET /auth/sessions`, `POST /auth/sessions/revoke-all`,
+ * `POST|DELETE /auth/account/deletion` then `["merchant-profile"]` (and
+ * `["sessions"]`) re-read. No token handling here. 2FA off and closing
+ * the account ask first in a Sheet, which stays open while its call runs
+ * and on a failure. v1's "on a new device" (every sign-in asks) and its
+ * listing and payout promises on closing are gone. Not from a canvas
+ * file: v2 tokens.
  */
-export function SecurityTab(): JSX.Element {
+export function SecurityTab({ profile }: { profile: MerchantProfile }): JSX.Element {
   const qc = useQueryClient();
+  const toast = useToast();
+  const online = useOnline();
   const twoFa = useQuery({ queryKey: ["2fa"], queryFn: getTwoFactorState });
-  const { data: profile } = useProfile();
-  const refresh2fa = () => qc.invalidateQueries({ queryKey: ["2fa"] });
+  const sessions = useQuery({ queryKey: ["sessions"], queryFn: listSessions });
 
-  return (
-    <div style={P.setBodyWrap}>
-      <div style={P.setBodyMain}>
-        <div style={P.setCard}>
-          <div style={{ ...P.setCardHead, ...P.setCardTitle }}>Signing in</div>
-          <div style={P.setFieldStack}>
-            <PasswordRow />
-            <div style={P.setSignDivider} />
-            <TwoFactorRow
-              state={twoFa.data}
-              loading={twoFa.isLoading}
-              phoneVerified={Boolean(profile?.phone_verified)}
-              onChanged={refresh2fa}
-            />
-          </div>
-        </div>
+  const [pw, setPw] = useState<PasswordForm>(CLOSED_PASSWORD);
+  const [twoFaBusy, setTwoFaBusy] = useState(false);
+  const [offOpen, setOffOpen] = useState(false);
+  const [offPassword, setOffPassword] = useState("");
+  const [offError, setOffError] = useState<string | null>(null);
+  const [revoking, setRevoking] = useState(false);
+  const [closeOpen, setCloseOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [closing, setClosing] = useState(false);
+  const [closeError, setCloseError] = useState<string | null>(null);
+  const [keeping, setKeeping] = useState(false);
 
-        <SessionsCard />
-      </div>
+  const phoneVerified = Boolean(profile.phone_verified);
+  const name = confirmName(profile);
 
-      <div style={P.setBodySide}>
-        <CloseAccountCard
-          status={profile?.account_status ?? "active"}
-          scheduledAt={profile?.deletion_scheduled_at ?? null}
-          confirmName={
-            profile?.owner_type === "company"
-              ? profile.company_name ?? ""
-              : [profile?.first_name, profile?.surname].filter(Boolean).join(" ")
-          }
-        />
-      </div>
-    </div>
-  );
-}
-
-// --- password -------------------------------------------------------
-
-function PasswordRow(): JSX.Element {
-  const flash = useToast();
-  const [open, setOpen] = useState(false);
-  const [current, setCurrent] = useState("");
-  const [next, setNext] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function submit(): Promise<void> {
-    setBusy(true);
-    setError(null);
+  async function onPasswordSubmit(): Promise<void> {
+    setPw((p) => ({ ...p, saving: true, error: null }));
     try {
-      const { sessions_revoked } = await changePassword(current, next);
-      flash(
-        sessions_revoked > 0
-          ? `Password changed. ${sessions_revoked} other ${sessions_revoked === 1 ? "device" : "devices"} signed out.`
-          : "Password changed.",
-        "#0B8A5B",
-      );
-      setOpen(false);
-      setCurrent("");
-      setNext("");
+      const { sessions_revoked } = await changePassword(pw.current, pw.next);
+      setPw(CLOSED_PASSWORD);
+      void qc.invalidateQueries({ queryKey: ["sessions"] });
+      toast(passwordDoneWords(sessions_revoked), GREEN);
     } catch (e) {
-      setError(e instanceof ApiClientError ? e.message : "That didn't work. Try again.");
-    } finally {
-      setBusy(false);
+      const message = apiWords(e, "That didn't work. Try again.");
+      // A wrong current password (401) belongs to that field; a breached
+      // or short new one (`field: new_password`) to the new one.
+      const onNew = e instanceof ApiClientError && e.field === "new_password";
+      setPw((p) => ({
+        ...p,
+        saving: false,
+        current: onNew ? p.current : "",
+        error: { field: onNew ? "next" : "current", message },
+      }));
     }
   }
 
-  return (
-    <div style={{ display: "grid", gap: 12 }}>
-      <div style={P.setSignRow}>
-        <div style={P.setSignMain}>
-          <div style={P.setSignTitle}>Password</div>
-          <div style={P.setSignSub}>Choose a strong one you don't use anywhere else.</div>
-        </div>
-        <button type="button" style={P.setSignBtn} onClick={() => setOpen((v) => !v)}>
-          {open ? "Cancel" : "Change password"}
-        </button>
-      </div>
-      {open && (
-        <div style={{ display: "grid", gap: 12, maxWidth: 380 }}>
-          <FormField label="Current password">
-            <TextInput type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" />
-          </FormField>
-          <FormField label="New password">
-            <TextInput type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" />
-          </FormField>
-          <PrimaryButton onClick={() => void submit()} disabled={busy || current.length < 1 || next.length < 10}>
-            {busy ? "Saving…" : "Update password"}
-          </PrimaryButton>
-          {error && <div style={O.fieldError}>{error}</div>}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// --- 2FA switch ----------------------------------------------------
-
-function Switch({ on, onToggle, disabled }: { on: boolean; onToggle: () => void; disabled?: boolean }): JSX.Element {
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-pressed={on}
-      disabled={disabled}
-      style={{
-        ...P.ntToggle,
-        flex: "none",
-        cursor: disabled ? "not-allowed" : "pointer",
-        justifyContent: on ? "flex-end" : "flex-start",
-        background: disabled ? "#E4E7EC" : on ? "#0F23A8" : "#E4E7EC",
-        borderColor: disabled ? "#CDD2DA" : on ? "#0F23A8" : "#CDD2DA",
-        opacity: disabled ? 0.6 : 1,
-      }}
-    >
-      <span style={{ ...P.ntToggleKnob, background: "#FFFFFF" }} />
-    </button>
-  );
-}
-
-function TwoFactorRow({
-  state,
-  loading,
-  phoneVerified,
-  onChanged,
-}: {
-  state: { enabled: boolean; masked_destination: string | null } | undefined;
-  loading: boolean;
-  phoneVerified: boolean;
-  onChanged: () => void;
-}): JSX.Element {
-  const flash = useToast();
-  const [busy, setBusy] = useState(false);
-  const [disabling, setDisabling] = useState(false);
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-
-  const enabled = Boolean(state?.enabled);
-
   async function turnOn(): Promise<void> {
-    setBusy(true);
-    setError(null);
+    setTwoFaBusy(true);
     try {
       await enable2fa();
-      onChanged();
-      flash("SMS codes at sign-in are on.", "#0B8A5B");
+      await qc.invalidateQueries({ queryKey: ["2fa"] });
+      toast("SMS code at sign-in is on.", GREEN);
     } catch (e) {
-      flash(e instanceof ApiClientError ? e.message : "Couldn't turn that on.", "#D81E32");
+      void qc.invalidateQueries({ queryKey: ["2fa"] });
+      toast(apiWords(e, "That didn't turn on. Try again."), RED);
     } finally {
-      setBusy(false);
+      setTwoFaBusy(false);
     }
+  }
+
+  function closeOff(): void {
+    setOffOpen(false);
+    setOffPassword("");
+    setOffError(null);
   }
 
   async function turnOff(): Promise<void> {
-    setBusy(true);
-    setError(null);
+    setTwoFaBusy(true);
+    setOffError(null);
     try {
-      await disable2fa(password);
-      setDisabling(false);
-      setPassword("");
-      flash("SMS codes at sign-in are off.", "#8C97A8");
-      onChanged();
+      // Password only: the Settings switch never sends a code.
+      await disable2fa(offPassword);
+      closeOff();
+      await qc.invalidateQueries({ queryKey: ["2fa"] });
+      toast("SMS code at sign-in is off.", GREEN);
     } catch (e) {
-      setError(e instanceof ApiClientError ? e.message : "That password isn't right.");
+      setOffError(apiWords(e, "That didn't work. Try again."));
+      setOffPassword("");
     } finally {
-      setBusy(false);
+      setTwoFaBusy(false);
     }
   }
 
-  return (
-    <div style={{ display: "grid", gap: 12 }}>
-      <div style={P.setSignRow}>
-        <div style={P.setSignMain}>
-          <div style={P.setSignTitle}>SMS code at sign-in</div>
-          <div style={P.setSignSub}>
-            {enabled
-              ? `A six-digit code to ${state?.masked_destination ?? "your phone"} when you sign in on a new device.`
-              : phoneVerified
-                ? "Add a texted code to your password when you sign in on a new device."
-                : "Verify your phone number on the My profile tab first."}
-          </div>
-        </div>
-        {loading ? (
-          <span style={O.helper}>…</span>
-        ) : (
-          <Switch
-            on={enabled}
-            disabled={busy || (!enabled && !phoneVerified)}
-            onToggle={() => {
-              if (enabled) setDisabling((v) => !v);
-              else void turnOn();
-            }}
-          />
-        )}
-      </div>
-
-      {disabling && enabled && (
-        <div style={{ ...P.setInlineNote, display: "grid", gap: 10, maxWidth: 380 }}>
-          <span>Enter your password to turn SMS codes off.</span>
-          <FormField label="Password">
-            <TextInput
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
-            />
-          </FormField>
-          <div style={{ display: "flex", gap: 8 }}>
-            <button
-              type="button"
-              style={{ ...P.setSignBtn, background: "#0F23A8", color: "#fff", border: "none", opacity: busy || !password ? 0.6 : 1 }}
-              onClick={() => void turnOff()}
-              disabled={busy || !password}
-            >
-              {busy ? "Turning off…" : "Turn off"}
-            </button>
-            <button type="button" style={P.setSignBtn} onClick={() => setDisabling(false)}>
-              Cancel
-            </button>
-          </div>
-          {error && <div style={O.fieldError}>{error}</div>}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// --- sessions ------------------------------------------------------
-
-function uaLabel(ua: string | null): string {
-  if (!ua) return "Browser";
-  const mobile = /Mobi|Android|iPhone|iPad/i.test(ua);
-  const name = /Edg/i.test(ua)
-    ? "Edge"
-    : /OPR|Opera/i.test(ua)
-      ? "Opera"
-      : /Firefox/i.test(ua)
-        ? "Firefox"
-        : /Chrome|CriOS/i.test(ua)
-          ? "Chrome"
-          : /Safari/i.test(ua)
-            ? "Safari"
-            : "Browser";
-  return `${name}${mobile ? " Mobile" : ""}`.toUpperCase();
-}
-
-function seenLabel(iso: string): string {
-  const d = new Date(iso);
-  if (Date.now() - d.getTime() < 5 * 60 * 1000) return "ACTIVE NOW";
-  return d
-    .toLocaleString("en-GB", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    })
-    .replace(",", " ·")
-    .toUpperCase();
-}
-
-function SessionsCard(): JSX.Element {
-  const qc = useQueryClient();
-  const flash = useToast();
-  const { data, isLoading } = useQuery({ queryKey: ["sessions"], queryFn: listSessions });
-
-  async function signOutAll(): Promise<void> {
+  async function onRevokeAll(): Promise<void> {
+    setRevoking(true);
     try {
       const { revoked } = await revokeAllSessions();
       await qc.invalidateQueries({ queryKey: ["sessions"] });
-      flash(
-        revoked > 0
-          ? `Signed out on ${revoked} other ${revoked === 1 ? "device" : "devices"}.`
-          : "No other devices were signed in.",
-        "#8C97A8",
-      );
+      toast(revokedWords(revoked), GREEN);
     } catch (e) {
-      flash(e instanceof ApiClientError ? e.message : "Couldn't sign the others out.", "#D81E32");
+      toast(apiWords(e, "The other devices weren't signed out. Try again."), RED);
+    } finally {
+      setRevoking(false);
     }
   }
 
-  const sessions: SessionRow[] = data?.data ?? [];
-  const otherCount = sessions.filter((s) => !s.is_current).length;
-  const current = sessions.find((s) => s.is_current);
+  function dismissClose(): void {
+    setCloseOpen(false);
+    setTyped("");
+    setCloseError(null);
+  }
 
-  return (
-    <div style={P.setCard}>
-      <div style={P.setCardHeadRow}>
-        <span style={P.setCardTitle}>Where you are signed in</span>
-        <button
-          type="button"
-          style={{ ...P.setDangerBtnSmall, opacity: otherCount === 0 ? 0.5 : 1 }}
-          onClick={() => void signOutAll()}
-          disabled={otherCount === 0}
-        >
-          Sign out everywhere else
-        </button>
-      </div>
-      {isLoading ? (
-        <div style={{ padding: 18, ...O.helper }}>Loading…</div>
-      ) : current ? (
-        <>
-          <div style={P.setListRow}>
-            <span style={{ ...P.setSessionDot, background: "#0B8A5B" }} />
-            <div style={{ flex: 1, minWidth: "min(100%,160px)" }}>
-              <div style={P.setListName}>{current.device}</div>
-              <div style={P.setListMeta}>
-                {uaLabel(current.user_agent)} · {seenLabel(current.last_seen_at)}
-              </div>
-            </div>
-            <span style={{ ...P.setSessionTag, color: "#076945" }}>This device</span>
-          </div>
-          <div style={P.setCardFoot}>
-            {otherCount === 0
-              ? "This is the only device signed in."
-              : `Signed in on ${otherCount} other ${otherCount === 1 ? "device" : "devices"}. Use "Sign out everywhere else" to end those.`}
-          </div>
-        </>
-      ) : null}
-    </div>
-  );
-}
-
-// --- close account ------------------------------------------------
-
-function fmtDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" });
-}
-
-function CloseAccountCard({
-  status,
-  scheduledAt,
-  confirmName,
-}: {
-  status: string;
-  scheduledAt: string | null;
-  confirmName: string;
-}): JSX.Element {
-  const qc = useQueryClient();
-  const flash = useToast();
-  const [open, setOpen] = useState(false);
-  const [typed, setTyped] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  const pending = status === "pending_deletion";
-  const target = confirmName.trim();
-  const canConfirm = target.length === 0 || typed.trim().toLowerCase() === target.toLowerCase();
-
-  async function requestDelete(): Promise<void> {
-    setBusy(true);
+  async function onCloseAccount(): Promise<void> {
+    setClosing(true);
+    setCloseError(null);
     try {
       await requestAccountDeletion();
       await qc.invalidateQueries({ queryKey: ["merchant-profile"] });
       await qc.invalidateQueries({ queryKey: ["sessions"] });
-      setOpen(false);
-      setTyped("");
-      flash("Account scheduled for deletion. You're signed out on other devices.", "#D81E32");
+      dismissClose();
+      toast("Your account is closing. Other devices are signed out.", GREEN);
     } catch (e) {
-      flash(e instanceof ApiClientError ? e.message : "Couldn't do that. Try again.", "#D81E32");
+      // Shown inside the sheet, which stays open.
+      setCloseError(apiWords(e, "That didn't work. Try again."));
     } finally {
-      setBusy(false);
+      setClosing(false);
     }
   }
 
-  async function keepAccount(): Promise<void> {
-    setBusy(true);
+  async function onKeep(): Promise<void> {
+    setKeeping(true);
     try {
       await cancelAccountDeletion();
       await qc.invalidateQueries({ queryKey: ["merchant-profile"] });
-      flash("Your account is active again.", "#0B8A5B");
+      toast("Your account is active again.", GREEN);
     } catch (e) {
-      flash(e instanceof ApiClientError ? e.message : "Couldn't do that. Try again.", "#D81E32");
+      void qc.invalidateQueries({ queryKey: ["merchant-profile"] });
+      toast(apiWords(e, "That didn't work. Try again."), RED);
     } finally {
-      setBusy(false);
+      setKeeping(false);
     }
   }
 
   return (
-    <div style={P.setCloseCard}>
-      <div style={P.setCloseBar} />
-      <div style={P.setCloseBody}>
-        <div style={P.setCloseTitle}>{pending ? "Deletion scheduled" : "Delete this account"}</div>
-        {pending ? (
-          <>
-            <p style={P.setCloseText}>
-              Your account and listings will be permanently deleted
-              {scheduledAt ? ` on ${fmtDate(scheduledAt)}` : " in 30 days"}. Bookings already running
-              still finish and still pay out. Sign in any time before then to stop it.
-            </p>
-            <button type="button" style={P.setSignBtn} onClick={() => void keepAccount()} disabled={busy}>
-              {busy ? "…" : "Keep my account"}
-            </button>
-          </>
-        ) : !open ? (
-          <>
-            <p style={P.setCloseText}>
-              Listings come down and no new bookings can be made. Hires already running still finish
-              and still pay out. You have 30 days to change your mind.
-            </p>
-            <button type="button" style={P.setCloseBtn} onClick={() => setOpen(true)}>
-              Delete account
-            </button>
-          </>
-        ) : (
-          <div style={{ display: "grid", gap: 10 }}>
-            <p style={P.setCloseText}>
-              This can&rsquo;t be undone after 30 days.
-              {target ? ` Type "${target}" to confirm.` : ""}
-            </p>
-            {target ? (
-              <input
-                style={P.setInput}
-                value={typed}
-                onChange={(e) => setTyped(e.target.value)}
-                placeholder={target}
-                aria-label="Type your name to confirm"
-              />
-            ) : null}
-            <div style={{ display: "flex", gap: 8 }}>
-              <button
-                type="button"
-                style={{ ...P.setCloseBtn, opacity: canConfirm && !busy ? 1 : 0.5 }}
-                onClick={() => void requestDelete()}
-                disabled={!canConfirm || busy}
-              >
-                {busy ? "…" : "Delete my account"}
-              </button>
-              <button
-                type="button"
-                style={P.setSignBtn}
-                onClick={() => {
-                  setOpen(false);
-                  setTyped("");
-                }}
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
+    <>
+      <div className="m-vh-body">
+        <div className="m-vh-body__main">
+          <SigningIn
+            password={pw}
+            twoFactor={twoFa.data}
+            twoFactorLoading={!twoFa.data && twoFa.fetchStatus === "fetching"}
+            twoFactorFailed={twoFa.isError}
+            twoFactorBusy={twoFaBusy}
+            phoneVerified={phoneVerified}
+            profileTab={tabLabel("business", profile.owner_type)}
+            online={online}
+            onPasswordOpen={() => setPw({ ...CLOSED_PASSWORD, open: true })}
+            onPasswordCancel={() => setPw(CLOSED_PASSWORD)}
+            onCurrent={(v) => setPw((p) => ({ ...p, current: v, error: p.error?.field === "current" ? null : p.error }))}
+            onNext={(v) => setPw((p) => ({ ...p, next: v, error: p.error?.field === "next" ? null : p.error }))}
+            onPasswordSubmit={() => void onPasswordSubmit()}
+            onTwoFactorToggle={() => {
+              if (twoFa.data?.enabled) setOffOpen(true);
+              else void turnOn();
+            }}
+            onTwoFactorRetry={() => void twoFa.refetch()}
+          />
+          <SessionsCard
+            rows={sessions.data?.data}
+            loading={!sessions.data && sessions.fetchStatus === "fetching"}
+            failed={sessions.isError}
+            online={online}
+            revoking={revoking}
+            onRetry={() => void sessions.refetch()}
+            onRevokeAll={() => void onRevokeAll()}
+          />
+        </div>
+        <div className="m-vh-body__side">
+          <CloseAccount
+            status={profile.account_status}
+            scheduledAt={profile.deletion_scheduled_at}
+            online={online}
+            keeping={keeping}
+            onClose={() => setCloseOpen(true)}
+            onKeep={() => void onKeep()}
+          />
+        </div>
       </div>
-    </div>
+
+      {offOpen && (
+        <Sheet
+          open
+          onClose={() => {
+            if (!twoFaBusy) closeOff();
+          }}
+          title="Turn off the SMS code?"
+          footer={
+            <div className="m-vh-sheet__foot">
+              <Button variant="secondary" data-autofocus disabled={twoFaBusy} onClick={closeOff}>
+                Back
+              </Button>
+              <Button variant="danger" loading={twoFaBusy} disabled={!online || offPassword.length === 0} onClick={() => void turnOff()}>
+                Turn off
+              </Button>
+            </div>
+          }
+        >
+          <TwoFactorOffForm
+            password={offPassword}
+            error={offError}
+            canSubmit={online && offPassword.length > 0 && !twoFaBusy}
+            onPassword={(v) => {
+              setOffPassword(v);
+              setOffError(null);
+            }}
+            onSubmit={() => void turnOff()}
+          />
+          {!online && <p className="m-vh__muted">You're offline. You can do this when you're back.</p>}
+        </Sheet>
+      )}
+
+      {closeOpen && (
+        <Sheet
+          open
+          onClose={() => {
+            if (!closing) dismissClose();
+          }}
+          title="Close this account?"
+          footer={
+            <div className="m-vh-sheet__foot">
+              <Button
+                variant="secondary"
+                data-autofocus
+                disabled={closing}
+                onClick={dismissClose}
+              >
+                Back
+              </Button>
+              <Button variant="danger" loading={closing} disabled={!online || !canConfirm(typed, name)} onClick={() => void onCloseAccount()}>
+                Close account
+              </Button>
+            </div>
+          }
+        >
+          <CloseAccountConfirm name={name} typed={typed} onTyped={setTyped} />
+          {closeError && (
+            <p className="m-vh__error" role="alert">
+              {closeError}
+            </p>
+          )}
+          {!online && <p className="m-vh__muted">You're offline. You can do this when you're back.</p>}
+        </Sheet>
+      )}
+    </>
   );
 }
