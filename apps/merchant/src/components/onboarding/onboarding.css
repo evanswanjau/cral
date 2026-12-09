@@ -1,0 +1,367 @@
+/*
+ * Merchant onboarding on v2 (Phase 7 M10b1), prefix m-ob-. The frame (top
+ * bar, stepper, assist banner, footer), step 1 and the three short
+ * step-3 screens. Not from a canvas or preview screen: v2
+ * tokens. No skewed rules (no masthead skew on v2).
+ */
+
+.m-ob {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-width: min(100%, 360px);
+  background: var(--cr-canvas);
+  color: var(--cr-ink);
+  font-family: var(--cr-sans);
+}
+.m-ob__wrap {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding: 0 clamp(16px, 4vw, 40px);
+}
+
+/* ---------- Top bar ---------- */
+.m-ob__top {
+  background: #fff;
+  border-bottom: 1px solid var(--cr-n200);
+}
+.m-ob__top .m-ob__wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 64px;
+}
+.m-ob__logo {
+  display: block;
+  height: 32px;
+  width: auto;
+}
+.m-ob__top-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.m-ob__save {
+  font: 500 13px/1.3 var(--cr-sans);
+  color: var(--cr-n600);
+}
+.m-ob__save--failed {
+  color: var(--cr-pending-text);
+}
+
+/* ---------- Stepper ---------- */
+.m-ob__steps {
+  padding: 12px 0 0;
+  background: #fff;
+  border-bottom: 1px solid var(--cr-n200);
+}
+.m-ob__steps .cr-stepper__track {
+  margin-bottom: -1px;
+}
+
+/* ---------- Main ---------- */
+.m-ob__main {
+  flex: 1 1 auto;
+  padding: clamp(24px, 5vw, 44px) 0 clamp(40px, 7vw, 72px);
+}
+.m-ob__stack {
+  display: grid;
+  gap: 16px;
+}
+.m-ob__offline {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--cr-pending-tint);
+  color: var(--cr-pending-text);
+  font: 500 14px/1.4 var(--cr-sans);
+}
+.m-ob__loading {
+  display: grid;
+  gap: 14px;
+  max-width: 840px;
+}
+
+/* ---------- Assist banner ---------- */
+.m-ob__banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 12px 16px;
+  border: 1px solid var(--cr-blue-200);
+  border-radius: 12px;
+  background: var(--cr-blue-50);
+  font: 400 14px/1.5 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.m-ob__banner--quiet {
+  border-color: var(--cr-n200);
+  background: var(--cr-n50);
+  color: var(--cr-n600);
+}
+.m-ob__banner-text {
+  flex: 1 1 240px;
+  margin: 0;
+}
+.m-ob__banner-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--cr-blue);
+}
+.m-ob__banner-error {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--cr-rejected-text);
+  font-weight: 600;
+}
+
+/* ---------- Footer ---------- */
+.m-ob__foot {
+  border-top: 1px solid var(--cr-n200);
+  background: #fff;
+}
+.m-ob__foot .m-ob__wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  font: 400 13px/1.4 var(--cr-sans);
+  color: var(--cr-n600);
+}
+.m-ob__foot-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+.m-ob__foot a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--cr-blue);
+  font-weight: 600;
+  text-decoration: none;
+}
+.m-ob__foot a:hover {
+  text-decoration: underline;
+}
+.m-ob__foot a:focus-visible,
+.m-ob-offer:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 2px;
+}
+
+/* ---------- Step shell ---------- */
+.m-ob__step {
+  max-width: 840px;
+  min-width: 0;
+}
+.m-ob__eyebrow {
+  margin: 0 0 6px;
+  font: 600 13px/1.3 var(--cr-sans);
+  color: var(--cr-n600);
+}
+.m-ob__h1 {
+  margin: 0;
+  font: 800 clamp(26px, 4vw, 34px) / 1.15 var(--cr-display);
+  color: var(--cr-ink);
+}
+.m-ob__lede {
+  margin: 8px 0 20px;
+  font: 400 16px/1.5 var(--cr-sans);
+  color: var(--cr-n700);
+}
+.m-ob__two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: clamp(24px, 4vw, 44px);
+  align-items: start;
+}
+.m-ob__aside {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.m-ob__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 20px;
+}
+.m-ob__actions--start {
+  justify-content: flex-start;
+}
+.m-ob__error {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--cr-rejected-tint);
+  color: var(--cr-rejected-text);
+  font: 600 14px/1.4 var(--cr-sans);
+}
+.m-ob__error ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-weight: 500;
+}
+.m-ob__hint {
+  margin: 14px 0 0;
+  font: 400 14px/1.5 var(--cr-sans);
+  color: var(--cr-n600);
+}
+
+/* ---------- Step 1: offer cards ---------- */
+.m-ob__offers {
+  display: grid;
+  gap: 10px;
+}
+.m-ob-offer {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 14px 16px;
+  border: 1.5px solid var(--cr-n300);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--cr-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.m-ob-offer:hover {
+  border-color: var(--cr-n400);
+}
+.m-ob-offer.is-on {
+  border-color: var(--cr-blue);
+  background: var(--cr-blue-50);
+}
+.m-ob-offer.is-locked {
+  cursor: default;
+}
+.m-ob-offer__box {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border: 2px solid var(--cr-n400);
+  border-radius: 6px;
+  background: #fff;
+  color: #fff;
+}
+.m-ob-offer.is-on .m-ob-offer__box {
+  border-color: var(--cr-blue);
+  background: var(--cr-blue);
+}
+.m-ob-offer__icon {
+  display: flex;
+  flex: none;
+  margin-top: 1px;
+  color: var(--cr-n600);
+}
+.m-ob-offer.is-on .m-ob-offer__icon {
+  color: var(--cr-blue);
+}
+.m-ob-offer__text {
+  display: grid;
+  gap: 2px;
+  flex: 1 1 0%;
+  min-width: 0;
+}
+.m-ob-offer__title {
+  font: 600 16px/1.3 var(--cr-sans);
+}
+.m-ob-offer__body {
+  font: 400 14px/1.4 var(--cr-sans);
+  color: var(--cr-n600);
+}
+.m-ob-offer__lock {
+  margin-top: 4px;
+  font: 600 13px/1.3 var(--cr-sans);
+  color: var(--cr-n600);
+}
+.m-ob__pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.m-ob__pills li {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--cr-n100);
+  font: 500 13px/1.3 var(--cr-sans);
+  color: var(--cr-n700);
+}
+
+/* ---------- Cards and paper lists ---------- */
+.m-ob__card {
+  padding: 18px;
+  border: 1px solid var(--cr-n200);
+  border-radius: 12px;
+  background: #fff;
+  min-width: 0;
+}
+.m-ob__card-title {
+  margin: 0 0 10px;
+  font: 700 17px/1.3 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.m-ob__card-body {
+  margin: 0;
+  font: 400 15px/1.5 var(--cr-sans);
+  color: var(--cr-n700);
+}
+.m-ob__group {
+  display: grid;
+  gap: 8px;
+}
+.m-ob__group + .m-ob__group {
+  margin-top: 14px;
+}
+.m-ob__group-label {
+  margin: 0;
+  font: 600 13px/1.3 var(--cr-sans);
+  color: var(--cr-n600);
+}
+.m-ob__docs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m-ob__docs li {
+  padding: 6px 10px;
+  border: 1px solid var(--cr-n200);
+  border-radius: 8px;
+  background: var(--cr-n50);
+  font: 500 14px/1.3 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.m-ob__docs--quiet li {
+  color: var(--cr-n600);
+}
+.m-ob__note {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--cr-n200);
+  font: 400 14px/1.5 var(--cr-sans);
+  color: var(--cr-n600);
+}

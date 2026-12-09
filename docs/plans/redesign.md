@@ -432,7 +432,9 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | M9b | built (2026-12-09): Settings Security and Notifications tabs and the Notifications feed (`?tab=security`, `?tab=notifications`, `/notifications`) on v2; same calls and bodies (2FA off is the password only); the 2FA line names the 2FA number and every sign-in; close account promises no listing or payout outcome; locked SMS rows claim SMS only with a verified phone, each switch named; the feed reads every page, counts and urgent from page one; v1 SaveBar and `set*` / `nt*` styles deleted |
 | M10a1 | built (2026-12-09): the shared sale, premises and product fields on v2 (`components/form/` added); payload mappers moved unchanged to `lib/sale-view.ts` and `lib/premises-view.ts` and pinned by tests; labels linked, errors described, "" first in every select, locked fields disabled; copy unchanged. Split for size |
 | M10a2 | built (2026-12-09): the vehicle and driver fields, `DriverPhoto`, `RateField`, `Combobox` and a `Switch` on v2; payload rules moved unchanged to `lib/vehicle-form-view.ts` and `lib/driver-view.ts` and pinned by tests; `rateSplit` tested equal to the old fee sums and used for display only; "CRAL's service fee" wording in RateField and the price sheet; Add a vehicle, Add a driver and VehicleSheets have no v1 imports left |
-| M10b+ | not started (M10b onboarding frame, M10c later steps, M10d auth pages; M11 shell sweep deferred) |
+| M10b1 | built (2026-12-09): the onboarding frame (top bar, v2 Stepper with a new optional `reached` prop, assist banner, footer), step 1 "What you offer" and the three short step-3 screens on v2; same calls, payloads and commit points; a failed load shows an error (was a blank page), and under assist a 401 or 409 `onboarding_submitted` leaves for `/assist?ended=1`; leaving an assist clears this device's draft; save words only after a sync; Log out and Exit never disabled; support email and WhatsApp from `lib/support.ts`; earnings example, "Free to list", "no cut of the sale", "It's free" and time claims dropped. Split for size: Your details moved to M10b2 |
+| M10b2 | not started: Your details on v2 (`detailsBlockers` with v1 parity, the owner-type flip, payout words without timing, phone Send and Confirm disabled offline) |
+| M10c, M10d | not started (M10c later steps, M10d auth pages; M11 shell sweep deferred) |
 | O1+ | not started |
 
 **Owner items from the merchant PRs (not blockers):**
@@ -523,3 +525,23 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 - **Payout queries are never answered in the product (M8):** nothing sets
   `payout_queries.status = 'answered'` or `response` (no Ops path); the
   screen shows "With CRAL support" and never claims a reply time.
+- **Onboarding earnings example dropped (M10b1):** step 1 showed "what one
+  car can earn, KES X a month, after CRAL's service fee" from a made-up
+  rate and quantity. Gone until the owner gives a backed figure (a real
+  rate and a real month); the pills and the garage and selling "how it
+  works" cards stay.
+- **Under assist the server can hold a company paid by M-Pesa (M10b, API):**
+  an agent's "Registered company" sends `owner_type` only (the
+  `payout_method` flip is an assist-forbidden key), so the row stays
+  `payout_method = mpesa`. The owner's screen forces the bank path for a
+  company but sends the draft's `mpesa`, and `assertCompleteForSubmission`
+  checks the M-Pesa path when `payout_method` isn't `bank`; only
+  `PUT /merchant/payout-settings` refuses 422 `mpesa_not_allowed_for_company`
+  (`merchant/service.ts:765`). A company could submit with an M-Pesa
+  payout. Follow-up, API side: flip `payout_method` to `bank` when
+  `owner_type` becomes `company`, or refuse it at submit.
+- **Payout timing words (M10b):** onboarding's "Same-day, to a Safaricom
+  line", "M-Pesa arrives the same day" and "1 - 2 working days" are unbacked
+  (runs are cut weekly or monthly and paid by Finance). They are still on
+  the v1 Your details body until M10b2 drops them; no backed timing words
+  replace them until the owner gives some.

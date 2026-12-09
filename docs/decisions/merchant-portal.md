@@ -1191,6 +1191,81 @@ or primitive import is left in AddVehicle, AddDriver or VehicleSheets.
   checkbox, so no `role="switch"`), named by its title and described by
   its line.
 
+### Onboarding on v2 (Phase 7 M10b)
+
+M10b1 (split for size; Your details is M10b2): `/onboarding` has a v2
+frame, `components/onboarding/OnboardingFrame.tsx` (top bar with the
+logo, the save words and Log out, or Exit in an agent's assist; the
+stepper; the assist banner and offline line; a footer), and step 1
+("What you offer") and the three short step-3 screens (Drivers,
+Premises, Cars for sale, sharing `steps/NoFleetStep.tsx`) are v2 bodies.
+Your details stays its v1 body in the v2 frame until M10b2; the vehicle
+step, Documents, Review and Done until M10c. Own CSS
+`components/onboarding/onboarding.css` (`m-ob-`), rules in
+`lib/onboarding-view.ts`, leaving an assist in `lib/assist-exit.ts`. Not
+from a canvas or preview screen: v2 tokens, no skewed rules. Plan
+`docs/superpowers/plans/2026-12-09-m10b-onboarding-frame.md`.
+
+- **Same calls, payloads and commit points.** No new endpoint: under
+  assist every call is on the allowlist (`apps/api/src/lib/assist.ts`;
+  `GET /launch` is public). Commits stay at a step change, pagehide or a
+  hidden tab, and submit; `["onboarding"]` is set before every navigate;
+  `?offer=` waits for the launch switch. The submit landings are
+  unchanged.
+- **Stepper:** v2 `Stepper` gained an optional `reached` (index of the
+  furthest step reached; off by default, so the customer's buying steps
+  are unchanged). A later step already visited is a 44 px button with its
+  own hidden words (", started, go to it"; done steps keep ", done, go
+  back"), as v1's `maxStepReached` allowed. Shown in the R5 preview.
+- **States:** skeleton and the slow bar while the draft loads; a failed
+  load shows an error with Try again (v1 stayed blank), or the offline
+  state when offline. Under assist, a 401 (the hour is up; assist never
+  refreshes) or 409 `onboarding_submitted`, on the load or on a commit,
+  shows "This assist session has ended" until the agent presses Close,
+  which leaves for `/assist?ended=1`. Offline, a neutral "You're
+  offline." line (not over the offline state); Log out and Exit are never
+  disabled.
+- **Save words are honest:** nothing on a fresh resume (v1 read "NOT
+  SAVED YET" over a server-held draft), "Saving" while a commit is in
+  flight, "Saved" only once it resolved, "Not saved yet" only once it
+  failed; typing clears "Saved" and "Saving", and a commit resolving
+  after newer typing never says "Saved".
+- **Leaving an assist** (top-bar Exit, the banner's Exit, or the ended
+  state's Close) ends the session when it may be live, then clears this
+  device's onboarding draft and picked offers from localStorage (every
+  `cral-merchant-onboarding-v3*` and `cral-merchant-offers-v1*` key,
+  `lib/onboarding-buffers.ts`: an agent's machine kept the owner's
+  details) and the tab's token. Taking a new assist token clears the same
+  keys first, so one owner's data never reaches the next. The owner's
+  End agent access shows an inline error when the call fails; the same
+  button retries. Agent button "Exit", owner button "End agent access".
+- **Step 1:** toggle cards (`aria-pressed`); an offer with a vehicle added
+  stays ticked ("Added in step 3"); a launch-closed offer is hidden unless
+  ticked (R2). The garage and selling "how it works" cards show when
+  those are picked (v1 showed one or the other only without a vehicle
+  offer).
+- **Copy dropped as unbacked:** the monthly earnings example (owner item),
+  "nothing is charged while you're not working", "It's free" (document
+  review), "About 10 minutes", "Free to list" (the selling card and
+  option; Ops can set a `listing_fee`), "CRAL takes no cut of the sale"
+  (there is a sale fee), "and it's why hirers trust what they book here",
+  and the step-3 screens' "It takes a few minutes" and "Listing is free".
+  The footer's "HELLO@CRAL.CO.KE" and "+254 733 376061" became
+  `SUPPORT_EMAIL` and the WhatsApp link from `lib/support.ts`. Upper-case
+  mono labels and middle dots became sentence case and "-".
+- **Kept, with what backs it:** "Free to join", "No monthly fee", "You set
+  the rate" (the only invoice kinds are `sale_fee`, `listing_fee` and
+  `boost`); the garage card (paid on accept, paid out after the customer
+  confirms, `garage.md`); the selling card (Ops compares the logbook,
+  `20261125090000_sale_review`; buyer and seller pay each other); drivers'
+  papers checked before booking, never shown to hirers
+  (`modules/catalog/drivers.ts`); 2 premises photos and a visit (M6a); 4
+  sale photos (`MIN_SALE_PHOTOS`).
+- **M10b2 (not built):** Your details on v2 with `detailsBlockers` (v1
+  `requiredFilled` parity, fixture-tested, assist cases), the owner-type
+  flip unit-tested, payout words without timing, the logbook named only
+  for vehicle fleets, phone Send and Confirm disabled offline.
+
 ## Notifications
 
 Contract `openapi/merchant-notifications.yaml`; code

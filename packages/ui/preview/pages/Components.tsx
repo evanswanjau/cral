@@ -211,6 +211,16 @@ export function Components(): JSX.Element {
         </div>
       </Spec>
 
+      <Spec title="Stepper with reached steps" note="Optional `reached`: later steps already visited can be jumped to (merchant onboarding). Off by default.">
+        <Stepper
+          label="Set-up steps"
+          steps={["What you offer", "Your details", "Vehicles", "Documents", "Review"]}
+          current={1}
+          reached={3}
+          onStep={() => {}}
+        />
+      </Spec>
+
       <Spec title="States" note="Every data screen: loading, empty, error, offline, slow.">
         <div className="pv-states">
           <div className="pv-card">
