@@ -1,126 +1,97 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { WhatsappLogo } from "@phosphor-icons/react/dist/ssr/WhatsappLogo";
+import { Icon } from "@cral/ui/v2";
 import { BrandPanel, type BrandPanelVariant } from "../BrandPanel.js";
 import { whatsappLink } from "../../lib/support.js";
-import { ErrorBanner, GoogleIcon } from "./primitives.jsx";
-import { S } from "./styles.js";
+import { OFFLINE_WORDS } from "../../lib/auth-view.js";
+import "./auth.css";
 
 export interface AuthShellProps {
   heading: string;
   subheading: string;
-  children: ReactNode;
-  /** Rendered by the design above the OR rule; only sign-in and register show it. */
-  showGoogle?: boolean;
-  error?: string | null;
-  /** The bordered link row at the bottom ("New to CRAL? Register instead", etc.). */
-  footer?: { text: string; linkLabel: string; to: string };
+  children?: ReactNode;
+  /** The page's one alert; null or empty shows none. */
+  error?: string | null | undefined;
+  /** Offline: a neutral line under the form (the page turns its network buttons off). */
+  offline?: boolean | undefined;
+  /** The link row at the bottom ("New to CRAL? Register instead"). Never disabled. */
+  footer?: { text: string; linkLabel: string; to: string } | undefined;
   /** Which pitch the brand panel shows beside the form. */
   panel?: BrandPanelVariant;
+  /** A step change (2FA shown, sent, done): focus moves to the heading on mount. Not on a first load. */
+  focusHeading?: boolean | undefined;
 }
 
 /**
- * The shared auth layout: dark brand panel + light form panel, matching the
- * design canvas's single auth template. Every auth screen is a set of
- * children inside this shell, exactly as the design expresses them as
- * `sc-if` branches of one file.
+ * The merchant auth layout on v2 (Phase 7 M10d): the dark brand panel
+ * beside the form panel. The form comes first in the DOM, so a phone and
+ * the tab order reach it first; on a wide screen CSS puts the panel on
+ * the left. A view shown after a step change takes focus on its heading. Props
+ * only. v1's "Continue with Google" button and its OR rule are gone:
+ * Google sign-in was never connected (`identity-auth.md`). Not from a
+ * canvas or preview screen: v2 tokens.
  */
 export function AuthShell({
   heading,
   subheading,
   children,
-  showGoogle = false,
   error,
+  offline = false,
   footer,
   panel = "signin",
+  focusHeading = false,
 }: AuthShellProps): JSX.Element {
-  const [googleNotice, setGoogleNotice] = useState<string | null>(null);
-
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (focusHeading) headingRef.current?.focus();
+    // On mount only: each view is its own mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
-    <div style={S.page}>
-      {/*
-        The grid's own `auto-fit,minmax(min(100%,430px),1fr)` (styles.ts)
-        already stacks these two panels below ~860px - that part needs no
-        media query. What it doesn't do is reorder them: DOM order keeps the
-        brand panel first, so on a phone someone scrolls past the whole
-        pitch before reaching the actual sign-in form. This flips the form
-        to the top only below that same 860px stacking point, and is
-        deliberately a real media query rather than a JS width check - 
-        `S.formPanel` still holds every pixel value verbatim from the
-        design, this only reorders the two existing DOM nodes.
-      */}
-      <style>{`@media (max-width: 860px) { .cral-auth-form-panel { order: -1; } }`}</style>
-
-      <BrandPanel variant={panel} />
-
-      <div className="cral-auth-form-panel" style={S.formPanel}>
-        <div style={S.formInner}>
-          <div style={{ marginBottom: 22 }}>
-            <h2 style={S.heading}>{heading}</h2>
-            <p style={S.subheading}>{subheading}</p>
+    <div className="m-auth">
+      <main className="m-auth__panel">
+        <div className="m-auth__inner">
+          <div className="m-auth__head">
+            <h2 className="m-auth__title" ref={headingRef} tabIndex={-1}>
+              {heading}
+            </h2>
+            <p className="m-auth__sub">{subheading}</p>
           </div>
-
-          {showGoogle && (
-            <div style={{ display: "grid", gap: 14, marginBottom: 20 }}>
-              <button
-                type="button"
-                onClick={() =>
-                  setGoogleNotice(
-                    "Google sign-in isn’t connected yet - use your email and password for now.",
-                  )
-                }
-                style={S.googleBtn}
-              >
-                <GoogleIcon />
-                Continue with Google
-              </button>
-              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                <span style={S.rule} />
-                <span style={S.orLabel}>OR</span>
-                <span style={S.rule} />
-              </div>
-            </div>
-          )}
 
           {children}
 
-          {(error ?? googleNotice) && <ErrorBanner message={(error ?? googleNotice)!} />}
+          {error ? (
+            <p className="m-auth__alert" role="alert">
+              <Icon name="alert" size={18} />
+              <span>{error}</span>
+            </p>
+          ) : null}
+          {offline ? <p className="m-auth__offline">{OFFLINE_WORDS}</p> : null}
 
-          {footer && (
-            <div style={S.bottom}>
-              <div style={S.bottomRow}>
-                <span style={S.bottomText}>{footer.text}</span>
-                <Link to={footer.to} style={S.bottomLink}>
-                  {footer.linkLabel}
-                </Link>
-              </div>
+          {footer ? (
+            <div className="m-auth__foot">
+              <span>{footer.text}</span>
+              <Link to={footer.to} className="m-auth__link">
+                {footer.linkLabel}
+              </Link>
             </div>
-          )}
+          ) : null}
 
           <a
+            className="m-auth__help"
             href={whatsappLink("Hi CRAL - I need help signing in or signing up")}
             target="_blank"
             rel="noreferrer"
-            style={HELP}
           >
-            <WhatsappLogo size={18} weight="fill" color="#1DA851" />
+            <Icon name="whatsapp" size={18} />
             <span>
-              Need a hand? <span style={{ color: "#0F23A8", fontWeight: 600 }}>Chat with us on WhatsApp</span>
+              Need a hand? <strong>Chat with us on WhatsApp</strong>
             </span>
           </a>
         </div>
-      </div>
+      </main>
+
+      <BrandPanel variant={panel} />
     </div>
   );
 }
-
-const HELP = {
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  gap: 8,
-  marginTop: 22,
-  font: "400 13.5px/1.4 'Instrument Sans',sans-serif",
-  color: "#5A6373",
-  textDecoration: "none",
-} as const;

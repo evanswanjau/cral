@@ -74,6 +74,9 @@ Everything else goes by email.
 - `verifyLoginOtp` and the merchant auth `PhoneInput` are referenced by
   nothing. Don't delete them as dead code; they're kept for a future
   account-settings need. `toE164` is used by `VehicleDetail.tsx`.
+  `PhoneInput` moved to `components/auth/PhoneInput.tsx` (same props and
+  attributes, v2 field box) when Phase 7 M10d deleted the v1
+  `primitives.tsx`.
 
 ## Payout phone verification
 
@@ -165,6 +168,16 @@ Design: `docs/superpowers/specs/2026-12-05-one-login-switch-design.md`.
   `active_merchant_id` (the user's merchant, or null), and the first visit
   to the merchant portal's onboarding creates the merchant row
   (`getOrCreateMerchant`). "Start selling" is that path.
+- **Merchant auth pages on v2 (Phase 7 M10d, 2026-12-10).** Sign in
+  (with the 2FA step), Create account, Forgot and Reset password and the
+  assist landing moved to `@cral/ui/v2`; the calls and payloads are
+  v1's (`remember` with the sign-in and the code, the 2FA login holds no
+  token until `/auth/2fa/challenge`, a resend replaces the challenge id,
+  forgot always shows "sent", reset only from `?token=`). The "Continue
+  with Google" button and its OR rule are gone: Google sign-in was never
+  connected, and a button that only says "not connected yet" fakes a
+  feature. Add it back only with a real OAuth flow. Customer auth pages
+  are unchanged. Detail: `merchant-portal.md`, "Auth pages on v2".
 
 ## Account status and closing an account
 

@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { AuthShell } from "../components/auth/AuthShell.jsx";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { AssistView } from "../components/auth/AssistView.js";
 import { takeAssistTokenFromFragment } from "../lib/assist.js";
 import { usePageTitle } from "../lib/use-page-title.js";
 
 /**
  * `/assist#token=...` - where the Ops console sends a sales agent after the
  * owner reads them the code (Phase 3, PR AG3). Takes the token out of the
- * fragment and goes straight to onboarding. `?ended=1` is where Exit lands.
+ * fragment into this tab's sessionStorage and goes straight to onboarding.
+ * `?ended=1` is where Exit lands. On v2 since Phase 7 M10d
+ * (`components/auth/AssistView.tsx`).
  */
 export function Assist(): JSX.Element {
   usePageTitle("Filling in for an owner");
@@ -22,23 +24,6 @@ export function Assist(): JSX.Element {
     else setFailed(true);
   }, [ended, navigate]);
 
-  if (ended || failed) {
-    return (
-      <AuthShell
-        panel="signin"
-        heading={ended ? "You've stopped filling this in" : "That link didn't work"}
-        subheading={
-          ended
-            ? "Everything you added is saved for the owner. They add their payout details, accept the terms and send it for review from their own account."
-            : "Assist links work once, in the tab they open in, for one hour. Go back to My merchants in CRAL Ops and start again with a new code."
-        }
-        error={null}
-      >
-        <p style={{ margin: 0, font: "400 13px/1.5 'Instrument Sans',sans-serif", color: "#5A6373" }}>
-          You can close this tab. <Link to="/sign-in">Sign in</Link> is for owners only.
-        </p>
-      </AuthShell>
-    );
-  }
+  if (ended || failed) return <AssistView ended={ended} />;
   return <div />;
 }

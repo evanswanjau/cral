@@ -1459,6 +1459,81 @@ M10c2, `steps/{Documents,Review,Done}.tsx` and
   `auth/styles.ts` with `auth/primitives.tsx` (`S`: AuthShell, SignIn,
   CreateAccount, ForgotPassword, ResetPassword; M10d).
 
+### Auth pages on v2 (Phase 7 M10d)
+
+Sign in (with the 2FA step), Create account (with the email code),
+Forgot password, Reset password (and the agent invite) and the assist
+landing, in a v2 `AuthShell`. Pages hold the state and calls; the views
+are props-only in `components/auth/` (`SignInViews`,
+`CreateAccountViews`, `PasswordViews`, `AssistView`, `AuthFields`:
+`PasswordField`, `CodeField`, `RememberCheck`, `AuthNote`), classes in
+`components/auth/auth.css` (`m-auth`). Rules in `lib/auth-view.ts`
+(`explainedWords`, `signInErrorWords`, `twoFactorWords`,
+`twoFactorErrorOutcome`, `createAccountErrorWords`, `resetLinkState`,
+`resetErrorOutcome`, `revokedWords`, `assistWords`), tested in
+`lib/__tests__/auth-view.test.ts`. Plan
+`docs/superpowers/plans/2026-12-10-m10d-auth.md`. Not from a canvas or
+preview screen: v2 tokens. The brand panel (`components/BrandPanel.tsx`)
+keeps its own styles.
+
+- **Same calls and payloads as v1.** `login(email, password, device,
+  remember)`; a 2FA answer holds no token, only a challenge, finished by
+  `completeTwoFactorChallenge(id, code, remember)`; a resend by text or
+  email (`resendTwoFactorChallenge`) replaces the challenge id and clears
+  the code; `two_factor_challenge_expired` clears the challenge and brings
+  the password form back. `register(email, password, agent code)` then
+  `forgetAgentCode`; `?offer=` kept by `rememberOffer`; the email code
+  (`verifySignupOtp`, resend `requestOtp(..., "signup")`) then a sign-in
+  with the password in state. Forgot always shows "sent" (the request
+  error is swallowed). Reset only from `?token=`, checked first
+  (`resetLinkState`); `reset_token_expired` goes to the expired view; an
+  invite sends `accepted_terms_version`. Assist takes the token from the
+  fragment into `sessionStorage` (`takeAssistTokenFromFragment`).
+- **Words:** `account_locked` and `invalid_credentials` keep v1's merchant
+  words over the API's; `account_exists` says sign in with the same
+  account. Any other error shows the API's message only for an explained
+  4xx (`ApiClientError`, status under 500, code not `unknown_error`), else
+  a friendly line (v1 showed any `ApiClientError` message).
+- **States:** buttons show v2's spinner while a call is in flight (a
+  second submit is ignored); one alert per page (`role="alert"`, in the
+  shell). Offline turns Sign in, Finish, Resend, Create, Verify, Send and
+  Save off with a neutral line ("You're offline. Connect to the internet
+  to go on."); Back to sign in, Register instead, Forgot password?,
+  Change, Start over and Try another email never. "Keep me signed in" is
+  a real checkbox (v1: a pressed button). Show / Hide sits in the
+  password box. Labels are linked; `autoComplete` values kept (`email`,
+  `current-password`, `new-password`); the code boxes are v1's shared
+  `CodeInput` (`one-time-code` on the first box, `inputMode="numeric"`).
+  Targets 44 px.
+- **After the Fable review:** the form is first in the DOM (the brand
+  panel goes left on a wide screen by CSS `order`), so a phone and the tab
+  order reach it first. A view shown after a step change (the 2FA step,
+  back from it, Confirm your email, Check your email, reset done or
+  expired, Couldn't check this link) moves focus to its heading. The
+  reset link check says "expired" only on an API 4xx; a network failure
+  or 5xx shows "Couldn't check this link" with Try again, and offline the
+  check waits for the connection (`resetCheckFailure`, `resetLinkState`).
+  Forgot shows "sent" for any API answer, a 4xx included, and stays on
+  the form with a retry line only when the request never reached CRAL
+  (`forgotOutcome`; same payload). Resend is off while a code is being
+  checked. A lock says "Try again in 15 minutes" (`LOCKOUT_MINUTES`).
+  The shared `CodeInput` boxes take the v2 tokens in `auth.css` (scoped
+  `!important` over its inline styles, with a focus ring and outline).
+- **Copy:** the "Continue with Google" button and OR rule are gone (never
+  connected; `identity-auth.md`). The brand panel's "No sign-up fee /
+  Nothing is charged while you're not working. We only earn when you do."
+  is now "Free to sign up / Creating your account costs nothing." (a sale
+  listing fee and boosts exist). The assist landing's "Assist links work
+  once, in the tab they open in, for one hour" is now "An assist link
+  works for one hour." (a 1-hour bearer token, `ASSIST_TTL_SECONDS`, with
+  no single-use check). Forgot's "Instructions sent to {email}" is now
+  "Sent to {email} if it has a CRAL account" (the API never says).
+  Upper-case mono labels became sentence case; U+2026 ("Signing in...",
+  "Checking your link...") and the panel's U+00B7 are gone.
+- **Deleted:** `components/auth/styles.ts` and `primitives.tsx` (nothing
+  imports them). The unused `PhoneInput` moved to
+  `components/auth/PhoneInput.tsx` (`identity-auth.md` keeps it).
+
 ## Notifications
 
 Contract `openapi/merchant-notifications.yaml`; code

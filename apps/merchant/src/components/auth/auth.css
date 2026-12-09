@@ -1,0 +1,247 @@
+/*
+ * Merchant auth pages on v2 (Phase 7 M10d), prefix m-auth-. The shell
+ * (brand panel beside the form panel), the form stack, the password and
+ * code fields, the keep-me-signed-in check, the one alert, the offline
+ * line and the help link. Not from a canvas or preview screen: v2 tokens.
+ * The brand panel (`components/BrandPanel.tsx`) keeps its own styles.
+ */
+
+.m-auth {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr));
+  font-family: var(--cr-sans);
+  color: var(--cr-ink);
+}
+.m-auth__panel {
+  background: var(--cr-canvas);
+  padding: clamp(24px, 4vw, 48px) clamp(20px, 4vw, 56px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/*
+ * The form is first in the DOM (a phone and the tab order reach it
+ * first). The grid stacks below ~860 px; above that the brand panel is
+ * put back on the left.
+ */
+@media (min-width: 861px) {
+  .m-auth__panel {
+    order: 2;
+  }
+}
+.m-auth__inner {
+  width: 100%;
+  max-width: 420px;
+}
+.m-auth__head {
+  margin-bottom: 22px;
+}
+.m-auth__title {
+  margin: 0 0 7px;
+  font: 600 clamp(24px, 3vw, 30px) / 1.15 var(--cr-display);
+  letter-spacing: -0.022em;
+  color: var(--cr-night);
+}
+.m-auth__sub {
+  margin: 0;
+  font: 400 14px/1.55 var(--cr-sans);
+  color: var(--cr-n600);
+  text-wrap: pretty;
+}
+.m-auth__stack {
+  display: grid;
+  gap: 16px;
+}
+.m-auth__text {
+  margin: 0;
+  font: 400 14px/1.55 var(--cr-sans);
+  color: var(--cr-n600);
+}
+.m-auth__small {
+  margin: 0;
+  font: 400 13px/1.5 var(--cr-sans);
+  color: var(--cr-n600);
+}
+.m-auth__small a,
+.m-auth__text a {
+  color: var(--cr-blue);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* ---------- Password field: Show / Hide inside the box ---------- */
+.m-auth__toggle {
+  flex: none;
+  align-self: stretch;
+  min-width: 64px;
+  padding: 0 14px;
+  border: 0;
+  border-left: 1px solid var(--cr-n200);
+  background: var(--cr-n50);
+  color: var(--cr-blue);
+  font: 600 14px/1 var(--cr-sans);
+  cursor: pointer;
+}
+.m-auth__toggle:hover {
+  background: var(--cr-blue-50);
+}
+/* The field box clips (overflow: hidden), so the ring sits inside. */
+.m-auth__toggle:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: -2px;
+}
+
+/*
+ * The six code boxes are v1's shared `CodeInput` (@cral/ui), whose look
+ * is inline styles from the v1 tokens. Here they take the v2 tokens;
+ * !important is the only way past an inline style, and the behaviour
+ * (autofill, paste, one-time-code) stays the shared component's. Its
+ * inline outline: none is replaced by a border, a ring and a
+ * focus-visible outline.
+ */
+.m-auth__code input {
+  height: 56px !important;
+  font: 600 24px/1 var(--cr-mono) !important;
+  color: var(--cr-ink) !important;
+  background: #fff !important;
+  border: 1px solid var(--cr-n300) !important;
+  border-radius: var(--cr-r-md) !important;
+  box-shadow: none !important;
+}
+.m-auth__code input:hover {
+  border-color: var(--cr-n400) !important;
+}
+.m-auth__code input:focus {
+  border-color: var(--cr-blue) !important;
+  box-shadow: 0 0 0 3px rgba(15, 35, 168, 0.14) !important;
+}
+.m-auth__code input:focus-visible {
+  outline: 2px solid var(--cr-blue) !important;
+  outline-offset: 2px;
+}
+.m-auth__code input[aria-invalid="true"] {
+  border-color: var(--cr-red) !important;
+}
+
+/* ---------- Keep me signed in, Forgot password ---------- */
+.m-auth__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.m-auth__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font: 500 14px/1.3 var(--cr-sans);
+  color: var(--cr-ink);
+  cursor: pointer;
+}
+.m-auth__check input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--cr-blue);
+}
+.m-auth__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font: 600 14px/1.3 var(--cr-sans);
+  color: var(--cr-blue);
+  text-decoration: none;
+}
+.m-auth__link:hover {
+  text-decoration: underline;
+}
+.m-auth__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+/* ---------- Notes ---------- */
+.m-auth__note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--cr-r-lg);
+  background: var(--cr-blue-50);
+  color: var(--cr-blue-900);
+  font: 500 14px/1.4 var(--cr-sans);
+  overflow-wrap: anywhere;
+}
+.m-auth__note > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.m-auth__alert {
+  margin: 16px 0 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--cr-r-lg);
+  background: var(--cr-rejected-tint);
+  color: var(--cr-rejected-text);
+  font: 500 14px/1.45 var(--cr-sans);
+}
+.m-auth__alert svg {
+  flex: none;
+  margin-top: 1px;
+}
+.m-auth__offline {
+  margin: 16px 0 0;
+  padding: 10px 14px;
+  border-radius: var(--cr-r-lg);
+  background: var(--cr-n100);
+  color: var(--cr-n700);
+  font: 500 14px/1.4 var(--cr-sans);
+}
+
+/* ---------- Footer and help ---------- */
+.m-auth__foot {
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px solid var(--cr-n200);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  font: 400 14px/1.4 var(--cr-sans);
+  color: var(--cr-n600);
+}
+.m-auth__help {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: 12px;
+  font: 400 14px/1.4 var(--cr-sans);
+  color: var(--cr-n600);
+  text-decoration: none;
+}
+.m-auth__help strong {
+  color: var(--cr-blue);
+  font-weight: 600;
+}
+.m-auth__help:hover strong {
+  text-decoration: underline;
+}
+
+.m-auth__link:focus-visible,
+.m-auth__help:focus-visible,
+.m-auth__small a:focus-visible,
+.m-auth__text a:focus-visible,
+.m-auth__check:has(input:focus-visible) {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 2px;
+}
