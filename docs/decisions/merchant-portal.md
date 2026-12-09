@@ -843,6 +843,89 @@ Idempotency-Key. Not from a canvas or preview screen: v2 tokens. Plan
   confirm the part arrived"; the duplicate per-line problem note (the
   API writes the order's note to every item).
 
+### Payouts on v2 (Phase 7 M8)
+
+`pages/PayoutList.tsx` and `pages/PayoutDetail.tsx` on `@cral/ui/v2`.
+Tiles and history rows in `components/payouts/PayoutRows.tsx`, the run's
+mast, lines, totals, footnote and queries in `PayoutParts.tsx`, the
+query sheet in `QuerySheet.tsx`, rules in `lib/payout-view.ts` (tested).
+Same calls and payloads as v1 except the query's Idempotency-Key. Not
+from a canvas or preview screen: v2 tokens. Plan
+`docs/superpowers/plans/2026-12-09-m8-payouts.md`.
+
+- **Display only.** Every figure is an API field through `formatKes`
+  (cents kept; v1 rounded to whole shillings and read 0 as "KES  - "):
+  run and line `gross` ("Charged"), `commission` ("CRAL commission", the
+  shilling amount, as v1 and the rules above allow), `net` ("To you",
+  "Net to you"); tiles `amount`; footer `run_count` and `net_total`. The
+  client sums, subtracts and rounds nothing. Never a rate, never the
+  hirer's deposit, no hold rule.
+- **The tiles and the footer come from page one's `summary`**
+  (`buildSummary` sends the same on every page; all runs, all time). Every
+  run through the cursor, "Show more" (v1 read the first 25). The "YEAR
+  TO DATE" tag is gone: nothing is year-bounded. The footer reads "N
+  payout runs, KES X net across all of them, paid or not" (`net_total`
+  sums every run, whatever its status).
+- **The tile notes are the API's, verbatim** (dashes cleaned). The
+  owner's call recorded here: "after commission" on Paid this month and
+  the Clearing tile itself are not terms detail. They name a figure, not
+  the rule behind it; neither says how long money clears or why (the
+  deposit hold clock stays off screen).
+- **Where a run goes is the run's own frozen `destination`**
+  (`destinationPhrase`): a bank run reads "your bank account ending
+  NNNN", never M-Pesa. The list lede names no destination
+  (`summary.destination` is always M-Pesa from `destinationFor`); it says
+  "CRAL pays out weekly or monthly, as set in Settings."
+- **Run line:** paid "Sent to {dest} on {Nairobi day of paid_at}" (no
+  date when null; v1 used the run date); processing "On its way to
+  {dest}"; scheduled "Scheduled for {run date}", or "Waiting to be sent"
+  once that Nairobi day has passed (Finance pays by hand from Ops, so the
+  day is not a promise). "Scheduled for" relies on every cut passing
+  `runDate`: `schedule.ts` passes the cut day, while `cutPayoutRun`'s own
+  default is the next Monday (today only the demo seed relies on it); a
+  new caller that leaves it out makes the screen show that Monday. Failed "This payout did not go through" (v1 said
+  "Scheduled to leave" for failed and processing). "Transaction code"
+  (not "M-PESA CODE"): the provider's, else "Not recorded" (paid), "None"
+  (failed), "Not sent yet".
+- **Footnote** (`composeFootnote`) verbatim only where it adds to the
+  run line: a paid run with `paid_at` (the time it was sent). Hidden on
+  scheduled (the clearing rule, and "returned" is wrong for garage and
+  parts), failed ("CRAL support is looking into it" has no process
+  behind it, and "below" points at nothing), processing ("The bank
+  usually confirms" on an M-Pesa run) and paid without `paid_at`.
+- **Lines:** "In this payout", counted as bookings, orders, or items when
+  mixed. A booking line opens the booking; an order line (GS3, PT8) opens
+  `/parts-orders/:id` when the API's plate is "PARTS ORDER" (a store
+  order), else `/garage/orders/:id` (garage jobs and quote parts orders);
+  an archived booking or an unknown ref is a plain row, no chevron, no
+  toast (v1 told garage and parts lines "booking archived"). Plate markers
+  in words ("Driver job", "Parts order", "No plate" for "NO PLATE" or a
+  dash). An order's dates read "Paid {d}, completed {d}" (the API keeps
+  paid and completed in `pickup_at`/`dropoff_at`). Dates in Nairobi (v1
+  used the browser's zone).
+- **Query this payout:** a sheet, mounted only while open, that stays
+  open while sending (offline the send is paused, so it can close). **One
+  Idempotency-Key per trimmed message** (`queryAttempt`), kept with the
+  words across the sheet closing until a send succeeds or the run
+  changes: a retry of the same words is replayed, not filed twice;
+  changed words get a new key (the API hashes the body and would answer
+  409). The key's own 409s (`idempotency_in_progress`,
+  `idempotency_conflict`) read "Still sending. Try again in a moment."
+  v1 minted one per tap. Each line amount carries its own label (shown
+  when the amounts stack on a phone; the header row is for sight only). "Your queries" lists them
+  ("With CRAL support"; "Answered" with the response if one is ever set)
+  with its own loading and retry.
+- **Statement:** "This month's statement" (the current Nairobi month,
+  CSV), off offline; an empty month says so instead of a plain success
+  (the CSV's header and TOTAL rows only).
+- **Dropped:** the lede's "clears 24 hours after..." (deposit hold
+  clock), "CRAL commission applies to completed bookings only" (terms),
+  "Support answers payout queries within one working day" (no SLA),
+  "Nothing on this payout changes while a query is open" (nothing checks
+  `payout_queries`), the placeholder citing commission figures,
+  "Preparing..." and "Sending..." (ellipsis characters). The six-month net chart M1 left for this PR is
+  not built (owner call); the dashboard's `earnings` stays unused.
+
 ## Notifications
 
 Contract `openapi/merchant-notifications.yaml`; code

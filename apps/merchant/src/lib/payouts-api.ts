@@ -1,6 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiBlob, apiGet, apiPost } from "./api.js";
 import type { Money } from "./bookings-api.js";
+import { payoutNextPage, statementIsEmpty } from "./payout-view.js";
 
 export type PayoutStatus = "scheduled" | "processing" | "paid" | "failed";
 
@@ -26,12 +27,16 @@ export interface PayoutRunSummary {
 
 export interface PayoutRunLine {
   id: string;
-  /** Null once a booking has been archived; the line survives it. */
+  /** Null once a booking has been archived; the line survives it. Null on an order's line. */
   booking_id: string | null;
+  /** A garage job's or parts order's line (GS3, PT8); then `booking_ref` is its `G-`/`P-` ref. */
+  order_id: string | null;
   booking_ref: string;
   hirer_name: string;
   vehicle_registration: string;
+  /** An order's line: when it was paid. */
   pickup_at: string;
+  /** An order's line: when it was completed. */
   dropoff_at: string;
   gross: Money;
   commission: Money;
@@ -77,8 +82,8 @@ export interface PayoutQuery {
   created_at: string;
 }
 
-export function listPayouts() {
-  return apiGet<PayoutListResult>("/merchant/payouts");
+export function listPayouts(cursor?: string) {
+  return apiGet<PayoutListResult>(`/merchant/payouts?limit=25${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
 }
 
 export function getPayout(id: string) {
@@ -89,16 +94,9 @@ export function listPayoutQueries(id: string) {
   return apiGet<{ data: PayoutQuery[] }>(`/merchant/payouts/${id}/queries`);
 }
 
-function idempotencyKey(): string {
-  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-}
-
-export function createPayoutQuery(id: string, message: string) {
-  return apiPost<PayoutQuery>(
-    `/merchant/payouts/${id}/queries`,
-    { message },
-    { headers: { "Idempotency-Key": idempotencyKey() } },
-  );
+/** `key` is held by the caller: one per sheet open and message (`queryAttempt`), so a retry is replayed, never filed twice. */
+export function createPayoutQuery(id: string, message: string, key: string) {
+  return apiPost<PayoutQuery>(`/merchant/payouts/${id}/queries`, { message }, { headers: { "Idempotency-Key": key } });
 }
 
 /**
@@ -128,18 +126,34 @@ export async function downloadPayoutReceipt(id: string, ref: string): Promise<vo
   await saveBlob(blob, `${ref}-receipt.pdf`);
 }
 
-/** `month` is a Nairobi calendar month, "YYYY-MM". */
-export async function downloadStatement(month: string): Promise<void> {
+/**
+ * `month` is a Nairobi calendar month, "YYYY-MM". Saves the CSV and says
+ * whether it has no runs (the API still sends a header and a zero total).
+ */
+export async function downloadStatement(month: string): Promise<{ empty: boolean }> {
   const blob = await apiBlob(`/merchant/payouts/statement?month=${month}`);
+  let empty = false;
+  try {
+    empty = statementIsEmpty(await blob.text());
+  } catch {
+    // Unreadable here: still save it, say nothing about its rows.
+  }
   await saveBlob(blob, `cral-statement-${month}.csv`);
+  return { empty };
 }
 
 // ---------------------------------------------------------------------
 // Hooks
 // ---------------------------------------------------------------------
 
-export function usePayoutList() {
-  return useQuery({ queryKey: ["payouts"], queryFn: listPayouts });
+/** Every run through the cursor (v1 read the first 25 only). The tiles and footer come from page one. */
+export function usePayoutPages() {
+  return useInfiniteQuery({
+    queryKey: ["payouts", "pages"],
+    queryFn: ({ pageParam }) => listPayouts(pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: payoutNextPage,
+  });
 }
 
 export function usePayout(id: string | undefined) {
@@ -160,12 +174,15 @@ export function usePayoutQueries(id: string | undefined) {
 
 export function useCreatePayoutQuery(id: string) {
   const queryClient = useQueryClient();
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ["payout-queries", id] });
+    // open_query_count lives on the detail payload.
+    void queryClient.invalidateQueries({ queryKey: ["payout", id] });
+  };
   return useMutation({
-    mutationFn: (message: string) => createPayoutQuery(id, message),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["payout-queries", id] });
-      // open_query_count lives on the detail payload.
-      void queryClient.invalidateQueries({ queryKey: ["payout", id] });
-    },
+    mutationFn: ({ message, key }: { message: string; key: string }) => createPayoutQuery(id, message, key),
+    onSuccess: refresh,
+    // A lost response may have landed: read the queries again.
+    onError: refresh,
   });
 }
