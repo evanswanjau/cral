@@ -82,7 +82,7 @@ export function DeliveryFees({ o, flash }: { o: Outlet; flash: (msg: string, col
                 disabled={save.isPending}
                 onClick={submit}
               >
-                {save.isPending ? "Saving…" : "Save"}
+                {save.isPending ? "Saving" : "Save"}
               </button>
               <button type="button" style={{ ...P.actionBtn, minHeight: 44 }} onClick={() => setEditing(false)}>
                 Cancel

@@ -1,98 +1,115 @@
-import { useNavigate } from "react-router-dom";
-import { P } from "../components/portal/styles.js";
-import { STATUS } from "../components/portal/status.js";
-import { MIN_PHOTOS, SERVICE_LABELS, useOutletList, type Outlet } from "../lib/outlets-api.js";
+import { Link } from "react-router-dom";
+import { Button, EmptyState, ErrorState, OfflineState, Skeleton, SlowBar, useOnline } from "@cral/ui/v2";
+import { PremisesRows } from "../components/premises/PremisesRows.js";
+import { MIN_PHOTOS, useOutletPages } from "../lib/outlets-api.js";
+import { pageCounts, premisesLede } from "../lib/premises-view.js";
 import { usePageTitle } from "../lib/use-page-title.js";
+import { useSlow } from "../lib/use-slow.js";
+import "../components/vehicles/vehicles.css";
 
-/**
- * "Your premises" (Phase 4 GS1, docs/decisions/garage.md). Not from a
- * canvas; built from tokens.ts and the portal's list idiom (DriverList).
- */
-
-function fmtDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }).toUpperCase();
-}
-
-function Row({ o, onOpen }: { o: Outlet; onOpen: () => void }): JSX.Element {
-  const meta = STATUS[o.status];
-  const services = o.kind === "parts" ? "Spare parts" : o.service_types.map((t) => SERVICE_LABELS[t]).join(", ");
+function AddLink({ secondary = false }: { secondary?: boolean }): JSX.Element {
   return (
-    <div
-      className="m-trow"
-      style={{ ...P.row, gridTemplateColumns: "minmax(0,2fr) 150px 90px minmax(0,1.4fr) 130px 20px" }}
-      onClick={onOpen}
-      onMouseEnter={(e) => (e.currentTarget.style.background = "#FAFBFC")}
-      onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
-    >
-      <div style={P.rowTitleWrap}>
-        <div style={P.rowTitleLine}>
-          <span style={P.rowTitle}>{o.name}</span>
-        </div>
-        <div style={P.rowMeta}>{o.county} · {o.address}</div>
-      </div>
-      <span style={{ ...P.statusTag, background: meta.tint, border: `1px solid ${meta.border}`, color: meta.text }}>
-        <span style={{ ...P.statusDot, background: meta.core }} />
-        {meta.label}
+    <Link to="/premises/new" className={`cr-btn cr-btn--${secondary ? "secondary" : "primary"} cr-btn--md`}>
+      <span className="cr-btn__face">
+        <span className="cr-btn__label">Add premises</span>
       </span>
-      <span style={{ ...P.docsLabel, color: o.photos.length >= MIN_PHOTOS ? "#5A6373" : "#8A5200" }}>
-        {o.photos.length} {o.photos.length === 1 ? "photo" : "photos"}
-      </span>
-      <span style={{ ...P.rateLabel, textAlign: "left", color: "#0B0F1A" }}>{services || "No services ticked"}</span>
-      {/* Only a visit CRAL recorded shows here. */}
-      <span style={P.dateLabel}>{o.visited && o.visited_on ? `VISITED ${fmtDate(o.visited_on)}` : "NOT VISITED YET"}</span>
-      <span style={P.chevron}>›</span>
-    </div>
+    </Link>
   );
 }
 
+/**
+ * "Your premises" on v2 (Phase 7 M6a): what needs you first, then every
+ * premises through the cursor. A visit shows only when CRAL recorded one.
+ * Not from a canvas file: v2 tokens.
+ */
 export function PremisesList(): JSX.Element {
   usePageTitle("Your premises");
-  const navigate = useNavigate();
-  const { data, isPending } = useOutletList();
+  const online = useOnline();
+  const q = useOutletPages();
+  const loading = !q.data && q.fetchStatus === "fetching";
+  const slow = useSlow(loading);
+
+  const counts = pageCounts(q.data?.pages);
+  const rows = q.data?.pages.flatMap((p) => p.data) ?? [];
+  const sentBack = counts?.needs_action ?? 0;
+  const onlyOne = sentBack === 1 ? rows.find((o) => o.status === "action" || o.status === "rejected") : undefined;
+
+  let body: JSX.Element;
+  if (!q.data) {
+    if (loading && online) {
+      body = (
+        <>
+          {slow && <SlowBar />}
+          {Array.from({ length: 3 }).map((_, i) => (
+            <Skeleton key={i} h={88} r={12} />
+          ))}
+        </>
+      );
+    } else if (online && !q.isPending) {
+      body = <ErrorState onRetry={() => void q.refetch()} />;
+    } else {
+      body = <OfflineState onRetry={() => void q.refetch()} />;
+    }
+  } else if (rows.length === 0) {
+    body = (
+      <EmptyState title="No premises yet" action={<AddLink />}>
+        Add your garage or parts shop: its name, address, opening hours and at least {MIN_PHOTOS} photos. Have more than one branch? Add each one.
+      </EmptyState>
+    );
+  } else {
+    body = (
+      <>
+        <PremisesRows rows={rows} />
+        {q.isFetchNextPageError && (
+          <p className="m-vh__error" role="alert">
+            Couldn't load more premises. Try again.
+          </p>
+        )}
+        {q.hasNextPage && (
+          <Button variant="secondary" className="m-vh__more" loading={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
+            Show more
+          </Button>
+        )}
+        {counts && (
+          <p className="m-vh__muted">
+            {counts.all} premises - {counts.live} live
+          </p>
+        )}
+      </>
+    );
+  }
 
   return (
-    <div>
-      <div style={P.listHead}>
+    <div className="m-vh" aria-busy={loading || undefined}>
+      <header className="m-vh__head">
         <div>
-          <h1 style={P.h1}>Your premises</h1>
-          <p style={P.lede}>
-            Where you fix cars. Someone from CRAL visits each address before it can take requests, so customers know the
-            garage is real.
-          </p>
+          <h1 className="cr-title m-vh__h">Your premises</h1>
+          {/* Neutral until every page is in: a later page may hold the other kind. */}
+          <p className="m-vh__muted">{premisesLede(q.hasNextPage ? [] : rows.map((o) => o.kind))}</p>
         </div>
-        <button type="button" style={P.addButton} onClick={() => navigate("/premises/new")}>
-          Add premises
-        </button>
-      </div>
-
-      <div style={P.table}>
-        {isPending || !data ? (
-          <div style={{ ...P.emptyWrap, color: "#838C9B" }}>Loading…</div>
-        ) : data.data.length === 0 ? (
-          <div style={P.emptyWrap}>
-            <div style={P.emptyTitle}>No premises yet</div>
-            <p style={P.emptyBody}>
-              Add your garage: its name, address, opening hours, the services you do and at least {MIN_PHOTOS} photos.
-              Have more than one branch? Add each one.
-            </p>
-            <button type="button" style={P.addButton} onClick={() => navigate("/premises/new")}>
-              Add premises
-            </button>
-          </div>
-        ) : (
-          <>
-            {data.data.map((o) => (
-              <Row key={o.id} o={o} onOpen={() => navigate(`/premises/${o.id}`)} />
-            ))}
-            <div style={P.tableFooter}>
-              <span style={P.tableFooterLeft}>
-                {data.counts.all} PREMISES · {data.counts.live} APPROVED
+        {/* One primary per view: the empty state carries its own when there is nothing yet. */}
+        <AddLink secondary={counts?.all === 0} />
+      </header>
+      {!online && q.data && (
+        <p className="m-vh__offline" role="status">
+          You're offline. This is what we last saw.
+        </p>
+      )}
+      {sentBack > 0 && (
+        <div className="m-vh__alert" role="status">
+          <span>
+            {sentBack} {sentBack === 1 ? "premises needs" : "premises need"} something from you
+          </span>
+          {onlyOne && (
+            <Link to={`/premises/${onlyOne.id}`} className="cr-btn cr-btn--secondary cr-btn--sm">
+              <span className="cr-btn__face">
+                <span className="cr-btn__label">Open {onlyOne.name}</span>
               </span>
-              <span style={P.tableFooterRight}>We arrange the visit with you after you send the premises.</span>
-            </div>
-          </>
-        )}
-      </div>
+            </Link>
+          )}
+        </div>
+      )}
+      {body}
     </div>
   );
 }

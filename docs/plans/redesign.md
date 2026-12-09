@@ -421,7 +421,8 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | M4 | built (2026-12-07): Drivers (`/drivers`, `/drivers/:id`, `/drivers/new` frame) on v2; every page through the cursor; licence expiry asked on upload while editable; live-with-expired-licence never verified |
 | M5a | built (2026-12-07): Cars for sale list, listing page frame and sheets, add frame, Fees on v2; listing fee from the API, never assumed free |
 | M5b | built (2026-12-09): the sale listing's photos and logbook, boost, viewing requests and the sold picker on v2; boost copy says "can show" in the strip (up to four, random); no "viewed" or "outside CRAL" claim; viewing answers checked before sending |
-| M6+ | not started (M6: Premises) |
+| M6a | built (2026-12-09): Premises (`/premises`, `/premises/:id`, `/premises/new` frame) on v2; every page through the cursor; visit only from the record; photo remove hidden where the API refuses, asks first; locked edit sends phone, hours, services |
+| M6b+ | not started (M6b: Garage quotes and jobs) |
 | O1+ | not started |
 
 **Owner items from the merchant PRs (not blockers):**
