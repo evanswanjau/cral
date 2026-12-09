@@ -92,7 +92,7 @@ function EditForm({ p, cats, onClose, onRefresh }: { p: Product; cats: PartCateg
       <div className="m-vh-sheet">
         <Err error={error} />
         {showErrors && invalid && <p className="m-vh__error">Check the highlighted fields.</p>}
-        {/* The shared product fields (v1 look) until the Onboarding PR moves the form primitives. */}
+        {/* The shared product fields (v2 since M10a). */}
         <ProductFields value={form} onChange={setForm} showErrors={showErrors} outlets={shops} isNew={false} />
         {warn && (
           // `updateProduct`: only a seller still under CRAL's checks goes back; the app can't tell which.

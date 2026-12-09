@@ -82,7 +82,7 @@ export function EditPremisesSheet({ o, onClose, onRefresh }: { o: Outlet; onClos
           {error && <p className="m-vh__error">{error}</p>}
           {showErrors && outletFormMissing(form) && <p className="m-vh__error">Check the highlighted fields.</p>}
         </div>
-        {/* The shared premises fields (v1 look) until the Onboarding PR moves the form primitives. */}
+        {/* The shared premises fields (v2 since M10a); a locked edit still sends only `outletEditBody`. */}
         <OutletFields value={form} onChange={setForm} showErrors={showErrors} detailsLocked={locked} />
         {/* The API clears the visit when the name, address or county changes. */}
         {!locked && o.visited && <p className="m-vh__muted">Changing the name, address or county means CRAL visits again.</p>}

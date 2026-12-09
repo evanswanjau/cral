@@ -14,7 +14,7 @@ import "../components/vehicles/vehicles.css";
  * pre-picked by `?kind=parts` (Onboarding and Add a product link here).
  * Saves a draft (a parts shop with no services), then opens its page for
  * photos and "Send for a visit". The frame is on v2 (Phase 7 M6a); the
- * fields stay the shared `OutletFields` (v1 look) until the Onboarding PR.
+ * shared `OutletFields` moved to v2 in M10a.
  * Not from a canvas file.
  */
 export function AddPremises(): JSX.Element {

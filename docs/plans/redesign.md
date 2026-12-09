@@ -430,7 +430,9 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | M8 | built (2026-12-09): Payouts (`/payouts`, `/payouts/:id`) on v2; display only, API figures with cents, nothing summed on the client, never a rate or deposit; every run through the cursor, tiles and footer from page one; a run's own destination (a bank run never reads M-Pesa); scheduled past its day reads "Waiting to be sent"; query key per sheet open and message; garage and parts lines open their orders |
 | M9a | built (2026-12-09): Settings frame, Business / My profile and Payouts (`/settings`, `?tab=business`, `?tab=payouts`) on v2; same calls and payloads except phone verification (offered on a locked profile, start call only, masked number from the API); "Approved" only from `approved_at`; no payout timing, fee or commission claim, run days say "added to a payout run"; bank and phone gaps as hints |
 | M9b | built (2026-12-09): Settings Security and Notifications tabs and the Notifications feed (`?tab=security`, `?tab=notifications`, `/notifications`) on v2; same calls and bodies (2FA off is the password only); the 2FA line names the 2FA number and every sign-in; close account promises no listing or payout outcome; locked SMS rows claim SMS only with a verified phone, each switch named; the feed reads every page, counts and urgent from page one; v1 SaveBar and `set*` / `nt*` styles deleted |
-| M10+ | not started (M10: Onboarding, auth pages) |
+| M10a1 | built (2026-12-09): the shared sale, premises and product fields on v2 (`components/form/` added); payload mappers moved unchanged to `lib/sale-view.ts` and `lib/premises-view.ts` and pinned by tests; labels linked, errors described, "" first in every select, locked fields disabled; copy unchanged. Split for size |
+| M10a2 | not started (vehicle and driver fields, `DriverPhoto`, `RateField` with the "service fee is added on top" wording and `rateSplit`, `Combobox`) |
+| M10b+ | not started (M10b onboarding frame, M10c later steps, M10d auth pages; M11 shell sweep deferred) |
 | O1+ | not started |
 
 **Owner items from the merchant PRs (not blockers):**

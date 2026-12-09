@@ -13,8 +13,8 @@ import "../components/vehicles/vehicles.css";
 /**
  * List a car for sale (Phase 6 CS1). Saves a draft; photos, the logbook
  * and "Send to CRAL" happen on the listing screen next. The frame is on v2
- * (Phase 7 M5a); the fields stay the shared `SaleFields` (v1 look) until
- * M5b. Not from a canvas file.
+ * (Phase 7 M5a); the shared `SaleFields` moved to v2 in M10a. Not from a
+ * canvas file.
  */
 export function AddSaleListing(): JSX.Element {
   usePageTitle("List a car for sale");

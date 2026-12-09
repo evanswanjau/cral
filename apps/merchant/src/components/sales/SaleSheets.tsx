@@ -73,7 +73,7 @@ export function EditSaleSheet({ l, onClose }: { l: SaleListing; onClose: () => v
       <div className="m-vh-sheet">
         <Err error={error} />
         {showErrors && invalid && <p className="m-vh__error">Check the highlighted fields.</p>}
-        {/* The shared sale fields (v1 look) until M5b. */}
+        {/* The shared sale fields (v2 since M10a); a live edit still sends only `saleEditBody`. */}
         <SaleFields value={form} onChange={setForm} showErrors={showErrors} checkedLocked={!full} />
       </div>
     </Sheet>

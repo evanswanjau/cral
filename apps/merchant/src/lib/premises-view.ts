@@ -125,3 +125,31 @@ export function premisesLede(kinds: Outlet["kind"][]): string {
 export function pageCounts(pages: OutletPage[] | undefined): OutletCounts | undefined {
   return pages?.[0]?.counts;
 }
+
+// ---------------------------------------------------------------------
+// The premises form (Phase 7 M10a): moved here unchanged from
+// `components/outlet/OutletFields.tsx`, which re-exports the old names.
+// Pinned by `form-fields.test.ts`.
+// ---------------------------------------------------------------------
+
+export type OutletFormValue = OutletInput;
+
+export const EMPTY_OUTLET: OutletFormValue = {
+  kind: "garage",
+  name: "",
+  address: "",
+  county: "",
+  phone: "",
+  opening_hours: "",
+  service_types: [],
+};
+
+export function outletFormMissing(v: OutletFormValue): boolean {
+  return (
+    v.name.trim().length < 2 ||
+    v.address.trim().length < 5 ||
+    !v.county ||
+    v.opening_hours.trim().length < 3 ||
+    (v.kind === "garage" && v.service_types.length === 0)
+  );
+}
