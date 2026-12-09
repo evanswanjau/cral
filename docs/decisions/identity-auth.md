@@ -78,6 +78,28 @@ E.164, clears `phone_verified` whenever the number changes, and maps the
 unique-violation to `409 phone_taken`. Spec §10's KES 1 name lookup is a
 separate, unbuilt check. A renter can correct an unverified phone.
 
+**Verifying after onboarding (Phase 7 M9a).** Settings' My profile tab
+offers "Text me a code" whenever the saved `users.phone` is unverified and
+the phone field has no unsaved edit, **whether or not the profile is
+locked**: an approved phone change (`setUserPhone` in
+`reviewProfileChange`) clears `phone_verified` on a locked profile, and v1
+hid the control there, leaving no way to verify. Settings calls
+`POST /auth/phone/verification/start` alone (it texts `users.phone`, no
+number in); onboarding's `startPhoneVerification(phone)` still PATCHes
+`/merchant/onboarding` with the phone first, which Settings no longer
+does (`patchOnboarding` has no submitted check, so on a locked profile it
+would write `users.phone` outside change review). The code step names only
+the start call's `masked_destination`; with a phone change pending, the
+code goes to the number still on file.
+
+**SECURITY, open (recorded in M9a, not fixed):** `patchOnboarding`
+(`apps/api/src/modules/merchant/service.ts:314`) has no
+`onboarding_submitted` check. A locked merchant can
+`PATCH /merchant/onboarding {phone}` directly, verify it by OTP, and move
+the M-Pesa payout number without review; the route also takes names, IDs
+and bank fields. Follow-up: reject those keys after submission (409
+`profile_locked`), contract first.
+
 ## Sessions
 
 - "Where you are signed in" shows the current device plus a count of the
@@ -139,7 +161,10 @@ Design: `docs/superpowers/specs/2026-12-05-one-login-switch-design.md`.
   every other session revoked, so the account looks deleted everywhere
   but the owner can still sign in to cancel (`DELETE` = "Keep my
   account"). Idempotent. `GET /merchant/profile` carries `account_status`
-  + `deletion_scheduled_at`; the shell shows a red banner while pending.
+  + `deletion_scheduled_at`; Settings (not the shell) shows a banner while
+  pending: sign-in, email and phone go on that day, and no new payout
+  runs are scheduled while it is closing (`cutDuePayoutRuns` takes active
+  users only; Finance's cut-now in Ops has no status check).
 - `runAccountDeletionSweep` (in the daily sweep): past 30 days it scrubs
   the user row's PII, sets `deleted`, revokes sessions and drops
   credentials. It **keeps** `merchants`, `vehicles`, `bookings`,
