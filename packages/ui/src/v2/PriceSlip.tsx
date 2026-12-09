@@ -23,6 +23,8 @@ export interface PriceSlipProps {
   totalCents?: number;
   /** The figures shown are being replaced (a newer quote is loading). */
   busy?: boolean;
+  /** Speak the total once it settles (default). Off for a read-only slip, so a page of them stays quiet. */
+  announce?: boolean;
 }
 
 /** Tweens an integer-cents value toward `to` over `ms` (rounded every frame). */
@@ -58,14 +60,15 @@ function useCountTo(to: number, ms = 280): number {
  * Screen readers hear the final total once (a hidden live node), never the
  * rolling digits.
  */
-export function PriceSlip({ lines, totalLabel = "Total", footnote, title = "Your price", totalCents, busy = false }: PriceSlipProps): JSX.Element {
+export function PriceSlip({ lines, totalLabel = "Total", footnote, title = "Your price", totalCents, busy = false, announce: speak = true }: PriceSlipProps): JSX.Element {
   const total = totalCents ?? lines.reduce((s, l) => s + l.cents, 0);
   const rolling = useCountTo(total);
   const [announce, setAnnounce] = useState("");
   useEffect(() => {
+    if (!speak) return;
     const t = window.setTimeout(() => setAnnounce(`${totalLabel} ${formatKes(total)}`), 400);
     return () => window.clearTimeout(t);
-  }, [total, totalLabel]);
+  }, [total, totalLabel, speak]);
 
   return (
     <section className={busy ? "cr-slip is-busy" : "cr-slip"} aria-label={title} aria-busy={busy || undefined}>

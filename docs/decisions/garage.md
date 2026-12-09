@@ -215,6 +215,11 @@ to-start count).
 - **Not built:** unpaid orders don't expire on their own (the customer can
   cancel); the customer gets feed notifications only (no SMS), as with
   quotes; the service record on My cars is GS4.
+- **Merchant jobs on v2 (Phase 7 M6c, 2026-12-09):** see
+  `merchant-portal.md` "Garage jobs on v2". Money shows by status, never
+  by amount (an order's `total` and `take_home` are set at accept and kept
+  after a refund); an expired sent extra still blocks "ready" and offers
+  Withdraw only.
 
 ## Service record, live sub-site, Ops console (GS4, built 2026-11-19)
 

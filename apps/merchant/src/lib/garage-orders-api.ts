@@ -74,33 +74,38 @@ export interface GarageOrder {
   created_at: string;
 }
 
-/** Status in words, with a colour that is never the only signal. */
-export const ORDER_STATUS: Record<OrderStatus, { label: string; color: string }> = {
-  awaiting_payment: { label: "Waiting for payment", color: "#5A6373" },
-  paid: { label: "Paid, start the work", color: "#8A5200" },
-  in_progress: { label: "In progress", color: "#0F23A8" },
-  ready: { label: "Ready, waiting on customer", color: "#0F23A8" },
-  completed: { label: "Done, joins your payout", color: "#076945" },
-  problem: { label: "Problem raised", color: "#A50E22" },
-  cancelled: { label: "Cancelled", color: "#5A6373" },
-  refunded: { label: "Refunded to customer", color: "#5A6373" },
-};
-
-/** A part order's status in words (PT1); the rest read as a garage job's. */
-export function orderStatus(o: Pick<GarageOrder, "kind" | "status" | "fulfilment">): { label: string; color: string } {
-  if (o.kind !== "part") return ORDER_STATUS[o.status];
-  if (o.status === "paid") return { label: o.fulfilment === "fitted" ? "Paid, fit the part" : "Paid, deliver the part", color: "#8A5200" };
-  if (o.status === "in_progress") return { label: "Getting it ready", color: "#0F23A8" };
-  if (o.status === "ready") return { label: `${o.fulfilment === "fitted" ? "Fitted" : "Delivered"}, waiting on customer`, color: "#0F23A8" };
-  if (o.status === "problem") return { label: "Customer says wrong part", color: "#A50E22" };
-  return ORDER_STATUS[o.status];
-}
-
 export function useGarageOrders(filter: OrderFilter, enabled = true) {
   return useQuery({
     queryKey: ["garage-orders", filter],
-    queryFn: () => apiGet<{ data: GarageOrder[]; counts: { to_start: number } }>(`/merchant/garage-orders?filter=${filter}&limit=100`),
+    queryFn: () => apiGet<GarageOrderPage>(`/merchant/garage-orders?filter=${filter}&limit=100`),
     enabled,
+  });
+}
+
+export interface GarageOrderPage {
+  data: GarageOrder[];
+  next_cursor: string | null;
+  has_more: boolean;
+  /** The whole set's count, on every page. */
+  counts: { to_start: number };
+}
+
+/** One page of jobs and orders through the API's cursor (Phase 7 M6c). */
+export const listGarageOrderPage = (filter: OrderFilter, cursor?: string) =>
+  apiGet<GarageOrderPage>(`/merchant/garage-orders?filter=${filter}&limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+
+/**
+ * Every page of jobs and orders (Phase 7 M6c): the old list stopped at the
+ * first 100. Under the "garage-orders" key, so every order move's prefix
+ * invalidation refreshes it. `useGarageOrders` stays for the nav badge
+ * and Today.
+ */
+export function useGarageOrderPages(filter: OrderFilter) {
+  return useInfiniteQuery({
+    queryKey: ["garage-orders", filter, "pages"],
+    queryFn: ({ pageParam }) => listGarageOrderPage(filter, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => (last.has_more && last.next_cursor ? last.next_cursor : undefined),
   });
 }
 

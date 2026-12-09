@@ -1,292 +1,251 @@
-import { useState, type CSSProperties } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { P } from "../components/portal/styles.js";
-import { O } from "../components/onboarding/styles.js";
+import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Link, useParams } from "react-router-dom";
+import { Button, EmptyState, ErrorState, Icon, OfflineState, Skeleton, SlowBar, useOnline } from "@cral/ui/v2";
 import { useToast } from "../components/portal/Toast.js";
 import { ExtraQuoteForm } from "../components/garage/ExtraQuoteForm.js";
+import { ConfirmSheet } from "../components/garage/GarageSheets.js";
+import { OrderMast, OrderMoneyCard, OrderQuoteCard, ProblemCard } from "../components/garage/OrderParts.js";
 import { YourWorkOnThisCar } from "../components/garage/YourWorkOnThisCar.js";
-import { CONDITION_LABELS, FULFILMENT_LABELS, LINE_LABELS, SERVICE_LABELS, kesText } from "../lib/garage-api.js";
-import {
-  orderStatus,
-  useGarageOrder,
-  useMarkReady,
-  useSendExtra,
-  useStartOrder,
-  useWithdrawExtra,
-  type GarageOrder,
-  type OrderQuote,
-} from "../lib/garage-orders-api.js";
+import { ApiClientError } from "../lib/api.js";
+import { useGarageOrder, useMarkReady, useSendExtra, useStartOrder, useWithdrawExtra } from "../lib/garage-orders-api.js";
+import { orderActions, orderWords, withdrawExtraWords } from "../lib/garage-jobs-view.js";
 import { usePageTitle } from "../lib/use-page-title.js";
+import { useSlow } from "../lib/use-slow.js";
+import "../components/vehicles/vehicles.css";
 
 /**
- * One garage job (Phase 4 GS3): start once paid, send an extra-work quote
- * if the job needs more, mark the car ready. Amounts in shillings: what the
- * customer paid and what the garage keeps after CRAL's service fee, never
- * the rate. A part order (PT1) is the same screen: no extra work, and the
- * dealer marks the part delivered or fitted once paid. Not from a canvas;
- * built from tokens.ts and GarageRequestDetail.
+ * One garage job or parts order on v2 (Phase 7 M6c): start once paid,
+ * quote extra work while in progress, mark the car ready (or a part
+ * fitted or delivered), withdraw an open extra behind a sheet. Money is
+ * the API's in shillings, gated by status (`lib/garage-jobs-view.ts`),
+ * never a rate. Same calls, payloads and invalidations as before; none of
+ * these moves takes an Idempotency-Key (garage.md: they move no money).
+ * Not from a canvas file: v2 tokens.
  */
-
-function fmtDateTime(iso: string): string {
-  return new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Nairobi" });
-}
-
-function nextStepPart(o: GarageOrder): string {
-  const fitted = o.fulfilment === "fitted";
-  switch (o.status) {
-    case "awaiting_payment":
-      return "The customer accepted your quote and is paying CRAL. Don't hand the part over until this says paid.";
-    case "paid":
-    case "in_progress":
-      return fitted
-        ? "The customer has paid CRAL. Fit the part, then mark it fitted."
-        : "The customer has paid CRAL. Deliver the part to the address below, then mark it delivered.";
-    case "ready":
-      return o.auto_confirm_at
-        ? `Waiting for the customer to confirm it's the right part. If they report nothing, it confirms itself on ${fmtDateTime(o.auto_confirm_at)}.`
-        : "Waiting for the customer to confirm it's the right part.";
-    case "completed":
-      return "Confirmed. What you keep joins your next payout run.";
-    case "problem":
-      return "The customer says it's the wrong part. CRAL support will contact you. The payment stays with CRAL until it's settled.";
-    case "cancelled":
-      return "The customer cancelled before paying. Nothing is owed either way.";
-    case "refunded":
-      return "CRAL settled the dispute by refunding the customer.";
-  }
-}
-
-function nextStep(o: GarageOrder): string {
-  if (o.kind === "part") return nextStepPart(o);
-  switch (o.status) {
-    case "awaiting_payment":
-      return "The customer accepted your quote and is paying CRAL. Don't start until this says paid.";
-    case "paid":
-      return "The customer has paid CRAL. Start the work when the car is with you.";
-    case "in_progress":
-      return "Found more to do? Send an extra-work quote. Nothing extra is billed unless the customer says yes and pays.";
-    case "ready":
-      return o.auto_confirm_at
-        ? `Waiting for the customer to confirm. If they raise no problem, it confirms itself on ${fmtDateTime(o.auto_confirm_at)}.`
-        : "Waiting for the customer to confirm.";
-    case "completed":
-      return "Confirmed. What you keep joins your next payout run.";
-    case "problem":
-      return "The customer raised a problem. CRAL support will contact you. The payment stays with CRAL until it's settled.";
-    case "cancelled":
-      return "The customer cancelled before paying. Nothing is owed either way.";
-    case "refunded":
-      return "CRAL settled the problem by refunding the customer.";
-  }
-}
-
-function quoteState(q: OrderQuote): string {
-  if (q.paid_at) return `PAID ${fmtDateTime(q.paid_at).toUpperCase()}`;
-  if (q.status === "accepted") return "ACCEPTED, NOT PAID YET";
-  if (q.status === "declined") return "CUSTOMER SAID NO";
-  if (q.status === "withdrawn") return "WITHDRAWN";
-  if (q.expired) return "EXPIRED";
-  return `WAITING ON CUSTOMER, VALID UNTIL ${fmtDateTime(q.valid_until).toUpperCase()}`;
-}
-
 export function GarageOrderDetail(): JSX.Element {
   const { orderId } = useParams();
-  const navigate = useNavigate();
   const flash = useToast();
-  const { data: o, isPending, error } = useGarageOrder(orderId);
-  usePageTitle(o ? `${o.kind === "part" ? "Order" : "Job"} ${o.ref}` : "Garage job");
+  const online = useOnline();
+  const qc = useQueryClient();
+  const q = useGarageOrder(orderId);
+  const o = q.data;
+  const loading = !o && q.fetchStatus === "fetching";
+  const slow = useSlow(loading);
+  usePageTitle(o ? `${orderWords(o.kind).ref} ${o.ref}` : "Jobs and orders");
+
   const start = useStartOrder(orderId ?? "");
   const ready = useMarkReady(orderId ?? "");
   const sendExtra = useSendExtra(orderId ?? "");
   const withdraw = useWithdrawExtra(orderId ?? "");
   const [extraOpen, setExtraOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetError, setSheetError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [extraRefusal, setExtraRefusal] = useState<unknown>(null);
+  // Focus goes back to "Quote extra work" when the form closes without sending.
+  const extraButton = useRef<HTMLDivElement>(null);
+  const [refocus, setRefocus] = useState(false);
+  useEffect(() => {
+    if (!refocus) return;
+    setRefocus(false);
+    extraButton.current?.querySelector("button")?.focus();
+  }, [refocus]);
+  // Another order on the same route: nothing of the last one's carries over.
+  const [shownId, setShownId] = useState(orderId);
+  if (shownId !== orderId) {
+    setShownId(orderId);
+    setExtraOpen(false);
+    setSheetOpen(false);
+    setSheetError(null);
+    setActionError(null);
+    setExtraRefusal(null);
+  }
 
-  if (isPending) return <div style={{ color: "#838C9B" }}>Loading…</div>;
-  if (error || !o) {
+  /** After a failed move: a lost response may have landed, so read the order again. */
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: ["garage-orders"] });
+    void qc.invalidateQueries({ queryKey: ["garage-order", orderId] });
+  };
+  const words = (err: unknown) => (err instanceof Error ? err.message : "Something went wrong. Try again.");
+
+  const notFound = !orderId || (q.error instanceof ApiClientError && q.error.status === 404);
+  const back = (
+    <Link to="/garage/orders" className="m-vh__back">
+      <Icon name="chevron-left" size={18} /> {o ? orderWords(o.kind).back : "All jobs and orders"}
+    </Link>
+  );
+
+  if (!o || notFound) {
+    let state: JSX.Element;
+    if (notFound) {
+      // The API's 404 `order_not_found`, kind-neutral.
+      state = <EmptyState title="Not found">That isn't one of your jobs or orders.</EmptyState>;
+    } else if (loading && online) {
+      state = (
+        <>
+          {slow && <SlowBar />}
+          <Skeleton h={28} w={160} />
+          <Skeleton h={40} w={260} />
+          <Skeleton h={200} r={16} />
+        </>
+      );
+    } else if (online && !q.isPending) {
+      state = <ErrorState onRetry={() => void q.refetch()} />;
+    } else {
+      state = <OfflineState onRetry={() => void q.refetch()} />;
+    }
     return (
-      <div>
-        <button type="button" style={P.backLink} onClick={() => navigate("/garage/orders")}>← All jobs</button>
-        <p style={P.lede}>That job or order isn't one of yours.</p>
+      <div className="m-vh" aria-busy={loading || undefined}>
+        {back}
+        {state}
       </div>
     );
   }
 
-  const fail = (err: unknown) => flash(err instanceof Error ? err.message : "Something went wrong. Try again.", "#FF8A8A");
-  const s = orderStatus(o);
-  const isPart = o.kind === "part";
-  const word = isPart ? "order" : "job";
-  const openExtra = o.quotes.find((q) => q.kind === "extra" && (q.status === "sent" || (q.status === "accepted" && !q.paid_at)));
-  const primary: CSSProperties = { ...P.actionBtn, minHeight: 44, background: "#0F23A8", color: "#FFFFFF", borderColor: "#0F23A8" };
+  const a = orderActions(o);
+  const busy = start.isPending || ready.isPending;
+  const fail = (err: unknown) => {
+    setActionError(words(err));
+    refresh();
+  };
 
   return (
-    <div>
-      <button type="button" style={P.backLink} onClick={() => navigate("/garage/orders")}>← All jobs</button>
-
-      <div style={P.mastCard}>
-        <div style={P.mastTop}>
-          <div>
-            <h1 style={P.mastH1}>{o.car ? `${o.car.year} ${o.car.make} ${o.car.model}` : "A car"}</h1>
-            <div style={P.mastSub}>
-              {isPart ? (o.part_name ?? "A part") : o.service_type ? (SERVICE_LABELS[o.service_type] ?? o.service_type) : "Garage job"}
-              {o.part_condition ? ` · ${CONDITION_LABELS[o.part_condition]}` : ""}
-              {o.customer_first_name ? ` · for ${o.customer_first_name}` : ""}
-              {o.outlet ? ` · at ${o.outlet.name}` : ""}
-            </div>
-            <div style={{ font: "600 14px/1.4 'Instrument Sans',sans-serif", color: s.color, marginTop: 8 }}>{s.label}</div>
-          </div>
-          <div style={{ textAlign: "right" }}>
-            <div style={P.mastRefLabel}>{isPart ? "ORDER" : "JOB"}</div>
-            <div style={P.mastRef}>{o.ref}</div>
-            {o.car && (
-              <>
-                <div style={{ ...P.mastRefLabel, marginTop: 8 }}>PLATE</div>
-                <div style={P.mastRef}>{o.car.plate}</div>
-              </>
+    <div className="m-vh m-vh--detail">
+      {back}
+      {!online && (
+        <p className="m-vh__offline" role="status">
+          You're offline. This is what we last saw.
+        </p>
+      )}
+      <OrderMast o={o}>
+        {(a.start || a.ready || (a.quoteExtra && !extraOpen)) && (
+          <div className="m-vh-mast__acts">
+            {a.start && (
+              <Button
+                loading={start.isPending}
+                disabled={!online || busy}
+                onClick={() => {
+                  setActionError(null);
+                  start.mutate(undefined, { onSuccess: () => flash("Marked as started.", "#57D69E"), onError: fail });
+                }}
+              >
+                Start the work
+              </Button>
+            )}
+            {a.ready && (
+              <Button
+                loading={ready.isPending}
+                disabled={!online || busy}
+                onClick={() => {
+                  setActionError(null);
+                  ready.mutate(undefined, {
+                    onSuccess: () =>
+                      flash(o.kind === "part" ? "The customer has been asked to confirm it's the right part." : "The customer has been told the car is ready.", "#57D69E"),
+                    onError: fail,
+                  });
+                }}
+              >
+                {a.ready}
+              </Button>
+            )}
+            {a.quoteExtra && !extraOpen && (
+              <div ref={extraButton} className="m-gq-inline">
+                <Button
+                  variant="secondary"
+                  disabled={!online || busy}
+                  onClick={() => {
+                    setExtraRefusal(null);
+                    setActionError(null);
+                    setExtraOpen(true);
+                  }}
+                >
+                  Quote extra work
+                </Button>
+              </div>
             )}
           </div>
-        </div>
-        {o.description && <p style={{ ...P.lede, maxWidth: 720, margin: "12px 0 0" }}>{o.description}</p>}
-        {isPart && o.fulfilment && (
-          <p style={{ ...P.lede, maxWidth: 720, margin: "8px 0 0" }}>
-            {FULFILMENT_LABELS[o.fulfilment]}
-            {o.fulfilment === "delivered" && o.delivery_address ? `, to ${o.delivery_address}` : ""}
-          </p>
         )}
-        <p style={{ ...P.lede, maxWidth: 720, margin: "12px 0 0", color: "#1A1F2B" }}>{nextStep(o)}</p>
-        <div style={{ ...P.mastActions, marginTop: 14 }}>
-          {isPart && (o.status === "paid" || o.status === "in_progress") && (
-            <button
-              type="button"
-              style={primary}
-              disabled={ready.isPending}
-              onClick={() =>
-                ready.mutate(undefined, {
-                  onSuccess: () => flash("The customer has been asked to confirm it's the right part.", "#57D69E"),
-                  onError: fail,
-                })
-              }
-            >
-              {ready.isPending ? "Saving…" : o.fulfilment === "fitted" ? "Mark it fitted" : "Mark it delivered"}
-            </button>
-          )}
-          {!isPart && o.status === "paid" && (
-            <button type="button" style={primary} disabled={start.isPending} onClick={() => start.mutate(undefined, { onSuccess: () => flash("Marked as started.", "#57D69E"), onError: fail })}>
-              {start.isPending ? "Saving…" : "Start the work"}
-            </button>
-          )}
-          {!isPart && o.status === "in_progress" && (
-            <>
-              <button
-                type="button"
-                style={primary}
-                disabled={ready.isPending || !!openExtra}
-                onClick={() => ready.mutate(undefined, { onSuccess: () => flash("The customer has been told the car is ready.", "#57D69E"), onError: fail })}
-              >
-                {ready.isPending ? "Saving…" : "The car is ready"}
-              </button>
-              {!openExtra && !extraOpen && (
-                <button type="button" style={{ ...P.actionBtn, minHeight: 44 }} onClick={() => setExtraOpen(true)}>
-                  Quote extra work
-                </button>
-              )}
-            </>
-          )}
-        </div>
-        {o.status === "in_progress" && openExtra && (
-          <div style={{ ...O.helper, marginTop: 8 }}>The car can be marked ready once the customer has answered and paid the extra-work quote, or you withdraw it.</div>
-        )}
-      </div>
+        {a.readyBlocked && <p className="m-vh__muted">{a.readyBlocked}</p>}
+        <div role="alert">{actionError && <p className="m-vh__error">{actionError}</p>}</div>
+        {!online && (a.start || a.ready || a.quoteExtra || a.withdrawExtra) && <p className="m-vh__muted">You're offline. You can do this when you're back.</p>}
+      </OrderMast>
 
-      {extraOpen && o.status === "in_progress" && (
-        <div style={{ ...P.card, marginTop: 16, maxWidth: 820 }}>
-          <div style={P.cardHead}>
-            <span style={P.cardTitle}>Quote extra work</span>
-            <span style={P.cardHeadTag}>VALID 48 HOURS FROM SENDING</span>
-          </div>
-          <ExtraQuoteForm
-            busy={sendExtra.isPending}
-            onCancel={() => setExtraOpen(false)}
-            onSend={(input) =>
-              sendExtra.mutate(input, {
-                onSuccess: () => {
-                  setExtraOpen(false);
-                  flash("Extra-work quote sent to the customer.", "#57D69E");
-                },
-                onError: fail,
-              })
-            }
-          />
-        </div>
+      {extraOpen && a.quoteExtra && (
+        <ExtraQuoteForm
+          key={o.id}
+          online={online}
+          busy={sendExtra.isPending}
+          refusal={extraRefusal}
+          onCancel={() => {
+            setExtraOpen(false);
+            setRefocus(true);
+          }}
+          onSend={(input) => {
+            setExtraRefusal(null);
+            sendExtra.mutate(input, {
+              onSuccess: () => {
+                setExtraOpen(false);
+                flash("Extra-work quote sent to the customer.", "#57D69E");
+              },
+              onError: (err) => {
+                // Also on the page: a re-read can close the form (an extra landed).
+                setExtraRefusal(err);
+                setActionError(words(err));
+                refresh();
+              },
+            });
+          }}
+        />
       )}
 
-      {o.quotes.map((q) => (
-        <div key={q.id} style={{ ...P.card, marginTop: 16, maxWidth: 820 }}>
-          <div style={P.cardHead}>
-            <span style={P.cardTitle}>{q.kind === "original" ? "The quote the customer accepted" : "Extra work"}</span>
-            <span style={P.cardHeadTag}>{quoteState(q)}</span>
-          </div>
-          <div style={{ padding: 18 }}>
-            {q.lines.map((l, i) => (
-              <div key={i} style={S.line}>
-                <span style={S.kind}>{(LINE_LABELS[l.kind] ?? l.kind).toUpperCase()}</span>
-                <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{l.description}</span>
-                <span style={{ whiteSpace: "nowrap" }}>{kesText(l.amount)}</span>
-              </div>
-            ))}
-            <div style={{ ...S.line, fontWeight: 700, borderBottom: "none" }}>
-              <span style={{ flex: 1 }}>
-                Customer pays · {q.days_needed} {q.days_needed === 1 ? "day" : "days"}
-                {isPart ? "" : " of work"}
-              </span>
-              <span>{kesText(q.total)}</span>
-            </div>
-            <div style={{ ...O.helper, marginTop: 4 }}>You keep {kesText(q.take_home)} after CRAL&rsquo;s service fee.</div>
-            {q.note && <div style={{ ...O.helper, marginTop: 4 }}>Your note: {q.note}</div>}
-          </div>
-          {q.kind === "extra" && openExtra?.id === q.id && (
-            <div style={{ ...P.mastActions, padding: "0 18px 18px" }}>
-              <button
-                type="button"
-                style={{ ...P.actionBtn, minHeight: 44 }}
-                disabled={withdraw.isPending}
-                onClick={() => withdraw.mutate(q.id, { onSuccess: () => flash("Extra-work quote withdrawn.", "#8C97A8"), onError: fail })}
-              >
-                Withdraw extra-work quote
-              </button>
-            </div>
-          )}
-        </div>
+      {o.quotes.map((quote) => (
+        <OrderQuoteCard
+          key={quote.id}
+          o={o}
+          q={quote}
+          online={online}
+          onWithdraw={
+            a.withdrawExtra?.id === quote.id
+              ? () => {
+                  setSheetError(null);
+                  setSheetOpen(true);
+                }
+              : undefined
+          }
+        />
       ))}
 
-      <div style={{ ...P.card, marginTop: 16, maxWidth: 820, padding: 18 }}>
-        <div style={{ ...S.line, borderBottom: "none" }}>
-          <span style={{ flex: 1 }}>Paid by the customer for this {word} so far</span>
-          <span style={{ fontWeight: 700 }}>{kesText(o.total)}</span>
-        </div>
-        <div style={O.helper}>
-          You keep {kesText(o.take_home)} after CRAL&rsquo;s service fee. It joins your payout run once the {word} is confirmed.
-        </div>
-      </div>
+      <OrderMoneyCard o={o} />
+      {o.kind !== "part" && <YourWorkOnThisCar orderId={o.id} />}
+      <ProblemCard o={o} />
 
-      {!isPart && <YourWorkOnThisCar orderId={o.id} />}
-
-      {o.problem_note && (o.status === "problem" || o.status === "refunded" || o.confirmed_by === "ops") && (
-        <div style={{ ...P.card, marginTop: 16, maxWidth: 820, padding: 18 }}>
-          <div style={P.cardTitle}>What the customer said</div>
-          <p style={{ ...P.lede, margin: "6px 0 0" }}>{o.problem_note}</p>
-          {o.resolution_note && (
-            <>
-              <div style={{ ...P.cardTitle, marginTop: 12 }}>How CRAL settled it</div>
-              <p style={{ ...P.lede, margin: "6px 0 0" }}>{o.resolution_note}</p>
-            </>
-          )}
-        </div>
+      {sheetOpen && a.withdrawExtra && (
+        <ConfirmSheet
+          title="Withdraw the extra-work quote?"
+          description={withdrawExtraWords(a.withdrawExtra)}
+          confirm="Withdraw extra-work quote"
+          pending={withdraw.isPending}
+          error={sheetError}
+          onClose={() => setSheetOpen(false)}
+          onConfirm={() => {
+            const id = a.withdrawExtra?.id;
+            if (!id) return;
+            withdraw.mutate(id, {
+              onSuccess: () => {
+                setSheetOpen(false);
+                flash("Extra-work quote withdrawn.", "#8C97A8");
+              },
+              onError: (err) => {
+                // Also on the page: the re-read can close the sheet (the extra is no longer open).
+                setSheetError(words(err));
+                setActionError(words(err));
+                refresh();
+              },
+            });
+          }}
+        />
       )}
     </div>
   );
 }
-
-const S = {
-  line: { display: "flex", gap: 10, alignItems: "baseline", padding: "8px 0", borderBottom: "1px solid #F1F3F6", font: "400 14px/1.45 'Instrument Sans',sans-serif", color: "#1A1F2B", flexWrap: "wrap" },
-  kind: { width: 76, flex: "none", font: "500 10px/1.4 'IBM Plex Mono',monospace", letterSpacing: ".08em", color: "#838C9B" },
-} satisfies Record<string, CSSProperties>;
