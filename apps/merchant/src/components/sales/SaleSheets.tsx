@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Button, Sheet, formatKes } from "@cral/ui/v2";
+import { Button, Sheet, Skeleton, formatKes } from "@cral/ui/v2";
 import { useToast } from "../portal/Toast.js";
-import { MarkSoldPicker, SOMEONE_ELSE } from "../sale/MarkSoldPicker.js";
+import { SOMEONE_ELSE, SoldPicker } from "./SoldPicker.js";
 import { SaleFields, fromListing, saleFormErrors, toInput, type SaleFormValue } from "../sale/SaleFields.js";
 import { ApiClientError } from "../../lib/api.js";
 import { saleEditBody } from "../../lib/sale-view.js";
@@ -137,8 +137,8 @@ export function MoveSheet({ l, to, onClose }: { l: SaleListing; to: Move; onClos
                 </Button>
               </p>
             )}
-            {/* v1 picker until M5b. */}
-            <MarkSoldPicker listingId={l.id} value={soldTo} onChange={setSoldTo} />
+            {viewers.isPending && <Skeleton h={48} />}
+            {viewers.data && <SoldPicker rows={viewers.data.data} value={soldTo} onChange={setSoldTo} />}
           </>
         ) : (
           <p className="m-vh-sheet__note">

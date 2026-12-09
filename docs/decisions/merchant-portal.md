@@ -465,9 +465,10 @@ screen: v2 tokens.
 `pages/SaleList.tsx`, `pages/SaleDetail.tsx` (frame, facts, note,
 sheets), `pages/SaleFees.tsx` and the `pages/AddSaleListing.tsx` frame on
 `@cral/ui/v2`; rows and sheets in `components/sales/`, rules in
-`lib/sale-view.ts` (tested). M5b moves the listing page's sections (files,
-boost, viewing requests, the sold picker), still v1. Not from a canvas or
-preview screen: v2 tokens.
+`lib/sale-view.ts` (tested). M5b moved the listing page's sections
+(photos and logbook, boost, viewing requests, the sold picker) to
+`components/sales/`; only the shared `components/sale/SaleFields.tsx`
+form keeps the v1 look. Not from a canvas or preview screen: v2 tokens.
 
 - **Status words**: the Vehicles ones, plus For sale and Sold
   (verified), Withdrawn (pending), On hold (review: a disputed sale,
@@ -502,6 +503,18 @@ preview screen: v2 tokens.
 - Every page of listings through the cursor; the old list stopped at 100.
 - The "never pay or take a deposit to hold a car" line is a safety
   warning to sellers, not a hirer's deposit.
+- **Boost (M5b)** is offered only on a live car with no overdue sale fee
+  (an overdue fee hides the seller's cars), once CRAL has set prices. It
+  counts as paid only when its invoice is (`boostOutcome`), since the
+  boost row exists only after settlement. Copy says a boosted car *can*
+  show in the strip: up to four, at random, matching the buyer's search.
+  A boost on a hidden car says buyers see it only while it is for sale.
+- **Viewings (M5b)**: same payloads; the confirm time is Nairobi, sent as
+  UTC, and refused before sending if bad or already passed
+  (`viewingBody`). A passed viewing reads "Set for ...", never "Viewed":
+  `done` means the day passed or the car was marked sold first. A sale
+  with no buyer named reads "Sold", not "to someone outside CRAL". "It
+  stays for sale" only on a live car the buyer didn't claim.
 
 ## Notifications
 

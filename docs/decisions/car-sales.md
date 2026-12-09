@@ -320,6 +320,9 @@ The list, listing page frame and sheets, add frame and Fees moved to
 v2"). No rule changed. The listing fee is read from the API everywhere
 ("free" only at 0); the overdue lock is shown to the seller; fee payment
 keeps its flow (`pollOutcome` is the old poll, extracted and tested).
+M5b moved the listing page's photos, logbook, boost and viewings; the
+boost and viewing copy now matches this file (a boost *can* show in the
+strip; a `done` viewing is not claimed as having happened).
 
 ## Listing fees and boosts (CS4, built 2026-12-06)
 

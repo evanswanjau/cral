@@ -3,10 +3,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Button, EmptyState, ErrorState, Icon, OfflineState, Skeleton, SlowBar, StatusBadge, useOnline } from "@cral/ui/v2";
 import { useToast } from "../components/portal/Toast.js";
-import { SaleBoost } from "../components/sale/SaleBoost.js";
-import { SaleFiles } from "../components/sale/SaleFiles.js";
-import { SaleViewings } from "../components/sale/SaleViewings.js";
 import { OverdueLine } from "../components/sales/OverdueLine.js";
+import { SaleBoost } from "../components/sales/SaleBoost.js";
+import { SaleFiles } from "../components/sales/SaleFiles.js";
+import { SaleViewings } from "../components/sales/SaleViewings.js";
 import { DeleteDraftSheet, EditSaleSheet, MoveSheet } from "../components/sales/SaleSheets.js";
 import { ApiClientError } from "../lib/api.js";
 import { hasOverdueFee, priceWords, saleActions, saleSendBlockers, saleStatus } from "../lib/sale-view.js";
@@ -36,10 +36,10 @@ function facts(l: SaleListing): [string, string][] {
 }
 
 /**
- * One car for sale on v2 (Phase 7 M5a): the frame, the facts, the
- * reviewer's note and the sheets. Files, boost and viewing requests are
- * still the v1 sections until M5b. Same calls and rules as before. Not
- * from a canvas file: v2 tokens.
+ * One car for sale on v2 (Phase 7 M5a, M5b): the frame, the facts, the
+ * reviewer's note, the sheets, the photos and logbook, the boost and the
+ * viewing requests. Same calls and rules as before. Not from a canvas
+ * file: v2 tokens.
  */
 export function SaleDetail(): JSX.Element {
   const { listingId } = useParams();
@@ -201,10 +201,9 @@ export function SaleDetail(): JSX.Element {
         {l.description && <p className="m-vh__muted">{l.description}</p>}
       </section>
 
-      {/* v1 sections until M5b. */}
       <SaleFiles l={l} editable={fullyEditable} flash={flash} />
-      {/* Paid boosts (CS4): live cars, once CRAL has agreed its prices. */}
-      <SaleBoost l={l} flash={flash} />
+      {/* Paid boosts (CS4): live cars buyers can see, once CRAL has agreed its prices. */}
+      <SaleBoost l={l} overdue={overdue} flash={flash} />
       {/* Viewing requests (CS3c): once a listing has been live it can have them. */}
       {l.live_at && <SaleViewings listingId={l.id} viewingArea={l.viewing_area} canAnswer={l.status === "live"} sellable={["live", "paused", "withdrawn"].includes(l.status)} flash={flash} />}
 
