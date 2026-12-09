@@ -1,10 +1,10 @@
 import { useRef, useState } from "react";
 import { Icon } from "@cral/ui/v2";
 import { formatFileSize } from "../../lib/format.js";
-import { deleteOutcome, photoSlots, photoUploadError } from "../../lib/onboarding-view.js";
+import { docDeleteOutcome, NOT_THIS_SESSION, photoSlots, photoUploadError, stillOnDraft } from "../../lib/onboarding-view.js";
 import { revokePhotoPreview, setPhotoPreview } from "../../lib/photo-preview-cache.js";
 import { usePhotoPreview } from "../../lib/use-photo-preview.js";
-import { deleteDocument, uploadVehiclePhoto, type DraftPhoto } from "../../lib/onboarding-draft.js";
+import { deleteDocument, loadDraftFromServer, uploadVehiclePhoto, type DraftPhoto } from "../../lib/onboarding-draft.js";
 import { MAX_PHOTOS } from "../../lib/vehicle-view.js";
 import "./onboarding.css";
 
@@ -53,8 +53,10 @@ const CAR_CAPTIONS = ["Front three-quarter", "Interior and dashboard", "Rear or 
  * allowlist), which needs the vehicle's server id, so the slots are off
  * until the vehicle exists (the form creates it once its required fields
  * are in). Remove is `DELETE /merchant/onboarding/documents/:id`; the
- * tile goes once it succeeds (a 404 counts: already gone), and stays with
- * an error otherwise. Remove is off offline.
+ * tile goes once it succeeds (a 404 counts: already gone, except under an
+ * agent's assist, where the API also 404s a photo the agent didn't add:
+ * the draft is reloaded and the tile goes only if the photo is gone, M10c2),
+ * and stays with an error otherwise. Remove is off offline.
  *
  * Previews come from the page-level blob-URL cache while the file is in
  * hand and are revoked on remove; after a reload they come back from the
@@ -69,6 +71,7 @@ export function PhotoUpload({
   online,
   captions = CAR_CAPTIONS,
   describedBy,
+  assist = false,
 }: {
   photos: DraftPhoto[];
   onChange: (photos: DraftPhoto[]) => void;
@@ -78,6 +81,8 @@ export function PhotoUpload({
   captions?: readonly string[];
   /** The photo card's hint (and its error), for the slot buttons. */
   describedBy?: string;
+  /** An agent's assist session: a 404 on Remove is not "removed". */
+  assist?: boolean;
 }): JSX.Element {
   const [, forceUpdate] = useState(0);
   const [dragOver, setDragOver] = useState(false);
@@ -154,11 +159,25 @@ export function PhotoUpload({
     try {
       await deleteDocument(photo.documentId);
     } catch (err) {
-      const out = deleteOutcome(err, `Couldn't remove ${photo.name}. Check your connection and try again.`);
-      if (!out.gone) {
+      const out = docDeleteOutcome(err, assist, `Couldn't remove ${photo.name}. Check your connection and try again.`);
+      if (out.kind === "error") {
         setError(out.error);
         setRemovingId(null);
         return;
+      }
+      if (out.kind === "recheck") {
+        // Under assist a 404 may be the owner's photo, still there: ask the server.
+        let still = true;
+        try {
+          still = stillOnDraft(await loadDraftFromServer(), photo.documentId);
+        } catch {
+          // Unknown: keep the tile.
+        }
+        if (still) {
+          setError(NOT_THIS_SESSION);
+          setRemovingId(null);
+          return;
+        }
       }
     }
     revokePhotoPreview(photo.id);

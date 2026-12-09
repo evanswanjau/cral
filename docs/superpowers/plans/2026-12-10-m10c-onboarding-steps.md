@@ -100,7 +100,7 @@ working days, verified badge, same day; no v1 font names inline.
 3. Remove now waits for the server (behaviour change, recorded).
 4. The v2 grid at 375 px (one column) and desktop.
 
-## M10c2 - Documents, Review, Done, deletes (next PR, not built)
+## M10c2 plan - Documents, Review, Done, deletes (as planned; built below)
 
 **Files:** `steps/{Documents, Review, Done}.tsx`,
 `onboarding/VerifyEmailCard.tsx` on v2 (keep v1 `CodeInput`, as M10b2),
@@ -202,3 +202,128 @@ No musts. All fourteen applied:
   address); the summary is the one alert. Defaults unchanged elsewhere.
 - 13: `merchant-portal.md` names `components/form/RateField.tsx`.
 - 14: no middle dot in this plan.
+
+## M10c2 - Documents, Review, Done, deletes (built)
+
+**Goal:** onboarding steps 4 and 5 and the Done screen on v2 inside the
+M10b frame, then the v1 onboarding styles gone. Same calls and payloads.
+No API, contract, money or payout-rule change. Not from a canvas or
+preview screen: v2 tokens, flagged in each file header. About 1,500
+lines added (code, CSS, tests, docs) against 1,300 deleted: one PR.
+
+### Files
+
+- `components/onboarding/steps/Documents.tsx` rewritten: a card per
+  `docGroups` group (company, yours, each vehicle), a `DocRow` per paper
+  (Attach or Replace, Remove, drag and drop), `ExpiryField` (v2 `Field`,
+  `type="date"`) once the cover is attached. Props add `assist`, `online`.
+- `steps/Review.tsx` rewritten: the email card, "After you submit",
+  Your details and Documents side by side (stacked at 375 px), the
+  offering or the vehicle list with photo thumbnails, the terms (a real
+  checkbox) or, under assist, "The owner finishes this part", one alert,
+  Submit. Props add `fleet`, `assist`, `online`, `submitError`.
+- `steps/Done.tsx` rewritten: the vehicles as "Pending review"
+  (`StatusBadge`), "What happens next" from `doneNext`, the landings as
+  links drawn as v2 buttons. Props add `offers`.
+- `components/onboarding/VerifyEmailCard.tsx` on v2 (v1 `CodeInput`
+  kept, as M10b2); props add `online`.
+- `lib/onboarding-view.ts`: `OWNER_DOC_KEY`, `VEHICLE_DOC_KEY`,
+  `VEHICLE_DOC_KINDS`, `ownerDocKinds`, `todayUtc`, `expiryError`,
+  `submitBlockers`, `docGroups`, `attachedWords`, `docDeleteOutcome`,
+  `doneNext`, `fleetNoun`, `fleetCountWords`.
+- `onboarding.css`: `m-ob-doc`, `m-ob-review`, `m-ob-terms`,
+  `m-ob-done`, `m-ob-email`.
+- `pages/Onboarding.tsx`: passes the new props; the submit error goes to
+  Review (no inline `style`); `errorWords` on a failed submit.
+- Deleted: `components/onboarding/styles.ts`, `primitives.tsx` (grep of
+  `apps/merchant`: no importer left; comments naming them in
+  `portal/styles.ts`, `portal/ProfileMenu.tsx` and the customer
+  `PlateBadge.tsx` updated).
+- Test: `lib/__tests__/onboarding-review.test.ts`.
+
+### Rules kept and checked in the API
+
+- `submitBlockers` in `assertCompleteForSubmission`'s order
+  (`merchant/service.ts`): the test imports that file (`?raw`), finds
+  each check's text, and fails if one moves; the paper kinds match
+  `VEHICLE_DOC_KINDS` and `requiredOwnerDocs`. Each of 29 rules broken
+  alone is the only blocker; every pair (405) gives the earlier first;
+  the terms are always last.
+- Words checked against the API: Done's lines against the five review
+  notifications (`admin-merchants`, `admin-vehicles`, `admin-drivers`,
+  `admin-outlets`, `admin-sale-listings`); "We flag the listing before
+  the cover runs out" against the expiry sweep; file types and 10 MB
+  against v1 (the API also takes WEBP; unchanged); `deleteDocument`'s
+  404 under assist (`uploaded_by_admin_id`).
+- Under assist: no email card, no terms, no Submit (as v1); document
+  calls are allowed.
+
+### M10c2 plan review - applied
+
+From `m10-plan-review.md`:
+
+- 1 (must, `submitBlockers` mirrors `assertCompleteForSubmission` in
+  full, terms last, tested): built as above, tested against the API
+  file itself rather than a copied list, so a reorder on either side
+  fails the test.
+- 2 (must, drop Review's "Usually within two working days" and "Nothing
+  to pay to list..."; ban "nothing to pay"): dropped; the tests ban
+  "nothing to pay", "working days", "free to list", "no cut",
+  "same-day", "verified badge", "usually within", "%", deposit,
+  commission, U+2013/2014/2026/00B7/2212 and curly quotes in every
+  Documents, Review and Done render and in `doneNext`.
+- 20 (should, the delete grep covers the O, P and S style files and the
+  M10a re-exports): O and the onboarding primitives deleted after the
+  grep; P (`portal/styles.ts`: AppHeader, Modal, Toast, AppLayout; M11)
+  and S (`auth/styles.ts`, `auth/primitives.tsx`: AuthShell, SignIn,
+  CreateAccount, ForgotPassword, ResetPassword; M10d) still have
+  importers and stay, named in `merchant-portal.md`. The M10a
+  re-exports went in M10c1.
+- M10c1 diff-review lessons carried over: the API's words only for an
+  explained 4xx (`errorWords`); a 404 on delete is gone
+  (`docDeleteOutcome`, but not under assist); server-confirmed deletes;
+  field errors quiet with one summary alert (Documents' list, Review's
+  first blocker); offline disables the file actions, the date, the code
+  buttons and Submit, never Back.
+
+### Owner and API items (recorded in `redesign.md`)
+
+- The submit's insurance check compares instants, the date field's
+  calendar days: a cover that runs out today is accepted by the field
+  and refused at submit. Review mirrors the submit.
+- `PhotoUpload` (M10c1) reads an assist 404 as "already gone"; Documents
+  does not. Small client follow-up.
+
+### Review focus
+
+1. `submitBlockers` order and words; the API-file test.
+2. Remove under assist; the expiry PATCH error path.
+3. Review at 375 px (the two cards stack) and the one alert's focus.
+4. Done for each offering, and the landings.
+
+### M10c2 diff review (Fable) - applied
+
+No musts. All applied but the legal-link nit:
+
+- 1: uploads and deletes patch the draft through an updater form
+  (`DraftPatch`, the page's `patch` takes a function of the latest
+  draft), so a change after an await never rebuilds from a stale draft.
+- 2: the expiry PATCH has a sequence ref; only the latest may show an
+  error. Same payload.
+- 3: `docGroups` marks a vehicle complete only with an expiry after
+  today, as `submitBlockers`; tested (today: not complete, blocked).
+- 4: UTC calendar days everywhere (the field's `min` and its words), as
+  the API.
+- 5: drag-over always `preventDefault`s; off, `dropEffect = "none"` and
+  the drop is ignored.
+- 6: Done's spare-parts-only button lands on `/premises/new?kind=parts`,
+  as the submit.
+- 7: a server `email_not_verified` also sets "Verify your email first."
+  in Review's alert.
+- 8: under assist a 404 on Remove is not "removed": the draft is
+  reloaded (`GET /merchant/onboarding`, on the allowlist) and the row or
+  photo tile goes only if the file is gone (`stillOnDraft`), else it says
+  `NOT_THIS_SESSION`. Outside assist a 404 is still removed. Applied to
+  `PhotoUpload` (M10c1) too; tested.
+- 9: the unused `m-ob-next` class dropped.
+- Skipped: the legal-link nit.

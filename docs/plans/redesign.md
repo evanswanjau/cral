@@ -435,7 +435,8 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | M10b1 | built (2026-12-09): the onboarding frame (top bar, v2 Stepper with a new optional `reached` prop, assist banner, footer), step 1 "What you offer" and the three short step-3 screens on v2; same calls, payloads and commit points; a failed load shows an error (was a blank page), and under assist a 401 or 409 `onboarding_submitted` leaves for `/assist?ended=1`; leaving an assist clears this device's draft; save words only after a sync; Log out and Exit never disabled; support email and WhatsApp from `lib/support.ts`; earnings example, "Free to list", "no cut of the sale", "It's free" and time claims dropped. Split for size: Your details moved to M10b2 |
 | M10b2 | built (2026-12-10): onboarding Your details on v2; same fields, sanitisers, patches and calls; `detailsBlockers` empty exactly when v1's `requiredFilled` was (fixture-tested, assist cases: verified phone still needed, payout not asked); company flips to bank (runs on the 1st); payout timing as Settings says it ("added to a payout run on Mondays / on the 1st of each month"), no same-day or working-days claim; masked number from the start call; under assist the phone is read-only, no Send code, no payout inputs; Send, Confirm and Resend off offline; labels and errors linked, 44 px radio cards |
 | M10c1 | built (2026-12-10): onboarding's vehicle step on v2 (fleet list, vehicle form on the shared `VehicleDetailsFields` in the v2 `.m-form` grid, `PhotoUpload`); same calls and draft keys; the form's gate matches v1's `requiredFilled` (fixture-tested); Remove asks first in a Sheet and waits for the server; a failed Save shows an error; Save, Remove and photo slots off offline; the "What you earn" aside and its "nothing is charged while the vehicle sits idle" lines dropped (the rate field shows the shillings); no middle dot, ellipsis or minus sign; the M10a `Combobox`/`RateField` re-exports deleted. Split for size: Documents, Review, Done and the v1 style deletes are M10c2 |
-| M10c2, M10d | not started (M10c2 Documents, Review, Done, then delete `onboarding/styles.ts` and `primitives.tsx`; M10d auth pages; M11 shell sweep deferred) |
+| M10c2 | built (2026-12-10): onboarding Documents, Review and Done and the verify-email card on v2; same calls and payloads; Review checks everything the API checks, in `assertCompleteForSubmission`'s order (`submitBlockers`, tested against the API file, each rule alone and in pairs, terms last) and shows the first with a way to its step; document Remove waits for the server (404 is gone, except under assist); a failed upload, expiry save or submit shows the API's words for an explained 4xx only; Done's "what happens next" by offering, each line backed by a real review and its notification; "Usually within two working days", "Nothing to pay to list...", "Document review - free" and "the verified badge" dropped; under assist no email card, terms or Submit; files and Submit off offline, Back never; `onboarding/styles.ts` and `primitives.tsx` deleted |
+| M10d | not started (auth pages; `auth/styles.ts` and `primitives.tsx` go then; M11 shell sweep deferred: `portal/styles.ts`) |
 | O1+ | not started |
 
 **Owner items from the merchant PRs (not blockers):**
@@ -563,3 +564,14 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
   and `:755`, `drivers/service.ts:604`, and the demo seeds. The screens
   dropped the same claim (M3a, M10c). Follow-up, API side: drop the
   sentence.
+- **Insurance expiring today passes the date field but not submit (M10c2,
+  API):** `assertNotPast` (`lib/dates.ts`, the vehicle PATCH) compares
+  calendar days, so today is accepted, but `assertCompleteForSubmission`
+  compares instants (`new Date(insurance_expiry) < new Date()`), so a
+  cover that runs out today stops the submit. Review mirrors the submit
+  ("runs out today"). Follow-up, API side: one rule for both.
+- **Remove under assist (fixed in M10c2, client):** the API 404s an
+  assist's delete of a file the agent did not upload. Documents and
+  `PhotoUpload` no longer read that 404 as "removed": they reload the
+  draft and drop the row only if the file is gone, else say it can't be
+  removed in this assist session.

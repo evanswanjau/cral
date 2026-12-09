@@ -1,8 +1,9 @@
 /*
- * Merchant onboarding on v2 (Phase 7 M10b1, M10b2, M10c1), prefix m-ob-.
- * The frame (top bar, stepper, assist banner, footer), step 1, Your
- * details, the three short step-3 screens and the vehicle step (fleet
- * list, form, photos). Not from a canvas or preview screen: v2 tokens.
+ * Merchant onboarding on v2 (Phase 7 M10b1, M10b2, M10c1, M10c2), prefix
+ * m-ob-. The frame (top bar, stepper, assist banner, footer), step 1, Your
+ * details, the three short step-3 screens, the vehicle step (fleet list,
+ * form, photos), Documents, Review and Done. Not from a canvas or preview
+ * screen: v2 tokens.
  * No skewed rules (no masthead skew on v2).
  */
 
@@ -748,4 +749,232 @@
 .m-ob-photo--add:focus-visible {
   outline: 2px solid var(--cr-blue);
   outline-offset: 2px;
+}
+
+/* ---------- Documents, Review, Done (M10c2) ---------- */
+.m-ob__step > .m-ob__card + .m-ob-review,
+.m-ob__step > .m-ob-review + .m-ob__card {
+  margin-top: 16px;
+}
+.m-ob-docs {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m-ob-doc {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 12px 0;
+  border-top: 1px solid var(--cr-n200);
+  border-radius: 8px;
+}
+.m-ob-doc:first-child {
+  border-top: 0;
+}
+.m-ob-doc.is-drag {
+  outline: 2px dashed var(--cr-blue);
+  outline-offset: 2px;
+}
+.m-ob-doc__icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--cr-n100);
+  color: var(--cr-n600);
+}
+.m-ob-doc.is-done .m-ob-doc__icon {
+  background: var(--cr-verified-tint);
+  color: var(--cr-verified-text);
+}
+.m-ob-doc__main {
+  display: grid;
+  gap: 2px;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.m-ob-doc__title {
+  font: 600 15px/1.35 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.m-ob-doc__body {
+  font: 400 14px/1.4 var(--cr-sans);
+  color: var(--cr-n600);
+  overflow-wrap: anywhere;
+}
+.m-ob-doc__file {
+  color: var(--cr-ink);
+}
+.m-ob-doc__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.m-ob-docs__expiry {
+  max-width: 320px;
+}
+
+.m-ob-email {
+  margin-bottom: 16px;
+  border-color: var(--cr-pending-text);
+}
+.m-ob-email.is-invalid {
+  border-color: var(--cr-rejected-border);
+  background: var(--cr-rejected-tint);
+}
+.m-ob-email__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Your details and Documents side by side on a wide screen, stacked at 375 px. */
+.m-ob-review {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.m-ob-review__rows {
+  display: grid;
+  margin: 0;
+}
+.m-ob-review__row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--cr-n200);
+  font: 400 14px/1.4 var(--cr-sans);
+}
+.m-ob-review__row:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.m-ob-review__row dt {
+  color: var(--cr-n600);
+}
+.m-ob-review__row dd {
+  margin: 0;
+  color: var(--cr-ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.m-ob-review__docs {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m-ob-review__docs li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--cr-n200);
+  font: 600 14px/1.4 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.m-ob-review__docs li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.m-ob-review__thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.m-ob-review__thumb,
+.m-ob-done__cover {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 36px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--cr-n100);
+  color: var(--cr-n400);
+}
+.m-ob-review__thumb img,
+.m-ob-done__cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.m-ob-review__alert:focus {
+  outline: none;
+}
+.m-ob-review__alert:focus .m-ob__error {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 2px;
+}
+.m-ob-review__go {
+  margin-top: 10px;
+}
+.m-ob-terms--invalid {
+  border-color: var(--cr-rejected-border);
+}
+.m-ob-terms__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 0;
+}
+.m-ob-terms__links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.m-ob-terms__links a:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 2px;
+}
+.m-ob-terms__check {
+  align-items: flex-start;
+  padding-top: 10px;
+}
+.m-ob-terms__check input {
+  margin-top: 1px;
+}
+
+.m-ob-done__row {
+  flex-wrap: nowrap;
+}
+.m-ob-done__cover {
+  width: 64px;
+  height: 48px;
+}
+.m-ob-done__next {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding-left: 22px;
+}
+.m-ob-done__next li {
+  display: grid;
+  gap: 2px;
+  padding-left: 4px;
+}
+.m-ob-done__next li::marker {
+  font: 700 15px var(--cr-sans);
+  color: var(--cr-blue);
+}
+.m-ob-done__next-title {
+  font: 600 15px/1.35 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.m-ob-done__next-body {
+  font: 400 14px/1.5 var(--cr-sans);
+  color: var(--cr-n700);
 }

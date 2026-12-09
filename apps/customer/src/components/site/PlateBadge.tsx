@@ -5,7 +5,7 @@ import type { CSSProperties } from "react";
  * box, ink on white, generously tracked.
  *
  * This is the same treatment the merchant portal uses
- * (`apps/merchant/src/components/onboarding/styles.ts#plateBadge`) - a
+ * (v1's `plateBadge` in the merchant onboarding styles, since deleted) - a
  * plate is a plate on every surface of the product, and a renter
  * comparing the car in front of them to the listing should be reading the
  * same shape the owner saw when they typed it in.
