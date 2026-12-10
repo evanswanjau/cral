@@ -43,7 +43,7 @@ export function statusTone(status: BackendVehicleStatus): Tone {
 /**
  * The v2 badge tone for a listing's review status (Phase 7 O2a). "Changes
  * sent" waits on the merchant, so it reads pending. The v1 maps above stay
- * for the screens not yet on v2 (vehicle queue, merchant file, team).
+ * for the screens not yet on v2 (merchant file, team).
  */
 export function reviewTone(status: BackendVehicleStatus): StatusTone {
   switch (status) {
@@ -73,14 +73,6 @@ export function entityWord(ownerType: string): "business" | "account" {
   return ownerType === "company" ? "business" : "account";
 }
 
-export const BUCKET_LABEL: Record<ReviewBucket | "all", string> = {
-  needs_review: "Needs review",
-  with_you: "With you",
-  changes_sent: "Changes sent",
-  approved: "Approved",
-  rejected: "Rejected",
-  all: "All",
-};
 export const BUCKET_ORDER: (ReviewBucket | "all")[] = [
   "needs_review",
   "with_you",
@@ -123,23 +115,6 @@ export const CHECK_GLYPH: Record<CheckOutcome, { glyph: string; tint: string; fg
   look: { glyph: "!", tint: "#FFF3DB", fg: "#8A5200", tag: "LOOK" },
   fail: { glyph: "×", tint: "#FDE7EA", fg: "#A50E22", tag: "FAIL" },
 };
-
-/**
- * The SLA age pill — design `age(h)`, with the 48h/30h thresholds derived
- * from `sla_days` rather than hardcoded (30h ≈ "due today" against a
- * two-day promise).
- */
-export function ageBadge(hours: number, slaDays: number): { label: string; long: string; bg: string; fg: string } {
-  const sla = slaDays * 24;
-  const dhm = `${Math.floor(hours / 24)}d ${hours % 24}h`;
-  if (hours > sla) {
-    return { label: dhm, long: `OVERDUE · ${dhm} WAITING`, bg: "#FDE7EA", fg: "#A50E22" };
-  }
-  if (hours > sla * 0.625) {
-    return { label: `${hours}h`, long: `${hours}h WAITING · DUE TODAY`, bg: "#FFF3DB", fg: "#8A5200" };
-  }
-  return { label: `${hours}h`, long: `${hours}h WAITING · IN TIME`, bg: "#F1F3F6", fg: "#5A6373" };
-}
 
 /** Canned reviewer-note templates — design `REASONS`. The reviewer edits the text before sending. */
 export const REASON_TEMPLATES: { changes: [string, string][]; reject: [string, string][] } = {

@@ -101,7 +101,7 @@ const ITEMS = ["logbook_owner", "logbook_vehicle", "logbook_encumbrance", "photo
 
 async function answerAll(adminToken: string, id: string, flag?: string) {
   for (const item of ITEMS) {
-    const res = await request(app)
+    const res: request.Response = await request(app)
       .post(`/admin/sale-listings/${id}/checklist`)
       .set(bearer(adminToken))
       .send(item === flag ? { item_id: item, result: "flag", note: "No plate in any photo" } : { item_id: item, result: "pass" });
@@ -130,7 +130,34 @@ async function buyer(): Promise<string> {
 const report = (token: string, id: string, body: Record<string, unknown> = { reason: "scam", details: "Asked for a deposit" }) =>
   request(app).post(`/sale-listings/${id}/reports`).set(bearer(token)).send(body);
 
+
+/** Every id the list returns for a filter, following the cursor to the end. */
+async function allListed(token: string, filter: string): Promise<string[]> {
+  const ids: string[] = [];
+  let cursor: string | null = null;
+  do {
+    const res: request.Response = await request(app)
+      .get(`/admin/sale-listings?filter=${filter}&limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`)
+      .set(bearer(token));
+    expect(res.status).toBe(200);
+    ids.push(...res.body.data.map((r: { id: string }) => r.id));
+    cursor = res.body.has_more ? res.body.next_cursor : null;
+  } while (cursor);
+  return ids;
+}
+
 describe("Ops sale review", () => {
+  it("lists and counts only submitted listings, so the cursor reaches every counted row (O2b)", async () => {
+    const admin = await newAdmin();
+    const { token } = await newMerchant();
+    const kept = await submitted(token);
+    const unsent = await submitted(token);
+    await db("sale_listings").where({ id: unsent }).update({ submitted_at: null });
+    const ids = await allListed(admin.token, "all");
+    expect(ids).toContain(kept);
+    expect(ids).not.toContain(unsent);
+  });
+
   it("needs the sales queue for a reviewer", async () => {
     const { token } = await newMerchant();
     const id = await submitted(token);
@@ -242,7 +269,7 @@ describe("report a listing", () => {
   it("dismiss leaves the listing live", async () => {
     const { id, adminToken } = await liveListing();
     const r = await report(await buyer(), id);
-    const res = await request(app)
+    const res: request.Response = await request(app)
       .post(`/admin/sale-reports/${r.body.id}/resolve`)
       .set(bearer(adminToken))
       .set(idem())
@@ -261,7 +288,7 @@ describe("report a listing", () => {
 
     const noNote = await request(app).post(`/admin/sale-reports/${r1.body.id}/resolve`).set(bearer(adminToken)).set(idem()).send({ action: "pause" });
     expect(noNote.body.error.code).toBe("reason_required");
-    const res = await request(app)
+    const res: request.Response = await request(app)
       .post(`/admin/sale-reports/${r1.body.id}/resolve`)
       .set(bearer(adminToken))
       .set(idem())
@@ -287,7 +314,7 @@ describe("report a listing", () => {
   it("take down withdraws the listing for good", async () => {
     const { id, adminToken } = await liveListing();
     const r = await report(await buyer(), id);
-    const res = await request(app)
+    const res: request.Response = await request(app)
       .post(`/admin/sale-reports/${r.body.id}/resolve`)
       .set(bearer(adminToken))
       .set(idem())

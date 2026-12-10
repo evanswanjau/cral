@@ -58,9 +58,10 @@ export interface OutletCase {
   };
 }
 
-export function fetchOutletQueue(filter: OutletQueueFilter) {
+/** `cursor` (O2b "Show more"): the previous page's `next_cursor`. */
+export function fetchOutletQueue(filter: OutletQueueFilter, cursor?: string) {
   return apiGet<{ data: OutletQueueRow[]; total: number; has_more: boolean; next_cursor: string | null }>(
-    `/admin/outlets?filter=${filter}&limit=100`,
+    `/admin/outlets?filter=${filter}&limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
   );
 }
 

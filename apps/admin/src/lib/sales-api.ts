@@ -98,7 +98,9 @@ export const REPORT_REASON_LABELS: Record<string, string> = {
 
 type Page<T> = { data: T[]; total: number; has_more: boolean; next_cursor: string | null };
 
-export const fetchSaleQueue = (filter: SaleQueueFilter) => apiGet<Page<SaleQueueRow>>(`/admin/sale-listings?filter=${filter}&limit=100`);
+/** `cursor` (O2b "Show more"): the previous page's `next_cursor`. */
+export const fetchSaleQueue = (filter: SaleQueueFilter, cursor?: string) =>
+  apiGet<Page<SaleQueueRow>>(`/admin/sale-listings?filter=${filter}&limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
 export const fetchSaleCase = (id: string) => apiGet<SaleCase>(`/admin/sale-listings/${id}`);
 export const assignSale = (id: string) => apiPost<SaleCase>(`/admin/sale-listings/${id}/assign`);
 export const setSaleCheck = (id: string, body: { item_id: string; result: "pending" | "pass" | "flag"; note?: string | null }) =>

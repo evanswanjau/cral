@@ -47,7 +47,7 @@ export const DRIVER_QUEUE_FILTERS = Object.keys(FILTER_STATUSES);
 
 /** Ops Inbox (O1): drivers waiting on a reviewer (the queue's `open` filter), and the longest wait. */
 export function countOpenDrivers(): Promise<InboxCount> {
-  return countWaiting(db("drivers").whereIn("status", FILTER_STATUSES.open!), "submitted_at");
+  return countWaiting(db("drivers").whereIn("status", FILTER_STATUSES.open!).whereNotNull("submitted_at"), "submitted_at");
 }
 
 async function requireCase(driverId: string): Promise<{ driver: DriverRow; merchant: MerchantRow }> {
@@ -66,10 +66,13 @@ async function requireCase(driverId: string): Promise<{ driver: DriverRow; merch
 
 export async function listDriverQueue(query: { filter: string; cursor?: string | undefined; limit: number }) {
   const statuses = FILTER_STATUSES[query.filter] ?? FILTER_STATUSES.all!;
+  // Only submitted rows: a row with no submitted_at sorts nowhere under the
+  // cursor, so it would be counted in `total` but never reached by "Show
+  // more" (Phase 7 O2b). Every path out of draft sets it; same rule as parts.
   const total = Number(
-    ((await db("drivers").whereIn("status", statuses).count<{ count: string }[]>("* as count"))[0]?.count) ?? 0,
+    ((await db("drivers").whereIn("status", statuses).whereNotNull("submitted_at").count<{ count: string }[]>("* as count"))[0]?.count) ?? 0,
   );
-  const rows = (await applyCursor(db<DriverRow>("drivers").whereIn("status", statuses).select("*"), {
+  const rows = (await applyCursor(db<DriverRow>("drivers").whereIn("status", statuses).whereNotNull("submitted_at").select("*"), {
     sortColumn: "submitted_at",
     direction: "asc",
     limit: query.limit,

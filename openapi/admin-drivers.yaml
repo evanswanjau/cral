@@ -36,7 +36,7 @@ paths:
         - { name: limit, in: query, schema: { type: integer, default: 25 } }
       responses:
         "200":
-          description: A page of drivers. `total` is whole-set for the filter.
+          description: A page of drivers. `total` is whole-set for the filter, submitted rows only, so the cursor reaches every row it counts.
           content:
             application/json:
               schema:
