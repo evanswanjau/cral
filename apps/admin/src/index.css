@@ -915,6 +915,80 @@ input::placeholder {
   margin: 0;
   accent-color: var(--cr-blue);
 }
+/* O3c: a parts order's lines (checkboxes on an open problem) */
+.ops-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ops-lines--box {
+  margin-top: 6px;
+  border: 1px solid var(--cr-n200);
+  border-radius: var(--cr-r-md);
+}
+.ops-lines > li + li {
+  border-top: 1px solid var(--cr-n100);
+}
+.ops-lines__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 44px;
+  padding: 12px 18px;
+}
+.ops-lines--box .ops-lines__row {
+  padding: 10px 14px;
+}
+.ops-lines__row--pick {
+  cursor: pointer;
+}
+.ops-lines__row--pick:has(input:focus-visible) {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: -2px;
+}
+.ops-lines__row--pick:has(input:focus-visible) input {
+  outline: none;
+}
+.ops-lines__row input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--cr-blue);
+}
+.ops-lines__text {
+  display: grid;
+  flex: 1;
+  gap: 4px;
+  min-width: 0;
+}
+.ops-lines__main {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ops-lines__sum {
+  flex: none;
+}
+.ops-lines__sub {
+  font-size: 13px;
+  color: var(--cr-n600);
+}
+.ops-lines__sub.is-red {
+  color: var(--cr-rejected-text);
+}
+.ops-callout--stack {
+  display: grid;
+  gap: 6px;
+}
+.ops-callout--stack p {
+  margin: 0;
+}
 .ops-kv--tight {
   gap: 4px;
   margin-top: 8px;

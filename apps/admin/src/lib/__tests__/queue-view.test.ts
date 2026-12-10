@@ -398,8 +398,8 @@ describe("exports v1 pages still import", () => {
     // O2d2: every sales page is on v2, so nothing imports SALE_STATUS or S from sales/Queue any more.
     expect("SALE_STATUS" in SalesQueue).toBe(false);
     expect("S" in SalesQueue).toBe(false);
-    const sKeys = ["badge", "empty", "filterBtn", "foot", "h1", "lede", "link", "row", "rowGrid", "sub", "tableHead", "tableWrap", "th"];
-    expect(Object.keys(PartsQueue.S).sort()).toEqual(sKeys);
+    // O3c: parts orders is on v2, so nothing imports S from parts/Queue any more.
+    expect("S" in PartsQueue).toBe(false);
     expect(typeof OutletsQueue.Queue).toBe("function");
     expect(typeof PartsQueue.Queue).toBe("function");
     expect(typeof SalesQueue.Queue).toBe("function");

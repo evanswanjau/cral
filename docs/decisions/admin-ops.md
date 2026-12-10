@@ -301,7 +301,7 @@ section).
   page of 100 (v1's call); the count says "Showing 100 of N" (reports)
   or "Showing the first 100" (reviews) instead of v1's bare total.
   `PRODUCT_STATUS` is deleted from `parts/Queue` (no importer left); its
-  `S` stays for `parts-orders/Queue` until the Orders PR.
+  `S` went with it in O3c.
 - **Car sales case and reports are on v2** (Phase 7 O2d, 2026-12-10; its
   Viewings page was removed the same day): `pages/sales/{Case,Reports}.tsx`, the case in the
   parts case's idiom (`ActionDock` holds its one alert; the sale ref is a
@@ -342,9 +342,7 @@ section).
   booking reads "Gross, as booked", "Commission on record" and "Owner's
   share on record", with "A closed booking shows what it records after
   closing.", and never "Owner nets" or "Paid" (the API sends no refund,
-  so the page says refunds aren't shown). Parts orders follow in O3c,
-  with a confirm sheet on the settle (orchestrator decision, client only,
-  no payload change).
+  so the page says refunds aren't shown).
 - **Ops Services (towing) is on v2** (Phase 7 O3a2, 2026-12-10):
   `/services` through the shared list frame, `/services/:id` in the
   review cases' idiom. Same calls, bodies and keys as v1 plus the list's
@@ -369,6 +367,20 @@ section).
   status: the API keeps `total`, `commission` and `merchant_net` on a
   refunded or cancelled job, so those read "on record", never "keeps" or
   "paid"; "Paid by the customer" only with `paid_at`.
+- **Ops parts orders is on v2** (Phase 7 O3c, 2026-12-10): `/parts-orders`
+  through the shared list frame, `/parts-orders/:id` in the garage job's
+  idiom. Same calls, body, keys and one `Idempotency-Key` per attempt.
+  Reported parts are still ticked on the page; settling now asks first in
+  a sheet (orchestrator decision, client only) that lists the parts to
+  refund and to release with the API's own `line` amounts and **no
+  total**: v1 summed one in the browser by a delivery-fee rule the API
+  doesn't use. The fee is said to be due back only by `settleIfDone`'s
+  rule (every part ends refunded) and only when above 0. Nothing says a
+  refund was sent (the payment limit can cap or skip one). Money labelled
+  by status: "Paid by the customer" until the order completes with a
+  refunded part ("Order total after refunds"); refunded and cancelled
+  read "on record". The sheet re-reads the order as it opens, and after a
+  failed settle the page re-reads first, as the garage's.
 - **Automatic checks are advisory and hidden**: `lib/vehicle-checks.ts`
   still runs and `checks` still ships, but the panel is gone.
   `CHECK_GLYPH` is kept, unused. "Logbook name match" is **not** a check -
@@ -633,5 +645,6 @@ Migration `20261119100000_assist_sessions`; `lib/assist.ts`,
 - Bookings (v2, O3a): `apps/admin/src/pages/{Bookings,BookingDetail}.tsx`, `apps/admin/src/components/console/review/OrderParts.tsx`, rules `apps/admin/src/lib/orders-view.ts`, tests `apps/admin/src/lib/__tests__/orders-view.test.ts`.
 - Services (v2, O3a2): `apps/admin/src/pages/services/{Queue,Case}.tsx`, rules `apps/admin/src/lib/orders-view.ts` (`service*`), list path `serviceRequestsPath` in `apps/admin/src/lib/services-api.ts`, tests `apps/admin/src/lib/__tests__/services-view.test.ts`.
 - Garage jobs (v2, O3b): `apps/admin/src/pages/garage-orders/{Queue,Case}.tsx`, `SettleSheet` / `QuoteSection` / `GarageKindChips` in `apps/admin/src/components/console/review/OrderParts.tsx`, rules `apps/admin/src/lib/garage-view.ts`, tests `apps/admin/src/lib/__tests__/garage-view.test.ts`.
+- Parts orders (v2, O3c): `apps/admin/src/pages/parts-orders/{Queue,Case}.tsx`, `StoreItemsSection` / `StoreSettleSheet` in `apps/admin/src/components/console/review/OrderParts.tsx`, rules `apps/admin/src/lib/parts-orders-view.ts`, tests `apps/admin/src/lib/__tests__/parts-orders-view.test.ts`.
 - Review lists (v2, O2b): `apps/admin/src/components/console/review/QueueList.tsx`, rules `apps/admin/src/lib/queue-view.ts`, tests `apps/admin/src/lib/__tests__/queue-view.test.ts`; pages `pages/{vehicles,drivers,outlets,parts,sales}/Queue.tsx`, `pages/Renters.tsx`.
 - Merchant file `GET /admin/merchants/{id}`; badges `new_merchant` / `verified` / `changes_requested`.
