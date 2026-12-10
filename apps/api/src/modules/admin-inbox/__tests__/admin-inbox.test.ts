@@ -279,7 +279,7 @@ beforeAll(async () => {
   await newMerchant({ ...by(agentA.adminId), onboarding_submitted: true, approved_at: new Date() });
   // Agent B: one still onboarding, never in A's count.
   await newMerchant(by(agentB.adminId));
-});
+}, 60_000); // seeds many rows; a slow machine needs more than 10 s
 
 afterAll(async () => {
   // Listings and products first (their reports and records cascade); a
@@ -298,7 +298,7 @@ afterAll(async () => {
   }
   if (adminIds.length) await db("admin_users").whereIn("id", adminIds).delete();
   await db.destroy();
-});
+}, 60_000); // seeds many rows; a slow machine needs more than 10 s
 
 describe("GET /admin/inbox: who may ask", () => {
   it("answers 401 without a token, with a public token, and for a disabled admin", async () => {

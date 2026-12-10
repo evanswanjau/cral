@@ -868,6 +868,18 @@ input::placeholder {
   flex: 1 1 12rem;
   min-width: 0;
 }
+/* O3a2: the tow quote form (fields side by side when they fit, the send button at the end) */
+.ops-quote__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 10px;
+}
+.ops-quote__acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
 .ops-kv--tight {
   gap: 4px;
   margin-top: 8px;

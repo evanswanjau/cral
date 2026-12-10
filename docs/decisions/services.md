@@ -38,7 +38,12 @@ older delivery plan; the queue for what comes next is
   signed-in renter's requests below. `/services/towing` redirects there
   forever, because the quote email's "View request" button pointed at it;
   the email now links `/towing` (still a hardcoded production host). Ops UI
-  `pages/services/`, list-and-file idiom.
+  `pages/services/`, list-and-file idiom; on v2 since Phase 7 O3a2
+  (2026-12-10): quote, decline and complete ask first in a sheet (client
+  only, same bodies, still no `Idempotency-Key`), the quote sheet shows
+  the cents sent or "Subject to discussion", and the quote panel shows
+  only once a quote was sent (`quoted_at`), never as paid
+  (`docs/decisions/admin-ops.md`).
 
 - **On v2 (Phase 7 C7c, 2026-12-07).** `/towing` has a plain head and the
   request form on top (no hero photo), as `/garage`; same draft key and
