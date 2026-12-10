@@ -130,8 +130,6 @@ export async function saleFileObjectUrl(listingId: string, fileId: string): Prom
   return URL.createObjectURL(await res.blob());
 }
 
-export const kes = (m: Money) => `KES ${(m.amount / 100).toLocaleString("en-KE", { maximumFractionDigits: 0 })}`;
-
 // --- Viewing requests (CS3c): Ops reads, never acts ---------------------------
 
 export type ViewingStatus = "requested" | "confirmed" | "declined" | "cancelled" | "lapsed" | "done";

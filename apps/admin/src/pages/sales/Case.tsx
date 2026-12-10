@@ -1,280 +1,515 @@
-import { useEffect, useState, type CSSProperties } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button, Icon, Plate, useOnline } from "@cral/ui/v2";
 import { ChecklistRow } from "../../components/console/review/ChecklistRow.js";
-import { ReasonModal } from "../../components/console/review/modals.js";
+import { ApproveModal, ReasonModal } from "../../components/console/review/modals.js";
 import type { CheckResult } from "../../lib/vehicles-api.js";
-import { assignSale, decideSale, fetchSaleCase, kes, saleFileObjectUrl, setSaleCheck, type SaleCase, type SaleFile } from "../../lib/sales-api.js";
+import {
+  assignSale,
+  decideSale,
+  fetchSaleCase,
+  saleFileObjectUrl,
+  setSaleCheck,
+  type SaleCase,
+  type SaleFile,
+} from "../../lib/sales-api.js";
 import { usePageTitle } from "../../lib/use-page-title.js";
-import { SALE_STATUS } from "./Queue.js";
+import { OFFLINE_ACTION_WORDS, actionsLocked, failureOutcome, photoLine } from "../../lib/review-view.js";
+import {
+  enumWords,
+  saleApproveBlockers,
+  saleApprovePoints,
+  saleAskingWords,
+  saleCanSendBack,
+  saleCheckBody,
+  saleDecidedWords,
+  saleDecisionsOpen,
+  saleFinancedWords,
+  saleStatusView,
+  saleTitle,
+} from "../../lib/review-cases.js";
+import {
+  ActionDock,
+  CaseBack,
+  CaseLoadState,
+  StaleLine,
+  StatusChip,
+} from "../../components/console/review/CaseParts.js";
+import { Toast } from "../../components/console/review/Progress.js";
+
+type Action = "approve" | "request_changes" | "reject";
+type Modal = null | "approve" | "changes" | "reject";
+
+const GREEN = "var(--cr-verified)";
+const AMBER = "var(--cr-pending)";
+const SUBMITTED = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "Africa/Nairobi",
+});
 
 /**
  * One sale-listing case (Phase 6 CS2 - docs/decisions/car-sales.md).
  * Checklist-first on the shared review engine. The reviewer compares the
  * logbook by eye with the listing and the account holder shown here; the
- * console reads nothing off the logbook itself. Not from a canvas; built in
- * the console's idiom (outlets/Case.tsx) with the shared ChecklistRow.
+ * console reads nothing off the logbook itself, so nothing here says it
+ * matched.
+ *
+ * Phase 7 O2d: on `@cral/ui/v2` in the parts case's idiom (O2c2). Not from
+ * a canvas or preview screen. Same calls, payloads and query keys as v1.
+ * Approve now asks first in a confirm sheet (owner's call, O2 plan).
+ * Decisions, answers and Assign are off offline and while any action is
+ * on its way, a check save included. A failed one closes the sheet, shows
+ * the API's words only for an explained 4xx in the dock's one alert, then
+ * re-reads the case and the list.
  */
-
-const MIN_PHOTOS = 4;
-const DECIDABLE = ["pending", "review"];
-
-const label = (s: string) => s.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
-
 export function Case(): JSX.Element {
   const { listingId } = useParams<{ listingId: string }>();
-  const navigate = useNavigate();
   const qc = useQueryClient();
+  const online = useOnline();
   const key = ["admin", "sales", listingId];
-  const { data: l, isLoading, error } = useQuery({ queryKey: key, queryFn: () => fetchSaleCase(listingId!), enabled: !!listingId });
+  const {
+    data: l,
+    error,
+    isError,
+    isFetching,
+    refetch,
+  } = useQuery({
+    queryKey: key,
+    queryFn: () => fetchSaleCase(listingId!),
+    enabled: !!listingId,
+  });
   usePageTitle(l ? `${l.ref} ${l.make} ${l.model}` : "Car sale");
 
-  const [modal, setModal] = useState<null | "changes" | "reject">(null);
-  const [err, setErr] = useState<string | null>(null);
+  const [modal, setModal] = useState<Modal>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ text: string; dot: string } | null>(null);
+  // The words typed in a reason sheet, kept here so a failure that closes
+  // the sheet loses nothing: it reopens with them. Cleared on success.
+  const [drafts, setDrafts] = useState<Partial<Record<"changes" | "reject", string>>>({});
+  const headingRef = useRef<HTMLHeadingElement>(null);
 
+  useEffect(() => {
+    setModal(null);
+    setActionError(null);
+    setDrafts({});
+  }, [listingId]);
+
+  // The approve sheet goes if Approve stops being on offer under it (a re-read).
+  const approveOnOffer = !!l && saleDecisionsOpen(l.status) && saleApproveBlockers(l).length === 0;
+  useEffect(() => {
+    if (modal === "approve" && !approveOnOffer) setModal(null);
+  }, [modal, approveOnOffer]);
+
+  // One toast timer at a time, cleared on a new toast and on leaving.
+  const toastTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+  const flash = (text: string, dot = GREEN) => {
+    window.clearTimeout(toastTimer.current);
+    setToast({ text, dot });
+    toastTimer.current = window.setTimeout(() => setToast(null), 3600);
+  };
+  const reReadList = () => void qc.invalidateQueries({ queryKey: ["admin", "sales", "list"] });
+  const failed = (e: unknown) => {
+    const out = failureOutcome(e, "That didn't go through. Try again.");
+    // Close any sheet, so the alert in the dock is seen.
+    setModal(null);
+    setActionError(out.words);
+    if (out.reRead) {
+      void qc.invalidateQueries({ queryKey: key });
+      reReadList();
+    }
+  };
   const onDone = (updated: SaleCase) => {
     qc.setQueryData(key, updated);
-    void qc.invalidateQueries({ queryKey: ["admin", "sales", "list"] });
-    setErr(null);
+    reReadList();
   };
-  const onFail = (e: unknown) => setErr(e instanceof Error ? e.message : "That didn't go through. Try again.");
 
   const checkMut = useMutation({
     mutationFn: (v: Parameters<typeof setSaleCheck>[1]) => setSaleCheck(listingId!, v),
+    onMutate: () => setActionError(null),
     onSuccess: onDone,
-    onError: onFail,
+    onError: failed,
   });
-  const assignMut = useMutation({ mutationFn: () => assignSale(listingId!), onSuccess: onDone, onError: onFail });
-  const decideMut = useMutation({
-    mutationFn: (v: { action: "approve" | "request_changes" | "reject"; note?: string }) => decideSale(listingId!, v.action, v.note),
+  const assignMut = useMutation({
+    mutationFn: () => assignSale(listingId!),
+    onMutate: () => setActionError(null),
     onSuccess: (u) => {
       onDone(u);
-      setModal(null);
+      flash(`${saleTitle(u)} is in your queue.`, "var(--cr-review)");
     },
-    onError: onFail,
+    onError: failed,
+  });
+  const decideMut = useMutation({
+    mutationFn: (v: { action: Action; note?: string }) => decideSale(listingId!, v.action, v.note),
+    onMutate: () => setActionError(null),
+    onSuccess: (u, v) => {
+      onDone(u);
+      setModal(null);
+      setDrafts({});
+      // The dock's buttons are gone or changed: focus goes to the heading.
+      window.setTimeout(() => headingRef.current?.focus(), 0);
+      flash(
+        v.action === "approve"
+          ? `${saleTitle(u)} is live. The merchant has been told.`
+          : v.action === "request_changes"
+            ? "Changes sent - the merchant has been told."
+            : `${saleTitle(u)} rejected. The merchant has been told.`,
+        v.action === "approve" ? GREEN : AMBER,
+      );
+    },
+    onError: failed,
   });
 
-  if (isLoading) return <div style={S.empty}>Loading…</div>;
-  if (error || !l) return <div style={S.empty}>Couldn't load that listing.</div>;
+  const pending = checkMut.isPending || assignMut.isPending || decideMut.isPending;
+  // Every answer and every action lock while anything is in flight, a
+  // check save included: two saves could land out of order and the later
+  // response would overwrite the newer case (O2c review).
+  const locked = actionsLocked({ online, pending });
 
-  const s = SALE_STATUS[l.status];
-  const open = DECIDABLE.includes(l.status);
+  if (!l) {
+    return (
+      <CaseLoadState
+        heading="Car sale review"
+        backTo="/sales"
+        backLabel="Back to car sales"
+        missing="This listing isn't waiting for review, or the link is wrong."
+        error={error}
+        isError={isError}
+        online={online}
+        onRetry={() => void refetch()}
+      />
+    );
+  }
+
+  const title = saleTitle(l);
+  const open = saleDecisionsOpen(l.status);
   const cl = l.checklist;
-  const blockers = [
-    !cl.complete && `${cl.outstanding} ${cl.outstanding === 1 ? "check" : "checks"} to answer`,
-    cl.flagged > 0 && `${cl.flagged} flagged`,
-    !l.merchant.approved && "account not approved",
-    l.photos.length < MIN_PHOTOS && `fewer than ${MIN_PHOTOS} photos`,
-    !l.logbook && "no logbook",
-  ].filter((x): x is string => !!x);
+  const blockers = saleApproveBlockers(l);
   const canApprove = open && blockers.length === 0;
+  const canSendBack = saleCanSendBack(l);
   const groups = [...new Set(cl.items.map((i) => i.group))];
-  const onSet = (itemId: string, result: CheckResult, note?: string) => checkMut.mutate({ item_id: itemId, result, note: note ?? null });
-  const title = `${l.year} ${l.make} ${l.model}`;
+  const savingItemId = checkMut.isPending ? (checkMut.variables?.item_id ?? null) : null;
+  const onSet = (itemId: string, result: CheckResult, note?: string) => checkMut.mutate(saleCheckBody(itemId, result, note));
+  const merchantHref = `/merchants/${l.merchant.id}`;
+  const decided = open ? null : saleDecidedWords(l.status, title, l.merchant.name);
+
+  const status = open ? (
+    <>
+      <p className="ops-dock__words">
+        {cl.checked} of {cl.total} checks answered{cl.flagged ? `, ${cl.flagged} flagged` : ""}
+      </p>
+      <p className="ops-panel__sub">{canApprove ? "Ready to approve." : `Approve needs: ${blockers.join(", ")}.`}</p>
+    </>
+  ) : (
+    <p className="ops-dock__words">{decided ?? "Not in review."}</p>
+  );
+  const actions = open ? (
+    <>
+      <Button variant="danger" disabled={!canSendBack || locked} onClick={() => setModal("reject")}>
+        Reject
+      </Button>
+      <Button variant="secondary" disabled={!canSendBack || locked} onClick={() => setModal("changes")}>
+        Request changes
+      </Button>
+      <Button variant="primary" icon="check" disabled={!canApprove || locked} onClick={() => setModal("approve")}>
+        Approve and go live
+      </Button>
+    </>
+  ) : undefined;
 
   return (
-    <div>
-      <button type="button" onClick={() => navigate("/sales")} style={S.backBtn}>← All listings</button>
+    <div className="ops-review">
+      <CaseBack to="/sales" label="Back to car sales" />
+      <StaleLine online={online} refreshFailed={isError} fetching={isFetching} onRetry={() => void refetch()} />
 
-      <div style={S.headRow}>
-        <div>
-          <h1 style={S.h1}>{title}</h1>
-          <p style={S.lede}>{l.ref} · {l.registration} · {l.viewing_area}, {l.county}</p>
+      <header className="ops-review__card ops-case-head">
+        <div className="ops-case-head__main">
+          <div className="ops-case-head__tags">
+            <span className="ops-reg">{l.registration}</span>
+            <StatusChip view={saleStatusView(l.status)} />
+          </div>
+          <h1 ref={headingRef} tabIndex={-1} className="cr-title ops-review__h">
+            {title}
+          </h1>
+          <p className="cr-muted ops-case-head__facts">
+            {l.viewing_area}, {l.county}
+          </p>
         </div>
-        <span style={{ ...S.badge, background: s.bg, borderColor: s.border, color: s.fg }}>{s.label}</span>
-      </div>
-
-      <div style={S.facts}>
-        <Fact label="ACCOUNT HOLDER" value={l.merchant.name} link={`/merchants/${l.merchant.id}`} />
-        <Fact label="ACCOUNT TYPE" value={l.merchant.owner_type === "company" ? "Company" : "Individual"} />
-        <Fact label="REGISTRATION" value={l.registration} />
-        <Fact label="MAKE AND MODEL" value={`${l.make} ${l.model}`} />
-        <Fact label="FINANCED" value={l.encumbered ? "Yes, a lender is on the logbook" : "No"} />
-        <Fact label="ASKING" value={`${kes(l.asking_price)}${l.negotiable ? " (negotiable)" : ""}`} />
-        <Fact label="REVIEWER" value={l.assignee?.name ?? "Unassigned"} />
-      </div>
-
-      <div style={S.facts}>
-        <Fact label="YEAR" value={String(l.year)} />
-        <Fact label="MILEAGE" value={`${l.mileage_km.toLocaleString("en-KE")} km`} />
-        <Fact label="BODY" value={label(l.body_type)} />
-        <Fact label="GEARBOX / FUEL" value={`${label(l.transmission)} / ${label(l.fuel)}`} />
-        <Fact label="IMPORT" value={label(l.import_status)} />
-        <Fact label="ACCIDENTS" value={label(l.accident_history)} />
-      </div>
-      <p style={{ ...S.lede, marginBottom: 18 }}>
-        <strong>Known faults:</strong> {l.known_faults}
-        {l.description ? <><br /><strong>Description:</strong> {l.description}</> : null}
-      </p>
+        <div className="ops-case-head__side">
+          <div className="ops-case-head__ref">
+            <span className="cr-overline">Sale ref</span>
+            <Plate value={l.ref} kind="Sale" />
+          </div>
+          {l.submitted_at && (
+            <p className="cr-muted ops-case-head__date">
+              Submitted <time dateTime={l.submitted_at}>{SUBMITTED.format(new Date(l.submitted_at))}</time>
+            </p>
+          )}
+          {open && (
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={locked}
+              loading={assignMut.isPending}
+              onClick={() => assignMut.mutate()}
+            >
+              Assign to me
+            </Button>
+          )}
+        </div>
+      </header>
 
       {!l.merchant.approved && (
-        <div style={S.warn}>
-          The merchant's account isn't approved yet, so this listing can't go live.{" "}
-          <Link to={`/merchants/${l.merchant.id}`} style={{ color: "#0F23A8", fontWeight: 600 }}>Review the account</Link>
+        <div className="ops-callout ops-tone--pending ops-review__gap">
+          <p className="ops-callout__title">
+            <Icon name="alert" size={16} /> The merchant's account isn't approved yet, so this listing can't go live.
+          </p>
+          <Link to={merchantHref} className="ops-review__link">
+            Review the account
+          </Link>
         </div>
       )}
       {l.open_reports > 0 && (
-        <div style={{ ...S.warn, background: "#FDE7EA", borderColor: "#F7BDC5", color: "#A50E22" }}>
-          {l.open_reports} open {l.open_reports === 1 ? "report" : "reports"} from buyers.{" "}
-          <Link to="/sales/reports" style={{ color: "#0F23A8", fontWeight: 600 }}>Open reports</Link>
+        <div className="ops-callout ops-tone--rejected ops-review__gap">
+          <p className="ops-callout__title">
+            <Icon name="alert" size={16} /> {l.open_reports} open {l.open_reports === 1 ? "report" : "reports"} from
+            buyers.
+          </p>
+          <Link to="/sales/reports" className="ops-review__link">
+            Open reports
+          </Link>
         </div>
       )}
-      {l.reviewer_note && !open && <div style={S.warn}>Last note to the merchant: {l.reviewer_note}</div>}
+      {l.reviewer_note && !open && (
+        <p className="ops-callout ops-tone--pending ops-review__gap">Last note to the merchant: {l.reviewer_note}</p>
+      )}
 
-      <div style={S.panel}>
-        <div style={S.panelHead}>
-          <span style={S.panelTitle}>Logbook</span>
-          <span style={S.mono}>COMPARE WITH THE DETAILS ABOVE</span>
-        </div>
-        <div style={{ padding: 18 }}>
-          {l.logbook ? <FileView listingId={l.id} file={l.logbook} wide /> : <span style={S.help}>No logbook uploaded.</span>}
-        </div>
-      </div>
+      <div className="ops-case-cols">
+        <div className="ops-case-cols__work">
+          <section className="ops-panel" aria-labelledby="logbook-h">
+            <div className="ops-panel__head">
+              <h2 id="logbook-h" className="ops-panel__title">
+                Logbook
+              </h2>
+              <p className="ops-panel__sub">Compare it with the details and the account holder.</p>
+            </div>
+            <div className="ops-panel__pad">
+              {l.logbook ? (
+                <SaleFileView key={l.logbook.id} listingId={l.id} file={l.logbook} wide />
+              ) : (
+                <p className="ops-panel__sub">No logbook uploaded.</p>
+              )}
+            </div>
+          </section>
 
-      <div style={{ ...S.panel, marginTop: 16 }}>
-        <div style={S.panelHead}>
-          <span style={S.panelTitle}>Photos</span>
-          <span style={S.mono}>{l.photos.length} UPLOADED</span>
-        </div>
-        <div style={{ padding: 18, display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(140px,1fr))", gap: 10 }}>
-          {l.photos.map((p) => <FileView key={p.id} listingId={l.id} file={p} />)}
-        </div>
-      </div>
-
-      <div style={{ ...S.panel, marginTop: 16 }}>
-        <div style={S.panelHead}>
-          <span style={S.panelTitle}>Checklist</span>
-          <span style={S.mono}>
-            {cl.checked}/{cl.total} ANSWERED{cl.flagged ? ` · ${cl.flagged} FLAGGED` : ""}
-          </span>
-        </div>
-        {groups.map((g) => (
-          <div key={g}>
-            <div style={S.groupHead}>{g.toUpperCase()}</div>
-            {cl.items
-              .filter((i) => i.group === g)
-              .map((item, idx) => (
-                <ChecklistRow key={item.id} item={item} index={idx} saving={checkMut.isPending || !open} onSet={onSet} />
+          <section className="ops-panel" aria-labelledby="photos-h">
+            <div className="ops-panel__head">
+              <h2 id="photos-h" className="ops-panel__title">
+                Photos
+              </h2>
+              <p className="ops-panel__sub">{photoLine(l.photos.length, "sale")}</p>
+            </div>
+            <div className="ops-photos ops-photos--top">
+              {l.photos.length === 0 && <p className="ops-panel__sub">No photos on file.</p>}
+              {l.photos.map((ph) => (
+                <SaleFileView key={ph.id} listingId={l.id} file={ph} />
               ))}
-          </div>
-        ))}
+            </div>
+          </section>
+
+          <section className="ops-panel" aria-labelledby="checks-h">
+            <div className="ops-panel__head">
+              <h2 id="checks-h" className="ops-panel__title">
+                Checklist
+              </h2>
+              <p className="ops-panel__sub">
+                {cl.checked} of {cl.total} answered{cl.flagged ? `, ${cl.flagged} flagged` : ""}
+              </p>
+            </div>
+            {groups.map((g) => (
+              <div key={g}>
+                <h3 className="ops-group-h">{enumWords(g)}</h3>
+                {cl.items
+                  .filter((i) => i.group === g)
+                  .map((item, idx) => (
+                    <ChecklistRow
+                      key={item.id}
+                      item={item}
+                      index={idx}
+                      saving={savingItemId === item.id}
+                      locked={!open || locked}
+                      onSet={onSet}
+                    />
+                  ))}
+              </div>
+            ))}
+          </section>
+        </div>
+
+        <div className="ops-case-cols__side">
+          <section className="ops-panel" aria-labelledby="holder-h">
+            <div className="ops-panel__head">
+              <h2 id="holder-h" className="ops-panel__title">
+                Account holder
+              </h2>
+            </div>
+            <dl className="ops-kv ops-panel__pad">
+              <div>
+                <dt>Name</dt>
+                <dd>
+                  <Link to={merchantHref} className="ops-review__link">
+                    {l.merchant.name}
+                  </Link>
+                </dd>
+              </div>
+              <div>
+                <dt>Account type</dt>
+                <dd>{l.merchant.owner_type === "company" ? "Company" : "Individual"}</dd>
+              </div>
+              <div>
+                <dt>Reviewer</dt>
+                <dd>{l.assignee?.name ?? "Unassigned"}</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section className="ops-panel" aria-labelledby="listing-h">
+            <div className="ops-panel__head">
+              <h2 id="listing-h" className="ops-panel__title">
+                What the merchant says
+              </h2>
+            </div>
+            <dl className="ops-kv ops-panel__pad">
+              <div>
+                <dt>Registration</dt>
+                <dd>{l.registration}</dd>
+              </div>
+              <div>
+                <dt>Make and model</dt>
+                <dd>
+                  {l.make} {l.model}
+                </dd>
+              </div>
+              <div>
+                <dt>Year</dt>
+                <dd>{l.year}</dd>
+              </div>
+              <div>
+                <dt>Financed</dt>
+                <dd>{saleFinancedWords(l.encumbered)}</dd>
+              </div>
+              <div>
+                <dt>Asking</dt>
+                <dd>{saleAskingWords(l)}</dd>
+              </div>
+              <div>
+                <dt>Mileage</dt>
+                <dd>{l.mileage_km.toLocaleString("en-KE")} km</dd>
+              </div>
+              <div>
+                <dt>Body</dt>
+                <dd>{enumWords(l.body_type)}</dd>
+              </div>
+              <div>
+                <dt>Gearbox and fuel</dt>
+                <dd>
+                  {enumWords(l.transmission)}, {enumWords(l.fuel)}
+                </dd>
+              </div>
+              <div>
+                <dt>Import</dt>
+                <dd>{enumWords(l.import_status)}</dd>
+              </div>
+              <div>
+                <dt>Accidents</dt>
+                <dd>{enumWords(l.accident_history)}</dd>
+              </div>
+              <div>
+                <dt>Known faults</dt>
+                <dd className="ops-prewrap">{l.known_faults}</dd>
+              </div>
+              {l.description && (
+                <div>
+                  <dt>Description</dt>
+                  <dd className="ops-prewrap">{l.description}</dd>
+                </div>
+              )}
+            </dl>
+          </section>
+        </div>
       </div>
 
-      {err && <div style={{ ...S.warn, marginTop: 16, background: "#FDE7EA", borderColor: "#F7BDC5", color: "#A50E22" }}>{err}</div>}
+      {!online && <p className="ops-review__offline">{OFFLINE_ACTION_WORDS}</p>}
+      <ActionDock alert={actionError} status={status} actions={actions} />
 
-      {open && (
-        <div style={{ ...S.panel, padding: 18, marginTop: 16, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <button
-            type="button"
-            disabled={!canApprove || decideMut.isPending}
-            style={{ ...S.btn, background: canApprove ? "#0B8A5B" : "#F1F3F6", borderColor: canApprove ? "#0B8A5B" : "#E4E7EC", color: canApprove ? "#FFFFFF" : "#9AA2B0" }}
-            onClick={() => decideMut.mutate({ action: "approve" })}
-          >
-            Approve and go live
-          </button>
-          <button type="button" disabled={!cl.complete} style={{ ...S.btn, opacity: cl.complete ? 1 : 0.5 }} onClick={() => setModal("changes")}>
-            Request changes
-          </button>
-          <button
-            type="button"
-            disabled={!cl.complete}
-            style={{ ...S.btn, color: "#D81E32", borderColor: "#F7BDC5", opacity: cl.complete ? 1 : 0.5 }}
-            onClick={() => setModal("reject")}
-          >
-            Reject
-          </button>
-          <button type="button" style={S.btn} disabled={assignMut.isPending} onClick={() => assignMut.mutate()}>
-            Assign to me
-          </button>
-          {blockers.length > 0 && <span style={S.hint}>Approve needs: {blockers.join(", ")}.</span>}
-        </div>
+      {modal === "approve" && canApprove && (
+        <ApproveModal
+          title={`Approve ${title}, ${l.ref}`}
+          sub="It goes live for buyers and the merchant is told."
+          points={saleApprovePoints(l)}
+          cta="Approve and go live"
+          busy={pending}
+          onClose={() => setModal(null)}
+          onConfirm={() => decideMut.mutate({ action: "approve" })}
+        />
       )}
-
-      {modal && (
+      {(modal === "changes" || modal === "reject") && (
         <ReasonModal
           mode={modal}
           subject={title}
           suggestedNote={modal === "reject" ? cl.suggested_note.reject : cl.suggested_note.changes}
           hint="The merchant reads this as written."
-          busy={decideMut.isPending}
+          busy={pending}
+          initialNote={drafts[modal]}
+          onNoteChange={(note) => setDrafts((d) => ({ ...d, [modal]: note }))}
           onConfirm={(note) => decideMut.mutate({ action: modal === "reject" ? "reject" : "request_changes", note })}
           onClose={() => setModal(null)}
         />
       )}
+
+      <Toast toast={toast} />
     </div>
   );
 }
 
-/** A photo thumbnail, or the logbook (image inline, PDF as a link). */
-function FileView({ listingId, file, wide }: { listingId: string; file: SaleFile; wide?: boolean }): JSX.Element {
+/** A photo, or the logbook (an image inline, a PDF as a link). Says when it can't load. */
+function SaleFileView({ listingId, file, wide }: { listingId: string; file: SaleFile; wide?: boolean }): JSX.Element {
+  const online = useOnline();
   const [url, setUrl] = useState<string | null>(null);
+  const [gone, setGone] = useState(false);
   useEffect(() => {
     let made: string | null = null;
     let live = true;
+    // A new file starts fresh, never showing the last one's picture or failure.
+    setUrl(null);
+    setGone(false);
     saleFileObjectUrl(listingId, file.id)
       .then((u) => {
         made = u;
         if (live) setUrl(u);
+        else URL.revokeObjectURL(u);
       })
-      .catch(() => {});
+      .catch(() => live && setGone(true));
     return () => {
       live = false;
       if (made) URL.revokeObjectURL(made);
     };
   }, [listingId, file.id]);
-  const box: CSSProperties = {
-    width: "100%",
-    maxWidth: wide ? 640 : undefined,
-    aspectRatio: wide ? undefined : "4 / 3",
-    objectFit: wide ? "contain" : "cover",
-    borderRadius: 8,
-    background: "#F1F3F6",
-    display: "block",
-  };
-  if (!url) return <div style={{ ...box, minHeight: 80, display: "flex", alignItems: "center", justifyContent: "center", ...S.help }}>File not loaded</div>;
+  const frame = wide ? "ops-photo ops-photo--wide" : "ops-photo";
+  if (!url) return <span className={`${frame} ops-photo--empty`}>{gone ? "Couldn't load" : online ? "Loading" : "Offline"}</span>;
   if (!file.content_type.startsWith("image/")) {
     return (
-      <a href={url} target="_blank" rel="noopener noreferrer" style={{ ...S.btn, display: "inline-flex", alignItems: "center", textDecoration: "none" }}>
-        Open {file.original_name}
+      <a href={url} target="_blank" rel="noopener noreferrer" className="ops-review__link ops-filelink">
+        <Icon name="doc" size={16} /> Open {file.original_name}
       </a>
     );
   }
   return (
-    <a href={url} target="_blank" rel="noopener noreferrer">
-      <img src={url} alt={file.original_name} style={box} />
+    <a href={url} target="_blank" rel="noopener noreferrer" className={frame} title={`${file.original_name}, open full size`}>
+      <img src={url} alt={file.original_name} />
     </a>
   );
 }
-
-function Fact({ label: l, value, link }: { label: string; value: string; link?: string }): JSX.Element {
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
-      <span style={S.mono}>{l}</span>
-      {link ? (
-        <Link to={link} style={{ ...S.factValue, color: "#0F23A8", textDecoration: "none" }}>{value}</Link>
-      ) : (
-        <span style={{ ...S.factValue, color: "#1A1F2B" }}>{value}</span>
-      )}
-    </div>
-  );
-}
-
-const S = {
-  backBtn: { height: 34, padding: "0 4px", background: "none", border: "none", font: "600 13px/1 'Instrument Sans',sans-serif", color: "#5A6373", cursor: "pointer", marginBottom: 10 },
-  headRow: { display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, flexWrap: "wrap", marginBottom: 18 },
-  h1: { margin: "0 0 4px", font: "600 clamp(23px,3vw,28px)/1.15 Archivo,sans-serif", fontVariationSettings: "'wdth' 106", letterSpacing: "-.02em", color: "#1A1F2B" },
-  lede: { margin: 0, font: "400 14px/1.5 'Instrument Sans',sans-serif", color: "#5A6373" },
-  badge: { display: "inline-flex", alignItems: "center", padding: "5px 11px", border: "1px solid", borderRadius: 999, font: "600 11px/1.4 'IBM Plex Mono',monospace", letterSpacing: ".05em", flex: "none" },
-  facts: { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,150px),1fr))", gap: 16, marginBottom: 18 },
-  factValue: { font: "600 14px/1.3 'Instrument Sans',sans-serif", overflow: "hidden", textOverflow: "ellipsis" },
-  mono: { font: "500 10px/1 'IBM Plex Mono',monospace", letterSpacing: ".08em", color: "#9AA2B0" },
-  warn: { padding: "12px 14px", marginBottom: 16, background: "#FFF3DB", border: "1px solid #F5D9A3", borderRadius: "var(--r)", font: "400 13px/1.5 'Instrument Sans',sans-serif", color: "#8A5200" },
-  panel: { background: "#FFFFFF", border: "1px solid #E4E7EC", borderRadius: "var(--r-lg)", overflow: "hidden" },
-  panelHead: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "15px 18px", borderBottom: "1px solid #F1F3F6" },
-  panelTitle: { font: "600 14px/1.3 'Instrument Sans',sans-serif", color: "#1A1F2B" },
-  groupHead: { padding: "12px 18px 6px", font: "500 10px/1 'IBM Plex Mono',monospace", letterSpacing: ".08em", color: "#9AA2B0" },
-  help: { font: "400 12px/1.45 'Instrument Sans',sans-serif", color: "#838C9B", marginTop: 2 },
-  hint: { font: "400 12px/1.45 'Instrument Sans',sans-serif", color: "#8A5200" },
-  btn: { height: 32, padding: "0 12px", background: "#FFFFFF", color: "#0F23A8", border: "1px solid #E4E7EC", borderRadius: "var(--r-sm)", font: "600 12px/1 'Instrument Sans',sans-serif", cursor: "pointer" },
-  empty: { padding: "28px 18px", font: "400 13px/1.5 'Instrument Sans',sans-serif", color: "#838C9B" },
-} satisfies Record<string, CSSProperties>;

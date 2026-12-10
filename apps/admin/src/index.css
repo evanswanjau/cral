@@ -1706,6 +1706,23 @@ input::placeholder {
   margin-top: 12px;
 }
 
+/* O2d: car sales case (the logbook, a file link) */
+.ops-photo--wide {
+  max-width: 640px;
+  aspect-ratio: auto;
+  min-height: 120px;
+}
+.ops-photo--wide img {
+  height: auto;
+  object-fit: contain;
+}
+.ops-filelink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ops-bar__fill {
     transition: none;

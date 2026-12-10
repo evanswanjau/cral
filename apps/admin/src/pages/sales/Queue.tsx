@@ -10,12 +10,12 @@ import { QueueList, useQueuePages } from "../../components/console/review/QueueL
  * (Phase 7 O2b): the shared Review list frame, same call as v1 plus the
  * cursor for "Show more". Not from a canvas or preview screen.
  *
- * v1 pages still importing from here until O2d: `sales/Case`
- * (`SALE_STATUS`), `sales/Disputes` and `sales/Reports` (`S`,
- * `SALE_STATUS`), `sales/Money` and `sales/Viewings` (`S`).
+ * v1 pages still importing from here until O2d2: `sales/Disputes` (`S`,
+ * `SALE_STATUS`) and `sales/Money` (`S`). The case, reports and viewings
+ * moved to v2 in O2d.
  */
 
-/** v1 badge map, kept for this queue's v1 pages until they move to v2 (O2c / O2d). */
+/** v1 badge map, kept for `sales/Disputes` until it moves to v2 (O2d2). */
 export const SALE_STATUS: Record<SaleStatus, { label: string; bg: string; border: string; fg: string }> = {
   pending: { label: "NEEDS REVIEW", bg: "#FFF3DB", border: "#F5D9A3", fg: "#8A5200" },
   review: { label: "WITH A REVIEWER", bg: "#E1F1FA", border: "#A9D6EE", fg: "#075D93" },

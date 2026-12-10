@@ -80,7 +80,8 @@ buyer's report). Console `/sales`, `/sales/:listingId`, `/sales/reports`.
   flags, the merchant's account approved, 4+ photos and a logbook; changes
   and reject need a note the merchant reads. Only `pending/review` decide;
   a moved case is 409 `sale_listing_not_in_review`. Approve sets `live`
-  and `live_at`. Conditional update + `audit_log` + `notify()` in one
+  and `live_at`. Since Phase 7 O2d the console asks first (a confirm
+  sheet with the car, its ref and asking price); the call is unchanged. Conditional update + `audit_log` + `notify()` in one
   transaction.
 - **Reports** (`sale_listing_reports`, `slr_`): signed-in user, `live`
   listings only, reason (`scam / not_this_car / wrong_details /

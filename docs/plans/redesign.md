@@ -442,7 +442,8 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | O2b | built, in review (2026-12-10): one v2 list frame (`review/QueueList.tsx`, rules in `lib/queue-view.ts`) for the six Review queues, not from a canvas or preview screen; same calls plus each endpoint's own cursor for "Show more" (Renters too, past its first 25); "Showing N of T" only with the API's total while more pages exist; one named link per row, labelled chips, every state, 64 px rows; vehicles "newest first" (the API's order), "With you" only for your own case, bucket counts only without "Only mine", overdue line from the rows shown; v1's late-SMS claim dropped (nothing sends one); Review next opens the longest-waiting open case shown; drivers, outlets and sale-listings lists, totals and Inbox counts take only submitted rows (API, tested), so every counted row is reachable; `*_STATUS` / `S` exports kept for v1 pages until O2c / O2d / Orders |
 | O2c | built, in review (2026-12-10): driver, outlet (with the visit record, same `visited_on`/`visited_by` payload, a flag clears it) and renter files on v2, not from a canvas or preview screen; shared `review/CaseParts.tsx`, rules in `lib/review-cases.ts` (tested); same calls, payloads and query keys; Approve on a driver and an outlet now asks first in a confirm sheet (owner's call); a failed renter document decision now shows (was silent); the API's words only for an explained 4xx, then the case and list are re-read; decisions and checklist answers off offline and while anything is pending (the vehicle case's answers too, closing a save race), Open scan and Back stay on; photos say "Couldn't load" or "Offline"; `OUTLET_STATUS` and the unused `rateLine` deleted |
 | O2c2 | built, in review (2026-12-10): parts Case, Reports and Reviews on v2, not from a canvas or preview screen; rules in `lib/review-cases.ts`, props-only report and review items in `review/PartsItems.tsx` (tested); same calls, arguments and query keys; Approve on a product now asks first in a confirm sheet (owner's call); take down and the seller pause in a v2 note sheet; a failed review removal now shows (was silent); the API's words only for an explained 4xx, then re-read; everything off offline and while anything is pending; the commission stays in shillings, Ops only; "Paused by CRAL" only from `ops_paused`; lists say "Showing 100 of N" instead of a bare total; `PRODUCT_STATUS` deleted (`S` kept for `parts-orders/Queue`) |
-| O2d | not started: sales Case, Reports, Viewings, Disputes, Money (waive owner only); confirm sheet on approve |
+| O2d | built, in review (2026-12-10): car sales Case, Reports and Viewings on v2 (split from Disputes and Money for size), not from a canvas or preview screen; rules in `lib/review-cases.ts`, props-only report and viewing items in `review/SalesItems.tsx` (tested); same calls, arguments, query keys and `Idempotency-Key`s (the sale-record decision untouched); Approve on a sale listing now asks first in a confirm sheet (owner's call) with the car, its `S-` ref and the API's asking price; the API's words only for an explained 4xx, then re-read; everything off offline and while anything is pending; reports and viewings get every state and "Showing 100 of N"; `kes` deleted from `sales-api.ts` (`SALE_STATUS` / `S` kept for Disputes and Money) |
+| O2d2 | not started: sales Disputes and Money on v2 (sale-record decision call unchanged, waive owner only via `canWaive`, invoices cursor kept, money only from API figures) |
 | O2e | not started: sale and parts reports, viewings, disputes and reviews in the Inbox (new `INBOX_QUEUES` keys, contract first) |
 
 **Queued after O2e:** `POST /admin/sale-records/:id/decide` ("record"
@@ -470,6 +471,20 @@ audited and moves no money.
   `first_approved_at` would let it say which.
 - Lifting a seller's parts pause stays one click with no sheet (v1);
   pausing asks for a note.
+
+**Owner items from O2d (not blockers):**
+
+- Sale reports and viewing requests read one page of 100 (v1's call,
+  kept; both endpoints have a cursor). Past 100 the page says so;
+  "Show more" needs a new query key, with O2e or on request.
+- For O2d2 (seen while reading the API, not changed): `/sales/money`'s
+  v1 lede says "CRAL's fee on each car sold, owed by the seller within 7
+  days", but `GET /admin/sale-invoices` also lists listing-fee and boost
+  invoices (`kind`), and their unpaid ones never go overdue (they lapse)
+  yet count in the "Open" tile's count and total. v1 shows no kind. O2d2
+  can name each row's kind from `kind` and reword the lede; whether the
+  Open total should mix the three is the owner's call (no amount or rule
+  changes in O2d2).
 
 **Owner items from the merchant PRs (not blockers):**
 
