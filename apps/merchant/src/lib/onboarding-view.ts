@@ -424,7 +424,7 @@ const DOC_NAME: Record<OwnerDocKind | VehicleDocKind, string> = {
   company_kra_pin: "company KRA PIN certificate",
   cr12: "CR12",
   logbook: "logbook",
-  comprehensive_insurance: "comprehensive insurance",
+  comprehensive_insurance: "insurance",
   tracker_certificate: "tracker certificate",
 };
 
@@ -583,7 +583,7 @@ export function docGroups(draft: OnboardingDraft, today: string = todayUtc()): D
         body: serial ? "Or the purchase or import papers showing the owner and serial number" : "All pages showing owner and chassis number",
         doc: v.docs.logbook,
       },
-      { kind: "comprehensive_insurance", title: "Comprehensive insurance", body: "Cover note or certificate, not third-party", doc: v.docs.comprehensiveInsurance },
+      { kind: "comprehensive_insurance", title: "Insurance", body: "Comprehensive or third party, certificate or cover note", doc: v.docs.comprehensiveInsurance },
       { kind: "tracker_certificate", title: "Tracker certificate", body: "From your tracking provider", doc: v.docs.trackerCertificate },
     ];
     groups.push({

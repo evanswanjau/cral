@@ -67,7 +67,7 @@ export const TONE: Record<EventTone, string> = {
 export const DOC_LABELS: Record<"logbook" | "comprehensive_insurance" | "tracker_certificate", [string, string]> = {
   logbook: ["Logbook", "All pages showing owner and chassis number"],
   tracker_certificate: ["Car tracker certificate", "From your tracking provider, in this vehicle's plate"],
-  comprehensive_insurance: ["Comprehensive insurance", "Third-party cover is not accepted"],
+  comprehensive_insurance: ["Insurance", "Comprehensive or third party, still in date"],
 };
 export const DOC_ORDER: (keyof typeof DOC_LABELS)[] = ["logbook", "tracker_certificate", "comprehensive_insurance"];
 

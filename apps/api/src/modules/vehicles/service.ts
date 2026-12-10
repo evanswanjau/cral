@@ -963,7 +963,7 @@ function buildStorageKey(merchantId: string, vehicleId: string, kind: string, na
 
 const DOC_LABELS: Record<VehicleDocKind, string> = {
   logbook: "Logbook",
-  comprehensive_insurance: "Comprehensive insurance",
+  comprehensive_insurance: "Insurance",
   tracker_certificate: "Car tracker certificate",
 };
 

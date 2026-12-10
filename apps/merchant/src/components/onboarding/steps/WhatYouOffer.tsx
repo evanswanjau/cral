@@ -202,7 +202,7 @@ function HaveReady({ offers }: { offers: Offer[] }): JSX.Element {
         />
       )}
       {(vehicleOffers.length > 0 || offers.length === 0) && (
-        <Group label={vehicleLabel} docs={["Logbook", "Comprehensive insurance", "Tracker certificate"]} />
+        <Group label={vehicleLabel} docs={["Logbook", "Insurance", "Tracker certificate"]} />
       )}
       {offers.includes("selling") && (
         <Group label="For each car for sale, after you submit" docs={["Logbook", "4 or more photos"]} />

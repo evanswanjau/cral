@@ -74,9 +74,15 @@ dashboard or notifications. Bookings and payouts are in
 - **Account documents come in three groups**: company documents (company
   only: `certificate_of_incorporation`, `company_kra_pin`, `cr12`), your
   documents (everyone: `national_id`, `kra_pin`), and per-vehicle car
-  documents (logbook, comprehensive insurance, tracker). `requiredOwnerDocs`
+  documents (logbook, insurance, tracker). `requiredOwnerDocs`
   in `assertCompleteForSubmission` adds the three company kinds for a
   company. The Review step lists them in that order.
+- **Insurance is either type** (owner's call, 2026-12-10): comprehensive
+  or third party, still required, still with an expiry date. The merchant
+  uploads "Insurance" and is not asked which. The stored kind stays
+  `comprehensive_insurance` (a key in the database, the contracts and
+  three apps); nothing a person reads says comprehensive-only, least of
+  all the customer's "Checked by CRAL" row.
 - **Expiry dates can't be backdated**: `Documents.tsx` blocks a typed-in
   past date (the input `min` only stops the picker) and the server
   re-checks via `lib/dates.ts#assertNotPast` (422 `expiry_in_past`).

@@ -100,7 +100,7 @@ const COMPANY_FOOT =
 
 const VEHICLE_DOCS = [
   "Logbook for each vehicle",
-  "Comprehensive insurance, current (not third-party only)",
+  "Insurance, current (comprehensive or third party)",
   "Tracker certificate",
   "Your national ID",
   "Your KRA PIN",
@@ -252,7 +252,7 @@ export const SUPPLIERS: Record<SupplierType, SupplierInfo> = {
       "Each machine is reviewed faster when these are to hand. Photos from your phone are fine. You can start without one, but the machine won't go live until the set is complete.",
     docs: [
       "Logbook or proof of ownership for each machine",
-      "Comprehensive insurance, current",
+      "Insurance, current (comprehensive or third party)",
       "Tracker certificate",
       "Your national ID",
       "Your KRA PIN",

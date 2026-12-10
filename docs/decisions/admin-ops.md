@@ -170,7 +170,11 @@ Approving the merchant and approving a car are **separate decisions**
   `merchant_not_approved` until the account is approved, then needs the
   three car documents (`logbook`, `comprehensive_insurance`,
   `tracker_certificate`, from `vehicle_review.required_document_kinds`)
-  accepted (422 `documents_not_all_accepted`). The case shows the account
+  accepted (422 `documents_not_all_accepted`). Insurance may be
+  comprehensive or third party (2026-12-10): checklist item `ins_comp`
+  kept its id and now asks only that the paper is motor insurance
+  (migration `20261215090000`, which also re-opened answers flagged under
+  the old rule). The case shows the account
   documents read-only, or links to the merchant file.
 - Driver approval is a third gate (`drivers.md`).
 - **Wording follows `owner_type`**: an individual is an "account", a

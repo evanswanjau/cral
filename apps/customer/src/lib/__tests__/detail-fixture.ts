@@ -39,7 +39,7 @@ export function detail(over: Partial<CatalogVehicleDetail> = {}): CatalogVehicle
     photo_urls: [],
     documents_cleared: [
       { kind: "logbook", label: "Logbook", cleared: true },
-      { kind: "comprehensive_insurance", label: "Comprehensive insurance", cleared: false },
+      { kind: "comprehensive_insurance", label: "Insurance", cleared: false },
       { kind: "tracker_certificate", label: "Tracker certificate", cleared: true },
     ],
     owner_rating: null,
