@@ -1,7 +1,7 @@
 import { Field, Select } from "@cral/ui/v2";
 import { COUNTIES } from "../../lib/kenya.js";
-import { ACCIDENT_LABELS, BODY_LABELS, IMPORT_LABELS, useSaleFees } from "../../lib/sales-api.js";
-import { saleFeeLine, saleFormErrors, type SaleFormValue } from "../../lib/sale-view.js";
+import { ACCIDENT_LABELS, BODY_LABELS, IMPORT_LABELS } from "../../lib/sales-api.js";
+import { saleFormErrors, type SaleFormValue } from "../../lib/sale-view.js";
 import "../form/form.css";
 
 /**
@@ -45,9 +45,6 @@ export function SaleFields({
   const errors = showErrors ? saleFormErrors(value) : {};
   const set = (k: keyof SaleFormValue) => (e: { target: { value: string } }) => onChange({ ...value, [k]: e.target.value });
   const lock = checkedLocked;
-  // CRAL's fee for this price (CS3e), shown only once CRAL has set its fees.
-  const fees = useSaleFees();
-  const feeLine = saleFeeLine(fees.data, value.price);
 
   return (
     <div className="m-form">
@@ -135,7 +132,6 @@ export function SaleFields({
         value={value.price}
         onChange={set("price")}
         error={errors.price}
-        hint={feeLine}
         inputMode="numeric"
         placeholder="6450000"
       />

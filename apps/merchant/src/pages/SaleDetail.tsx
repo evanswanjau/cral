@@ -3,13 +3,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Button, EmptyState, ErrorState, Icon, OfflineState, Skeleton, SlowBar, StatusBadge, useOnline } from "@cral/ui/v2";
 import { useToast } from "../components/portal/Toast.js";
-import { OverdueLine } from "../components/sales/OverdueLine.js";
 import { SaleBoost } from "../components/sales/SaleBoost.js";
 import { SaleFiles } from "../components/sales/SaleFiles.js";
 import { DeleteDraftSheet, EditSaleSheet, MoveSheet } from "../components/sales/SaleSheets.js";
 import { ApiClientError } from "../lib/api.js";
-import { hasOverdueFee, priceWords, saleActions, saleSendBlockers, saleStatus } from "../lib/sale-view.js";
-import { ACCIDENT_LABELS, BODY_LABELS, FULLY_EDITABLE, IMPORT_LABELS, useSaleFees, useSaleListing, useSetSaleStatus, useSubmitSaleListing, type SaleListing } from "../lib/sales-api.js";
+import { priceWords, saleActions, saleSendBlockers, saleStatus } from "../lib/sale-view.js";
+import { ACCIDENT_LABELS, BODY_LABELS, FULLY_EDITABLE, IMPORT_LABELS, useSaleListing, useSetSaleStatus, useSubmitSaleListing, type SaleListing } from "../lib/sales-api.js";
 import { usePageTitle } from "../lib/use-page-title.js";
 import { useSlow } from "../lib/use-slow.js";
 import "../components/vehicles/vehicles.css";
@@ -51,7 +50,6 @@ export function SaleDetail(): JSX.Element {
   usePageTitle(l ? `${l.make} ${l.model}` : "Car for sale");
 
   const submit = useSubmitSaleListing(listingId ?? "");
-  const fees = useSaleFees();
   const qc = useQueryClient();
   const setStatus = useSetSaleStatus(listingId ?? "");
   const [sheet, setSheet] = useState<SheetKind>(null);
@@ -93,7 +91,6 @@ export function SaleDetail(): JSX.Element {
   const fullyEditable = FULLY_EDITABLE.includes(l.status);
   const fail = (err: unknown) => flash(errText(err), RED);
   const blockers = a.send ? saleSendBlockers(l) : [];
-  const overdue = hasOverdueFee(fees.data?.data);
 
   return (
     <div className="m-vh m-vh--detail">
@@ -177,8 +174,6 @@ export function SaleDetail(): JSX.Element {
         {l.status === "held" && <p className="m-vh__muted">On hold. Buyers can't see it. Contact CRAL about this listing.</p>}
       </header>
 
-      {overdue && <OverdueLine />}
-
       {l.reviewer_note && (l.status === "action" || l.status === "rejected" || l.status === "withdrawn") && (
         <section className="m-vh-note" role={l.status === "withdrawn" ? undefined : "alert"}>
           <span className="m-vh-card__label">Note from the reviewer</span>
@@ -201,7 +196,7 @@ export function SaleDetail(): JSX.Element {
 
       <SaleFiles l={l} editable={fullyEditable} flash={flash} />
       {/* Paid boosts (CS4): live cars buyers can see, once CRAL has agreed its prices. */}
-      <SaleBoost l={l} overdue={overdue} flash={flash} />
+      <SaleBoost l={l} flash={flash} />
 
       {sheet === "edit" && <EditSaleSheet l={l} onClose={() => setSheet(null)} />}
       {(sheet === "sold" || sheet === "withdrawn") && <MoveSheet l={l} to={sheet} onClose={() => setSheet(null)} />}

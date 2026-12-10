@@ -16,7 +16,7 @@ import "../onboarding.css";
  * Dropped as unbacked (recorded in merchant-portal.md): the monthly
  * earnings example (an owner item), "nothing is charged while you're not
  * working", "It's free", "About 10 minutes", "Free to list" and "CRAL
- * takes no cut of the sale" (there is a sale fee). Not from a canvas or
+ * takes no cut of the sale". Not from a canvas or
  * preview screen: v2 tokens.
  */
 

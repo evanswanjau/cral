@@ -198,11 +198,6 @@ export interface SaleFeeInvoice {
   created_at: string;
 }
 
-export interface SaleFeeBands {
-  agreed: boolean;
-  bands: Array<{ up_to: Money | null; fee: Money }>;
-}
-
 export interface SaleFeePaymentState {
   invoice: SaleFeeInvoice;
   payment: { id: string; status: "pending" | "success" | "failed" | "expired"; failure_reason: string | null } | null;
@@ -213,15 +208,8 @@ export function useSaleFees(enabled = true) {
     enabled,
     queryKey: ["sale-fees"],
     queryFn: () =>
-      apiGet<{ data: SaleFeeInvoice[]; fee_bands: SaleFeeBands | null; boost_packages: BoostPackage[] | null; listing_fee: Money | null }>("/merchant/sale-fees"),
+      apiGet<{ data: SaleFeeInvoice[]; boost_packages: BoostPackage[] | null; listing_fee: Money | null }>("/merchant/sale-fees"),
   });
-}
-
-/** The fee for an asking price in cents, or null while CRAL hasn't set its fees. */
-export function feeForAsking(bands: SaleFeeBands | null | undefined, askingCents: number): Money | null {
-  if (!bands?.agreed || !Number.isFinite(askingCents) || askingCents <= 0) return null;
-  const band = bands.bands.find((b) => b.up_to === null || askingCents <= b.up_to.amount);
-  return band?.fee ?? null;
 }
 
 const feeKey = () => `fee-${Date.now()}-${Math.random().toString(36).slice(2)}`;

@@ -168,11 +168,6 @@ describe("money only from the API's own figures", () => {
       expect(src).not.toMatch(/\.reduce\(/);
     }
   });
-
-  it("the lede's 7 days is the API's due period", () => {
-    expect(Number(/export const INVOICE_DUE_DAYS = (\d+);/.exec(saleFeesService)?.[1])).toBe(7);
-    expect(flat(moneyPage)).toContain("oweswithin7days");
-  });
 });
 
 describe("same calls as v1", () => {

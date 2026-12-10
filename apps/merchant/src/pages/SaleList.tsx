@@ -2,8 +2,7 @@ import { useRef } from "react";
 import { Link } from "react-router-dom";
 import { Button, EmptyState, ErrorState, OfflineState, Skeleton, SlowBar, useOnline } from "@cral/ui/v2";
 import { SaleRows } from "../components/sales/SaleRows.js";
-import { OverdueLine } from "../components/sales/OverdueLine.js";
-import { hasOverdueFee, listingFeeWords } from "../lib/sale-view.js";
+import { listingFeeWords } from "../lib/sale-view.js";
 import { MIN_SALE_PHOTOS, useSaleFees, useSalePages } from "../lib/sales-api.js";
 import { usePageTitle } from "../lib/use-page-title.js";
 import { useSlow } from "../lib/use-slow.js";
@@ -109,7 +108,6 @@ export function SaleList(): JSX.Element {
           You're offline. This is what we last saw.
         </p>
       )}
-      {hasOverdueFee(fees.data?.data) && <OverdueLine />}
       {sentBack > 0 && (
         <div className="m-vh__alert" role="status">
           <span>

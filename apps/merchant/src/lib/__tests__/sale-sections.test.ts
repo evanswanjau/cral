@@ -77,17 +77,16 @@ describe("boost", () => {
     expect(boostOutcome({ invoice: inv(), payment: { id: "p", status: "failed", failure_reason: "Cancelled" } })).toEqual({ kind: "failed", message: "Cancelled" });
   });
 
-  it("is offered only on a live car with prices set and no overdue fee", () => {
+  it("is offered only on a live car with prices set", () => {
     const pk = [{ days: 7 }];
-    expect(canOfferBoost("live", pk, false)).toBe(true);
-    expect(canOfferBoost("paused", pk, false)).toBe(false);
-    expect(canOfferBoost("live", null, false)).toBe(false);
-    expect(canOfferBoost("live", [], false)).toBe(false);
-    expect(canOfferBoost("live", pk, true)).toBe(false);
+    expect(canOfferBoost("live", pk)).toBe(true);
+    expect(canOfferBoost("paused", pk)).toBe(false);
+    expect(canOfferBoost("live", null)).toBe(false);
+    expect(canOfferBoost("live", [])).toBe(false);
   });
 
   it("says a boost on a hidden car isn't seen", () => {
-    expect(text(renderToStaticMarkup(createElement(BoostedNote, { until: "2026-12-14T09:00:00Z", live: false })))).toContain("Buyers see it only while the car is for sale and no fee is overdue.");
+    expect(text(renderToStaticMarkup(createElement(BoostedNote, { until: "2026-12-14T09:00:00Z", live: false })))).toContain("Buyers see it only while the car is for sale.");
     const live = text(renderToStaticMarkup(createElement(BoostedNote, { until: "2026-12-14T09:00:00Z", live: true })));
     expect(live).toContain("Until 14 Dec.");
     expect(live).not.toMatch(UNBACKED);
@@ -95,25 +94,25 @@ describe("boost", () => {
 });
 
 describe("SaleBoost", () => {
-  const fees = { data: [], fee_bands: null, listing_fee: null, boost_packages: [{ days: 7, price: { amount: 50_000, currency: "KES" } }] };
-  const render = (l: SaleListing, overdue: boolean, withFees = true) =>
-    renderWith(createElement(SaleBoost, { l, overdue, flash: () => {} }), withFees ? [[["sale-fees"], fees]] : []);
+  const fees = { data: [], listing_fee: null, boost_packages: [{ days: 7, price: { amount: 50_000, currency: "KES" } }] };
+  const render = (l: SaleListing, withFees = true) =>
+    renderWith(createElement(SaleBoost, { l, flash: () => {} }), withFees ? [[["sale-fees"], fees]] : []);
 
   it("offers the packages on a live car, in clean copy", () => {
-    const html = render(listing(), false);
+    const html = render(listing());
     expect(html).toContain("Boost this car");
     expect(text(html)).toContain("7 days - KES 500");
     expectClean(html);
   });
 
   it("shows a skeleton while CRAL's prices load", () => {
-    expect(render(listing(), false, false)).toContain("cr-skel");
+    expect(render(listing(), false)).toContain("cr-skel");
   });
 
-  it("never calls a boost seen while an overdue fee hides the car", () => {
-    const html = render(listing({ boosted_until: "2026-12-14T09:00:00Z" }), true);
+  it("never calls a boost seen while the car is paused", () => {
+    const html = render(listing({ status: "paused", boosted_until: "2026-12-14T09:00:00Z" }));
     expect(html).not.toContain("Boost this car");
-    expect(text(html)).toContain("Buyers see it only while the car is for sale and no fee is overdue.");
+    expect(text(html)).toContain("Buyers see it only while the car is for sale.");
     expectClean(html);
   });
 });

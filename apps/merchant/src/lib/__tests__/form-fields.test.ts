@@ -10,7 +10,7 @@ import type { Outlet } from "../outlets-api.js";
 import type { PartCategory, VehicleMake } from "../parts-products-api.js";
 import { EMPTY_OUTLET, outletEditBody, outletFormMissing, type OutletFormValue } from "../premises-view.js";
 import { digits, emptyProduct, yearText } from "../product-view.js";
-import { EMPTY_SALE, fromListing, saleFeeLine, saleFormErrors, toInput, type SaleFormValue } from "../sale-view.js";
+import { EMPTY_SALE, fromListing, saleFormErrors, toInput, type SaleFormValue } from "../sale-view.js";
 import type { SaleListing } from "../sales-api.js";
 
 /**
@@ -316,22 +316,6 @@ describe("saleFormErrors (pinned)", () => {
   });
 });
 
-describe("saleFeeLine (the price helper, same words)", () => {
-  const bands = { agreed: true, bands: [{ up_to: { amount: 100_000_000, currency: "KES" as const }, fee: { amount: 1_500_000, currency: "KES" as const } }, { up_to: null, fee: { amount: 3_000_000, currency: "KES" as const } }] };
-  it("nothing until CRAL has agreed its fees", () => {
-    expect(saleFeeLine(undefined, "500000")).toBeUndefined();
-    expect(saleFeeLine({ fee_bands: { ...bands, agreed: false }, listing_fee: null }, "500000")).toBeUndefined();
-    expect(saleFeeLine({ fee_bands: bands, listing_fee: null }, "")).toBeUndefined();
-  });
-  it("the fee for the band, and the listing fee from the API", () => {
-    expect(saleFeeLine({ fee_bands: bands, listing_fee: null }, "500,000")).toBe("When this car sells, CRAL's fee is KES 15,000. Listing is free.");
-    expect(saleFeeLine({ fee_bands: bands, listing_fee: { amount: 0, currency: "KES" } }, "2000000")).toBe("When this car sells, CRAL's fee is KES 30,000. Listing is free.");
-    expect(saleFeeLine({ fee_bands: bands, listing_fee: { amount: 200_000, currency: "KES" } }, "2000000")).toBe(
-      "When this car sells, CRAL's fee is KES 30,000. Listing it costs KES 2,000.",
-    );
-  });
-});
-
 describe("outletFormMissing and the locked body (pinned)", () => {
   it("as v1: name 2, address 5, county, hours 3, and a service for a garage", () => {
     expect(outletFormMissing(EMPTY_OUTLET)).toBe(true);
@@ -367,7 +351,7 @@ describe("input sanitisers, unchanged", () => {
 // ---------------------------------------------------------------------
 
 describe("SaleFields on v2", () => {
-  const cache: [unknown[], unknown][] = [[["sale-fees"], { data: [], fee_bands: null, boost_packages: null, listing_fee: null }]];
+  const cache: [unknown[], unknown][] = [[["sale-fees"], { data: [], boost_packages: null, listing_fee: null }]];
   const noop = () => undefined;
 
   it("labels linked, every select starts blank (but Open to offers), required marked", () => {
@@ -406,15 +390,6 @@ describe("SaleFields on v2", () => {
       expect(control(html, label), label).not.toContain("disabled");
     }
     for (const s of selects(html)) expect(s.disabled, s.label).toBe(s.label !== "Open to offers?");
-  });
-
-  it("the fee helper in shillings, never a rate", () => {
-    const bands = { agreed: true, bands: [{ up_to: null, fee: { amount: 3_000_000, currency: "KES" } }] };
-    const html = render(createElement(SaleFields, { value: fromListing(listing()), onChange: noop, showErrors: false }), [
-      [["sale-fees"], { data: [], fee_bands: bands, boost_packages: null, listing_fee: { amount: 200_000, currency: "KES" } }],
-    ]);
-    expect(words(html)).toContain("When this car sells, CRAL's fee is KES 30,000. Listing it costs KES 2,000.");
-    expectClean(html);
   });
 });
 

@@ -4,13 +4,10 @@ import {
   FULLY_EDITABLE,
   MIN_SALE_PHOTOS,
   OPEN_EDITABLE,
-  feeForAsking,
-  fmtKes,
   type AccidentHistory,
   type BodyType,
   type ImportStatus,
   type Money,
-  type SaleFeeBands,
   type SaleFeeInvoice,
   type SaleFeePaymentState,
   type SaleFeeStatus,
@@ -60,11 +57,6 @@ export function saleSendBlockers(l: Pick<SaleListing, "photos" | "logbook">): st
   if (l.photos.length < MIN_SALE_PHOTOS) out.push(`at least ${MIN_SALE_PHOTOS} photos`);
   if (!l.logbook) out.push("the logbook");
   return out;
-}
-
-/** An overdue sale fee hides every car for sale from buyers and stops new listings. */
-export function hasOverdueFee(invoices: Pick<SaleFeeInvoice, "status">[] | undefined): boolean {
-  return !!invoices?.some((i) => i.status === "overdue");
 }
 
 /** Where a fee payment stands from one poll: paid, failed with a reason, or still waiting. */
@@ -149,8 +141,8 @@ export function boostOutcome(s: SaleFeePaymentState): { kind: "paid" } | { kind:
 }
 
 /** The boost purchase shows only on a car buyers can see, once CRAL has set its prices. */
-export const canOfferBoost = (status: SaleListing["status"], packages: unknown[] | null | undefined, overdue: boolean): boolean =>
-  status === "live" && !!packages?.length && !overdue;
+export const canOfferBoost = (status: SaleListing["status"], packages: unknown[] | null | undefined): boolean =>
+  status === "live" && !!packages?.length;
 
 // ---------------------------------------------------------------------
 // The sale form (Phase 7 M10a): moved here unchanged from
@@ -274,19 +266,4 @@ export function toInput(v: SaleFormValue): SaleListingInput {
     viewing_area: v.viewing_area.trim(),
     description: v.description.trim() || null,
   };
-}
-
-/**
- * The asking price's helper line, in the form's old words: CRAL's fee for
- * this price (CS3e) once CRAL has set its fees, and the API's own listing
- * fee ("free" only when it is null or 0). Shillings only, never a rate.
- */
-export function saleFeeLine(
-  data: { fee_bands: SaleFeeBands | null; listing_fee: Money | null } | undefined,
-  priceText: string,
-): string | undefined {
-  const fee = feeForAsking(data?.fee_bands, num(priceText) * 100);
-  const listingFee = data ? data.listing_fee : undefined;
-  const listingWords = listingFee === undefined ? "" : listingFee && listingFee.amount > 0 ? ` Listing it costs ${fmtKes(listingFee)}.` : " Listing is free.";
-  return fee ? `When this car sells, CRAL's fee is ${fmtKes(fee)}.${listingWords}` : undefined;
 }

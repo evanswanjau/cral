@@ -312,7 +312,12 @@ and the recorded-sale note are gone too; Mark sold only asks to confirm.
   fee band. CS3e invoices `recorded` rows; nothing here moves money.
 - Not seeded: `seed:sales` writes no sale records.
 
-## Success fee (CS3e, built 2026-12-06)
+## Success fee (CS3e, built 2026-12-06): Removed
+
+**Off every screen** (owner, 2026-12-10): no fee line on the listing form,
+no overdue line, no fee bands in Ops Settings -> Invoicing. Invoices
+already raised stay in the merchant's Fees and Ops' Sales money, payable
+and waivable, until the owner decides what happens to them.
 
 Migration `20261212090000_sale_fee_invoices`; module
 `apps/api/src/modules/sale-fees/`; contracts `merchant-sales.yaml`

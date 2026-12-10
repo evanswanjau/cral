@@ -507,8 +507,7 @@ moved to v2 in M10a. Not from a canvas or preview screen: v2 tokens.
 - Every page of listings through the cursor; the old list stopped at 100.
 - The "never pay or take a deposit to hold a car" line is a safety
   warning to sellers, not a hirer's deposit.
-- **Boost (M5b)** is offered only on a live car with no overdue sale fee
-  (an overdue fee hides the seller's cars), once CRAL has set prices. It
+- **Boost (M5b)** is offered only on a live car, once CRAL has set prices. It
   counts as paid only when its invoice is (`boostOutcome`), since the
   boost row exists only after settlement. Copy says a boosted car *can*
   show in the strip: up to four, at random, matching the buyer's search.

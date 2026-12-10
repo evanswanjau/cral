@@ -2,11 +2,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import { OverdueLine } from "../../components/sales/OverdueLine.js";
 import { SaleRows } from "../../components/sales/SaleRows.js";
 import type { SaleStatus } from "../../components/portal/status.js";
 import type { SaleFeeInvoice, SaleListing, SaleListingInput } from "../sales-api.js";
-import { feeLine, feeStatus, hasOverdueFee, isPayable, listingFeeWords, pollOutcome, priceWords, saleActions, saleEditBody, saleMeta, saleSendBlockers, saleStatus } from "../sale-view.js";
+import { feeLine, feeStatus, isPayable, listingFeeWords, pollOutcome, priceWords, saleActions, saleEditBody, saleMeta, saleSendBlockers, saleStatus } from "../sale-view.js";
 
 /**
  * Phase 7 M5a, the merchant's Cars for sale on v2: actions only where the
@@ -152,12 +151,6 @@ describe("fees", () => {
     expect(pollOutcome({ ...base, payment: { id: "p", status: "expired", failure_reason: null } })).toEqual({ kind: "failed", message: "The M-Pesa payment didn't go through. Try again." });
   });
 
-  it("knows the overdue lock only from an overdue invoice", () => {
-    expect(hasOverdueFee(undefined)).toBe(false);
-    expect(hasOverdueFee([inv(), inv({ status: "paid" })])).toBe(false);
-    expect(hasOverdueFee([inv({ status: "overdue" })])).toBe(true);
-  });
-
   it("is payable only while open or overdue", () => {
     expect((["open", "overdue", "paid", "waived"] as const).filter(isPayable)).toEqual(["open", "overdue"]);
   });
@@ -168,14 +161,6 @@ describe("saleSendBlockers", () => {
     expect(saleSendBlockers(listing())).toEqual(["at least 4 photos", "the logbook"]);
     const photos = Array.from({ length: 4 }, (_, i) => ({ id: `f${i}`, kind: "photo" as const, original_name: "p.jpg", created_at: "2026-12-01T07:00:00Z" }));
     expect(saleSendBlockers(listing({ photos, logbook: { id: "lb", kind: "logbook", original_name: "logbook.pdf", created_at: "2026-12-01T07:00:00Z" } }))).toEqual([]);
-  });
-});
-
-describe("OverdueLine", () => {
-  it("links to Fees with no dash or percentage", () => {
-    const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(OverdueLine)));
-    expect(html).toContain('href="/sales/fees"');
-    expect(html.replace(/<[^>]+>/g, " ")).not.toMatch(UNBACKED);
   });
 });
 
