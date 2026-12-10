@@ -67,7 +67,7 @@ const FAQ: Array<{ q: string; a: ReactNode }> = [
   { q: "How do I pay?", a: "For a hire, online, through CRAL, once the owner confirms. You see the price before you pay." },
   { q: "Who are the owners?", a: "People and businesses CRAL has checked before they could list." },
   { q: "Can I get a car with a driver?", a: "Yes. Some cars come with one, or you can hire a driver for your own car." },
-  { q: "How does buying a car work?", a: "Book a viewing, see the car, and agree with the seller." },
+  { q: "How does buying a car work?", a: "Call the seller, see the car, and agree with them." },
   {
     q: "Can I list on CRAL?",
     a: (
@@ -170,7 +170,7 @@ export function Home(): JSX.Element {
                   <IconTile name="tag" />
                   Buying
                 </h3>
-                <p>Browse by make and budget, then book a viewing with the seller.</p>
+                <p>Browse by make and budget, then call the seller.</p>
                 <Link to="/buy" className="cral-f-link">
                   Browse cars for sale <Arrow />
                 </Link>
@@ -180,7 +180,7 @@ export function Home(): JSX.Element {
                   <IconTile name="key" />
                   Selling
                 </h3>
-                <p>List your car with photos and a price. We check it, then buyers can book a viewing.</p>
+                <p>List your car with photos and a price. We check it, then buyers can call you.</p>
                 <a href={sellYourCarHref()} className="cral-f-link">
                   Sell your car <Arrow />
                 </a>
