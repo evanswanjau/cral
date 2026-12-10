@@ -89,6 +89,10 @@ export interface QueueListProps<K extends string> extends QueueListState {
   onFilter: (key: K) => void;
   /** The filter that means "waiting on a reviewer": empty there is "Nothing waiting". */
   waitingFilter: K;
+  /** The filter that means every row, when it isn't "all" (Bookings: ""). */
+  allKey?: K;
+  /** The waiting filter's empty words, when the rows wait on someone other than a reviewer. */
+  waitingBody?: string;
   noun: Noun;
   /** How the API orders the rows, in words ("oldest first"). */
   order: string;
@@ -122,7 +126,7 @@ export function QueueList<K extends string>(p: QueueListProps<K>): JSX.Element {
         </div>
       );
   } else if (p.items.length === 0) {
-    const e = emptyView({ filter: p.filter, waitingFilter: p.waitingFilter, filterLabel, noun: p.noun, mine: p.mine ?? false });
+    const e = emptyView({ filter: p.filter, waitingFilter: p.waitingFilter, filterLabel, noun: p.noun, mine: p.mine ?? false, allKey: p.allKey ?? "all", waitingBody: p.waitingBody });
     body = (
       <>
         <Stale {...p} />
