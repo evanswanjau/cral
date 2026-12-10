@@ -206,60 +206,6 @@ paths:
                   has_more: { type: boolean }
                   counts: { type: object, properties: { requested: { type: integer }, waiting_over_24h: { type: integer }, confirmed: { type: integer } } }
 
-  /admin/sale-records:
-    get:
-      summary: Recorded sales and the disputes waiting for Ops (CS3d)
-      description: >
-        A sale is recorded by either side's yes or the seller's "Mark
-        sold". When the two disagree the record is `disputed` and the
-        listing `held`. Phones appear only on a disputed record, since
-        Ops calls both sides to decide.
-      parameters:
-        - { name: status, in: query, schema: { type: string, enum: [disputed, recorded, dismissed, all], default: disputed } }
-        - { name: limit, in: query, schema: { type: integer, default: 50 } }
-        - { name: cursor, in: query, schema: { type: string } }
-      responses:
-        "200":
-          description: Page, newest first
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data: { type: array, items: { $ref: "#/components/schemas/SaleRecord" } }
-                  next_cursor: { type: string, nullable: true }
-                  has_more: { type: boolean }
-                  counts: { type: object, properties: { disputed: { type: integer }, recorded: { type: integer } } }
-
-  /admin/sale-records/{recordId}/decide:
-    parameters:
-      - { name: recordId, in: path, required: true, schema: { type: string } }
-    post:
-      summary: Decide a disputed sale (CS3d)
-      description: >
-        `record`: the sale stands and the listing is sold. `dismiss`: no
-        sale; the listing goes back to the status it had. Both sides read
-        the note. 409 `sale_record_not_disputed` once decided. It takes an
-        Idempotency-Key; a replay with the same key and body returns the
-        first response and raises nothing again.
-      parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [action, note]
-              properties:
-                action: { type: string, enum: [record, dismiss] }
-                note: { type: string, minLength: 2, maxLength: 500 }
-      responses:
-        "200": { description: The record, content: { application/json: { schema: { $ref: "#/components/schemas/SaleRecord" } } } }
-        "400": { description: "`idempotency_key_required`" }
-        "404": { description: "`sale_record_not_found`" }
-        "409": { description: "`sale_record_not_disputed`, `idempotency_conflict` (same key, another body) or `idempotency_in_progress`" }
-        "422": { description: "`invalid_request` - action or note missing or out of range" }
-
   /admin/sale-invoices:
     get:
       summary: Sales money - invoices raised, paid, overdue and waived
@@ -395,29 +341,6 @@ components:
       properties:
         count: { type: integer }
         total: { $ref: "#/components/schemas/Money" }
-    SaleRecord:
-      type: object
-      properties:
-        id: { type: string, description: "sar_ prefixed ULID" }
-        status: { type: string, enum: [recorded, disputed, dismissed] }
-        source: { type: string, enum: [seller_marked, seller_answered, buyer_answered] }
-        disputed_by: { type: string, enum: [buyer, seller], nullable: true }
-        listing: { type: object, properties: { id: { type: string }, ref: { type: string }, title: { type: string }, status: { type: string }, county: { type: string } } }
-        asking_price: { $ref: "#/components/schemas/Money" }
-        seller: { type: object, properties: { name: { type: string }, phone: { type: string, nullable: true } } }
-        buyer: { type: object, nullable: true, properties: { name: { type: string }, phone: { type: string, nullable: true } } }
-        viewing:
-          type: object
-          nullable: true
-          properties:
-            id: { type: string }
-            scheduled_at: { type: string, format: date-time, nullable: true }
-            buyer_answer: { type: string, nullable: true }
-            seller_answer: { type: string, nullable: true }
-        created_at: { type: string, format: date-time }
-        disputed_at: { type: string, format: date-time, nullable: true }
-        decided_at: { type: string, format: date-time, nullable: true }
-        decision_note: { type: string, nullable: true }
     SaleViewing:
       type: object
       description: >
@@ -446,9 +369,6 @@ components:
         lapses_at: { type: string, format: date-time, nullable: true, description: Set while requested }
         created_at: { type: string, format: date-time }
         responded_at: { type: string, format: date-time, nullable: true }
-        asked_at: { type: string, format: date-time, nullable: true, description: "CS3d: when CRAL asked both sides who bought it" }
-        buyer_answer: { type: string, enum: [bought, deciding, not_bought], nullable: true }
-        seller_answer: { type: string, enum: [sold, available], nullable: true }
         seller: { type: object, description: Buyer and Ops views only, properties: { name: { type: string }, phone: { type: string, nullable: true } } }
         buyer: { type: object, description: Seller and Ops views only, properties: { name: { type: string }, phone: { type: string, nullable: true } } }
     Money:

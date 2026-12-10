@@ -266,50 +266,16 @@ admin `pages/sales/Viewings.tsx` (`/sales/viewings`).
   and list rows add the requests waiting for them.
 - Every change writes `audit_log` (`sale_viewing.*`) in its transaction.
 
-## Sales: who bought it (CS3d, built 2026-12-03)
+## Sales: who bought it (CS3d, built 2026-12-03): Removed
 
-Table `sale_records` (`sar_`) and the answer columns on `sale_viewings`
-(`asked_at`, `buyer_answer`, `seller_answer`, `buyer_reasked_at`).
-Module `apps/api/src/modules/sale-records/`; the hourly viewing sweep
-also runs `askAfterViewings`. Contracts in the three `*-sales.yaml`.
-Screens: the question on `/viewings` (customer), the question, the sale
-card and "Who bought it?" in Mark sold on `/sales/:id` (merchant), and
-Ops `/sales/disputes` ("Sales and disputes").
-
-**Ops screens removed** (owner, 2026-12-10): `/sales/disputes`,
-`/sales/viewings` and the `sale_disputes` Inbox queue are gone; both old
-addresses land on `/sales`. A listing a dispute left `held` reads "On
-hold" in Ops. The merchant's viewing list, the "Who bought it?" picker
-and the recorded-sale note are gone too; Mark sold only asks to confirm.
-
-- **Asked once, the day after.** When a confirmed viewing turns `done`
-  CRAL asks the buyer "Did you buy it?" (bought / still deciding / no)
-  and the seller "Did you sell it to them?" (sold / still available).
-  Not asked when the listing is already sold or off CRAL. A buyer who
-  says "still deciding" is asked once more after 7 days, then left.
-- **Either yes records the sale** (`recorded`, listing `sold`, its open
-  requests close). The buyer's yes counts on a `withdrawn` listing too,
-  so withdrawing doesn't dodge CS3e's fee. "Mark sold" now asks who
-  bought it: a buyer with a confirmed or passed viewing (that viewing
-  becomes `done`, so they can still answer) or "someone else" (no buyer
-  on the record). One record per listing that isn't dismissed; a second
-  is 409 `sale_already_recorded`.
-- **A disagreement holds the listing.** Buyer yes and seller "still
-  available" (either order), the named buyer saying "no", or a second
-  buyer saying yes against someone else's sale: the record is
-  `disputed` (`disputed_by`), the listing `held` (new status, hidden from
-  buyers, no seller moves), both told CRAL will call. A seller who said
-  "available" and then "sold to them" settles it themselves.
-- **Ops decides** (`POST /admin/sale-records/:id/decide`, sales queue,
-  note required, both sides read it): `record` (listing sold) or
-  `dismiss` (listing back to `listing_status_before`). Ops sees both
-  phones **only on a disputed record**, because Ops calls both; recorded
-  and dismissed rows show names only (the CS3c "Ops never sees a phone"
-  rule stays for viewings).
-- Ops' decide requires an `Idempotency-Key` (2026-12-10): `record` raises the sale fee and `dismiss` voids an open one; a replay returns the first response.
-- The record freezes the asking price (`asking_price_*`) for CS3e's
-  fee band. CS3e invoices `recorded` rows; nothing here moves money.
-- Not seeded: `seed:sales` writes no sale records.
+**Removed** (owner, 2026-12-10): CRAL doesn't record who bought a car. Gone:
+"Did you buy it?" and "Did you sell it to them?", sale records and their
+disputes, Ops' Sales and disputes page with its Inbox queue, and "Who
+bought it?" in Mark sold, which now only sets the listing `sold`. The
+`sale_records` table and its rows stay, unused. `held` stays a status so a
+listing an old dispute left there still reads "On hold", hidden from
+buyers; nothing sets it and nothing moves a listing out of it (open owner
+question).
 
 ## Success fee (CS3e, built 2026-12-06): Removed
 

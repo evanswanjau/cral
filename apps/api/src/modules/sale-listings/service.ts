@@ -9,7 +9,6 @@ import { createStorageAdapter } from "../../adapters/storage/index.js";
 import { getOrCreateMerchant, type RequestContext } from "../merchant/service.js";
 import type { MerchantRow } from "../merchant/db-types.js";
 import { closeOpenViewingsForListing, enqueueClosedViewingEmails, waitingCounts } from "../sale-viewings/service.js";
-import { recordMarkedSold } from "../sale-records/service.js";
 import { assertListingFeePaid, boostEnds } from "../sale-fees/boosts.js";
 import {
   MAX_SALE_PHOTOS,
@@ -524,12 +523,7 @@ export async function setSaleStatus(userId: string, listingId: string, input: Se
     if (!row) conflict("sale_listing_changed", "This listing changed. Reload and try again.");
     await audit(trx, userId, `sale_listing.${input.to}`, listing.id, ctx, { status: from }, { status: input.to });
     // Sold or withdrawn: its open viewing requests close and each buyer is told (CS3c).
-    if (input.to === "sold") {
-      // CS3d: who bought it. Writes the sale record and closes the other requests.
-      closedViewingEmails = await recordMarkedSold(trx, listing.id, from, input.buyer_viewing_id ?? null, userId, ctx);
-    } else if (input.to === "withdrawn") {
-      closedViewingEmails = await closeOpenViewingsForListing(trx, listing.id, input.to);
-    }
+    if (input.to === "sold" || input.to === "withdrawn") closedViewingEmails = await closeOpenViewingsForListing(trx, listing.id, input.to);
     return row;
   });
   await enqueueClosedViewingEmails(closedViewingEmails);

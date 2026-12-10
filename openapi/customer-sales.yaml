@@ -229,28 +229,6 @@ paths:
         "404": { description: "`sale_viewing_not_found`" }
         "409": { description: "`sale_viewing_not_open`" }
 
-  /me/sale-viewings/{viewingId}/answer:
-    parameters:
-      - { name: viewingId, in: path, required: true, schema: { type: string } }
-    post:
-      summary: "Did you buy it? (CS3d) - once the viewing is done"
-      description: >
-        `bought` records the sale (the listing becomes sold) unless the
-        seller already said the car is still available, when the sale is
-        disputed and the listing held for Ops. `not_bought` on a sale the
-        seller recorded against this buyer disputes it. `deciding` is
-        asked once more after 7 days. Counts on a withdrawn listing too.
-      security: [{ bearerAuth: [] }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { type: object, required: [answer], properties: { answer: { type: string, enum: [bought, deciding, not_bought] } } }
-      responses:
-        "200": { description: The viewing, content: { application/json: { schema: { $ref: "#/components/schemas/SaleViewing" } } } }
-        "404": { description: "`sale_viewing_not_found`" }
-        "409": { description: "`sale_viewing_not_done`" }
-
 components:
   schemas:
     Money:
@@ -325,9 +303,6 @@ components:
         lapses_at: { type: string, format: date-time, nullable: true, description: Set while requested }
         created_at: { type: string, format: date-time }
         responded_at: { type: string, format: date-time, nullable: true }
-        asked_at: { type: string, format: date-time, nullable: true, description: "CS3d: when CRAL asked both sides who bought it" }
-        buyer_answer: { type: string, enum: [bought, deciding, not_bought], nullable: true }
-        seller_answer: { type: string, enum: [sold, available], nullable: true }
         seller: { type: object, description: Buyer and Ops views only, properties: { name: { type: string }, phone: { type: string, nullable: true } } }
         buyer: { type: object, description: Seller and Ops views only, properties: { name: { type: string }, phone: { type: string, nullable: true } } }
   securitySchemes:

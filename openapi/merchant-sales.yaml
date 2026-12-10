@@ -225,70 +225,12 @@ paths:
               required: [to]
               properties:
                 to: { type: string, enum: [paused, live, sold, withdrawn] }
-                buyer_viewing_id:
-                  type: string
-                  nullable: true
-                  description: >
-                    CS3d, on `sold`: the confirmed or done viewing of the buyer
-                    who bought it (that viewing becomes `done`). Null or
-                    absent means someone else. A sale record is written
-                    either way; 422 `buyer_viewing_invalid` for any other
-                    viewing.
       responses:
         "200":
           description: The listing.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SaleListing" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /merchant/sale-listings/{listingId}/sale:
-    parameters:
-      - { name: listingId, in: path, required: true, schema: { type: string } }
-    get:
-      tags: [sale-listings]
-      summary: "The sale recorded on this listing, if any (CS3d)"
-      operationId: getSaleListingSale
-      responses:
-        "200":
-          description: "`sale` is null when none is recorded."
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  sale:
-                    type: object
-                    nullable: true
-                    properties:
-                      id: { type: string, description: "sar_ prefixed ULID" }
-                      status: { type: string, enum: [recorded, disputed] }
-                      source: { type: string, enum: [seller_marked, seller_answered, buyer_answered] }
-                      buyer_name: { type: string, nullable: true, description: "Null when sold to someone else" }
-                      disputed_by: { type: string, enum: [buyer, seller], nullable: true }
-                      created_at: { type: string, format: date-time }
-        "404": { $ref: "#/components/responses/Error" }
-
-  /merchant/sale-viewings/{viewingId}/answer:
-    parameters:
-      - { name: viewingId, in: path, required: true, schema: { type: string } }
-    post:
-      tags: [sale-listings]
-      summary: "Did you sell it to this buyer? (CS3d) - once the viewing is done"
-      description: >
-        `sold` records the sale to this buyer (the listing becomes sold),
-        or settles a dispute the seller raised. `available` against a sale
-        the buyer recorded disputes it: the listing is `held`, hidden from
-        buyers, until Ops decides.
-      operationId: answerSaleViewing
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { type: object, required: [answer], properties: { answer: { type: string, enum: [sold, available] } } }
-      responses:
-        "200": { description: The viewing, content: { application/json: { schema: { $ref: "#/components/schemas/SaleViewing" } } } }
-        "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
   /merchant/sale-listings/{listingId}/viewings:
@@ -541,9 +483,6 @@ components:
         lapses_at: { type: string, format: date-time, nullable: true, description: Set while requested }
         created_at: { type: string, format: date-time }
         responded_at: { type: string, format: date-time, nullable: true }
-        asked_at: { type: string, format: date-time, nullable: true, description: "CS3d: when CRAL asked both sides who bought it" }
-        buyer_answer: { type: string, enum: [bought, deciding, not_bought], nullable: true }
-        seller_answer: { type: string, enum: [sold, available], nullable: true }
         seller: { type: object, description: Buyer and Ops views only, properties: { name: { type: string }, phone: { type: string, nullable: true } } }
         buyer: { type: object, description: Seller and Ops views only, properties: { name: { type: string }, phone: { type: string, nullable: true } } }
     Money:
