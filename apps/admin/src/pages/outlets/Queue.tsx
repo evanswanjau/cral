@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { fetchOutletQueue, type OutletQueueFilter, type OutletStatus } from "../../lib/outlets-api.js";
+import { fetchOutletQueue, type OutletQueueFilter } from "../../lib/outlets-api.js";
 import { NOUNS, OUTLET_FILTERS, outletItem } from "../../lib/queue-view.js";
 import { usePageTitle } from "../../lib/use-page-title.js";
 import { QueueList, useQueuePages } from "../../components/console/review/QueueList.js";
@@ -10,16 +10,6 @@ import { QueueList, useQueuePages } from "../../components/console/review/QueueL
  * shared Review list frame, same call as v1 plus the cursor for "Show
  * more". Not from a canvas or preview screen.
  */
-
-/** v1 badge map, kept for `outlets/Case.tsx` until it moves to v2 (O2c). */
-export const OUTLET_STATUS: Record<OutletStatus, { label: string; bg: string; border: string; fg: string }> = {
-  pending: { label: "NEEDS REVIEW", bg: "#FFF3DB", border: "#F5D9A3", fg: "#8A5200" },
-  review: { label: "WITH A REVIEWER", bg: "#E1F1FA", border: "#A9D6EE", fg: "#075D93" },
-  action: { label: "CHANGES SENT", bg: "#FDE7EA", border: "#F7BDC5", fg: "#A50E22" },
-  rejected: { label: "REJECTED", bg: "#FDE7EA", border: "#F7BDC5", fg: "#A50E22" },
-  live: { label: "APPROVED", bg: "#DDF3E9", border: "#A8DEC7", fg: "#076945" },
-  paused: { label: "PAUSED", bg: "#F1F3F6", border: "#CDD2DA", fg: "#5A6373" },
-};
 
 export function Queue(): JSX.Element {
   usePageTitle("Outlets");

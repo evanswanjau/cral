@@ -1521,6 +1521,139 @@ input::placeholder {
   background: var(--cr-rejected);
 }
 
+/*
+ * Driver, outlet and renter files (Phase 7 O2c), on v2 tokens, in the
+ * vehicle case's idiom. Not from a canvas or preview screen.
+ */
+.ops-review--narrow {
+  max-width: 860px;
+}
+.ops-review__gap {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 16px;
+}
+.ops-kv dd.is-red,
+.ops-check__help.is-red {
+  color: var(--cr-rejected-text);
+}
+.ops-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ops-group-h {
+  margin: 0;
+  padding: 14px 18px 6px;
+  border-top: 1px solid var(--cr-n100);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--cr-n600);
+}
+.ops-photos--top {
+  padding-top: 16px;
+}
+.ops-photo--portrait {
+  width: 160px;
+  aspect-ratio: 4 / 5;
+}
+.ops-photo--portrait img {
+  object-position: center 30%;
+}
+.ops-doclines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ops-docline {
+  padding: 14px 18px;
+  border-top: 1px solid var(--cr-n100);
+}
+.ops-docline:first-child {
+  border-top: none;
+}
+.ops-docline.is-rejected {
+  background: var(--cr-rejected-tint);
+}
+.ops-docline__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.ops-docline__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid;
+  border-radius: 999px;
+}
+.ops-docline__text {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.ops-docline__label {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.ops-docline__words {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--cr-n600);
+  white-space: pre-wrap;
+}
+.ops-docline__words--verified {
+  color: var(--cr-verified-text);
+}
+.ops-docline__words--rejected {
+  color: var(--cr-rejected-text);
+}
+.ops-docline__acts,
+.ops-docline__formacts,
+.ops-visit__done,
+.ops-visit__acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ops-docline__acts .cr-btn[aria-pressed="true"] {
+  border-color: currentColor;
+  font-weight: 700;
+}
+.ops-docline__form {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.ops-docline__formacts {
+  justify-content: flex-end;
+}
+.ops-visit__done {
+  margin-top: 10px;
+}
+.ops-visit__form {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+.ops-visit__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 10px;
+}
+.ops-visit__acts .cr-btn[aria-pressed="true"] {
+  border-color: var(--cr-pending-text);
+  color: var(--cr-pending-text);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ops-bar__fill {
     transition: none;

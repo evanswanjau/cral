@@ -10,7 +10,7 @@ import { QueueList, useQueuePages } from "../../components/console/review/QueueL
  * the cursor for "Show more". Not from a canvas or preview screen.
  */
 
-/** v1 badge map, kept for `drivers/Case.tsx` until it moves to v2 (O2c). */
+/** v1 badge map, kept for `MerchantFile.tsx` (People group) until it moves to v2. The driver case left it in O2c. */
 export const DRIVER_STATUS: Record<DriverStatus, { label: string; bg: string; border: string; fg: string }> = {
   pending: { label: "NEEDS REVIEW", bg: "#FFF3DB", border: "#F5D9A3", fg: "#8A5200" },
   review: { label: "WITH A REVIEWER", bg: "#E1F1FA", border: "#A9D6EE", fg: "#075D93" },

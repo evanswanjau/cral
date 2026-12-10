@@ -166,12 +166,13 @@ export function Case(): JSX.Element {
     onError: (e) => failed(e),
   });
 
-  const otherPending = assign.isPending || docDecision.isPending || listingDecision.isPending;
-  const pending = otherPending || checklistMut.isPending;
-  // Decisions lock on anything in flight; a checklist answer locks only its
-  // own row (`savingItemId`), so the other rows stay quick to answer.
+  const pending = assign.isPending || docDecision.isPending || listingDecision.isPending || checklistMut.isPending;
+  // Everything locks on anything in flight, checklist answers included
+  // (O2c review): two answers in flight could land out of order, and the
+  // later response would overwrite the newer case. `savingItemId` still
+  // marks the row being saved.
   const locked = actionsLocked({ online, pending });
-  const answersLocked = actionsLocked({ online, pending: otherPending });
+  const answersLocked = locked;
   const back = (
     <Link to="/vehicles" className="ops-review__back">
       <Icon name="chevron-left" size={18} />
@@ -711,6 +712,7 @@ export function Case(): JSX.Element {
 }
 
 function PhotoTile({ vehicleId, documentId, label }: { vehicleId: string; documentId: string; label: string }): JSX.Element {
+  const online = useOnline();
   const [url, setUrl] = useState<string | null>(null);
   const [gone, setGone] = useState(false);
   useEffect(() => {
@@ -729,7 +731,7 @@ function PhotoTile({ vehicleId, documentId, label }: { vehicleId: string; docume
     };
   }, [vehicleId, documentId]);
   if (!url) {
-    return <span className="ops-photo ops-photo--empty">{gone ? "Not stored" : "Loading"}</span>;
+    return <span className="ops-photo ops-photo--empty">{gone ? "Couldn't load" : online ? "Loading" : "Offline"}</span>;
   }
   return (
     <a href={url} target="_blank" rel="noreferrer" className="ops-photo" title={`${label}, open full size`}>

@@ -244,7 +244,25 @@ section).
 - **Confirm before every approve** (orchestrator decision on the O2 plan,
   2026-12-10): vehicles and merchants already confirm; drivers, outlets,
   sale listings and parts get a confirm sheet with the item's name and
-  ref in O2c / O2d. Client only, no payload change.
+  ref in O2c / O2c2 / O2d. Client only, no payload change. **Built for
+  drivers and outlets (O2c)**: neither has a plated ref, so the sheet
+  names the driver or premises and the merchant; the approve body is
+  still `{ action: "approve" }`. Parts in O2c2, sale listings in O2d.
+- **Driver, outlet and renter files are on v2** (Phase 7 O2c,
+  2026-12-10): `pages/drivers/Case.tsx`, `pages/outlets/Case.tsx`,
+  `pages/RenterFile.tsx`, sharing `components/console/review/CaseParts.tsx`
+  (load states, stale line, `DocLineRow`, `StatusChip`; drivers and
+  outlets also use its sticky `ActionDock`, which holds their one
+  `role="alert"`; the renter file has no dock and its one alert sits
+  above the documents); rules in
+  `lib/review-cases.ts` (tested), each v1's rule unchanged. Same calls,
+  payloads and query keys; the outlet visit record still sends
+  `visited_on` / `visited_by` with the pass, and a flag clears it. A
+  failed renter document decision now shows (it was silent); failures
+  re-read the case and list. Checklist answers (outlets, and the vehicle
+  case since this PR) lock with everything else while any save is in
+  flight, so two saves can't land out of order. Not from a canvas or
+  preview screen.
 - **Automatic checks are advisory and hidden**: `lib/vehicle-checks.ts`
   still runs and `checks` still ships, but the panel is gone.
   `CHECK_GLYPH` is kept, unused. "Logbook name match" is **not** a check -
@@ -504,5 +522,6 @@ Migration `20261119100000_assist_sessions`; `lib/assist.ts`,
 - Contract for `/admin/auth/*`: `openapi/admin-identity.yaml`. Team: `GET/POST/PATCH /admin/team`, `.../deactivate`, `.../reactivate`, `.../reset-invite`.
 - Vehicle review: `POST /admin/vehicles/{id}/{assign,documents/{kind}/decision,decision}` and `.../checklist` (`setChecklistItem`); `decideListing`; `serializeCase` returns per-document `documents[].checklist` and `photos_checklist`. Queue rows show a `n/3` car-doc chip; `mine` / `decided_today` stay in the queue response for a future Dashboard. Screens `apps/admin/src/pages/vehicles/{Queue,Case}.tsx`, `pages/{Merchants,MerchantFile}.tsx` (cross-linked: case "Review the business" -> `/merchants/:id`, file -> `/vehicles/:id`; since O2b the queue row is one link to the case, the merchant name is text), `pages/payouts/{Queue,Run}.tsx`.
 - Review kit (v2, O2a): `apps/admin/src/components/console/review/*`, rules `apps/admin/src/lib/review-view.ts`, tests `apps/admin/src/lib/__tests__/review-{view,kit}.test.ts`.
+- Driver, outlet and renter files (v2, O2c): `apps/admin/src/components/console/review/CaseParts.tsx`, rules `apps/admin/src/lib/review-cases.ts`, tests `apps/admin/src/lib/__tests__/review-cases.test.ts`.
 - Review lists (v2, O2b): `apps/admin/src/components/console/review/QueueList.tsx`, rules `apps/admin/src/lib/queue-view.ts`, tests `apps/admin/src/lib/__tests__/queue-view.test.ts`; pages `pages/{vehicles,drivers,outlets,parts,sales}/Queue.tsx`, `pages/Renters.tsx`.
 - Merchant file `GET /admin/merchants/{id}`; badges `new_merchant` / `verified` / `changes_requested`.

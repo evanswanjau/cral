@@ -1,8 +1,9 @@
-import { useEffect, useState, type CSSProperties } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button, DateField, Field, Icon, useOnline } from "@cral/ui/v2";
 import { ChecklistRow } from "../../components/console/review/ChecklistRow.js";
-import { ReasonModal } from "../../components/console/review/modals.js";
+import { ApproveModal, ReasonModal } from "../../components/console/review/modals.js";
 import type { ChecklistItem, CheckResult } from "../../lib/vehicles-api.js";
 import {
   SERVICE_LABELS,
@@ -14,257 +15,450 @@ import {
   type OutletCase,
 } from "../../lib/outlets-api.js";
 import { usePageTitle } from "../../lib/use-page-title.js";
-import { OUTLET_STATUS } from "./Queue.js";
+import { OUTLET_STATUS_VIEW } from "../../lib/queue-view.js";
+import { OFFLINE_ACTION_WORDS, actionsLocked, failureOutcome, photoLine } from "../../lib/review-view.js";
+import {
+  decidedWords,
+  nairobiToday,
+  outletApproveBlockers,
+  outletCanSendBack,
+  outletCheckBody,
+  outletDecisionsOpen,
+  visitBody,
+  visitCanFlag,
+  visitCanRecord,
+  visitedLine,
+} from "../../lib/review-cases.js";
+import { ActionDock, CaseBack, CaseLoadState, StaleLine, StatusChip } from "../../components/console/review/CaseParts.js";
+import { Toast } from "../../components/console/review/Progress.js";
+
+type Action = "approve" | "request_changes" | "reject";
+type CheckBody = Parameters<typeof setOutletCheck>[1];
+
+const GREEN = "var(--cr-verified)";
+const AMBER = "var(--cr-pending)";
+const SUBMITTED = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Nairobi" });
 
 /**
  * One outlet case (Phase 4 GS1 - docs/decisions/garage.md). Checklist-first
  * on the shared review engine; the "Premises visited" line is the visit
  * record (date + who went) behind any "visited" the merchant or a customer
- * sees. Not from a canvas; built in the console's idiom (drivers/Case.tsx)
- * with the shared ChecklistRow.
+ * sees.
+ *
+ * Phase 7 O2c: on `@cral/ui/v2` in the vehicle case's idiom (O2a). Not
+ * from a canvas or preview screen. Same calls and payloads as v1, the
+ * visit record's included. Approve now asks first in a confirm sheet
+ * (owner's call, O2 plan). Decisions and answers are off offline and
+ * while any action is on its way, a check save included. A failed one
+ * shows the API's words only for an explained 4xx, then re-reads.
  */
-
-const MIN_PHOTOS = 2;
-const DECIDABLE = ["pending", "review"];
-
-function nairobiToday(): string {
-  return new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
-}
-
-function fmtDay(iso: string): string {
-  return new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-}
-
 export function Case(): JSX.Element {
   const { outletId } = useParams<{ outletId: string }>();
-  const navigate = useNavigate();
   const qc = useQueryClient();
+  const online = useOnline();
   const key = ["admin", "outlets", outletId];
-  const { data: o, isLoading, error } = useQuery({ queryKey: key, queryFn: () => fetchOutletCase(outletId!), enabled: !!outletId });
+  const { data: o, error, isError, isFetching, refetch } = useQuery({
+    queryKey: key,
+    queryFn: () => fetchOutletCase(outletId!),
+    enabled: !!outletId,
+  });
   usePageTitle(o ? o.name : "Outlet");
 
-  const [modal, setModal] = useState<null | "changes" | "reject">(null);
-  const [err, setErr] = useState<string | null>(null);
+  const [modal, setModal] = useState<null | "approve" | "changes" | "reject">(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ text: string; dot: string } | null>(null);
 
+  useEffect(() => {
+    setModal(null);
+    setActionError(null);
+  }, [outletId]);
+
+  const flash = (text: string, dot = GREEN) => {
+    setToast({ text, dot });
+    window.setTimeout(() => setToast(null), 3600);
+  };
+  const reReadList = () => void qc.invalidateQueries({ queryKey: ["admin", "outlets", "list"] });
+  const failed = (e: unknown) => {
+    const out = failureOutcome(e, "That didn't go through. Try again.");
+    // Close any sheet, so the alert in the dock is seen.
+    setModal(null);
+    setActionError(out.words);
+    if (out.reRead) {
+      void qc.invalidateQueries({ queryKey: key });
+      reReadList();
+    }
+  };
   const onDone = (updated: OutletCase) => {
     qc.setQueryData(key, updated);
-    void qc.invalidateQueries({ queryKey: ["admin", "outlets", "list"] });
-    setErr(null);
+    reReadList();
   };
-  const onFail = (e: unknown) => setErr(e instanceof Error ? e.message : "That didn't go through. Try again.");
 
   const checkMut = useMutation({
-    mutationFn: (v: Parameters<typeof setOutletCheck>[1]) => setOutletCheck(outletId!, v),
+    mutationFn: (v: CheckBody) => setOutletCheck(outletId!, v),
+    onMutate: () => setActionError(null),
     onSuccess: onDone,
-    onError: onFail,
+    onError: failed,
   });
-  const assignMut = useMutation({ mutationFn: () => assignOutlet(outletId!), onSuccess: onDone, onError: onFail });
-  const decideMut = useMutation({
-    mutationFn: (v: { action: "approve" | "request_changes" | "reject"; note?: string }) => decideOutlet(outletId!, v.action, v.note),
+  const assignMut = useMutation({
+    mutationFn: () => assignOutlet(outletId!),
+    onMutate: () => setActionError(null),
     onSuccess: (u) => {
       onDone(u);
-      setModal(null);
+      flash(`${u.name} is in your queue.`, "var(--cr-review)");
     },
-    onError: onFail,
+    onError: failed,
+  });
+  const decideMut = useMutation({
+    mutationFn: (v: { action: Action; note?: string }) => decideOutlet(outletId!, v.action, v.note),
+    onMutate: () => setActionError(null),
+    onSuccess: (u, v) => {
+      onDone(u);
+      setModal(null);
+      flash(
+        v.action === "approve"
+          ? `${u.name} is approved. The merchant has been told.`
+          : v.action === "request_changes"
+            ? "Changes sent - the merchant has been told."
+            : `${u.name} rejected. The merchant has been told.`,
+        v.action === "approve" ? GREEN : AMBER,
+      );
+    },
+    onError: failed,
   });
 
-  if (isLoading) return <div style={S.empty}>Loading…</div>;
-  if (error || !o) return <div style={S.empty}>Couldn't load that outlet.</div>;
+  const pending = assignMut.isPending || decideMut.isPending || checkMut.isPending;
+  // Every answer, the visit and the dock lock while anything is in flight,
+  // a check save included: two saves could land out of order and the later
+  // response would overwrite the newer case (O2c review).
+  const locked = actionsLocked({ online, pending });
 
-  const s = OUTLET_STATUS[o.status];
-  const open = DECIDABLE.includes(o.status);
+  if (!o) {
+    return (
+      <CaseLoadState
+        heading="Outlet review"
+        backTo="/outlets"
+        backLabel="Back to outlets"
+        missing="These premises aren't waiting for review, or the link is wrong."
+        error={error}
+        isError={isError}
+        online={online}
+        onRetry={() => void refetch()}
+      />
+    );
+  }
+
+  const open = outletDecisionsOpen(o.status);
   const cl = o.checklist;
-  const blockers = [
-    !cl.complete && `${cl.outstanding} ${cl.outstanding === 1 ? "check" : "checks"} to answer`,
-    cl.flagged > 0 && `${cl.flagged} flagged`,
-    !o.merchant.approved && "account not approved",
-    o.photos.length < MIN_PHOTOS && `fewer than ${MIN_PHOTOS} photos`,
-  ].filter((x): x is string => !!x);
+  const blockers = outletApproveBlockers(o);
   const canApprove = open && blockers.length === 0;
+  const canSendBack = outletCanSendBack(o);
   const groups = [...new Set(cl.items.map((i) => i.group))];
-  const onSet = (itemId: string, result: CheckResult, note?: string) => checkMut.mutate({ item_id: itemId, result, note: note ?? null });
+  const savingItemId = checkMut.isPending ? (checkMut.variables?.item_id ?? null) : null;
+  const onSet = (itemId: string, result: CheckResult, note?: string) => checkMut.mutate(outletCheckBody(itemId, result, note));
+  const merchantHref = `/merchants/${o.merchant.id}`;
+  const kind = o.kind === "garage" ? "Garage" : "Parts";
+  const decided = open ? null : decidedWords(o.status, o.name, o.merchant.name);
+
+  const status = open ? (
+    <>
+      <p className="ops-dock__words">
+        {cl.checked} of {cl.total} checks answered{cl.flagged ? `, ${cl.flagged} flagged` : ""}
+      </p>
+      <p className="ops-panel__sub">{canApprove ? "Ready to approve." : `Approve needs: ${blockers.join(", ")}.`}</p>
+    </>
+  ) : (
+    <p className="ops-dock__words">{decided ?? "Not in review."}</p>
+  );
+  const actions = open ? (
+    <>
+      <Button variant="danger" disabled={!canSendBack || locked} onClick={() => setModal("reject")}>
+        Reject
+      </Button>
+      <Button variant="secondary" disabled={!canSendBack || locked} onClick={() => setModal("changes")}>
+        Request changes
+      </Button>
+      <Button variant="primary" icon="check" disabled={!canApprove || locked} onClick={() => setModal("approve")}>
+        Approve outlet
+      </Button>
+    </>
+  ) : undefined;
 
   return (
-    <div>
-      <button type="button" onClick={() => navigate("/outlets")} style={S.backBtn}>← All outlets</button>
+    <div className="ops-review">
+      <CaseBack to="/outlets" label="Back to outlets" />
+      <StaleLine online={online} refreshFailed={isError} fetching={isFetching} onRetry={() => void refetch()} />
 
-      <div style={S.headRow}>
-        <div>
-          <h1 style={S.h1}>{o.name}</h1>
-          <p style={S.lede}>{o.address} · {o.county}</p>
+      <header className="ops-review__card ops-case-head">
+        <div className="ops-case-head__main">
+          <div className="ops-case-head__tags">
+            <StatusChip view={OUTLET_STATUS_VIEW[o.status]} />
+            <span className="ops-chip ops-tone--neutral">
+              <Icon name={o.kind === "garage" ? "wrench" : "box"} size={14} />
+              {kind}
+            </span>
+          </div>
+          <h1 className="cr-title ops-review__h">{o.name}</h1>
+          <p className="cr-muted ops-case-head__facts">
+            {o.address}, {o.county}
+          </p>
+          {o.service_types.length > 0 && (
+            <ul className="ops-tags" aria-label="Services">
+              {o.service_types.map((t) => (
+                <li key={t} className="ops-chip ops-tone--neutral">
+                  {SERVICE_LABELS[t] ?? t}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
-        <span style={{ ...S.badge, background: s.bg, borderColor: s.border, color: s.fg }}>{s.label}</span>
-      </div>
-
-      <div style={S.facts}>
-        <Fact label="KIND" value={o.kind === "garage" ? "Garage" : "Parts"} />
-        <Fact label="OPENING HOURS" value={o.opening_hours} />
-        <Fact label="PHONE" value={o.phone ?? "Not given"} />
-        <Fact label="MERCHANT" value={o.merchant.name} link={`/merchants/${o.merchant.id}`} />
-        <Fact label="REVIEWER" value={o.assignee?.name ?? "Unassigned"} />
-      </div>
-
-      {o.service_types.length > 0 && (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 18 }}>
-          {o.service_types.map((t) => (
-            <span key={t} style={S.pill}>{SERVICE_LABELS[t] ?? t}</span>
-          ))}
+        <div className="ops-case-head__side">
+          {o.submitted_at && (
+            <p className="cr-muted ops-case-head__date">
+              Submitted <time dateTime={o.submitted_at}>{SUBMITTED.format(new Date(o.submitted_at))}</time>
+            </p>
+          )}
+          {open && (
+            <Button variant="secondary" size="sm" disabled={locked} loading={assignMut.isPending} onClick={() => assignMut.mutate()}>
+              Assign to me
+            </Button>
+          )}
         </div>
-      )}
+      </header>
 
       {!o.merchant.approved && (
-        <div style={S.warn}>
-          The merchant's account isn't approved yet, so this outlet can't go live.{" "}
-          <Link to={`/merchants/${o.merchant.id}`} style={{ color: "#0F23A8", fontWeight: 600 }}>Review the account</Link>
+        <div className="ops-callout ops-tone--pending ops-review__gap">
+          <p className="ops-callout__title">
+            <Icon name="alert" size={16} /> The merchant's account isn't approved yet, so this outlet can't go live.
+          </p>
+          <Link to={merchantHref} className="ops-review__link">
+            Review the account
+          </Link>
         </div>
       )}
-      {o.reviewer_note && !open && <div style={S.warn}>Last note to the merchant: {o.reviewer_note}</div>}
+      {o.reviewer_note && !open && (
+        <p className="ops-callout ops-tone--pending ops-review__gap">Last note to the merchant: {o.reviewer_note}</p>
+      )}
 
-      <div style={S.panel}>
-        <div style={S.panelHead}>
-          <span style={S.panelTitle}>Photos</span>
-          <span style={S.mono}>{o.photos.length} UPLOADED</span>
+      <div className="ops-case-cols">
+        <div className="ops-case-cols__work">
+          <section className="ops-panel" aria-labelledby="photos-h">
+            <div className="ops-panel__head">
+              <h2 id="photos-h" className="ops-panel__title">
+                Photos
+              </h2>
+              <p className="ops-panel__sub">{photoLine(o.photos.length, "outlet")}</p>
+            </div>
+            <div className="ops-photos ops-photos--top">
+              {o.photos.length === 0 && <p className="ops-panel__sub">No photos on file.</p>}
+              {o.photos.map((p) => (
+                <Photo key={p.id} outletId={o.id} photoId={p.id} alt={p.original_name} />
+              ))}
+            </div>
+          </section>
+
+          <section className="ops-panel" aria-labelledby="checks-h">
+            <div className="ops-panel__head">
+              <h2 id="checks-h" className="ops-panel__title">
+                Checklist
+              </h2>
+              <p className="ops-panel__sub">
+                {cl.checked} of {cl.total} answered{cl.flagged ? `, ${cl.flagged} flagged` : ""}
+              </p>
+            </div>
+            {groups.map((g) => (
+              <div key={g}>
+                <h3 className="ops-group-h">
+                  {g.charAt(0).toUpperCase() + g.slice(1)}
+                </h3>
+                {cl.items
+                  .filter((i) => i.group === g)
+                  .map((item, idx) =>
+                    item.id === "visit_done" ? (
+                      <VisitRow
+                        key={item.id}
+                        item={item}
+                        o={o}
+                        saving={savingItemId === item.id}
+                        locked={!open || locked}
+                        onSave={(v) => checkMut.mutate(v)}
+                      />
+                    ) : (
+                      <ChecklistRow
+                        key={item.id}
+                        item={item}
+                        index={idx}
+                        saving={savingItemId === item.id}
+                        locked={!open || locked}
+                        onSet={onSet}
+                      />
+                    ),
+                  )}
+              </div>
+            ))}
+          </section>
         </div>
-        <div style={{ padding: 18, display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(140px,1fr))", gap: 10 }}>
-          {o.photos.map((p) => (
-            <Photo key={p.id} outletId={o.id} photoId={p.id} alt={p.original_name} />
-          ))}
+
+        <div className="ops-case-cols__side">
+          <section className="ops-panel" aria-labelledby="details-h">
+            <div className="ops-panel__head">
+              <h2 id="details-h" className="ops-panel__title">
+                Details
+              </h2>
+            </div>
+            <dl className="ops-kv ops-panel__pad">
+              <div>
+                <dt>Kind</dt>
+                <dd>{kind}</dd>
+              </div>
+              <div>
+                <dt>Opening hours</dt>
+                <dd>{o.opening_hours}</dd>
+              </div>
+              <div>
+                <dt>Phone</dt>
+                <dd>{o.phone ?? "Not given"}</dd>
+              </div>
+              <div>
+                <dt>Merchant</dt>
+                <dd>
+                  <Link to={merchantHref} className="ops-review__link">
+                    {o.merchant.name}
+                  </Link>
+                </dd>
+              </div>
+              <div>
+                <dt>Reviewer</dt>
+                <dd>{o.assignee?.name ?? "Unassigned"}</dd>
+              </div>
+            </dl>
+          </section>
         </div>
       </div>
 
-      <div style={{ ...S.panel, marginTop: 16 }}>
-        <div style={S.panelHead}>
-          <span style={S.panelTitle}>Checklist</span>
-          <span style={S.mono}>
-            {cl.checked}/{cl.total} ANSWERED{cl.flagged ? ` · ${cl.flagged} FLAGGED` : ""}
-          </span>
-        </div>
-        {groups.map((g) => (
-          <div key={g}>
-            <div style={S.groupHead}>{g.toUpperCase()}</div>
-            {cl.items
-              .filter((i) => i.group === g)
-              .map((item, idx) =>
-                item.id === "visit_done" ? (
-                  <VisitRow key={item.id} item={item} o={o} disabled={!open || checkMut.isPending} onSave={(v) => checkMut.mutate(v)} />
-                ) : (
-                  <ChecklistRow key={item.id} item={item} index={idx} saving={checkMut.isPending || !open} onSet={onSet} />
-                ),
-              )}
-          </div>
-        ))}
-      </div>
+      {!online && <p className="ops-review__offline">{OFFLINE_ACTION_WORDS}</p>}
+      <ActionDock alert={actionError} status={status} actions={actions} />
 
-      {err && <div style={{ ...S.warn, marginTop: 16, background: "#FDE7EA", borderColor: "#F7BDC5", color: "#A50E22" }}>{err}</div>}
-
-      {open && (
-        <div style={{ ...S.panel, padding: 18, marginTop: 16, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <button
-            type="button"
-            disabled={!canApprove || decideMut.isPending}
-            style={{ ...S.btn, background: canApprove ? "#0B8A5B" : "#F1F3F6", borderColor: canApprove ? "#0B8A5B" : "#E4E7EC", color: canApprove ? "#FFFFFF" : "#9AA2B0" }}
-            onClick={() => decideMut.mutate({ action: "approve" })}
-          >
-            Approve outlet
-          </button>
-          <button type="button" disabled={!cl.complete} style={{ ...S.btn, opacity: cl.complete ? 1 : 0.5 }} onClick={() => setModal("changes")}>
-            Request changes
-          </button>
-          <button
-            type="button"
-            disabled={!cl.complete}
-            style={{ ...S.btn, color: "#D81E32", borderColor: "#F7BDC5", opacity: cl.complete ? 1 : 0.5 }}
-            onClick={() => setModal("reject")}
-          >
-            Reject
-          </button>
-          <button type="button" style={S.btn} disabled={assignMut.isPending} onClick={() => assignMut.mutate()}>
-            Assign to me
-          </button>
-          {blockers.length > 0 && <span style={S.hint}>Approve needs: {blockers.join(", ")}.</span>}
-        </div>
+      {modal === "approve" && (
+        <ApproveModal
+          title={`Approve ${o.name}`}
+          sub="The premises go live and the merchant is told."
+          points={[
+            "Every check passed and the merchant's account is approved.",
+            o.visit ? `${visitedLine(o.visit)}.` : `${o.address}, ${o.county}.`,
+          ]}
+          cta="Approve outlet"
+          busy={pending}
+          onClose={() => setModal(null)}
+          onConfirm={() => decideMut.mutate({ action: "approve" })}
+        />
       )}
-
-      {modal && (
+      {(modal === "changes" || modal === "reject") && (
         <ReasonModal
           mode={modal}
           subject={o.name}
           suggestedNote={modal === "reject" ? cl.suggested_note.reject : cl.suggested_note.changes}
           hint="The merchant reads this as written."
-          busy={decideMut.isPending}
+          busy={pending}
           onConfirm={(note) => decideMut.mutate({ action: modal === "reject" ? "reject" : "request_changes", note })}
           onClose={() => setModal(null)}
         />
       )}
+
+      <Toast toast={toast} />
     </div>
   );
 }
 
-/** The visit: a date and who went, recorded with the pass. A flag clears it. */
+/**
+ * The visit: a date and who went, recorded with the pass. A flag clears
+ * it (the server drops the recorded visit). Payloads from `visitBody`,
+ * exactly v1's.
+ */
 function VisitRow({
   item,
   o,
-  disabled,
+  saving,
+  locked,
   onSave,
 }: {
   item: ChecklistItem;
   o: OutletCase;
-  disabled: boolean;
-  onSave: (v: Parameters<typeof setOutletCheck>[1]) => void;
+  saving: boolean;
+  locked: boolean;
+  onSave: (v: CheckBody) => void;
 }): JSX.Element {
   const [on, setOn] = useState(o.visit?.visited_on ?? nairobiToday());
   const [by, setBy] = useState(o.visit?.visited_by ?? "");
   const [note, setNote] = useState(item.note ?? "");
   useEffect(() => setNote(item.note ?? ""), [item.note]);
   const done = item.result === "pass" && o.visit;
+  const flagged = item.result === "flag";
+  const off = locked || saving;
 
   return (
-    <div style={{ ...S.docRow, background: item.result === "flag" ? "#FDE7EA" : "#FFFFFF" }}>
-      <div style={S.panelTitle}>{item.label}</div>
-      <div style={S.help}>{item.help}</div>
-      {done ? (
-        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 10 }}>
-          <span style={{ ...S.pill, background: "#DDF3E9", borderColor: "#A8DEC7", color: "#076945" }}>
-            VISITED {fmtDay(o.visit!.visited_on).toUpperCase()} BY {o.visit!.visited_by.toUpperCase()}
-          </span>
-          {o.visit!.recorded_by_name && <span style={S.help}>Recorded by {o.visit!.recorded_by_name}</span>}
-          <button type="button" style={S.btn} disabled={disabled} onClick={() => onSave({ item_id: item.id, result: "pending" })}>
-            Undo
-          </button>
-        </div>
-      ) : (
-        <div style={{ display: "grid", gap: 8, marginTop: 10 }}>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <input type="date" max={nairobiToday()} value={on} onChange={(e) => setOn(e.target.value)} style={S.input} aria-label="Visit date" />
-            <input value={by} onChange={(e) => setBy(e.target.value)} placeholder="Who went" style={{ ...S.input, flex: "1 1 180px" }} aria-label="Who went" />
+    <div className={flagged ? "ops-check is-flagged" : "ops-check"}>
+      <span className={`ops-check__num${done ? " is-pass" : flagged ? " is-flag" : ""}`} aria-hidden="true">
+        <Icon name={done ? "check" : flagged ? "alert" : "pin"} size={16} />
+      </span>
+      <div className="ops-check__text">
+        <p className="ops-check__label">{item.label}</p>
+        {item.help && <p className="ops-check__help">{item.help}</p>}
+        {done ? (
+          <div className="ops-visit__done">
+            <span className="ops-chip ops-tone--verified">
+              <Icon name="check" size={14} />
+              {visitedLine(o.visit!)}
+            </span>
+            {o.visit!.recorded_by_name && <span className="ops-check__help">Recorded by {o.visit!.recorded_by_name}</span>}
+            <Button variant="secondary" size="sm" disabled={off} loading={saving} onClick={() => onSave(visitBody.undo(item.id))}>
+              Undo
+            </Button>
           </div>
-          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional, required to flag)" style={S.input} aria-label="Note" />
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button
-              type="button"
-              disabled={disabled || !on || !by.trim()}
-              style={{ ...S.btn, color: "#0B8A5B", borderColor: "#A8DEC7" }}
-              onClick={() => onSave({ item_id: item.id, result: "pass", visited_on: on, visited_by: by.trim(), note: note.trim() || null })}
-            >
-              Record visit
-            </button>
-            <button
-              type="button"
-              disabled={disabled || !note.trim()}
-              style={{ ...S.btn, color: "#D81E32", borderColor: item.result === "flag" ? "#D81E32" : "#F7BDC5" }}
-              onClick={() => onSave({ item_id: item.id, result: "flag", note: note.trim() })}
-            >
-              {item.result === "flag" ? "Flagged" : "Couldn't confirm"}
-            </button>
+        ) : (
+          <div className="ops-visit__form">
+            <div className="ops-visit__fields">
+              <DateField label="Visit date" max={nairobiToday()} value={on} onChange={(e) => setOn(e.target.value)} />
+              <Field label="Who went" value={by} onChange={(e) => setBy(e.target.value)} autoComplete="off" />
+            </div>
+            <Field
+              label="Note"
+              hint="Optional when you record the visit; needed to flag it."
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
+            {flagged && <p className="ops-check__help is-red">Flagged: the visit couldn't be confirmed.</p>}
+            <div className="ops-visit__acts">
+              <Button
+                variant="secondary"
+                size="sm"
+                icon="check"
+                disabled={off || !visitCanRecord({ on, by })}
+                onClick={() => onSave(visitBody.pass(item.id, on, by, note))}
+              >
+                Record visit
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon="alert"
+                aria-pressed={flagged}
+                disabled={off || !visitCanFlag(note)}
+                onClick={() => onSave(visitBody.flag(item.id, note))}
+              >
+                {flagged ? "Flagged" : "Couldn't confirm"}
+              </Button>
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }
 
 function Photo({ outletId, photoId, alt }: { outletId: string; photoId: string; alt: string }): JSX.Element {
+  const online = useOnline();
   const [url, setUrl] = useState<string | null>(null);
+  const [gone, setGone] = useState(false);
   useEffect(() => {
     let made: string | null = null;
     let live = true;
@@ -272,55 +466,18 @@ function Photo({ outletId, photoId, alt }: { outletId: string; photoId: string; 
       .then((u) => {
         made = u;
         if (live) setUrl(u);
+        else URL.revokeObjectURL(u);
       })
-      .catch(() => {});
+      .catch(() => live && setGone(true));
     return () => {
       live = false;
       if (made) URL.revokeObjectURL(made);
     };
   }, [outletId, photoId]);
-  const box: CSSProperties = { width: "100%", aspectRatio: "4 / 3", objectFit: "cover", borderRadius: 8, background: "#F1F3F6", display: "block" };
-  return url ? (
-    <a href={url} target="_blank" rel="noopener noreferrer">
-      <img src={url} alt={alt} style={box} />
-    </a>
-  ) : (
-    <div style={{ ...box, display: "flex", alignItems: "center", justifyContent: "center", ...S.help }}>File not loaded</div>
-  );
-}
-
-function Fact({ label, value, link }: { label: string; value: string; link?: string }): JSX.Element {
+  if (!url) return <span className="ops-photo ops-photo--empty">{gone ? "Couldn't load" : online ? "Loading" : "Offline"}</span>;
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
-      <span style={S.mono}>{label}</span>
-      {link ? (
-        <Link to={link} style={{ ...S.factValue, color: "#0F23A8", textDecoration: "none" }}>{value}</Link>
-      ) : (
-        <span style={{ ...S.factValue, color: "#1A1F2B" }}>{value}</span>
-      )}
-    </div>
+    <a href={url} target="_blank" rel="noopener noreferrer" className="ops-photo" title={`${alt}, open full size`}>
+      <img src={url} alt={alt} />
+    </a>
   );
 }
-
-const S = {
-  backBtn: { height: 34, padding: "0 4px", background: "none", border: "none", font: "600 13px/1 'Instrument Sans',sans-serif", color: "#5A6373", cursor: "pointer", marginBottom: 10 },
-  headRow: { display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, flexWrap: "wrap", marginBottom: 18 },
-  h1: { margin: "0 0 4px", font: "600 clamp(23px,3vw,28px)/1.15 Archivo,sans-serif", fontVariationSettings: "'wdth' 106", letterSpacing: "-.02em", color: "#1A1F2B" },
-  lede: { margin: 0, font: "400 14px/1.5 'Instrument Sans',sans-serif", color: "#5A6373" },
-  badge: { display: "inline-flex", alignItems: "center", padding: "5px 11px", border: "1px solid", borderRadius: 999, font: "600 11px/1.4 'IBM Plex Mono',monospace", letterSpacing: ".05em", flex: "none" },
-  pill: { display: "inline-flex", alignItems: "center", padding: "3px 10px", border: "1px solid #E4E7EC", borderRadius: 999, background: "#FAFBFC", font: "600 11px/1.5 'IBM Plex Mono',monospace", letterSpacing: ".04em", color: "#333B4A" },
-  facts: { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,150px),1fr))", gap: 16, marginBottom: 18 },
-  factValue: { font: "600 14px/1.3 'Instrument Sans',sans-serif", overflow: "hidden", textOverflow: "ellipsis" },
-  mono: { font: "500 10px/1 'IBM Plex Mono',monospace", letterSpacing: ".08em", color: "#9AA2B0" },
-  warn: { padding: "12px 14px", marginBottom: 16, background: "#FFF3DB", border: "1px solid #F5D9A3", borderRadius: "var(--r)", font: "400 13px/1.5 'Instrument Sans',sans-serif", color: "#8A5200" },
-  panel: { background: "#FFFFFF", border: "1px solid #E4E7EC", borderRadius: "var(--r-lg)", overflow: "hidden" },
-  panelHead: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "15px 18px", borderBottom: "1px solid #F1F3F6" },
-  panelTitle: { font: "600 14px/1.3 'Instrument Sans',sans-serif", color: "#1A1F2B" },
-  groupHead: { padding: "12px 18px 6px", font: "500 10px/1 'IBM Plex Mono',monospace", letterSpacing: ".08em", color: "#9AA2B0" },
-  help: { font: "400 12px/1.45 'Instrument Sans',sans-serif", color: "#838C9B", marginTop: 2 },
-  hint: { font: "400 12px/1.45 'Instrument Sans',sans-serif", color: "#8A5200" },
-  docRow: { padding: "14px 18px", borderBottom: "1px solid #F1F3F6" },
-  input: { height: 36, padding: "0 10px", border: "1.5px solid #E4E7EC", borderRadius: "var(--r-sm)", font: "400 13px/1 'Instrument Sans',sans-serif", color: "#1A1F2B", background: "#FFFFFF" },
-  btn: { height: 32, padding: "0 12px", background: "#FFFFFF", color: "#0F23A8", border: "1px solid #E4E7EC", borderRadius: "var(--r-sm)", font: "600 12px/1 'Instrument Sans',sans-serif", cursor: "pointer" },
-  empty: { padding: "28px 18px", font: "400 13px/1.5 'Instrument Sans',sans-serif", color: "#838C9B" },
-} satisfies Record<string, CSSProperties>;
