@@ -26,8 +26,8 @@ interface Route {
 }
 
 const ROUTES: Route[] = [
-  { path: "home", title: "Home and morphing search", who: "Customer", defaultFrame: "phone", Screen: Home,
-    look: "Switch the service tabs: the headline word rolls and only the fields that change slide. Scroll to Coming soon and open one." },
+  { path: "home", title: "Home, the front door (v3)", who: "Customer", defaultFrame: "phone", Screen: Home,
+    look: "Change the words in the search sentence, scroll to watch the car drive the road, open a question. Try Desktop 1280 for the Hire menu." },
   { path: "search", title: "Hire search", who: "Customer", defaultFrame: "phone", Screen: HireSearch, states: ["loading", "empty", "error", "offline", "slow"],
     look: "County, town and type chips. One boosted card, the only angled thing. Cards load one photo until you swipe or press an arrow." },
   { path: "car", title: "Car detail and booking", who: "Customer", defaultFrame: "phone", Screen: CarDetail,

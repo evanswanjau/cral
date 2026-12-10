@@ -30,6 +30,17 @@ Read before building or changing any screen in any of the three portals.
   flagged in its PR, not invented from memory. C1 moved the preview's
   `RollText` into v2 and gave `ListingCard` a "Price by quote" state, a
   `priceNote` line and a `badge` slot (a sample tag, never a trust mark).
+- **Home v3, approved by the owner on screen 2026-12-10:** the preview's
+  Home (`packages/ui/preview/screens/Home.tsx`) is now a general front
+  door, replacing R5's search-first Home. Design:
+  `docs/superpowers/specs/2026-12-10-home-general-design.md` (v3).
+  `apps/customer` still runs C1's Home until its own PR. Decided with it:
+  - Menu order is Buy and sell, Hire (Cars, Trucks, Machinery), Drivers,
+    each with its icon.
+  - Home copy names no payment method ("pay", "pay through CRAL"): more
+    options are coming.
+  - Home cards show a facts line, not the listing ref. `ListingCard`'s
+    `badge` slot also takes a plain "For hire" or "For sale" label.
 
 ## Fonts
 
