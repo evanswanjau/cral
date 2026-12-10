@@ -605,6 +605,21 @@ describe("request validation", () => {
     expect(res.body.error.code).toBe("phone_verification_required");
   });
 
+  it("never asks a verified phone for a code again", async () => {
+    const hirer = await renter();
+    const account = await db("users").where({ id: hirer.userId }).first("phone");
+    for (let i = 0; i < 2; i += 1) {
+      const { vehicleId } = await listing();
+      const res = await request(app)
+        .post("/bookings")
+        .set(bearer(hirer.accessToken))
+        .set(idem())
+        .send({ ...dates(3, 2), vehicle_id: vehicleId });
+      expect(res.status).toBe(201);
+    }
+    expect(await db("otp_codes").where({ identifier: account.phone })).toHaveLength(0);
+  });
+
   it("requires the renter's identity documents to be on file", async () => {
     const hirer = await renter({ withDocuments: false });
     const { vehicleId } = await listing();

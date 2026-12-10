@@ -166,7 +166,10 @@ paths:
           description: >
             `invalid_dates` (dropoff not after pickup, or pickup in the
             past), `below_minimum_hire` (shorter than the listing's
-            `minimum_hire_days`), or `documents_required` (a paper this
+            `minimum_hire_days`), `phone_required` (no phone on the
+            account), `phone_verification_required` (the account's phone
+            was never confirmed; a verified phone is not asked again), or
+            `documents_required` (a paper this
             hire needs is not yet uploaded - the body names it). What a
             hire needs follows the owner's decision 3 (2026-11-26): the
             national ID always; the driving licence only when the renter
