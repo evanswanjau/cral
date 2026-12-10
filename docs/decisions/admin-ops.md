@@ -327,6 +327,25 @@ section).
   (words only; what Open counts is an owner item). Phones on a disputed
   sale exactly as v1 (the API sends them only then). `SALE_STATUS` and
   `S` are deleted from `sales/Queue`.
+- **Ops Bookings is on v2** (Phase 7 O3a, 2026-12-10; the Orders group's
+  plan is `docs/superpowers/plans/2026-12-10-o3-orders.md`): `/bookings`
+  through the shared list frame and `/bookings/:id` read only, as v1. Same
+  calls and keys, plus the list's cursor for "Show more"; Declined,
+  Expired and Cancelled filters added (orchestrator decision; the API
+  already takes them). Money is the API's own `gross`, `commission`
+  (shillings, Ops only) and `merchant_net` with cents, never summed and
+  never a percentage; no deposit (the admin booking API has none).
+  Labelled by status: the API rewrites the commission and the owner's
+  share on close (decline, expiry and an owner's cancel before pick-up set
+  both to 0; an owner's late cancel writes the late-fee split; a renter's
+  cancel keeps the booked figures), so a declined, expired or cancelled
+  booking reads "Gross, as booked", "Commission on record" and "Owner's
+  share on record", with "A closed booking shows what it records after
+  closing.", and never "Owner nets" or "Paid" (the API sends no refund,
+  so the page says refunds aren't shown). Services, garage jobs and parts
+  orders follow in O3a2, O3b and O3c, with new confirm sheets on the tow
+  quote, decline and complete and on the parts settle (orchestrator
+  decision, client only, no payload change).
 - **Automatic checks are advisory and hidden**: `lib/vehicle-checks.ts`
   still runs and `checks` still ships, but the panel is gone.
   `CHECK_GLYPH` is kept, unused. "Logbook name match" is **not** a check -
@@ -589,5 +608,6 @@ Migration `20261119100000_assist_sessions`; `lib/assist.ts`,
 - Driver, outlet and renter files (v2, O2c): `apps/admin/src/components/console/review/CaseParts.tsx`, rules `apps/admin/src/lib/review-cases.ts`, tests `apps/admin/src/lib/__tests__/review-cases.test.ts`.
 - Car sales case, reports and viewings (v2, O2d): `apps/admin/src/pages/sales/{Case,Reports,Viewings}.tsx`, `apps/admin/src/components/console/review/SalesItems.tsx`, rules `apps/admin/src/lib/review-cases.ts`, tests `apps/admin/src/lib/__tests__/sales-review.test.ts`. Disputes and money (v2, O2d2): `apps/admin/src/pages/sales/{Disputes,Money}.tsx`, tests `apps/admin/src/lib/__tests__/sales-money.test.ts`.
 - Parts case, reports and reviews (v2, O2c2): `apps/admin/src/pages/parts/{Case,Reports,ReviewsAdmin}.tsx`, `apps/admin/src/components/console/review/PartsItems.tsx`, `NoteModal` in `review/modals.tsx`, rules `apps/admin/src/lib/review-cases.ts`, tests `apps/admin/src/lib/__tests__/parts-review.test.ts`.
+- Bookings (v2, O3a): `apps/admin/src/pages/{Bookings,BookingDetail}.tsx`, `apps/admin/src/components/console/review/OrderParts.tsx`, rules `apps/admin/src/lib/orders-view.ts`, tests `apps/admin/src/lib/__tests__/orders-view.test.ts`.
 - Review lists (v2, O2b): `apps/admin/src/components/console/review/QueueList.tsx`, rules `apps/admin/src/lib/queue-view.ts`, tests `apps/admin/src/lib/__tests__/queue-view.test.ts`; pages `pages/{vehicles,drivers,outlets,parts,sales}/Queue.tsx`, `pages/Renters.tsx`.
 - Merchant file `GET /admin/merchants/{id}`; badges `new_merchant` / `verified` / `changes_requested`.

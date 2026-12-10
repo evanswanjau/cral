@@ -857,6 +857,17 @@ input::placeholder {
 .ops-kv dd.is-amber {
   color: var(--cr-pending-text);
 }
+/* O3a: an order's facts; a long value (an address, a note) wraps under its label on a phone */
+.ops-kv--wrap > div {
+  flex-wrap: wrap;
+}
+.ops-kv--wrap dt {
+  flex: none;
+}
+.ops-kv--wrap dd {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
 .ops-kv--tight {
   gap: 4px;
   margin-top: 8px;

@@ -95,16 +95,23 @@ export function emptyView({
   filterLabel,
   noun,
   mine = false,
+  allKey = "all",
+  waitingBody,
 }: {
   filter: string;
   waitingFilter: string;
   filterLabel: string;
   noun: Noun;
   mine?: boolean;
+  /** The filter that means every row (Bookings: ""). */
+  allKey?: string;
+  /** Who the waiting rows wait on, when it isn't a reviewer (Bookings: an owner). */
+  waitingBody?: string | undefined;
 }): { kind: "clear" | "empty"; title: string; body: string } {
   const yours = mine ? " assigned to you" : "";
-  if (filter === waitingFilter) return { kind: "clear", title: "Nothing waiting", body: `No ${noun.many}${yours} are waiting on a reviewer.` };
-  if (filter === "all") return { kind: "empty", title: "Nothing here", body: `No ${noun.many}${yours} yet.` };
+  if (filter === waitingFilter)
+    return { kind: "clear", title: "Nothing waiting", body: waitingBody ?? `No ${noun.many}${yours} are waiting on a reviewer.` };
+  if (filter === allKey) return { kind: "empty", title: "Nothing here", body: `No ${noun.many}${yours} yet.` };
   return { kind: "empty", title: "Nothing here", body: `No ${noun.many}${yours} under ${filterLabel}.` };
 }
 

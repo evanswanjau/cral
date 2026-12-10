@@ -445,6 +445,52 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | O2d | built, in review (2026-12-10): car sales Case, Reports and Viewings on v2 (split from Disputes and Money for size), not from a canvas or preview screen; rules in `lib/review-cases.ts`, props-only report and viewing items in `review/SalesItems.tsx` (tested); same calls, arguments, query keys and `Idempotency-Key`s (the sale-record decision untouched); Approve on a sale listing now asks first in a confirm sheet (owner's call) with the car, its `S-` ref and the API's asking price; the API's words only for an explained 4xx, then re-read; everything off offline and while anything is pending; reports and viewings get every state and "Showing 100 of N"; `kes` deleted from `sales-api.ts` (`SALE_STATUS` / `S` kept for Disputes and Money) |
 | O2d2 | built, in review (2026-12-10): sales Disputes and Money on v2, not from a canvas or preview screen; rules in `lib/review-cases.ts`, props-only sale and invoice items in `review/SalesItems.tsx` (tested); same calls, arguments, query keys, cursor and waive `Idempotency-Key` (the sale-record decision untouched, still no key); waive owner only via `canWaive`; money only from API figures (`formatKes` of each amount and the summary's own totals, nothing summed); each invoice named by its `kind`, listing fees and boosts say they lapse, the lede and Open tile say what the API counts (words only, no amount or rule change); every state, one alert per page, note or reason kept on failure, re-read; `SALE_STATUS` / `S` deleted from `sales/Queue` |
 | O2e | built, in review (2026-12-10): three Inbox queues, contract first (`openapi/admin-inbox.yaml`, 15 keys): car sale reports `open` and disputed car sales (`admin_reviewer` + `sales`), parts reports `open` (`admin_reviewer` + `parts`); each count exported beside its list from the list's own status map, tested per role and against its list (settled reads, bounds on the shared DB); all three in the total; rows open `/sales/reports`, `/sales/disputes`, `/parts/reports` (their pages' waiting view by default, tested on the API); the three pages re-read the Inbox after an in-list decision. Viewings and parts reviews in the Inbox: **not built, owner to confirm** (nothing waits on Ops: reviews go live on submit, viewings wait on the seller; say if you want a queue anyway, it needs a seen marker or a 24 h-unanswered rule) |
+| O3a | built, in review (2026-12-10): Ops Bookings list and detail on v2 (Orders group; plan `docs/superpowers/plans/2026-12-10-o3-orders.md`), not from a canvas or preview screen; split from Services for size (O3a2); same calls, params and query keys (`fetchBookings` plus its cursor for "Show more" past the first 25, `fetchBookingDetail`); Declined, Expired and Cancelled filters added (the API already takes them, client only); one named link per row, every state, 404 "That isn't on file"; money only from API fields with cents (v1 rounded), commission in shillings Ops only, no deposit (none on the wire); labelled by status: the API rewrites commission and owner's share on close (0 on decline, expiry and an owner's early cancel; the late-fee split on an owner's late cancel), so a closed booking shows "Commission on record" and "Owner's share on record" with "A closed booking shows what it records after closing." and never "Owner nets" or "Paid" (a payment that went through says how the booking ended and that refunds aren't shown here); Nairobi dates; read only, as v1; rules in `lib/orders-view.ts` (tested) |
+| O3a2 | not built: Services (towing) list and case on v2; "Show more"; "Open" sends no `status`; new confirm sheets on tow quote (echoes the cents sent, a blank amount reads "Subject to discussion"), decline (note sheet) and complete, client only; same calls and bodies, no `Idempotency-Key` (owner item) |
+| O3b | not built: Garage jobs list and case on v2; the settle becomes a sheet (same call and `adm-` key); refund sentence names no figure as the amount sent; money labelled by status (no paid or keep words on refunded or unpaid jobs) |
+| O3c | not built: Parts orders list and case on v2; a confirm sheet before settle (same call and `idem()`); v1's client "Refund now" sum dropped; fee-back words only when the API would refund a non-zero fee; `S` and `STORE_ORDER_STATUS` deleted once unused |
+
+**Owner items from O3 (Orders; not blockers unless marked):**
+
+- **SECURITY/MONEY: reported 2026-12-10, owner deciding; do not fix
+  without the owner.** A garage refund can pay the same M-Pesa payment
+  back twice (by code reading; not reproduced, no test covers it).
+  `applySettlement` marks a second payment `success` and
+  `applyOrderPayment` refunds it as `order_duplicate` (or `order_closed`
+  for extra-work money that lands outside `in_progress`); the
+  `payment_requests` row stays `success`. `resolveProblem`
+  (`apps/api/src/modules/garage/orders.ts:980`) then refunds every
+  `success` row with reason `order_refunded`, and the unique index is
+  `(payment_request_id, reason)`, so a second refund row inserts and
+  `executeRefund` sends it. Two paths: a double-answered prompt, or late
+  extra-work money then a problem raised from `ready`; either needs Ops to
+  refund the problem. Loss per case = the duplicate payment's amount.
+  Likely fix (separate API PR, with a test): skip payments that already
+  have a non-failed refund row of any reason. O3 changes nothing here.
+- Confirm the new client-only sheets: tow quote send, tow decline, tow
+  complete (O3a2), parts-order settle (O3c); the garage settle becomes a
+  sheet (O3b).
+- Services quote / decline / complete take no `Idempotency-Key` (no money
+  moves; `admin-service-requests/routes.ts` says why). Leave as is?
+- Parts refund preview: v1's client-summed "Refund now" goes in O3c (its
+  fee rule differed from the API's). A total back needs an API preview
+  field, contract first.
+- Garage resolve never calls `req.idempotency.complete()`
+  (`garage/routes.ts:347`), so a retry after a lost response gets 409
+  `order_not_in_problem`, not the stored answer. No double refund from
+  this (the `move(["problem"])` guard holds). API follow-up.
+- Bookings and (in O3c) parts now show cents where v1 rounded to whole
+  shillings; refunds still go out in whole shillings. Display only.
+- The admin booking API sends no refund: a declined, expired or cancelled
+  booking whose payment went through says "Refunds aren't shown here".
+- **Ops can't see a kept late fee or the refund owed (O3a, API):** the
+  `bookings` row holds `refund_amount` and `cancellation_fee_amount`
+  (written on decline, expiry and cancel, `bookings/service.ts`), but
+  `GET /admin/bookings/:id` sends neither. Follow-up: a contract-first PR
+  adds both to `openapi/admin-bookings.yaml` and the detail; the screen
+  then shows them instead of "Refunds aren't shown here".
+  Booking cancel / refund / dispute (and the Disputes page, still
+  `built: false`) is a later phase.
 
 **Sale-records `Idempotency-Key`: built, in review (2026-12-10)** -
 contract, route (after `requireAdmin`, replay returns the stored
