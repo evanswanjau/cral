@@ -1,5 +1,5 @@
 import { useRef, useState, type KeyboardEvent } from "react";
-import { Icon } from "./icons.js";
+import { Icon, type IconName } from "./icons.js";
 import { prefersReducedMotion } from "./useDialog.js";
 
 export interface Photo {
@@ -21,6 +21,20 @@ export interface PhotoStripProps {
   size?: "card" | "hero";
   /** A tap on a photo (not a swipe): cards use it to open the listing. */
   onOpen?: (() => void) | undefined;
+  /**
+   * What a missing or failed photo shows instead, on a neutral panel: the
+   * kind of thing listed. Never a trust or status mark.
+   */
+  fallbackIcon?: IconName | undefined;
+}
+
+/** No photo, or one that didn't load. The browser's broken-image mark never shows. */
+function NoPhoto({ icon, size, alt }: { icon: IconName; size: "card" | "hero"; alt?: string }): JSX.Element {
+  return (
+    <div className="cr-strip__none" {...(alt ? { role: "img", "aria-label": alt } : { "aria-hidden": true })}>
+      <Icon name={icon} size={size === "hero" ? 56 : 40} />
+    </div>
+  );
 }
 
 /**
@@ -29,10 +43,11 @@ export interface PhotoStripProps {
  * pointer down, or arrow press. Then they mount lazily, and the strip
  * scroll-snaps between them.
  */
-export function PhotoStrip({ photos, ratio = "4 / 3", priority = false, label, size = "card", onOpen }: PhotoStripProps): JSX.Element {
+export function PhotoStrip({ photos, ratio = "4 / 3", priority = false, label, size = "card", onOpen, fallbackIcon = "car" }: PhotoStripProps): JSX.Element {
   const [woken, setWoken] = useState(false);
   const [index, setIndex] = useState(0);
   const track = useRef<HTMLDivElement>(null);
+  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
   const many = photos.length > 1;
   const downAt = useRef<{ x: number; y: number } | null>(null);
   const shown = woken ? photos : photos.slice(0, 1);
@@ -99,18 +114,24 @@ export function PhotoStrip({ photos, ratio = "4 / 3", priority = false, label, s
           if (onOpen && (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8)) onOpen();
         }}
       >
+        {photos.length === 0 && <NoPhoto icon={fallbackIcon} size={size} />}
         {shown.map((p, i) => (
           <div className="cr-strip__slide" key={p.src} aria-hidden={i !== index || undefined}>
-            <img
-              src={p.src}
-              alt={p.alt}
-              decoding="async"
-              loading={i === 0 && priority ? "eager" : "lazy"}
-              // React 18 doesn't know fetchPriority yet; the lowercase
-              // attribute reaches the DOM as-is.
-              {...(i === 0 && priority ? { fetchpriority: "high" } : {})}
-              draggable={false}
-            />
+            {failed.has(p.src) ? (
+              <NoPhoto icon={fallbackIcon} size={size} alt={p.alt} />
+            ) : (
+              <img
+                src={p.src}
+                alt={p.alt}
+                decoding="async"
+                loading={i === 0 && priority ? "eager" : "lazy"}
+                // React 18 doesn't know fetchPriority yet; the lowercase
+                // attribute reaches the DOM as-is.
+                {...(i === 0 && priority ? { fetchpriority: "high" } : {})}
+                draggable={false}
+                onError={() => setFailed((cur) => new Set(cur).add(p.src))}
+              />
+            )}
           </div>
         ))}
       </div>

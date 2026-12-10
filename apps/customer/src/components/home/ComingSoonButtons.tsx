@@ -13,11 +13,12 @@ export function ComingSoonButtons({ items, onOpen }: { items: ComingSoonItem[]; 
       <h2 id="cral-soon-h" className="cr-overline">
         Coming soon
       </h2>
+      <p className="cral-soon__line">On the way. We'll tell you when they open.</p>
       <div className="cral-soon__row">
         {items.map((x) => (
           <button key={x.key} type="button" className="cral-soon__item" aria-haspopup="dialog" onClick={() => onOpen(x)}>
             <Icon name={x.icon} size={18} />
-            {x.label}
+            {x.label} <span className="cral-soon__notify">Notify me</span>
           </button>
         ))}
       </div>

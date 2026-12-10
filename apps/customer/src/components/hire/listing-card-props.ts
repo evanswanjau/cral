@@ -1,4 +1,4 @@
-import type { Photo } from "@cral/ui/v2";
+import type { IconName, Photo } from "@cral/ui/v2";
 import { formatMoney, photoSrc, type CatalogVehicleSummary } from "../../lib/catalog-api.js";
 import { HIRING_UNIT_LABEL, unitRate } from "../../lib/hiring-units.js";
 import { crewNote, specLine } from "../../lib/vehicle-categories.js";
@@ -15,6 +15,8 @@ export interface HireCardProps {
   priceNote: string | undefined;
   /** One photo: the rest load only on the detail page (data costs money). */
   photos: Photo[];
+  /** Shown when there is no photo, or it fails. */
+  fallbackIcon: IconName;
   /** Hire listings have no paid placement, so nothing on `/hire` is skewed. */
   boosted: false;
   sample: boolean;
@@ -40,6 +42,7 @@ export function listingCardProps(v: CatalogVehicleSummary): HireCardProps {
     priceUnit: unit,
     priceNote: guide ? `from ${formatMoney(guide)} / ${unit}` : undefined,
     photos: v.primary_photo_url ? [{ src: photoSrc(v.primary_photo_url), alt: title }] : [],
+    fallbackIcon: v.category === "truck" ? "truck" : v.category === "machinery" ? "machinery" : "car",
     boosted: false,
     sample: v.sample,
   };

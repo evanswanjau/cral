@@ -69,36 +69,144 @@ input::placeholder {
 }
 
 /*
- * Masthead layout (UI1a): two rows on a phone (logo + account, then the
- * service tabs scrolling sideways), one row from 960px (logo, tabs,
- * account), per docs/plans/ui-services-proposal.md 5.1 and 5.2.
+ * Masthead (Home v3, owner 2026-12-10). One row from 960px: logo, menu,
+ * account. On a phone the menu is a second row that scrolls sideways,
+ * except on Home, which has its own links under the headline.
  */
 .cral-mast {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--cr-n200);
+}
+.cral-mast__in {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-areas:
     "logo . actions"
-    "tabs tabs tabs";
+    "row row row";
   align-items: center;
-  column-gap: clamp(12px, 3vw, 34px);
+  column-gap: 12px;
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 0 clamp(16px, 4vw, 40px);
 }
-.cral-mast-logo {
+.cral-mast__logo {
   grid-area: logo;
+  display: flex;
+  align-items: center;
+  height: 66px;
 }
-.cral-mast-tabs {
-  grid-area: tabs;
+.cral-mast__logo img {
+  display: block;
+  height: 46px;
+  width: auto;
+}
+.cral-mast__row {
+  grid-area: row;
   min-width: 0;
   margin: 0 -12px;
 }
-.cral-mast-actions {
+.cral-mast__menu {
+  display: none;
+}
+.cral-mast__actions {
   grid-area: actions;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.cral-mast__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--cr-r-md);
+  background: none;
+  color: var(--cr-ink);
+  font: 600 14px/1 var(--cr-sans);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cral-mast__link:hover {
+  background: var(--cr-n100);
+}
+.cral-mast__link--quiet {
+  color: var(--cr-n700);
+}
+.cral-mast__link--blue {
+  color: var(--cr-blue);
+}
+.cral-mast__logo:focus-visible,
+.cral-mast__link:focus-visible,
+.cral-mast__panel a:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 2px;
 }
 @media (min-width: 960px) {
-  .cral-mast {
-    grid-template-areas: "logo tabs actions";
+  .cral-mast__in {
+    grid-template-areas: "logo menu actions";
   }
-  .cral-mast-tabs {
-    margin: 0;
+  .cral-mast__row {
+    display: none;
+  }
+  .cral-mast__menu {
+    grid-area: menu;
+    display: flex;
+  }
+  .cral-mast__menu .cral-mast__link > svg:first-child,
+  .cral-mast__panel svg {
+    color: var(--cr-blue);
+  }
+  .cral-mast__link[aria-current] {
+    color: var(--cr-blue);
+  }
+  .cral-mast__chev {
+    color: var(--cr-n600);
+  }
+  .cral-mast__drop {
+    position: relative;
+  }
+  .cral-mast__panel {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    min-width: 210px;
+    padding: 6px;
+    background: #fff;
+    border: 1px solid var(--cr-n200);
+    border-radius: var(--cr-r-lg);
+    box-shadow: var(--cr-shadow-2);
+  }
+  .cral-mast__panel[hidden] {
+    display: none;
+  }
+  .cral-mast__panel a {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: var(--cr-r-md);
+    color: var(--cr-ink);
+    font: 600 15px/1 var(--cr-sans);
+    text-decoration: none;
+  }
+  .cral-mast__panel a:hover {
+    background: var(--cr-blue-50);
+  }
+}
+@media (min-width: 1200px) {
+  .cral-mast__in {
+    column-gap: 28px;
+  }
+  .cral-mast__menu .cral-mast__link {
+    font-size: 15px;
   }
 }
 

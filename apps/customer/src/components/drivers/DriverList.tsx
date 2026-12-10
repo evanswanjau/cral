@@ -36,6 +36,7 @@ export function DriverList({
             <ListingCard
               href={hrefFor(d)}
               {...card}
+              fallbackIcon="driver"
               priority={i < 2}
               badge={sample ? <SampleTag /> : undefined}
               onOpen={(e: MouseEvent<HTMLAnchorElement>) => {
