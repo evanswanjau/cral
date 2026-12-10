@@ -23,10 +23,9 @@ Phase 6 and "Car sales - updates". Background and options:
 "We as CRAL don't come between the buyer and seller of the car, all we do
 is approve the seller, meaning we review the owner and the car, same as how
 we do it with car hire." Viewing requests, sale records and disputes, and
-the success fee with its overdue lock are being removed. Ops review, the
-listing fee, boosts and listing reports stay. No table, column or row is
-dropped: old data stays, unused. Sections below marked **Removed** are
-history until their code is gone.
+the success fee with its overdue lock are removed. Ops review, the listing
+fee, boosts and listing reports stay. No table, column or row is dropped:
+old data stays, unused. Sections below marked **Removed** say what went.
 
 ### Contacting the seller
 
@@ -176,14 +175,10 @@ buyer's report). Console `/sales`, `/sales/:listingId`, `/sales/reports`.
   anything else or a seeded listing has a buyer report. `seed:hire
   --clear` now refuses while seed merchants hold sale listings, since the
   sellers share its email domain.
-- **Viewing requests (CS3c):** 15 from 5 seed buyers
-  (`sales.buyer1-5@cral-seed.test`, role customer, no phone) on the first
-  8 live listings by plate: 6 waiting (2 over a day), 4 confirmed, 2
-  declined, 1 cancelled by the buyer, 1 lapsed, 1 done. Each run deletes
-  the seed buyers' requests and writes them again dated from now.
-  `--clear` removes the buyers too, and refuses while one has asked to
-  view a non-seed car.
-- **Not seeded:** Ops review-check answers on the live listings.
+- No viewing requests or buyers any more (removed 2026-12-10); `--clear`
+  still removes the five `sales.buyer<N>@cral-seed.test` earlier runs made.
+  Seeded sellers have no phone, so "Contact the seller" says the number
+  isn't confirmed yet.
 
 ## Buy pages (CS3b, built 2026-12-03)
 
@@ -215,56 +210,20 @@ Public reads in `apps/api/src/modules/sale-listings/public.ts`, contract
 - **Copy:** the car page says "CRAL checked this listing against the
   logbook before it went live." and nothing stronger; "Before you buy"
   (NTSA search, bring a mechanic, never pay to hold a car, transfer on
-  the NTSA portal). No "no commission" line anywhere (the success fee is
-  CS3e's). The viewing panel is CS3c's "Ask to view this car" (below).
+  the NTSA portal). No "no commission" line anywhere.
 - "Report this listing" is on the car page; signed out it links to
   sign-in and back.
 - The sitemap lists `/buy` and every public `/buy/:id`.
 
-## Viewings (CS3c, built 2026-12-03)
+## Viewings (CS3c, built 2026-12-03): Removed
 
-Table `sale_viewings` (`svw_`), module
-`apps/api/src/modules/sale-viewings/`, sweep
-`jobs/sale-viewing-sweep.ts` (hourly). Contracts: buyer in
-`customer-sales.yaml`, seller in `merchant-sales.yaml`, Ops in
-`admin-sales.yaml`. Screens: customer `components/buy/BuySteps.tsx` (C5; was `AskToView.tsx`) on
-`/buy/:id` and `pages/buy/MyViewings.tsx` (`/viewings`, account menu "My
-viewings"); merchant `components/sale/SaleViewings.tsx` on `/sales/:id`;
-admin `pages/sales/Viewings.tsx` (`/sales/viewings`).
-
-- **Asking:** signed in with a verified phone (`phone_required` /
-  `phone_verification_required` run the SMS step in place, as a driver
-  request does). A day from today to 30 days ahead (the form offers 14),
-  morning / afternoon / evening, an optional note. Live, non-sample,
-  not the buyer's own listing. Rate bucket `sale_viewing`, 5 an hour.
-- **One open request per buyer per car** (`requested` or `confirmed`),
-  a partial unique index; a second is 409 `viewing_already_requested`.
-  Several buyers can ask for the same car. Nothing is reserved or paid.
-- **States:** `requested -> confirmed | declined | cancelled | lapsed`,
-  `confirmed -> cancelled | done`. The seller confirms with a date-time
-  and a place (any time up to 30 days ahead) or declines with a reason
-  the buyer reads. The buyer can cancel either open state; the seller can
-  cancel a confirmed one. `lapsed` after 7 days unanswered, `done` once
-  the confirmed day has passed (Nairobi), both by the sweep.
-- **Phones only once confirmed, both ways.** Before that the seller sees
-  the buyer's first name and the buyer sees the seller's first name (or a
-  dealer's trading name); after it, "Jane W." / the buyer's full name and
-  each other's phone. A cancelled or closed request shows no phone
-  again. Ops sees full names and never a phone.
-- **A listing coming down closes its open requests** as `cancelled` by
-  `system`: marked sold (`listing_sold`), withdrawn (`listing_withdrawn`), or paused or taken
-  down by Ops from a report (`listing_taken_down`). Each buyer is told.
-- **Notifications:** the seller's (new request, buyer cancelled) are
-  category `booking`, subject `sale_listing`, so they follow the
-  merchant's "New booking request" preferences. The buyer's are subject
-  `sale_viewing` (CTA "Open my viewings", `/viewings`) and go by email
-  only, except a confirmation, which also goes by SMS
-  (`enqueueRenterNotificationDelivery(ids, { emailOnly })`).
-- **Ops reads, never acts:** `GET /admin/sale-viewings` (sales queue
-  role) with counts (waiting, waiting over 24h, confirmed) and a
-  `waiting_over_hours` filter. The merchant's "Cars for sale" nav count
-  and list rows add the requests waiting for them.
-- Every change writes `audit_log` (`sale_viewing.*`) in its transaction.
+**Removed** (owner, 2026-12-10): buyers contact the seller directly
+("Contacting the seller" above). Gone: viewing requests and their screens
+in all three apps, the endpoints, emails and SMS, and the 7-day sweep. The
+`sale_viewings` table and its rows stay, unused. A buyer's old
+`sale_viewing` notification opens `/buy`, and `/viewings` redirects there.
+The hourly job (`jobs/sale-purchase-sweep.ts`) now only lapses unpaid
+boosts and listing fees.
 
 ## Sales: who bought it (CS3d, built 2026-12-03): Removed
 
@@ -298,9 +257,8 @@ The list, listing page frame and sheets, add frame and Fees moved to
 v2"). No rule changed. The listing fee is read from the API everywhere
 ("free" only at 0); fee payment
 keeps its flow (`pollOutcome` is the old poll, extracted and tested).
-M5b moved the listing page's photos, logbook, boost and viewings; the
-boost and viewing copy now matches this file (a boost *can* show in the
-strip; a `done` viewing is not claimed as having happened).
+M5b moved the listing page's photos, logbook and boost; the boost copy
+matches this file (a boost *can* show in the strip).
 
 ## Listing fees and boosts (CS4, built 2026-12-06)
 
@@ -314,7 +272,7 @@ two more cards in Ops Settings -> Invoicing.
 - **Both are invoices** (`kind` `boost` / `listing_fee`), paid through
   the same `POST /merchant/sale-fees/:id/pay` path and `applySettlement`.
   An unpaid boost or listing fee lapses (`void`, reason `not_paid`) after
-  24 hours from the hourly sale-viewing sweep (`lapseUnpaidPurchases`). Money that still
+  24 hours from the hourly sweep (`lapseUnpaidPurchases`). Money that still
   lands for a lapsed one buys it.
 - **Boost**: a live car, a package from `sales.boost_packages` (days and
   price, whole shillings), shipped as **placeholders with `agreed:
@@ -353,15 +311,8 @@ plan review). Client only: no API, contract, fee or boost change.
   by CRAL"), "Declared by the seller", `CHECKED_LINE` verbatim, report,
   "Before you buy", "Sell your car". No boost mark on the car's page:
   paid placement is a list thing.
-- **Buying steps** (the preview's "Look it over, Ask, Book a viewing"),
-  ending at a viewing request, never a checkout. They post the existing
-  CS3c `POST /sale-listings/{id}/viewings`: the picked questions and the
-  buyer's note go in `message` joined with "; " (the note's limit leaves
-  room, so nothing is cut at 500); the day is a list of the next 14
-  Nairobi days (the server takes up to 30), default tomorrow. The choices
-  ride a per-car session draft (`cral.buy-steps.<id>`) through sign-in
-  and the phone check; it is cleared once sent or on
-  `viewing_already_requested`.
+- **Contact the seller** replaced the buying steps (2026-12-10, above),
+  never a checkout.
 - **A sample car**: tagged, no steps, no share, no check line, no
   "Report"; its SEO description drops the logbook clause and its JSON-LD
   has no `offers`.
@@ -369,7 +320,7 @@ plan review). Client only: no API, contract, fee or boost change.
   there is no selling flow in the customer app.
 - Open: `index.css` still holds the old `.cral-buy-*` rules (owned by the
   perf work; unused now); the gallery's thumbnail row is gone (the hero
-  strip swipes); `/viewings` is restyled in C6.
+  strip swipes).
 
 ## Rules that carry on
 

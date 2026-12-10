@@ -8,7 +8,6 @@ import { db } from "../db/client.js";
 import { generateId } from "../lib/ids.js";
 import { hashPassword } from "../lib/password.js";
 import { writeAuditEntry } from "../lib/audit.js";
-import { nairobiDayKey } from "../lib/dates.js";
 import { createStorageAdapter, type StorageAdapter } from "../adapters/storage/index.js";
 import { SEED_EMAIL_DOMAIN } from "./seed-hire-fleet.js";
 import { fixturePdf } from "./seed-fixture-pdf.js";
@@ -46,12 +45,6 @@ import {
  * its own per listing, as `seed:hire` has. Each listing has a placeholder
  * logbook PDF that reads "not a real document".
  *
- * Viewing requests (CS3c): 15 from 5 seed buyers
- * (`sales.buyer<N>@cral-seed.test`, no phone) on the first 8 live listings,
- * in every state: 6 waiting (2 of them over a day), 4 confirmed, 2
- * declined, 1 cancelled by the buyer, 1 lapsed, 1 done. Each run replaces
- * the seed buyers' requests, so the dates stay relative to today.
- *
  * Safety, enforced before anything is read or written:
  * - refuses `NODE_ENV=production`, any database but `cral_dev`/`cral_test`,
  *   a checkout under `/srv/cral/` (production), and a non-local database
@@ -67,10 +60,9 @@ import {
  * `--sample` (owner's call, 2026-12-03, `docs/decisions/admin-ops.md`
  * "Sample listings on production") is the one run allowed on production:
  * only the 100 live listings (no draft, review, changes-asked or sold
- * ones, so the Ops queue gets nothing fake), no seed buyers and no viewing
- * requests. The sellers get `is_sample` and a random password that is
- * never printed or kept, so every car shows tagged and the API refuses a
- * viewing request on it. It skips the database allowlist, the `/srv/cral`
+ * ones, so the Ops queue gets nothing fake). The sellers get `is_sample` and a random password that is
+ * never printed or kept, so every car shows tagged and the API never
+ * gives out its seller's number. It skips the database allowlist, the `/srv/cral`
  * checkout check and the SMS adapter check (nothing here sends a message).
  * A sample run refuses sellers that already exist as real ones, and the
  * other way round.
@@ -352,7 +344,7 @@ const plateSlug = (plate: string): string => plate.toLowerCase().replace(/\s+/g,
 const daysAgo = (n: number): Date => new Date(Date.now() - n * DAY_MS);
 const seq = (i: number, width = 3): string => String(i + 1).padStart(width, "0");
 
-/** Seed buyers for viewing requests. No phone: a seeded request skips the phone check the API makes. */
+/** Buyers earlier versions of this seed made (for viewing requests, now gone). Kept so `--clear` still removes them. */
 const BUYERS = [
   { key: "buyer1", fullName: "Achieng Otieno" },
   { key: "buyer2", fullName: "Brian Kiprotich" },
@@ -360,33 +352,6 @@ const BUYERS = [
   { key: "buyer4", fullName: "Hassan Abdi" },
   { key: "buyer5", fullName: "Faith Mwende" },
 ] as const;
-
-type ViewingState = "requested" | "confirmed" | "declined" | "cancelled" | "lapsed" | "done";
-/** [buyer index, live listing index, state, created hours ago, day offset of the preferred day]. */
-const VIEWINGS: [number, number, ViewingState, number, number][] = [
-  [0, 0, "requested", 3, 1],
-  [1, 0, "requested", 30, 2],
-  [2, 1, "requested", 5, 0],
-  [3, 2, "requested", 40, 3],
-  [4, 3, "requested", 1, 4],
-  [0, 4, "requested", 8, 2],
-  [1, 1, "confirmed", 26, 1],
-  [2, 2, "confirmed", 50, 2],
-  [3, 5, "confirmed", 20, 3],
-  [4, 6, "confirmed", 12, 1],
-  [0, 7, "declined", 72, 2],
-  [3, 0, "declined", 60, 1],
-  [4, 4, "cancelled", 48, 2],
-  [2, 6, "lapsed", 9 * 24, -2],
-  [1, 3, "done", 5 * 24, -3],
-];
-const VIEWING_MESSAGES = [
-  "Can I bring my mechanic along?",
-  "Is the price open to discussion?",
-  "I can come after work if that suits you.",
-  null,
-  "Has the car had its service recently?",
-];
 
 /** Upsert a seed user by email. Never a phone number, never a verified phone. */
 async function ensureUser(
@@ -498,7 +463,7 @@ async function seed(): Promise<void> {
   // A sample seller's password is random and never printed: nobody signs in as one.
   const password = SAMPLE ? randomBytes(24).toString("base64url") : (process.env.SEED_HIRE_PASSWORD ?? "CralSeed2026!");
   const passwordHash = await hashPassword(password);
-  const counts = { viewings: 0, usersCreated: 0, listingsCreated: 0, listingsUpdated: 0, filesUploaded: 0, filesRemoved: 0, docsUploaded: 0 };
+  const counts = { usersCreated: 0, listingsCreated: 0, listingsUpdated: 0, filesUploaded: 0, filesRemoved: 0, docsUploaded: 0 };
   const uploaded: string[] = [];
   const staleKeys: string[] = [];
 
@@ -672,8 +637,6 @@ async function seed(): Promise<void> {
         }
       }
 
-      if (!SAMPLE) counts.viewings = await seedViewings(trx, passwordHash);
-
       await writeAuditEntry(trx, {
         actorId: null,
         actorType: "system",
@@ -704,70 +667,11 @@ async function seed(): Promise<void> {
   await printDatabaseCounts();
   say();
   if (SAMPLE) {
-    say("Sample sellers (is_sample; random password, not kept - nobody signs in as them). No buyers or viewing requests made.");
+    say("Sample sellers (is_sample; random password, not kept - nobody signs in as them).");
     return;
   }
   say(`Sellers (password ${process.env.SEED_HIRE_PASSWORD ? "from SEED_HIRE_PASSWORD" : "CralSeed2026!"}):`);
   for (const s of SELLERS) say(`  ${emailFor(s.key)}${s.companyName ? `  (${s.companyName})` : ""}`);
-  say(`Buyers (same password), ${counts.viewings} viewing requests:`);
-  for (const b of BUYERS) say(`  ${emailFor(b.key)}  (${b.fullName})`);
-}
-
-/**
- * Replace the seed buyers' viewing requests with the VIEWINGS set, dated
- * from now. Only seed buyers on seed listings; nobody else's rows.
- */
-async function seedViewings(trx: Knex.Transaction, passwordHash: string): Promise<number> {
-  const buyerIds: string[] = [];
-  for (const b of BUYERS) {
-    buyerIds.push((await ensureUser(trx, { email: emailFor(b.key), fullName: b.fullName, passwordHash, role: "customer" })).id);
-  }
-  const live = (await trx("sale_listings as l")
-    .join("merchants as m", "m.id", "l.merchant_id")
-    .join("users as u", "u.id", "m.user_id")
-    .whereRaw("l.registration ~ ?", [SEED_SALES_PLATE_SQL_PATTERN])
-    .whereIn(
-      "u.email",
-      SELLERS.map((s) => emailFor(s.key)),
-    )
-    .where("l.status", "live")
-    .orderBy("l.registration")
-    .limit(8)
-    .select("l.id", "l.merchant_id", "l.viewing_area")) as { id: string; merchant_id: string; viewing_area: string }[];
-  await trx("sale_viewings").whereIn("buyer_user_id", buyerIds).delete();
-  if (live.length < 8) return 0;
-
-  const now = Date.now();
-  const slots = ["morning", "afternoon", "evening"] as const;
-  for (const [i, [b, l, state, hoursAgo, dayOffset]] of VIEWINGS.entries()) {
-    const listing = live[l]!;
-    const created = new Date(now - hoursAgo * HOUR_MS);
-    const preferred = new Date(now + dayOffset * DAY_MS);
-    const slot = slots[i % 3]!;
-    // The confirmed hour follows the slot: 10:00, 14:00 or 17:00 Nairobi (UTC+3).
-    const at = new Date(`${nairobiDayKey(preferred)}T${slot === "morning" ? "07" : slot === "afternoon" ? "11" : "14"}:00:00.000Z`);
-    const answered = new Date(created.getTime() + 2 * HOUR_MS);
-    await trx("sale_viewings").insert({
-      id: generateId("saleViewing"),
-      sale_listing_id: listing.id,
-      merchant_id: listing.merchant_id,
-      buyer_user_id: buyerIds[b]!,
-      status: state,
-      preferred_day: nairobiDayKey(preferred),
-      preferred_slot: slot,
-      message: VIEWING_MESSAGES[i % VIEWING_MESSAGES.length],
-      scheduled_at: state === "confirmed" || state === "done" ? at : null,
-      place: state === "confirmed" || state === "done" ? `${listing.viewing_area}, by the main gate` : null,
-      decline_reason: state === "declined" ? "Another buyer is ahead of you; I will call if it falls through." : null,
-      cancelled_by: state === "cancelled" ? "buyer" : null,
-      cancel_reason: state === "cancelled" ? "Bought another car" : null,
-      responded_at: ["confirmed", "declined", "done"].includes(state) ? answered : null,
-      closed_at: ["declined", "cancelled", "lapsed", "done"].includes(state) ? answered : null,
-      created_at: created,
-      updated_at: answered.getTime() < now ? answered : created,
-    });
-  }
-  return VIEWINGS.length;
 }
 
 const BANDS: [string, number, number][] = [

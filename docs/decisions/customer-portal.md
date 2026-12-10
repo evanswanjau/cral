@@ -89,12 +89,8 @@ portals.
   Home's "Buy a car" tab now.
   "Sell your car" goes to the merchant app's
   `/create-account?offer=selling`, which pre-picks "Cars for sale".
-  **Viewings** (CS3c, 2026-12-03): "Ask to view this car" under the
-  price on `/buy/:id` (sign in, then day, time of day and a note; the
-  SMS phone step in place when needed), and `/viewings` ("My viewings"
-  in the account menu) with the seller's number only once confirmed and
-  a cancel. `car-sales.md` "Viewings". Once a viewing day has passed
-  its card asks "Did you buy it?" (CS3d, `car-sales.md` "Sales").
+  **Contact the seller** (2026-12-10, replacing viewing requests):
+  `car-sales.md` "Contacting the seller".
 - **`/drivers` is a search like `/hire`** (DR1, 2026-11-27,
   `docs/plans/drivers-that-work.md`): "Drivers for hire", one bar
   (County, Rate, dates, or a date and two times for hour or trip, Sort
@@ -225,11 +221,11 @@ portals.
 - **Buy and sell on v2** (Phase 7 C5, 2026-12-07; plan
   `docs/superpowers/plans/2026-12-07-c5-buy-sell.md`; decisions in
   `car-sales.md` "Buy pages on v2"). `/buy` and `/buy/:id` follow the
-  preview's BuyCar; the car page's steps end at "Book a viewing" on the
-  existing viewing endpoint. "Sell your car" links to the merchant portal.
+  preview's BuyCar; the car page ends at "Contact the seller"
+  (2026-12-10). "Sell your car" links to the merchant portal.
 - **Account area on v2** (Phase 7 C6, 2026-12-07; plan
   `docs/superpowers/plans/2026-12-07-c6-account.md`). `/bookings`,
-  `/bookings/:id`, `/viewings`, `/documents`, `/notifications` and
+  `/bookings/:id`, `/documents`, `/notifications` and
   `/account` on v2 tokens, not from a canvas or preview screen. Client
   only. The trip page's cards come from `lib/trip-status.ts`
   (`tripStage`, `tripPollMs`, `cancelCopy`, `handoverLine`, all tested);

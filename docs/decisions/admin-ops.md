@@ -116,14 +116,11 @@ merchant review, team, communications or Ops payouts. Plans:
     focus, once 30 s old on a page change, and always when the Inbox page
     opens.
   - Not in the Inbox yet: Bookings (no "waiting" state), Disputes and
-    Invoicing (not built). The O2 promise of viewings and parts reviews
-    in the Inbox (O2e) is **not built, owner to confirm** (2026-12-10):
-    nothing waits on Ops there. Parts reviews go live on submit (states
-    only `visible`/`removed`), and a `requested` viewing waits on the
-    seller (Ops reads, never acts; it lapses by sweep). Owner item: say
-    if you want a queue anyway; reviews would need a seen marker
-    (schema and contract), viewings a "24 h unanswered" rule outside the
-    total. The preview's "Recent" table was dropped (no endpoint, and it
+    Invoicing (not built). The O2 promise of parts reviews in the Inbox
+    (O2e) is **not built, owner to confirm** (2026-12-10): nothing waits
+    on Ops there. Parts reviews go live on submit (states only
+    `visible`/`removed`), so a queue would need a seen marker (schema and
+    contract). The preview's "Recent" table was dropped (no endpoint, and it
     would show names, phones and amounts).
   - `/dashboard` redirects to `/inbox`. The Inbox is built from the
     approved R5 preview, not a canvas file.
@@ -305,13 +302,13 @@ section).
   or "Showing the first 100" (reviews) instead of v1's bare total.
   `PRODUCT_STATUS` is deleted from `parts/Queue` (no importer left); its
   `S` stays for `parts-orders/Queue` until the Orders PR.
-- **Car sales case, reports and viewings are on v2** (Phase 7 O2d,
-  2026-12-10): `pages/sales/{Case,Reports,Viewings}.tsx`, the case in the
+- **Car sales case and reports are on v2** (Phase 7 O2d, 2026-12-10; its
+  Viewings page was removed the same day): `pages/sales/{Case,Reports}.tsx`, the case in the
   parts case's idiom (`ActionDock` holds its one alert; the sale ref is a
   `Plate`, the registration text; the logbook is shown for a person to
   compare, nothing says it matched), the lists with props-only items
-  (`components/console/review/SalesItems.tsx`), one alert on Reports, none
-  on the read-only Viewings. Rules in `lib/review-cases.ts` (tested). Same
+  (`components/console/review/SalesItems.tsx`), one alert on Reports.
+  Rules in `lib/review-cases.ts` (tested). Same
   calls, arguments, query keys and `Idempotency-Key`s. Every failure shows
   the API's words only for an explained 4xx and re-reads; everything is
   off offline and while anything is pending. Both lists still read one
@@ -432,10 +429,9 @@ forbids.
   printed or kept, so nobody signs in as one. Drivers and parts refuse to
   mix: a sample run needs sample merchants, a normal run needs real ones.
   `seed:sales --sample` seeds only the 100 live cars for sale (no draft,
-  review or sold ones for the Ops queue), no buyers and no viewing
-  requests, and refuses a seller that exists as a real merchant. A sample
+  review or sold ones for the Ops queue), no buyers, and refuses a seller that exists as a real merchant. A sample
   car for sale carries `is_sample`, shows the tag, and `POST
-  /sale-listings/:id/viewings` refuses it.
+  /sale-listings/:id/contact` refuses it.
 - Every public car, driver and part carries `sample: true|false`. The
   customer app shows a dark "Sample listing" pill on cards, and in place of
   the request/book/add-to-cart controls a note saying it can't be booked

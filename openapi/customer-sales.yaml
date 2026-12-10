@@ -7,8 +7,7 @@ info:
     report-a-listing; CS3b adds the public reads behind `/buy` and
     `/buy/:id`. CRAL approves the seller and the car and does not come
     between the two (owner, 2026-12-10): the buyer contacts the seller
-    directly. The viewing paths below are no longer used by the customer
-    app and are being removed.
+    directly.
 
     Public reads need no sign-in and return only `live` listings of an
     approved merchant. They never carry the logbook, the registration
@@ -165,70 +164,6 @@ paths:
         "422": { description: "`phone_required`, `phone_verification_required`" }
         "429": { description: "`rate_limited`" }
 
-  /sale-listings/{listingId}/viewings:
-    parameters:
-      - { name: listingId, in: path, required: true, schema: { type: string } }
-    post:
-      summary: Request a viewing (CS3c)
-      description: >
-        Signed in with a verified phone. One open request (requested or
-        confirmed) per buyer per car; 5 requests an hour. Several buyers
-        may ask for the same car; nothing is reserved. The day is today to
-        30 days ahead (Nairobi).
-      security: [{ bearerAuth: [] }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [preferred_day, preferred_slot]
-              properties:
-                preferred_day: { type: string, format: date }
-                preferred_slot: { type: string, enum: [morning, afternoon, evening] }
-                message: { type: string, maxLength: 500, nullable: true }
-      responses:
-        "201": { description: Sent, content: { application/json: { schema: { $ref: "#/components/schemas/SaleViewing" } } } }
-        "401": { description: Not signed in }
-        "404": { description: "`sale_listing_not_found` (not live)" }
-        "409": { description: "`viewing_already_requested`, `own_listing`, `sample_listing`" }
-        "422": { description: "`phone_required`, `phone_verification_required`, `preferred_day_out_of_range`" }
-        "429": { description: "`rate_limited`" }
-
-  /me/sale-viewings:
-    get:
-      summary: My viewing requests, newest first (cursor paged)
-      security: [{ bearerAuth: [] }]
-      parameters:
-        - { name: limit, in: query, schema: { type: integer, default: 25 } }
-        - { name: cursor, in: query, schema: { type: string } }
-      responses:
-        "200":
-          description: Page
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data: { type: array, items: { $ref: "#/components/schemas/SaleViewing" } }
-                  next_cursor: { type: string, nullable: true }
-                  has_more: { type: boolean }
-
-  /me/sale-viewings/{viewingId}/cancel:
-    parameters:
-      - { name: viewingId, in: path, required: true, schema: { type: string } }
-    post:
-      summary: Cancel my request or a confirmed viewing; the seller is told
-      security: [{ bearerAuth: [] }]
-      requestBody:
-        content:
-          application/json:
-            schema: { type: object, properties: { reason: { type: string, maxLength: 300, nullable: true } } }
-      responses:
-        "200": { description: Cancelled, content: { application/json: { schema: { $ref: "#/components/schemas/SaleViewing" } } } }
-        "404": { description: "`sale_viewing_not_found`" }
-        "409": { description: "`sale_viewing_not_open`" }
-
 components:
   schemas:
     Money:
@@ -275,35 +210,5 @@ components:
             viewing_area: { type: string }
             description: { type: string, nullable: true }
             photo_urls: { type: array, items: { type: string } }
-    SaleViewing:
-      type: object
-      description: >
-        A viewing request (CS3c). A phone number is present only while
-        `status` is `confirmed`: the seller's to the buyer, the buyer's to
-        the seller. Before that each side sees only a first name (or a
-        dealer's trading name).
-      properties:
-        id: { type: string, description: "svw_ prefixed ULID" }
-        status: { type: string, enum: [requested, confirmed, declined, cancelled, lapsed, done] }
-        listing:
-          type: object
-          properties:
-            id: { type: string }
-            ref: { type: string }
-            title: { type: string }
-            county: { type: string }
-        preferred_day: { type: string, format: date }
-        preferred_slot: { type: string, enum: [morning, afternoon, evening] }
-        message: { type: string, nullable: true }
-        scheduled_at: { type: string, format: date-time, nullable: true }
-        place: { type: string, nullable: true }
-        decline_reason: { type: string, nullable: true }
-        cancelled_by: { type: string, enum: [buyer, seller, system], nullable: true }
-        cancel_reason: { type: string, nullable: true }
-        lapses_at: { type: string, format: date-time, nullable: true, description: Set while requested }
-        created_at: { type: string, format: date-time }
-        responded_at: { type: string, format: date-time, nullable: true }
-        seller: { type: object, description: Buyer and Ops views only, properties: { name: { type: string }, phone: { type: string, nullable: true } } }
-        buyer: { type: object, description: Seller and Ops views only, properties: { name: { type: string }, phone: { type: string, nullable: true } } }
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer }

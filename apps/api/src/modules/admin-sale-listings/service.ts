@@ -5,7 +5,6 @@ import { applyCursor, toPaginatedResult } from "../../lib/pagination.js";
 import { countWaiting, type InboxCount } from "../../lib/inbox-count.js";
 import { notify } from "../../lib/notifications.js";
 import { enqueueNotificationDelivery } from "../../jobs/notification-delivery.js";
-import { closeOpenViewingsForListing, enqueueClosedViewingEmails } from "../sale-viewings/service.js";
 import { merchantDisplayName } from "../../lib/merchant-display.js";
 import {
   checklistSnapshot,
@@ -39,7 +38,7 @@ const FILTER_STATUSES: Record<string, SaleStatus[]> = {
   all: ["pending", "review", "action", "rejected", "live", "paused", "held", "sold", "withdrawn"],
   open: ["pending", "review"],
   changes_sent: ["action"],
-  // `held` (CS3d): a disputed sale, hidden from buyers until Ops decides.
+  // `held`: left by a sale dispute before CRAL dropped them; hidden from buyers.
   live: ["live", "paused", "held"],
   rejected: ["rejected"],
   closed: ["sold", "withdrawn"],
@@ -448,7 +447,6 @@ export async function resolveSaleReport(reportId: string, action: ReportAction, 
 
   const now = new Date();
   const notificationIds: string[] = [];
-  let closedViewingEmails: string[] = [];
   await db.transaction(async (trx) => {
     if (action === "dismiss") {
       const n = await trx("sale_listing_reports")
@@ -493,8 +491,6 @@ export async function resolveSaleReport(reportId: string, action: ReportAction, 
       requestId: admin.requestId,
       ip: admin.ip,
     });
-    // Paused by Ops or taken down: open viewing requests close (CS3c).
-    closedViewingEmails = await closeOpenViewingsForListing(trx, listing.id, "taken_down");
     const title = titleOf(row);
     notificationIds.push(
       await notify(trx, {
@@ -509,7 +505,6 @@ export async function resolveSaleReport(reportId: string, action: ReportAction, 
     );
   });
   if (notificationIds.length) await enqueueNotificationDelivery(listing.merchant_id, notificationIds);
-  await enqueueClosedViewingEmails(closedViewingEmails);
   const fresh = await db<SaleReportRow>("sale_listing_reports").where({ id: report.id }).first();
   return (await serializeReports([fresh!]))[0]!;
 }
