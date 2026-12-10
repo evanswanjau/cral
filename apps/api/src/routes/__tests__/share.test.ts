@@ -246,7 +246,8 @@ describe("GET /share/{kind}/{id}", () => {
     const id = await createTestDriver(m, { full_name: "Jane  Wambui" });
     const res = await get(`/share/drivers/${id}`);
     expect(res.status).toBe(200);
-    expect(res.text).toContain("<title>Jane Wambui, driver for hire - Cral</title>");
+    expect(res.text).toContain("<title>Jane, driver for hire - Cral</title>");
+    expect(res.text).not.toContain("Wambui");
     expect(res.text).toContain('content="In Nairobi. From KES 3,000 a day."');
     expect(res.text).not.toContain("og:image");
   });

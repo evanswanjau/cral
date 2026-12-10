@@ -3,8 +3,8 @@ import type { Money } from "./catalog-api.js";
 
 /**
  * Drivers for hire (docs/plans/drivers.md) - the public catalog side,
- * `openapi/customer-catalog.yaml`. A thin projection: the driver's full
- * name, county, rates, and who they drive for.
+ * `openapi/customer-catalog.yaml`. A thin projection: the driver's first
+ * name only, county, rates, and who they drive for.
  */
 
 export type DriverUnit = "day" | "hour" | "trip";

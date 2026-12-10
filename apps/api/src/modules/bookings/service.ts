@@ -418,7 +418,7 @@ export async function confirmBooking(userId: string, bookingId: string, ctx: Req
       userId: booking.hirer_id,
       category: "booking",
       title: `${booking.ref} accepted`,
-      body: `${subject.long}. Open the booking to pay by M-Pesa and lock in your dates.`,
+      body: `${subject.forRenter.long}. Open the booking to pay by M-Pesa and lock in your dates.`,
       ref: booking.ref,
       subjectType: "booking",
       subjectId: booking.id,
@@ -433,16 +433,16 @@ export async function confirmBooking(userId: string, bookingId: string, ctx: Req
   if (hirer.email) {
     await emailAdapter.send({
       to: hirer.email,
-      subject: `${booking.ref} confirmed · ${subject.short}`,
+      subject: `${booking.ref} confirmed · ${subject.forRenter.short}`,
       html: emailLayout({
-        preheader: `Your booking with ${subject.short} is confirmed`,
+        preheader: `Your booking with ${subject.forRenter.short} is confirmed`,
         bodyHtml: [
           emailHeading("Your booking is confirmed"),
-          emailParagraph(`${booking.ref} · ${subject.long}`),
+          emailParagraph(`${booking.ref} · ${subject.forRenter.long}`),
           emailMuted("You'll get a pickup code closer to your pickup time."),
         ].join(""),
       }),
-      text: `${booking.ref} confirmed · ${subject.long}`,
+      text: `${booking.ref} confirmed · ${subject.forRenter.long}`,
     });
   }
 
@@ -522,7 +522,7 @@ export async function sendQuote(userId: string, bookingId: string, input: SendQu
       userId: booking.hirer_id,
       category: "booking",
       title: `${booking.ref}: your price is in`,
-      body: `${shillings} for ${subject.long}. Accept within ${QUOTE_VALID_HOURS} hours to lock it in.`,
+      body: `${shillings} for ${subject.forRenter.long}. Accept within ${QUOTE_VALID_HOURS} hours to lock it in.`,
       ref: booking.ref,
       subjectType: "booking",
       subjectId: booking.id,
@@ -535,18 +535,18 @@ export async function sendQuote(userId: string, bookingId: string, input: SendQu
   if (hirer.email) {
     await emailAdapter.send({
       to: hirer.email,
-      subject: `${booking.ref}: your price is in · ${subject.short}`,
+      subject: `${booking.ref}: your price is in · ${subject.forRenter.short}`,
       html: emailLayout({
-        preheader: `${shillings} for ${subject.short}`,
+        preheader: `${shillings} for ${subject.forRenter.short}`,
         bodyHtml: [
           emailHeading("Your price is in"),
-          emailParagraph(`${booking.ref} · ${subject.long}`),
+          emailParagraph(`${booking.ref} · ${subject.forRenter.long}`),
           emailParagraph(shillings),
           ...(note ? [emailMuted(escapeHtml(note))] : []),
           emailMuted(`Open the booking to accept it and pay by M-Pesa. The price is held for ${QUOTE_VALID_HOURS} hours.`),
         ].join(""),
       }),
-      text: `${booking.ref}: ${shillings} for ${subject.long}. Accept within ${QUOTE_VALID_HOURS} hours.`,
+      text: `${booking.ref}: ${shillings} for ${subject.forRenter.long}. Accept within ${QUOTE_VALID_HOURS} hours.`,
     });
   }
 
@@ -640,17 +640,17 @@ export async function declineBooking(userId: string, bookingId: string, input: D
   if (hirer.email) {
     await emailAdapter.send({
       to: hirer.email,
-      subject: `${booking.ref} declined · ${subject.short}`,
+      subject: `${booking.ref} declined · ${subject.forRenter.short}`,
       html: emailLayout({
-        preheader: `Your request for ${subject.short} was declined`,
+        preheader: `Your request for ${subject.forRenter.short} was declined`,
         bodyHtml: [
           emailHeading("The owner declined this request"),
-          emailParagraph(`${booking.ref} · ${subject.long}`),
+          emailParagraph(`${booking.ref} · ${subject.forRenter.long}`),
           input.note ? emailParagraph(input.note) : "",
           emailMuted("Nothing was charged - CRAL never takes a booking fee."),
         ].join(""),
       }),
-      text: `${booking.ref} declined · ${subject.long}${input.note ? `\n\n${input.note}` : ""}`,
+      text: `${booking.ref} declined · ${subject.forRenter.long}${input.note ? `\n\n${input.note}` : ""}`,
     });
   }
 
@@ -746,16 +746,16 @@ export async function cancelBooking(userId: string, bookingId: string, input: Ca
   if (hirer.email) {
     await emailAdapter.send({
       to: hirer.email,
-      subject: `${booking.ref} cancelled · ${subject.short}`,
+      subject: `${booking.ref} cancelled · ${subject.forRenter.short}`,
       html: emailLayout({
-        preheader: `Your booking for ${subject.short} was cancelled by the owner`,
+        preheader: `Your booking for ${subject.forRenter.short} was cancelled by the owner`,
         bodyHtml: [
           emailHeading("The owner cancelled this booking"),
-          emailParagraph(`${booking.ref} · ${subject.long}`),
+          emailParagraph(`${booking.ref} · ${subject.forRenter.long}`),
           emailParagraph(input.reason),
         ].join(""),
       }),
-      text: `${booking.ref} cancelled · ${subject.long}\n\n${input.reason}`,
+      text: `${booking.ref} cancelled · ${subject.forRenter.long}\n\n${input.reason}`,
     });
   }
 
@@ -830,13 +830,13 @@ export async function createHandover(userId: string, bookingId: string, input: C
       to: hirer.email,
       subject: `Your ${booking.ref} pickup code`,
       html: emailLayout({
-        preheader: `Your pickup code for ${subject.short}`,
+        preheader: `Your pickup code for ${subject.forRenter.short}`,
         bodyHtml: [
           emailHeading("Your pickup code"),
           emailParagraph(
             subject.vehicle
-              ? `Read this code to the owner at ${subject.short} to start the hire.`
-              : `Read this code to your driver, ${subject.short}, to start the job.`,
+              ? `Read this code to the owner at ${subject.forRenter.short} to start the hire.`
+              : `Read this code to your driver, ${subject.forRenter.short}, to start the job.`,
           ),
           emailCode(code),
           emailMuted("Only share this code in person, with the owner handing you the vehicle."),
