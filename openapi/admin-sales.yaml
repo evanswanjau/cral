@@ -239,8 +239,7 @@ paths:
       description: >
         `record`: the sale stands and the listing is sold. `dismiss`: no
         sale; the listing goes back to the status it had. Both sides read
-        the note. 409 `sale_record_not_disputed` once decided. `record`
-        raises the sale fee and `dismiss` voids an open one, so it takes an
+        the note. 409 `sale_record_not_disputed` once decided. It takes an
         Idempotency-Key; a replay with the same key and body returns the
         first response and raises nothing again.
       parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
@@ -263,7 +262,7 @@ paths:
 
   /admin/sale-invoices:
     get:
-      summary: Sales money - fees raised, paid, overdue and waived (CS3e)
+      summary: Sales money - invoices raised, paid, overdue and waived
       parameters:
         - { name: status, in: query, schema: { type: string, enum: [open, overdue, paid, waived, all], default: all } }
         - { name: limit, in: query, schema: { type: integer, default: 50 } }
@@ -307,35 +306,6 @@ paths:
         "200": { description: The invoice, content: { application/json: { schema: { $ref: "#/components/schemas/SaleFeeInvoice" } } } }
         "404": { description: "`invoice_not_found`" }
         "409": { description: "`invoice_not_open`" }
-
-  /admin/settings/sale-fee-bands:
-    get:
-      summary: The car sale fee bands (Settings -> Invoicing)
-      responses:
-        "200": { description: The bands, content: { application/json: { schema: { $ref: "#/components/schemas/SaleFeeBands" } } } }
-    put:
-      summary: Replace the bands (owner only). Amounts in cents; whole shillings.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [agreed, bands]
-              properties:
-                agreed: { type: boolean, description: "Invoices are raised only once true." }
-                bands:
-                  type: array
-                  minItems: 1
-                  items:
-                    type: object
-                    required: [up_to_amount, fee_amount]
-                    properties:
-                      up_to_amount: { type: integer, nullable: true, description: "Inclusive cents; null on the last band only, ascending" }
-                      fee_amount: { type: integer, description: "Cents, whole shillings, > 0" }
-      responses:
-        "200": { description: The saved bands, content: { application/json: { schema: { $ref: "#/components/schemas/SaleFeeBands" } } } }
-        "422": { description: Bands out of order, a non-final open band, or a fee that isn't whole shillings }
 
   /admin/settings/sale-boost-packages:
     get:
@@ -401,11 +371,11 @@ components:
     SaleFeeInvoice:
       type: object
       description: >
-        CRAL's success fee on a car sale (CS3e). A fixed shilling amount
-        by the asking price band, frozen when raised; never a percentage.
-        `overdue` is an `open` invoice past `due_at`: until it's paid the
-        seller can't list another car for sale and their other cars for
-        sale are hidden from buyers (hire is untouched).
+        What a seller owes CRAL: a listing fee or a boost (CS4). A fixed
+        shilling amount, frozen when raised; never a percentage. `sale_fee`
+        is the success fee CRAL stopped charging on 2026-12-10: none is
+        raised any more, one raised before that stays payable, `overdue`
+        is one past its `due_at`, and nothing else follows from that.
       properties:
         id: { type: string, description: "inv_ prefixed ULID" }
         kind: { type: string, enum: [sale_fee, listing_fee, boost] }
@@ -420,21 +390,6 @@ components:
         waived_at: { type: string, format: date-time, nullable: true }
         waive_reason: { type: string, nullable: true }
         created_at: { type: string, format: date-time }
-    SaleFeeBands:
-      type: object
-      description: >
-        Fixed fees by asking price. `up_to` is inclusive; the last band's
-        is null. While `agreed` is false (the shipped placeholders), no
-        invoice is raised and no fee is shown to sellers.
-      properties:
-        agreed: { type: boolean }
-        bands:
-          type: array
-          items:
-            type: object
-            properties:
-              up_to: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
-              fee: { $ref: "#/components/schemas/Money" }
     MoneyCount:
       type: object
       properties:

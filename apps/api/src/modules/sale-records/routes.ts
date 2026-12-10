@@ -12,8 +12,7 @@ import * as s from "./service.js";
  * Seller: openapi/merchant-sales.yaml. Ops: openapi/admin-sales.yaml.
  * The buyer and seller answers move no money, so they take no
  * Idempotency-Key; a repeated answer is idempotent by design and the
- * one-record index makes a double sale a 409. Ops' decide raises the sale
- * fee (record) or voids an open one (dismiss), so it takes an
+ * one-record index makes a double sale a 409. Ops' decide takes an
  * Idempotency-Key, mounted after requireAdmin like the invoice waive.
  */
 export const saleRecordsRouter = Router();

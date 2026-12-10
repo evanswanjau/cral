@@ -295,8 +295,8 @@ Contract `openapi/merchant-dashboard.yaml`, module
   commission line, never a percentage, never a hirer's deposit.
   **"Earned today" has no API figure** and defining it (hires ended
   today? paid today?) is a money call: open for the owner. A seller with
-  no vehicles and no drivers gets no money block; their sale fees are a
-  fix row.
+  no vehicles and no drivers gets no money block; their unpaid fees
+  are a fix row.
 - **`next_handover` (new in M1, `merchant-dashboard.yaml`)**: the earliest
   confirmed pickup or active return over all the merchant's bookings, no
   week bound, so a late pickup or an overdue return is never missed
@@ -488,10 +488,7 @@ moved to v2 in M10a. Not from a canvas or preview screen: v2 tokens.
 - **The listing fee comes from the API** (`listing_fee`): "Listing is
   free" only while it is null or 0, on the list and in the form. The old
   copy said free always, but Ops can switch a fee on. The Fees lede says
-  each fee only once CRAL has set it (`fee_bands.agreed`,
-  `boost_packages`, `listing_fee`).
-- **The overdue lock shows** on the list, the listing and the add page
-  with a link to Fees: an overdue sale fee hides every car for sale.
+  each fee only once CRAL has set it (`boost_packages`, `listing_fee`).
 - **Send** names the API's checks (four photos, the logbook); a 409
   `listing_fee_due` refreshes Fees, where its invoice now is.
 - **Mark sold** only asks to confirm: CRAL doesn't record who bought the
@@ -1242,8 +1239,7 @@ from a canvas or preview screen: v2 tokens, no skewed rules. Plan
 - **Copy dropped as unbacked:** the monthly earnings example (owner item),
   "nothing is charged while you're not working", "It's free" (document
   review), "About 10 minutes", "Free to list" (the selling card and
-  option; Ops can set a `listing_fee`), "CRAL takes no cut of the sale"
-  (there is a sale fee), "and it's why hirers trust what they book here",
+  option; Ops can set a `listing_fee`), "CRAL takes no cut of the sale", "and it's why hirers trust what they book here",
   and the step-3 screens' "It takes a few minutes" and "Listing is free".
   The footer's "HELLO@CRAL.CO.KE" and "+254 733 376061" became
   `SUPPORT_EMAIL` and the WhatsApp link from `lib/support.ts`. Upper-case

@@ -362,18 +362,17 @@ paths:
   /merchant/sale-fees:
     get:
       tags: [sale-fees]
-      summary: "My CRAL fees for cars sold (CS3e), and the fee bands for the listing form"
+      summary: "My CRAL fees for listing and boosting cars, and what they cost"
       operationId: listSaleFees
       responses:
         "200":
-          description: "Newest first. `fee_bands` is null until the bands are agreed."
+          description: "Newest first."
           content:
             application/json:
               schema:
                 type: object
                 properties:
                   data: { type: array, items: { $ref: "#/components/schemas/SaleFeeInvoice" } }
-                  fee_bands: { allOf: [{ $ref: "#/components/schemas/SaleFeeBands" }], nullable: true }
                   boost_packages:
                     type: array
                     nullable: true
@@ -490,11 +489,11 @@ components:
     SaleFeeInvoice:
       type: object
       description: >
-        CRAL's success fee on a car sale (CS3e). A fixed shilling amount
-        by the asking price band, frozen when raised; never a percentage.
-        `overdue` is an `open` invoice past `due_at`: until it's paid the
-        seller can't list another car for sale and their other cars for
-        sale are hidden from buyers (hire is untouched).
+        What a seller owes CRAL: a listing fee or a boost (CS4). A fixed
+        shilling amount, frozen when raised; never a percentage. `sale_fee`
+        is the success fee CRAL stopped charging on 2026-12-10: none is
+        raised any more, one raised before that stays payable, `overdue`
+        is one past its `due_at`, and nothing else follows from that.
       properties:
         id: { type: string, description: "inv_ prefixed ULID" }
         kind: { type: string, enum: [sale_fee, listing_fee, boost] }
@@ -514,21 +513,6 @@ components:
       properties:
         days: { type: integer }
         price: { $ref: "#/components/schemas/Money" }
-    SaleFeeBands:
-      type: object
-      description: >
-        Fixed fees by asking price. `up_to` is inclusive; the last band's
-        is null. While `agreed` is false (the shipped placeholders), no
-        invoice is raised and no fee is shown to sellers.
-      properties:
-        agreed: { type: boolean }
-        bands:
-          type: array
-          items:
-            type: object
-            properties:
-              up_to: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
-              fee: { $ref: "#/components/schemas/Money" }
     SaleViewing:
       type: object
       description: >

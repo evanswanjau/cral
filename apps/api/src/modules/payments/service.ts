@@ -29,7 +29,7 @@ export interface PaymentRequestRow {
   quote_id: string | null;
   /** A parts store checkout's one payment for every shop in it (Phase 5 PT7). */
   checkout_id: string | null;
-  /** A merchant paying CRAL an invoice - the car sale fee (Phase 6 CS3e). */
+  /** A merchant paying CRAL an invoice - a boost or a listing fee on a car for sale (Phase 6 CS4). */
   invoice_id: string | null;
   purpose: "deposit" | "full" | "order" | "checkout" | "invoice";
   amount_amount: number;

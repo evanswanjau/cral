@@ -10,7 +10,6 @@ import { getOrCreateMerchant, type RequestContext } from "../merchant/service.js
 import type { MerchantRow } from "../merchant/db-types.js";
 import { closeOpenViewingsForListing, enqueueClosedViewingEmails, waitingCounts } from "../sale-viewings/service.js";
 import { recordMarkedSold } from "../sale-records/service.js";
-import { assertNoOverdueFee } from "../sale-fees/service.js";
 import { assertListingFeePaid, boostEnds } from "../sale-fees/boosts.js";
 import {
   MAX_SALE_PHOTOS,
@@ -300,8 +299,6 @@ function columnsFrom(input: UpdateSaleListingInput): Partial<SaleListingRow> {
 
 export async function createSaleListing(userId: string, input: CreateSaleListingInput, ctx: RequestContext) {
   const merchant = await getOrCreateMerchant(userId);
-  // CS3e: an overdue sale fee blocks a new car for sale until it's paid.
-  await assertNoOverdueFee(db, merchant.id);
   const listing = await db
     .transaction(async (trx) => {
       const [row] = await trx<SaleListingRow>("sale_listings")
@@ -489,7 +486,6 @@ export async function submitSaleListing(userId: string, listingId: string, ctx: 
   if (!SUBMITTABLE.includes(listing.status)) {
     conflict("sale_listing_not_submittable", "This listing is already with CRAL, approved or closed.");
   }
-  await assertNoOverdueFee(db, listing.merchant_id);
   if ((await countFiles(listing.id, "photo")) < MIN_SALE_PHOTOS) {
     invalid("photos_required", `Add at least ${MIN_SALE_PHOTOS} photos: front, back, both sides and the inside help buyers most.`);
   }

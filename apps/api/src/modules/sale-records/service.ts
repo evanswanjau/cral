@@ -8,7 +8,6 @@ import { notify } from "../../lib/notifications.js";
 import { decodeCursor, encodeCursor } from "../../lib/pagination.js";
 import { countWaiting, type InboxCount } from "../../lib/inbox-count.js";
 import { enqueueNotificationDelivery } from "../../jobs/notification-delivery.js";
-import { raiseSaleFee, voidSaleFeeInvoice } from "../sale-fees/service.js";
 import { getOrCreateMerchant, type RequestContext } from "../merchant/service.js";
 import {
   audit as auditViewing,
@@ -185,8 +184,6 @@ export async function insertSaleRecord(
   }
   if (input.moveListing !== false) await moveListing(trx, l, before, input.status === "recorded" ? "sold" : "held");
   const closedEmails = input.status === "recorded" ? await closeOpenViewingsForListing(trx, l.id, "sold") : [];
-  // CS3e: a recorded sale is invoiced (no-op while the fee bands aren't agreed).
-  if (input.status === "recorded") await raiseSaleFee(trx, record, l);
   await auditRecord(trx, actor, `sale_record.${input.status}`, l.id, { record_id: record.id, source: input.source, buyer_user_id: input.buyerUserId, listing_status_before: before }, ctx);
   return { record, closedEmails };
 }
@@ -198,7 +195,6 @@ async function disputeRecord(trx: Knex.Transaction, rec: SaleRecordRow, l: Listi
   if (!n) fail(409, "sale_record_changed", "This sale changed. Reload and try again.");
   if (l.status === "sold") await moveListing(trx, l, "sold", "held");
   rec.status = "disputed";
-  await voidSaleFeeInvoice(trx, rec.id, `The sale was disputed by the ${by}.`);
   await auditRecord(trx, { id: actorId, type: "user" }, "sale_record.disputed", l.id, { record_id: rec.id, by }, ctx);
 }
 
@@ -303,7 +299,6 @@ export async function answerAsSeller(userId: string, viewingId: string, input: z
         await trx("sale_records").where({ id: rec.id, status: "disputed" }).update({ status: "recorded", disputed_by: null, disputed_at: null, updated_at: now });
         if (l.status === "held") await moveListing(trx, l, "held", "sold");
         closed = await closeOpenViewingsForListing(trx, l.id, "sold");
-        await raiseSaleFee(trx, rec, l);
         await auditRecord(trx, { id: userId, type: "user" }, "sale_record.recorded", l.id, { record_id: rec.id, source: "seller_answered" }, ctx);
       }
     } else if (rec && rec.buyer_user_id === v.buyer_user_id && rec.status === "recorded" && rec.source === "buyer_answered") {
@@ -510,9 +505,6 @@ export async function decideSaleRecord(
     if (input.action === "record") {
       if (l.status === "held") await moveListing(trx, l, "held", "sold");
       closed = await closeOpenViewingsForListing(trx, l.id, "sold");
-      await raiseSaleFee(trx, rec, l);
-    } else {
-      await voidSaleFeeInvoice(trx, rec.id, "Ops found no sale.");
     }
     if (input.action !== "record" && l.status === "held") {
       await moveListing(trx, l, "held", SELLABLE.includes(rec.listing_status_before) ? rec.listing_status_before : "paused");

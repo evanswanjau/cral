@@ -10,10 +10,11 @@ import * as s from "./service.js";
 import * as boosts from "./boosts.js";
 
 /**
- * The car sale fee (Phase 6 CS3e). Seller: openapi/merchant-sales.yaml
- * ("Fees"). Ops: openapi/admin-sales.yaml ("Sales money", fee bands).
+ * A seller's fees: listing fees and boosts (Phase 6 CS4), and any sale fee
+ * raised before 2026-12-10. Seller: openapi/merchant-sales.yaml ("Fees").
+ * Ops: openapi/admin-sales.yaml ("Sales money").
  * Paying moves money, so it takes an Idempotency-Key (mounted after
- * authenticate). Waiving and the bands are owner-only (`admin_super`).
+ * authenticate). Waiving and the prices are owner-only (`admin_super`).
  */
 export const saleFeesRouter = Router();
 
@@ -65,23 +66,6 @@ saleFeesRouter.post(
     const result = await s.waiveInvoice(req.params.invoiceId as string, req.body, adminCtx(req));
     await req.idempotency!.complete(200, result);
     res.status(200).json(result);
-  }),
-);
-
-saleFeesRouter.get(
-  "/admin/settings/sale-fee-bands",
-  requireAdmin({ role: "admin_reviewer", queue: "sales" }),
-  asyncHandler(async (_req, res) => {
-    res.status(200).json(s.serializeBands(await s.getFeeBands()));
-  }),
-);
-
-saleFeesRouter.put(
-  "/admin/settings/sale-fee-bands",
-  requireAdmin({ role: "admin_super" }),
-  validateBody(s.FeeBandsSchema),
-  asyncHandler(async (req, res) => {
-    res.status(200).json(await s.putFeeBands(req.body, adminCtx(req)));
   }),
 );
 

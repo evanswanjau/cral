@@ -42,8 +42,7 @@ history until their code is gone.
   one tap when signed in and verified, sign-in or the phone check first
   otherwise. `/viewings` redirects to `/buy`.
 - The listing form tells the seller their number is shown.
-- The hourly sweep no longer asks who bought a car or reminds about a sale
-  fee.
+- The hourly sweep no longer asks who bought a car.
 
 ## Listings (CS1, built 2026-11-19)
 
@@ -314,58 +313,24 @@ and the recorded-sale note are gone too; Mark sold only asks to confirm.
 
 ## Success fee (CS3e, built 2026-12-06): Removed
 
-**Off every screen** (owner, 2026-12-10): no fee line on the listing form,
-no overdue line, no fee bands in Ops Settings -> Invoicing. Invoices
-already raised stay in the merchant's Fees and Ops' Sales money, payable
-and waivable, until the owner decides what happens to them.
+**Removed** (owner, 2026-12-10): CRAL takes nothing when a car sells. Gone:
+the fee by asking-price band (`sales.fee_bands`; the settings row stays,
+unused), the invoice on a recorded sale, its reminders, the unpaid lock on
+new listings and buy pages, and the bands in Ops Settings -> Invoicing.
 
-Migration `20261212090000_sale_fee_invoices`; module
-`apps/api/src/modules/sale-fees/`; contracts `merchant-sales.yaml`
-("Fees") and `admin-sales.yaml` ("Sales money", fee bands). Screens:
-merchant `/sales/fees` and the fee line under the asking price; Ops
-`/sales/money` and Settings -> Invoicing. Replaces "no commission on a
-sale".
-
-- **A fixed shilling fee by asking-price band**, never a percentage.
-  Bands live in `platform_settings` `sales.fee_bands` (cents, ascending,
-  last band open-ended, whole shillings). They ship as **placeholders
-  with `agreed: false`**: while not agreed no invoice is raised and no
-  fee is shown anywhere. Only `admin_super` changes them (audited
-  `settings.sale_fee_bands_updated`); the owner sets the real figures.
-- **The seller pays, never the buyer.** A sale turning `recorded` (either
-  yes, Mark sold, the seller agreeing, or Ops recording a dispute)
-  raises one `invoices` row (`inv_`, kind `sale_fee`) at the band's fee
-  for the frozen asking price. The amount is frozen on the invoice; a
-  later band change never rewrites it. One live invoice per sale record
-  (partial unique index over non-void rows).
-- **A sale that stops being a sale voids it**: disputed or dismissed
-  turns an `open` invoice `void` (audited). A paid one stays paid; Ops
-  sorts any refund by hand.
-- **Due in 7 days, paid by M-Pesa** from `/sales/fees`:
-  `POST /merchant/sale-fees/:id/pay` (Idempotency-Key) through the shared
-  `startStkPush`/`applySettlement` (`payment_requests.invoice_id`, the
-  one-subject CHECK widened). A live prompt is reused, not re-sent.
-- **Reminders** on day 3 and on the due day, from the hourly sale-viewing
-  sweep (`remindInvoices`), each once.
-- **The unpaid lock.** An open invoice past due: the seller can't create
-  or submit a sale listing (409 `sale_fee_overdue`) and all their sale
-  listings drop out of the public buy pages. Hire, parts and garage are
-  untouched. Paying (or a waive) lifts it at once.
-- **Ops**: `/admin/sale-invoices` (sales queue) lists open, overdue, paid
-  and waived with totals; `admin_super` waives with a reason
-  (`invoice.waived`, the merchant is told the reason). The list and its
-  totals hold every `kind` (sale fee, listing fee, boost); Open counts
-  not-yet-due sale fees and every unpaid listing fee and boost. Since
-  Phase 7 O2d2 `/sales/money` names each row's kind and says so (words
-  only; whether Open should mix the kinds is an owner item).
-- CS4's listing fees and boosts reuse `invoices` with their own `kind`.
+What stays, because listing fees and boosts use it: the `invoices` table,
+`/sales/fees` with `POST /merchant/sale-fees/:id/pay` (one M-Pesa prompt,
+`startStkPush`/`applySettlement`), and Ops' `/sales/money` with the
+`admin_super` waive. **A `sale_fee` invoice raised before the removal is
+untouched**: listed, payable and waivable; past due it reads "Overdue" and
+nothing follows. Whether to void those is an open owner question.
 
 ## Merchant screens on v2 (Phase 7 M5a, 2026-12-07)
 
 The list, listing page frame and sheets, add frame and Fees moved to
 `@cral/ui/v2` (`docs/decisions/merchant-portal.md` "Cars for sale on
 v2"). No rule changed. The listing fee is read from the API everywhere
-("free" only at 0); the overdue lock is shown to the seller; fee payment
+("free" only at 0); fee payment
 keeps its flow (`pollOutcome` is the old poll, extracted and tested).
 M5b moved the listing page's photos, logbook, boost and viewings; the
 boost and viewing copy now matches this file (a boost *can* show in the
@@ -382,9 +347,8 @@ two more cards in Ops Settings -> Invoicing.
 
 - **Both are invoices** (`kind` `boost` / `listing_fee`), paid through
   the same `POST /merchant/sale-fees/:id/pay` path and `applySettlement`.
-  Only the sale fee goes overdue, reminds or locks; an unpaid boost or
-  listing fee just lapses (`void`, reason `not_paid`) after 24 hours from
-  the hourly sale-viewing sweep (`lapseUnpaidPurchases`). Money that still
+  An unpaid boost or listing fee lapses (`void`, reason `not_paid`) after
+  24 hours from the hourly sale-viewing sweep (`lapseUnpaidPurchases`). Money that still
   lands for a lapsed one buys it.
 - **Boost**: a live car, a package from `sales.boost_packages` (days and
   price, whole shillings), shipped as **placeholders with `agreed:
@@ -443,8 +407,7 @@ plan review). Client only: no API, contract, fee or boost change.
 
 ## Rules that carry on
 
-- No commission percentage on any merchant surface. The sale fee is a
-  shilling amount everywhere.
+- No commission percentage on any merchant surface, and no fee on a sale.
 - No trust signal without data: no "inspected" or "verified" badge on a
   listing unless a real check backs it (CS2's review decision, a real
   inspection report later).

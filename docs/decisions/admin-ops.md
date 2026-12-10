@@ -326,8 +326,8 @@ section).
   `admin_super`) and only on an unpaid invoice. Every figure is the API's
   (each amount, the summary's counts and totals), formatted, never summed
   on the client. Money names each invoice's kind from the API and says
-  Open holds not-yet-due sale fees and every unpaid listing fee and boost
-  (words only; what Open counts is an owner item). Phones on a disputed
+  Open holds every unpaid listing fee and boost, and any not-yet-due sale
+  fee raised before CRAL dropped it (`car-sales.md`). Phones on a disputed
   sale exactly as v1 (the API sends them only then). `SALE_STATUS` and
   `S` are deleted from `sales/Queue`.
 - **Ops Bookings is on v2** (Phase 7 O3a, 2026-12-10; the Orders group's

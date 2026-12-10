@@ -1,49 +1,28 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import request from "supertest";
 import { ulid } from "ulid";
 import { createApp } from "../../../app.js";
 import { db } from "../../../db/client.js";
 import { generateId } from "../../../lib/ids.js";
-import { nairobiDayKey } from "../../../lib/dates.js";
 import { createTestAdmin, createVerifiedTestUser } from "../../../test/helpers.js";
 import { handleCallback } from "../../payments/service.js";
 import { handleCoopCallback } from "../../payments/coopbank-callback.js";
 import type { DisbursementAdapter } from "../../../adapters/disbursement/types.js";
-import { feeFor, FeeBandsSchema, remindInvoices, type FeeBands } from "../service.js";
 
 /**
- * The car sale fee (Phase 6 CS3e). A recorded sale raises one invoice at
- * the band's fixed shilling fee, frozen; a disputed sale voids it; the
- * seller pays by M-Pesa through the shared settlement; unpaid past 7 days
- * the seller can't list another car and their cars for sale are hidden;
- * reminders on day 3 and the due day; Ops waives with a reason. While the
- * bands aren't agreed nothing is raised.
+ * Fees on cars for sale: paying, listing and waiving an invoice. CRAL
+ * stopped charging a fee on a sold car (owner, 2026-12-10), so nothing
+ * raises a `sale_fee` any more; one raised before that stays listed,
+ * payable and waivable, and locks nothing. Boosts and listing fees, which
+ * use the same path, are in `boosts.test.ts`.
  */
 
 const app = createApp();
 const userIds: string[] = [];
 const bearer = (t: string) => ({ Authorization: `Bearer ${t}` });
 const idem = () => ({ "Idempotency-Key": `fee-${ulid()}` });
-let savedBands: unknown;
-
-const AGREED: FeeBands = {
-  agreed: true,
-  bands: [
-    { up_to_amount: 500_000_00, fee_amount: 5_000_00 },
-    { up_to_amount: 1_500_000_00, fee_amount: 10_000_00 },
-    { up_to_amount: null, fee_amount: 30_000_00 },
-  ],
-};
-const setBands = (b: FeeBands) =>
-  db("platform_settings").insert({ key: "sales.fee_bands", value: JSON.stringify(b) }).onConflict("key").merge();
-
-beforeAll(async () => {
-  savedBands = (await db("platform_settings").where({ key: "sales.fee_bands" }).first())?.value;
-  await setBands(AGREED);
-});
 
 afterAll(async () => {
-  if (savedBands !== undefined) await setBands(savedBands as FeeBands);
   if (userIds.length) {
     const merchants = db("merchants").whereIn("user_id", userIds).select("id");
     const invoiceIds = db("invoices").whereIn("merchant_id", merchants).select("id");
@@ -85,36 +64,24 @@ async function seller() {
   return { ...s, merchantId };
 }
 
-/** A sale recorded the way it happens: a done viewing, then the buyer says "bought". */
-async function soldCar(asking = 1_200_000_00) {
+/** A sale fee raised before CRAL stopped charging one. */
+async function oldFee(dueInDays = 5) {
   const s = await seller();
-  const listingId = await listing(s.merchantId, "live", asking);
-  const buyer = await person();
-  const ask = await request(app)
-    .post(`/sale-listings/${listingId}/viewings`)
-    .set(bearer(buyer.accessToken))
-    .send({ preferred_day: nairobiDayKey(new Date()), preferred_slot: "morning" });
-  expect(ask.status).toBe(201);
-  const viewingId = ask.body.id as string;
-  expect(
-    (
-      await request(app)
-        .post(`/merchant/sale-viewings/${viewingId}/confirm`)
-        .set(bearer(s.accessToken))
-        .send({ scheduled_at: new Date(Date.now() + 86_400_000).toISOString(), place: "Yaya Centre" })
-    ).status,
-  ).toBe(200);
-  await db("sale_viewings").where({ id: viewingId }).update({ status: "done", scheduled_at: new Date(Date.now() - 86_400_000), closed_at: new Date() });
-  const said = await request(app).post(`/me/sale-viewings/${viewingId}/answer`).set(bearer(buyer.accessToken)).send({ answer: "bought" });
-  expect(said.status).toBe(200);
-  return { seller: s, listingId, viewingId, buyer };
+  const listingId = await listing(s.merchantId, "sold");
+  const id = generateId("invoice");
+  await db("invoices").insert({
+    id, merchant_id: s.merchantId, kind: "sale_fee", status: "open", amount_amount: 10_000_00, amount_currency: "KES",
+    description: "Sale fee, asking price KES 500,001 to KES 1,500,000", sale_listing_id: listingId, ref: `S-FEE-${ulid().slice(-6)}`,
+    due_at: new Date(Date.now() + dueInDays * 86_400_000),
+  });
+  return { seller: s, listingId };
 }
 
 const invoicesOf = (merchantId: string) => db("invoices").where({ merchant_id: merchantId });
 
 describe("paid through Co-op", () => {
   it("settles from Co-op's own STK Status answer when the callback arrives, never from the callback body", async () => {
-    const { seller: s } = await soldCar();
+    const { seller: s } = await oldFee();
     const [inv] = await invoicesOf(s.merchantId);
     const reference = ulid();
     const prId = generateId("payment");
@@ -140,81 +107,36 @@ describe("paid through Co-op", () => {
   });
 });
 
-describe("fee bands", () => {
-  it("picks the band by asking price and gives nothing while not agreed", () => {
-    expect(feeFor(AGREED, 500_000_00)?.amount).toBe(5_000_00);
-    expect(feeFor(AGREED, 500_001_00)?.amount).toBe(10_000_00);
-    expect(feeFor(AGREED, 9_000_000_00)?.amount).toBe(30_000_00);
-    expect(feeFor({ ...AGREED, agreed: false }, 1_000_000_00)).toBeNull();
-  });
-
-  it("rejects bands that aren't ascending, open-ended last, or whole shillings", () => {
-    expect(FeeBandsSchema.safeParse({ agreed: true, bands: [{ up_to_amount: 100_00, fee_amount: 10_00 }] }).success).toBe(false);
-    expect(
-      FeeBandsSchema.safeParse({ agreed: true, bands: [{ up_to_amount: 200_00, fee_amount: 10_00 }, { up_to_amount: 100_00, fee_amount: 10_00 }, { up_to_amount: null, fee_amount: 10_00 }] }).success,
-    ).toBe(false);
-    expect(FeeBandsSchema.safeParse({ agreed: true, bands: [{ up_to_amount: null, fee_amount: 10_50 }] }).success).toBe(false);
-    expect(FeeBandsSchema.safeParse(AGREED).success).toBe(true);
-  });
-
-  it("lets only the owner role change them, and audits it", async () => {
-    const reviewer = await createTestAdmin("admin_reviewer", ["sales"]);
-    const owner = await createTestAdmin("admin_super");
-    const got = await request(app).get("/admin/settings/sale-fee-bands").set(bearer(reviewer.token));
-    expect(got.status).toBe(200);
-    expect(got.body.bands[0].fee).toEqual({ amount: 5_000_00, currency: "KES" });
-    expect((await request(app).put("/admin/settings/sale-fee-bands").set(bearer(reviewer.token)).send(AGREED)).status).toBe(403);
-    const put = await request(app).put("/admin/settings/sale-fee-bands").set(bearer(owner.token)).send(AGREED);
-    expect(put.status).toBe(200);
-    expect(await db("audit_log").where({ actor_id: owner.adminId, action: "settings.sale_fee_bands_updated" })).toHaveLength(1);
-  });
-});
-
-describe("the sale fee", () => {
-  it("raises one invoice at the band's fee when a sale is recorded, frozen against later band changes", async () => {
-    const { seller: s } = await soldCar(1_200_000_00);
-    const [inv] = await invoicesOf(s.merchantId);
-    expect(inv).toMatchObject({ kind: "sale_fee", status: "open" });
-    expect(inv.id).toMatch(/^inv_/);
-    expect(Number(inv.amount_amount)).toBe(10_000_00);
-    expect(new Date(inv.due_at).getTime() - new Date(inv.created_at).getTime()).toBeGreaterThan(6.9 * 86_400_000);
-    expect(await db("audit_log").where({ entity_id: inv.id, action: "invoice.raised" })).toHaveLength(1);
-    expect(await db("notifications").where({ merchant_id: s.merchantId, subject_type: "invoice" })).toHaveLength(1);
-
-    // A band change later never rewrites it.
-    await setBands({ ...AGREED, bands: [{ up_to_amount: null, fee_amount: 99_000_00 }] });
+describe("a sale fee raised before CRAL dropped it", () => {
+  it("is listed in shillings, with no fee bands anywhere", async () => {
+    const { seller: s } = await oldFee();
     const list = await request(app).get("/merchant/sale-fees").set(bearer(s.accessToken));
-    await setBands(AGREED);
     expect(list.status).toBe(200);
     expect(list.body.data).toHaveLength(1);
     expect(list.body.data[0]).toMatchObject({ status: "open", amount: { amount: 10_000_00, currency: "KES" } });
+    expect(list.body).not.toHaveProperty("fee_bands");
     expect(JSON.stringify(list.body)).not.toMatch(/%|percent|rate/i);
+    const owner = await createTestAdmin("admin_super");
+    expect((await request(app).get("/admin/settings/sale-fee-bands").set(bearer(owner.token))).status).toBe(404);
   });
 
-  it("raises nothing while the bands aren't agreed", async () => {
-    await setBands({ ...AGREED, agreed: false });
+  it("is never raised for a car marked sold, even with the old bands agreed", async () => {
+    const saved = (await db("platform_settings").where({ key: "sales.fee_bands" }).first())?.value;
+    const put = (value: unknown) => db("platform_settings").insert({ key: "sales.fee_bands", value: JSON.stringify(value) }).onConflict("key").merge();
+    await put({ agreed: true, bands: [{ up_to_amount: null, fee_amount: 10_000_00 }] });
     try {
-      const { seller: s } = await soldCar();
+      const s = await seller();
+      const id = await listing(s.merchantId, "live");
+      expect((await request(app).post(`/merchant/sale-listings/${id}/status`).set(bearer(s.accessToken)).send({ to: "sold" })).status).toBe(200);
       expect(await invoicesOf(s.merchantId)).toHaveLength(0);
-      const list = await request(app).get("/merchant/sale-fees").set(bearer(s.accessToken));
-      expect(list.body).toMatchObject({ data: [], fee_bands: null });
     } finally {
-      await setBands(AGREED);
+      if (saved !== undefined) await put(saved);
+      else await db("platform_settings").where({ key: "sales.fee_bands" }).delete();
     }
   });
 
-  it("voids the invoice when the seller disputes the sale", async () => {
-    const { seller: s, viewingId } = await soldCar();
-    const no = await request(app).post(`/merchant/sale-viewings/${viewingId}/answer`).set(bearer(s.accessToken)).send({ answer: "available" });
-    expect(no.status).toBe(200);
-    const [inv] = await invoicesOf(s.merchantId);
-    expect(inv).toMatchObject({ status: "void" });
-    expect(await db("audit_log").where({ entity_id: inv.id, action: "invoice.voided" })).toHaveLength(1);
-    expect((await request(app).get("/merchant/sale-fees").set(bearer(s.accessToken))).body.data).toHaveLength(0);
-  });
-
   it("is paid by M-Pesa through the shared settlement", async () => {
-    const { seller: s } = await soldCar();
+    const { seller: s } = await oldFee();
     const [inv] = await invoicesOf(s.merchantId);
     expect((await request(app).post(`/merchant/sale-fees/${inv.id}/pay`).set(bearer(s.accessToken)).send({ phone: s.phone })).status).toBe(400);
     const pay = await request(app).post(`/merchant/sale-fees/${inv.id}/pay`).set(bearer(s.accessToken)).set(idem()).send({ phone: s.phone });
@@ -240,35 +162,19 @@ describe("the sale fee", () => {
     );
   });
 
-  it("past the due day: reminds, blocks a new listing, hides the seller's cars; paying lifts it", async () => {
-    const { seller: s } = await soldCar();
-    const other = await listing(s.merchantId, "live");
+  it("past the due day it reads overdue and locks nothing", async () => {
+    const { seller: s } = await oldFee(-10);
+    const live = await listing(s.merchantId, "live");
     const draft = await listing(s.merchantId, "draft");
-    const [inv] = await invoicesOf(s.merchantId);
-
-    // Day 3.
-    await db("invoices").where({ id: inv.id }).update({ created_at: new Date(Date.now() - 3.5 * 86_400_000) });
-    await remindInvoices();
-    expect((await db("invoices").where({ id: inv.id }).first()).reminded_day3_at).not.toBeNull();
-    expect((await request(app).get(`/sale-listings/${other}`)).status).toBe(200);
-
-    // Overdue.
-    await db("invoices").where({ id: inv.id }).update({ due_at: new Date(Date.now() - 60_000) });
-    await remindInvoices();
-    await remindInvoices();
-    expect(await db("notifications").where({ merchant_id: s.merchantId, subject_type: "invoice" }).where("title", "like", "Fee overdue%")).toHaveLength(1);
-    const blocked = await request(app).post(`/merchant/sale-listings/${draft}/submit`).set(bearer(s.accessToken));
-    expect(blocked.status).toBe(409);
-    expect(blocked.body.error.code).toBe("sale_fee_overdue");
-    expect((await request(app).get(`/sale-listings/${other}`)).status).toBe(404);
     expect((await request(app).get("/merchant/sale-fees").set(bearer(s.accessToken))).body.data[0].status).toBe("overdue");
-
-    await db("invoices").where({ id: inv.id }).update({ status: "paid", paid_at: new Date() });
-    expect((await request(app).get(`/sale-listings/${other}`)).status).toBe(200);
+    // Still up for buyers, and a new car still goes to CRAL (stopped only by its missing photos).
+    expect((await request(app).get(`/sale-listings/${live}`)).status).toBe(200);
+    const sent = await request(app).post(`/merchant/sale-listings/${draft}/submit`).set(bearer(s.accessToken));
+    expect(sent.body.error.code).toBe("photos_required");
   });
 
   it("Ops sees the money and the owner role waives with a reason", async () => {
-    const { seller: s } = await soldCar();
+    const { seller: s } = await oldFee();
     const [inv] = await invoicesOf(s.merchantId);
     const reviewer = await createTestAdmin("admin_reviewer", ["sales"]);
     const owner = await createTestAdmin("admin_super");
