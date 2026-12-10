@@ -277,12 +277,10 @@ Screens: the question on `/viewings` (customer), the question, the sale
 card and "Who bought it?" in Mark sold on `/sales/:id` (merchant), and
 Ops `/sales/disputes` ("Sales and disputes").
 
-**Inbox** (O2e, 2026-12-10): disputed records are the `sale_disputes`
-Inbox queue (the list's `counts.disputed`), waiting from `disputed_at`.
-Known, not changed: the disputes list runs `created_at` newest first, so
-the longest-waiting dispute sits at the bottom (and past 100, off the
-first page). Owner item beside the "Show more" one. Viewings are not an
-Inbox queue (Ops reads, never acts): not built, owner to confirm.
+**Ops screens removed** (owner, 2026-12-10): `/sales/disputes`,
+`/sales/viewings` and the `sale_disputes` Inbox queue are gone; both old
+addresses land on `/sales`. A listing a dispute left `held` reads "On
+hold" in Ops.
 
 - **Asked once, the day after.** When a confirmed viewing turns `done`
   CRAL asks the buyer "Did you buy it?" (bought / still deciding / no)

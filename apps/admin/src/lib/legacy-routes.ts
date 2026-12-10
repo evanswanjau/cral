@@ -6,4 +6,8 @@
 export const LEGACY_REDIRECTS: ReadonlyArray<{ path: string; to: string }> = [
   { path: "dashboard", to: "/inbox" },
   { path: "team", to: "/settings?tab=team" },
+  // Viewing requests and sale disputes are gone (owner, 2026-12-10): CRAL
+  // doesn't come between a buyer and a seller.
+  { path: "sales/viewings", to: "/sales" },
+  { path: "sales/disputes", to: "/sales" },
 ];

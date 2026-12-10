@@ -25,9 +25,7 @@ export function Queue(): JSX.Element {
       title="Car sales"
       lede="Cars merchants list for sale. Compare the logbook with the listing and the account, and check the photos are of this car, before it goes live."
       links={[
-        { to: "/sales/disputes", label: "Sales and disputes" },
         { to: "/sales/money", label: "Sales money" },
-        { to: "/sales/viewings", label: "Viewing requests" },
         { to: "/sales/reports", label: "Reported listings" },
       ]}
       filters={SALE_FILTERS}

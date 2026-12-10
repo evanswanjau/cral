@@ -87,20 +87,19 @@ merchant review, team, communications or Ops payouts. Plans:
     scheduled or failed; merchants with something waiting; a sales
     agent's merchants still onboarding (the owner sees every agent's,
     as "Agent sign-ups still onboarding").
-  - **Review sub-page queues** (O2e, 2026-12-10): car sale reports `open`
-    and disputed car sales (`sale_records` `disputed`, the disputes
-    list's `counts.disputed`), both `admin_reviewer` + `sales`; parts
-    reports `open`, `admin_reviewer` + `parts`. Each count is exported
-    beside its list (`countOpenSaleReports`, `countDisputedSaleRecords`,
-    `countOpenPartsReports`) and reads the list's own status map, so the
-    count, the list total and the rows can't drift. Each report row
-    counts (several on one listing count separately). A dispute waits
-    from `disputed_at` (else `created_at`). All three are in the total.
-    They open `/sales/reports`, `/sales/disputes` and `/parts/reports`,
-    sub-pages that share their parent menu link's access (a test pins
-    them to `/sales` and `/parts`). The three pages also re-read the
-    Inbox after a decision made in the list (no page change to trigger
-    it); that is a refetch on the admin's own action, not polling.
+  - **Review sub-page queues** (O2e, 2026-12-10): car sale reports `open`,
+    `admin_reviewer` + `sales`; parts reports `open`, `admin_reviewer` +
+    `parts`. Each count is exported beside its list
+    (`countOpenSaleReports`, `countOpenPartsReports`) and reads the list's
+    own status map, so the count, the list total and the rows can't
+    drift. Each report row counts (several on one listing count
+    separately). Both are in the total. They open `/sales/reports` and
+    `/parts/reports`, sub-pages that share their parent menu link's
+    access (a test pins them to `/sales` and `/parts`). Both pages also
+    re-read the Inbox after a decision made in the list (no page change
+    to trigger it); that is a refetch on the admin's own action, not
+    polling. A third, disputed car sales, went with the disputes
+    themselves (owner, 2026-12-10, `car-sales.md`).
   - **The total** leaves out merchants (the same vehicles and drivers
     again) and, for the owner, agent sign-ups (the agents' work). It
     sits on the Inbox nav item; the Renters nav count comes from the same

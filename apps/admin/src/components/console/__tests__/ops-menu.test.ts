@@ -89,6 +89,11 @@ describe("landing (O1)", () => {
   it("sends the old Dashboard bookmark to the Inbox", () => {
     expect(LEGACY_REDIRECTS.find((r) => r.path === "dashboard")?.to).toBe("/inbox");
   });
+
+  it("sends the removed sale pages to Car sales (owner, 2026-12-10)", () => {
+    for (const path of ["sales/viewings", "sales/disputes"])
+      expect(LEGACY_REDIRECTS.find((r) => r.path === path)?.to).toBe("/sales");
+  });
 });
 
 describe("Inbox queues match the menu", () => {
@@ -98,9 +103,9 @@ describe("Inbox queues match the menu", () => {
   /**
    * O2e: the queues that open a sub-page of their menu link. Admin tests run
    * in node, so `App.tsx` is not rendered; these are its routes
-   * `sales/reports`, `sales/disputes` and `parts/reports`.
+   * `sales/reports` and `parts/reports`.
    */
-  const SUB_PAGES = ["/sales/reports", "/sales/disputes", "/parts/reports"];
+  const SUB_PAGES = ["/sales/reports", "/parts/reports"];
 
   it("resolves each queue to its own menu link, never a look-alike", () => {
     expect(pathOf("/sales/reports")).toBe("/sales");
@@ -116,7 +121,7 @@ describe("Inbox queues match the menu", () => {
     }
     const byKey = Object.fromEntries(INBOX_QUEUES.map((q) => [q.key, q.to]));
     expect(byKey.sale_reports).toBe("/sales/reports");
-    expect(byKey.sale_disputes).toBe("/sales/disputes");
+    expect(byKey.sale_disputes).toBeUndefined();
     expect(byKey.parts_reports).toBe("/parts/reports");
   });
 
