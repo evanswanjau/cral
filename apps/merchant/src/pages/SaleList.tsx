@@ -37,7 +37,6 @@ export function SaleList(): JSX.Element {
   const counts = lastCounts.current;
   const rows = q.data?.pages.flatMap((p) => p.data) ?? [];
   const sentBack = counts?.needs_action ?? 0;
-  const waiting = counts?.viewings_waiting ?? 0;
 
   let body: JSX.Element;
   if (!q.data) {
@@ -111,15 +110,10 @@ export function SaleList(): JSX.Element {
         </p>
       )}
       {hasOverdueFee(fees.data?.data) && <OverdueLine />}
-      {(sentBack > 0 || waiting > 0) && (
+      {sentBack > 0 && (
         <div className="m-vh__alert" role="status">
           <span>
-            {[
-              sentBack > 0 ? `${sentBack} ${sentBack === 1 ? "listing needs" : "listings need"} something from you` : null,
-              waiting > 0 ? `${waiting} viewing ${waiting === 1 ? "request" : "requests"} waiting` : null,
-            ]
-              .filter(Boolean)
-              .join(" - ")}
+            {sentBack} {sentBack === 1 ? "listing needs" : "listings need"} something from you
           </span>
         </div>
       )}

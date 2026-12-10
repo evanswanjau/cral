@@ -280,7 +280,8 @@ Ops `/sales/disputes` ("Sales and disputes").
 **Ops screens removed** (owner, 2026-12-10): `/sales/disputes`,
 `/sales/viewings` and the `sale_disputes` Inbox queue are gone; both old
 addresses land on `/sales`. A listing a dispute left `held` reads "On
-hold" in Ops.
+hold" in Ops. The merchant's viewing list, the "Who bought it?" picker
+and the recorded-sale note are gone too; Mark sold only asks to confirm.
 
 - **Asked once, the day after.** When a confirmed viewing turns `done`
   CRAL asks the buyer "Did you buy it?" (bought / still deciding / no)

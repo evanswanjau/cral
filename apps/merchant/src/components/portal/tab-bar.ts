@@ -76,8 +76,6 @@ function candidates(o: Offering, input: TabInput, c: TabCounts): Tab[] {
         { id: "products", label: "Products", to: "/products", icon: "tag", ...waiting(c.productActionCount) },
       ];
     case "selling":
-      // No merchant-wide Viewings page yet (viewings sit inside each
-      // listing); its tab joins when that page is built.
       return [{ id: "sales", label: "For sale", to: "/sales", icon: "key", ...waiting(c.saleActionCount) }];
   }
 }

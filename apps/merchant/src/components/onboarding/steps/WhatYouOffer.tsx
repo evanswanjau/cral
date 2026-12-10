@@ -175,7 +175,7 @@ function SellingExample(): JSX.Element {
       </h2>
       <p className="m-ob__card-body">
         You list the car with photos and the logbook. CRAL checks the listing against the logbook before it goes up.
-        Buyers contact you through CRAL, and you and the buyer agree the price and pay each other directly.
+        Buyers see your name and number and call you, and you and the buyer agree the price and pay each other directly.
       </p>
     </section>
   );

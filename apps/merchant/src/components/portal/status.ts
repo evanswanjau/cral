@@ -154,7 +154,7 @@ export const SALE_STATUS: Record<SaleStatus, { label: string; core: string; tint
   live: { ...STATUS.live, label: "For sale" },
   sold: { label: "Sold", core: "#076945", tint: "#DDF3E9", border: "#A8DEC7", text: "#076945" },
   withdrawn: { label: "Withdrawn", core: "#838C9B", tint: "#F1F3F6", border: "#CDD2DA", text: "#5A6373" },
-  // CS3d: a disputed sale; hidden from buyers until CRAL decides.
+  // Left by a sale dispute before CRAL dropped them; hidden from buyers.
   held: { label: "On hold", core: "#C77400", tint: "#FFF3DB", border: "#F5D9A3", text: "#8A5200" },
 };
 

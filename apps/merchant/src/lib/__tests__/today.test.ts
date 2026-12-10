@@ -39,7 +39,7 @@ const noFixes: FixInput = {
   feesDue: 0,
   driversNeedAction: 0,
 };
-const noWaiting = { bookingRequests: 0, quoteRequests: 0, garageJobsToStart: 0, partsOrdersToSend: 0, viewingsWaiting: 0 };
+const noWaiting = { bookingRequests: 0, quoteRequests: 0, garageJobsToStart: 0, partsOrdersToSend: 0 };
 
 describe("handoverAction", () => {
   it("a car pickup enters the pickup code on the booking", () => {
@@ -113,23 +113,23 @@ describe("fixList and waitingList", () => {
     expect(fixes[5]).toMatchObject({ title: "2 fees to pay", to: "/sales/fees" });
   });
   it("lists only what is waiting", () => {
-    expect(waitingList({ ...noWaiting, bookingRequests: 2, viewingsWaiting: 1 }).map((w) => w.title)).toEqual(["Answer 2 booking requests", "Answer 1 viewing request"]);
+    expect(waitingList({ ...noWaiting, bookingRequests: 2, quoteRequests: 1 }).map((w) => w.title)).toEqual(["Answer 2 booking requests", "Price 1 garage request"]);
   });
 });
 
 describe("primaryAction", () => {
   const base = { handover: null, handoverToday: false, waiting: [], fixes: [], canAddVehicle: false, fleetOne: "car" };
   const requests = waitingList({ ...noWaiting, bookingRequests: 1 });
-  const viewings = waitingList({ ...noWaiting, viewingsWaiting: 1 });
+  const quotes = waitingList({ ...noWaiting, quoteRequests: 1 });
   const fixes = fixList({ ...noFixes, feesDue: 1 });
   it("answers booking requests first, even over a pickup today", () => {
     expect(primaryAction({ ...base, waiting: requests, handover: handover(), handoverToday: true })).toEqual({ kind: "link", label: "Answer 1 booking request", to: "/bookings?filter=requests" });
   });
   it("then the handover due today", () => {
-    expect(primaryAction({ ...base, waiting: viewings, handover: handover(), handoverToday: true })).toEqual({ kind: "handover" });
+    expect(primaryAction({ ...base, waiting: quotes, handover: handover(), handoverToday: true })).toEqual({ kind: "handover" });
   });
   it("then other waiting work, then the first fix", () => {
-    expect(primaryAction({ ...base, waiting: viewings, handover: handover() })).toMatchObject({ label: "Answer 1 viewing request" });
+    expect(primaryAction({ ...base, waiting: quotes, handover: handover() })).toMatchObject({ label: "Price 1 garage request" });
     expect(primaryAction({ ...base, fixes })).toMatchObject({ label: "Pay: 1 fee to pay", to: "/sales/fees" });
   });
   it("a sent-back vehicle as the primary is a short label, not the reviewer's note", () => {
@@ -152,7 +152,7 @@ const fullDay: TodayViewProps = {
   handover: { kind: "pickup", late: false, ref: "H-4F2K", day: "Today", time: "10:00", what: "Toyota Axio · KDA 123A", who: "Wanjiru K.", action: handoverAction(handover()) },
   handoverIsPrimary: true,
   primary: null,
-  waiting: waitingList({ ...noWaiting, viewingsWaiting: 1 }),
+  waiting: waitingList({ ...noWaiting, quoteRequests: 1 }),
   fixes: fixList({ ...noFixes, ownerDocsOutstanding: 2, feesDue: 1 }),
   driverOnly: false,
 };

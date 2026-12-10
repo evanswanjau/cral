@@ -23,11 +23,6 @@ export function SaleRows({ rows }: { rows: SaleListing[] }): JSX.Element {
               <span className="m-vh__row-status">
                 <StatusBadge tone={s.tone} label={s.label} />
               </span>
-              {l.viewings_waiting > 0 && (
-                <span className="m-vh__row-line m-vh__row-line--warn">
-                  {l.viewings_waiting} viewing {l.viewings_waiting === 1 ? "request" : "requests"} waiting
-                </span>
-              )}
               <span className="m-vh__row-line">{saleMeta(l)}</span>
               <span className={fewPhotos ? "m-vh__row-line m-vh__row-line--warn" : "m-vh__row-line"}>
                 {l.photos.length} {l.photos.length === 1 ? "photo" : "photos"} - {l.ref}

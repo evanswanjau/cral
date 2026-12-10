@@ -135,9 +135,7 @@ dashboard or notifications. Bookings and payouts are in
   - **More** is a v2 `Sheet` with every other `navSections` item, Help
     (`whatsappLink()`) and "Switch to buying". "Switch to buying" also
     stays in the profile menu.
-  - **No Viewings tab yet:** viewings live inside each listing and there is
-    no merchant-wide viewings page; a seller reads Today, For sale, Fees,
-    More until that page is built (M-PR for Cars for sale).
+  - A seller reads Today, For sale, Fees, More.
   - **PWA:** `public/manifest.webmanifest` (standalone, icons 192 and 512)
     and `theme-color` `#0F23A8`. **No service worker**: offline is the
     app's own "you're offline" state (spec 5.2).
@@ -317,9 +315,6 @@ Contract `openapi/merchant-dashboard.yaml`, module
   expire); the handover due today or late; the next waiting item; the
   first fix; "Add your first vehicle" (only once the offering lists have
   loaded, never for driver-, garage- or sells-only); else "See bookings".
-- **Next viewing has no merchant-wide read**: viewings are per listing, so
-  Today shows "Answer N viewing requests" from `viewings_waiting`, not a
-  time.
 - **Dropped from the old dashboard**: the six-month net chart, the week
   list, the activity list. Activity lives in Notifications; the chart is
   for the Payouts tab's own PR. The API still returns them.
@@ -476,7 +471,7 @@ screen: v2 tokens.
 sheets), `pages/SaleFees.tsx` and the `pages/AddSaleListing.tsx` frame on
 `@cral/ui/v2`; rows and sheets in `components/sales/`, rules in
 `lib/sale-view.ts` (tested). M5b moved the listing page's sections
-(photos and logbook, boost, viewing requests, the sold picker) to
+(photos and logbook, boost) to
 `components/sales/`; the shared `components/sale/SaleFields.tsx` form
 moved to v2 in M10a. Not from a canvas or preview screen: v2 tokens.
 
@@ -499,15 +494,14 @@ moved to v2 in M10a. Not from a canvas or preview screen: v2 tokens.
   with a link to Fees: an overdue sale fee hides every car for sale.
 - **Send** names the API's checks (four photos, the logbook); a 409
   `listing_fee_due` refreshes Fees, where its invoice now is.
-- **Mark sold** waits for the viewers to load, says the named buyer is
-  told and shows CRAL's fee for the price when the bands are agreed.
-  Withdraw says open viewing requests close; "CRAL stops checking it"
-  only while pending or in review.
+- **Mark sold** only asks to confirm: CRAL doesn't record who bought the
+  car (owner, 2026-12-10). Withdraw says "CRAL stops checking it" only
+  while pending or in review.
 - Boost and listing-fee invoices read "Lapses if not paid within 24
   hours" (they never go overdue). Withdrawn and Waived use the pending
   and review tones: v2 has no neutral tone (recorded choice).
-- Held reads hidden from buyers, CRAL will call both sides
-  (`car-sales.md`).
+- Held (left by a removed sale dispute) reads hidden from buyers, contact
+  CRAL.
 - **Fees**: the payment flow is unchanged (one M-Pesa prompt per tap with
   an Idempotency-Key, then the invoice polled every 3 s). Shillings only.
 - Every page of listings through the cursor; the old list stopped at 100.
@@ -519,12 +513,8 @@ moved to v2 in M10a. Not from a canvas or preview screen: v2 tokens.
   boost row exists only after settlement. Copy says a boosted car *can*
   show in the strip: up to four, at random, matching the buyer's search.
   A boost on a hidden car says buyers see it only while it is for sale.
-- **Viewings (M5b)**: same payloads; the confirm time is Nairobi, sent as
-  UTC, and refused before sending if bad or already passed
-  (`viewingBody`). A passed viewing reads "Set for ...", never "Viewed":
-  `done` means the day passed or the car was marked sold first. A sale
-  with no buyer named reads "Sold", not "to someone outside CRAL". "It
-  stays for sale" only on a live car the buyer didn't claim.
+- **Viewing requests, the sold picker and the recorded-sale note are
+  gone** (owner, 2026-12-10, `car-sales.md`): the buyer calls the seller.
 
 ### Premises on v2 (Phase 7 M6a)
 

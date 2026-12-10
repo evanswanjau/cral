@@ -51,7 +51,6 @@ const listing = (over: Partial<SaleListing> = {}): SaleListing => ({
   sold_at: null,
   boosted_until: null,
   created_at: "2026-12-01T07:00:00Z",
-  viewings_waiting: 0,
   ...over,
 });
 
@@ -181,11 +180,10 @@ describe("OverdueLine", () => {
 });
 
 describe("SaleRows", () => {
-  it("links each car with its price in shillings and waiting viewings", () => {
-    const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(SaleRows, { rows: [listing({ viewings_waiting: 2 })] })));
+  it("links each car with its price in shillings", () => {
+    const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(SaleRows, { rows: [listing()] })));
     expect(html).toContain('href="/sales/sal_01"');
     expect(html).toContain("2015 Toyota Premio - KES 1,250,000");
-    expect(html).toContain("2 viewing requests waiting");
     expect(html.replace(/<[^>]+>/g, " ")).not.toMatch(UNBACKED);
   });
 });

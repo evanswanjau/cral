@@ -150,7 +150,6 @@ export interface WaitingInput {
   quoteRequests: number;
   garageJobsToStart: number;
   partsOrdersToSend: number;
-  viewingsWaiting: number;
 }
 
 /** Things waiting on the merchant's answer. Only non-zero. */
@@ -160,7 +159,6 @@ export function waitingList(c: WaitingInput): Waiting[] {
   if (c.quoteRequests > 0) out.push({ id: "quotes", title: `Price ${n(c.quoteRequests, "garage request", "garage requests")}`, to: "/garage/requests" });
   if (c.garageJobsToStart > 0) out.push({ id: "jobs", title: `Start ${n(c.garageJobsToStart, "paid job", "paid jobs")}`, to: "/garage/orders" });
   if (c.partsOrdersToSend > 0) out.push({ id: "parts", title: `Send ${n(c.partsOrdersToSend, "parts order", "parts orders")}`, to: "/parts-orders" });
-  if (c.viewingsWaiting > 0) out.push({ id: "viewings", title: `Answer ${n(c.viewingsWaiting, "viewing request", "viewing requests")}`, to: "/sales" });
   return out;
 }
 
