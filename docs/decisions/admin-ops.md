@@ -104,7 +104,7 @@ merchant review, team, communications or Ops payouts. Plans:
     opens.
   - Not in the Inbox yet: Bookings (no "waiting" state), Disputes and
     Invoicing (not built), sale and parts reports, viewings, disputes and
-    reviews (O2). The preview's "Recent" table was dropped (no endpoint,
+    reviews (O2e, not built). The preview's "Recent" table was dropped (no endpoint,
     and it would show names, phones and amounts).
   - `/dashboard` redirects to `/inbox`. The Inbox is built from the
     approved R5 preview, not a canvas file.
@@ -204,6 +204,25 @@ section).
   "Open scan" puts a document beside its checklist. Deliberately departs
   from the canvas (the owner asked for a better review UI), in console
   tokens.
+- **The review kit is on v2** (Phase 7 O2a, 2026-12-10): `ChecklistRow`,
+  `ReviewSection`, `Progress` (strip, dock, `NextStep`, `Toast`),
+  `Activity` and the confirm sheets (`ApproveModal`, `ReasonModal`,
+  `UploadRequestModal`, now the v2 `Sheet`) keep their exports and props;
+  the scan viewer keeps its own full-size dialog on `useDialog`. Classes
+  `ops-*` in `apps/admin/src/index.css`, not from a canvas or preview
+  screen. `MerchantFile.tsx` renders the v2 kit inside its v1 page until
+  the People PR; `review/styles.ts` (`RS`, `TONE_BTN`) stays for it.
+  Rules in `lib/review-view.ts` (tested): the API's words only for an
+  explained 4xx (`explainedWords`), plain fallback otherwise; after any
+  failed action the case and queue are re-read (a 409 shows the new
+  status); every decision, answer, assign and document decision is off
+  offline and while any action on the page is on its way (wider than v1,
+  on purpose; the scan viewer and the way back stay usable); one
+  `role="alert"` line per page. `money()` now dashes only a missing amount.
+- **Confirm before every approve** (orchestrator decision on the O2 plan,
+  2026-12-10): vehicles and merchants already confirm; drivers, outlets,
+  sale listings and parts get a confirm sheet with the item's name and
+  ref in O2c / O2d. Client only, no payload change.
 - **Automatic checks are advisory and hidden**: `lib/vehicle-checks.ts`
   still runs and `checks` still ships, but the panel is gone.
   `CHECK_GLYPH` is kept, unused. "Logbook name match" is **not** a check -
@@ -462,4 +481,5 @@ Migration `20261119100000_assist_sessions`; `lib/assist.ts`,
 - Inbox: `openapi/admin-inbox.yaml`, `apps/api/src/modules/admin-inbox`, `packages/types/src/ops-access.ts`, `apps/admin/src/pages/Inbox.tsx`, `apps/admin/src/lib/inbox-view.ts`.
 - Contract for `/admin/auth/*`: `openapi/admin-identity.yaml`. Team: `GET/POST/PATCH /admin/team`, `.../deactivate`, `.../reactivate`, `.../reset-invite`.
 - Vehicle review: `POST /admin/vehicles/{id}/{assign,documents/{kind}/decision,decision}` and `.../checklist` (`setChecklistItem`); `decideListing`; `serializeCase` returns per-document `documents[].checklist` and `photos_checklist`. Queue rows show a `n/3` car-doc chip; `mine` / `decided_today` stay in the queue response for a future Dashboard. Screens `apps/admin/src/pages/vehicles/{Queue,Case}.tsx`, `pages/{Merchants,MerchantFile}.tsx` (cross-linked: queue row -> `/merchants/:id`, file -> `/vehicles/:id`), `pages/payouts/{Queue,Run}.tsx`.
+- Review kit (v2, O2a): `apps/admin/src/components/console/review/*`, rules `apps/admin/src/lib/review-view.ts`, tests `apps/admin/src/lib/__tests__/review-{view,kit}.test.ts`.
 - Merchant file `GET /admin/merchants/{id}`; badges `new_merchant` / `verified` / `changes_requested`.

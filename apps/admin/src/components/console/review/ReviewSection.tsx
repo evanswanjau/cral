@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Button, Icon } from "@cral/ui/v2";
 import { ChecklistRow, type SetCheck } from "./ChecklistRow.js";
-import { SECTION_META, needsDecision, sectionAnchor, sectionStatus, type SectionModel } from "./model.js";
-import { RS, TONE_BTN } from "./styles.js";
+import { SECTION_VIEW, needsDecision, sectionAnchor, sectionStatus, type SectionModel } from "./model.js";
 
 /**
  * A document (or a checks-only block) with its checklist underneath.
@@ -11,11 +11,17 @@ import { RS, TONE_BTN } from "./styles.js";
  * its answer buttons fold away behind a status chip and a "Change" menu
  * (ask for a new upload / undo) - the reviewer isn't left looking at live
  * Accept/Reject buttons on a finished line.
+ *
+ * Phase 7 O2a: on `@cral/ui/v2`, not from a canvas or preview screen. Same
+ * props as v1 plus an optional `locked` (offline, or an action is on its
+ * way): answers, Accept and the menu go off; Open scan and the fold stay.
  */
 export function ReviewSection({
   section,
   savingItemId,
   docBusy,
+  locked = false,
+  answersLocked,
   onSetCheck,
   onOpenScan,
   onRequestUpload,
@@ -27,6 +33,9 @@ export function ReviewSection({
   section: SectionModel;
   savingItemId: string | null;
   docBusy?: boolean;
+  locked?: boolean;
+  /** Locks the answers only (a row being saved locks itself); defaults to `locked`. */
+  answersLocked?: boolean;
   onSetCheck: SetCheck;
   onOpenScan?: () => void;
   onRequestUpload?: () => void;
@@ -38,10 +47,12 @@ export function ReviewSection({
   children?: ReactNode;
 }): JSX.Element {
   const status = sectionStatus(section);
-  const meta = SECTION_META[status];
+  const view = SECTION_VIEW[status];
   const cl = section.checklist;
   const doc = section.doc;
   const [open, setOpen] = useState(!cl.complete);
+  const titleId = useId();
+  const listId = useId();
 
   // Fold a section away the moment its last line is answered.
   const wasComplete = useRef(cl.complete);
@@ -74,67 +85,77 @@ export function ReviewSection({
             doc.uploaded_by_agent ? `uploaded by agent ${doc.uploaded_by_agent}` : null,
           ]
             .filter(Boolean)
-            .join(" · ")
+            .join(", ")
         : section.hint ?? "";
 
   return (
-    <section id={sectionAnchor(section.key)} style={{ ...RS.panel, scrollMarginTop: 16, borderColor: open && !cl.complete ? "#CFD6F5" : "#E4E7EC" }}>
-      <div style={S.head}>
-        <span style={{ ...S.glyph, background: meta.bg, color: meta.fg, borderColor: meta.border }} aria-hidden>
-          {meta.glyph}
+    <section
+      id={sectionAnchor(section.key)}
+      aria-labelledby={titleId}
+      className={open && !cl.complete ? "ops-panel ops-section is-active" : "ops-panel ops-section"}
+    >
+      <div className="ops-section__head">
+        <span className={`ops-section__glyph ops-tone--${view.tone}`} aria-hidden="true">
+          <Icon name={view.icon} size={16} />
         </span>
-        <div style={{ flex: 1, minWidth: 160 }}>
-          <div style={RS.panelTitle}>{section.label}</div>
-          {sub && (
-            <div style={{ ...RS.panelSub, color: status === "sent_back" ? "#A50E22" : "#838C9B" }}>{sub}</div>
-          )}
+        <div className="ops-section__title">
+          <h2 id={titleId} className="ops-panel__title">
+            {section.label}
+          </h2>
+          {sub && <p className={status === "sent_back" ? "ops-panel__sub is-red" : "ops-panel__sub"}>{sub}</p>}
         </div>
-        <span style={{ ...RS.chip, background: meta.bg, color: meta.fg, borderColor: meta.border }}>
-          {meta.glyph} {status === "working" ? `${cl.checked} of ${cl.total}` : meta.label}
+        <span className={`ops-chip ops-tone--${view.tone}`}>
+          <Icon name={view.icon} size={14} />
+          {status === "working" ? `${cl.checked} of ${cl.total}` : view.label}
         </span>
         {onOpenScan && (
-          <button type="button" onClick={onOpenScan} disabled={!doc?.document_id} style={{ ...RS.smallBtn, opacity: doc?.document_id ? 1 : 0.4 }}>
+          <Button variant="secondary" size="sm" icon="doc" onClick={onOpenScan} disabled={!doc?.document_id}>
             Open scan
-          </button>
+          </Button>
         )}
-        {menuItems.length > 0 && <Menu label={decided ? "Change ▾" : "⋯"} busy={!!docBusy} items={menuItems} />}
+        {menuItems.length > 0 && (
+          <Menu label={decided ? "Change" : "More"} subject={section.label} busy={!!docBusy || locked} items={menuItems} />
+        )}
       </div>
 
       {children}
 
       {needsDecision(section) && onAccept && (
-        <div style={S.handDecide}>
-          <span style={{ flex: 1, minWidth: 200 }}>
+        <div className="ops-section__hand">
+          <p>
             No checks apply to this document for this {section.key === "tracker_certificate" ? "car" : "case"}. Open the
             scan, look it over, and accept it - or ask for a new upload.
-          </span>
-          <button type="button" disabled={docBusy} onClick={onAccept} style={{ ...RS.smallBtn, ...TONE_BTN.approve }}>
-            ✓ Accept
-          </button>
+          </p>
+          <Button variant="secondary" size="sm" icon="check" disabled={docBusy || locked} onClick={onAccept}>
+            Accept
+          </Button>
         </div>
       )}
 
       {cl.total > 0 && (
         <>
-          <button type="button" onClick={() => setOpen((v) => !v)} style={S.toggle} aria-expanded={open}>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-              <span style={{ color: "#9AA2B0", width: 10 }}>{open ? "▾" : "▸"}</span>
+          <button type="button" onClick={() => setOpen((v) => !v)} className="ops-section__toggle" aria-expanded={open} aria-controls={listId}>
+            <span className="ops-section__toggle-label">
+              <Icon name={open ? "chevron-down" : "chevron-right"} size={16} />
               {cl.complete ? "Checklist complete" : "Checklist"}
             </span>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 10, flex: 1, justifyContent: "flex-end" }}>
-              <span style={{ ...RS.bar, width: 120, maxWidth: "30vw" }}>
-                <span style={{ width: `${pct}%`, background: cl.flagged ? "#C77400" : "#0B8A5B", transition: "width .25s" }} />
+            <span className="ops-section__toggle-count">
+              <span className="ops-bar ops-bar--short" aria-hidden="true">
+                <span className={cl.flagged ? "ops-bar__fill is-flag" : "ops-bar__fill"} style={{ width: `${pct}%` }} />
               </span>
-              <span style={{ ...RS.mono, color: cl.flagged ? "#8A5200" : cl.complete ? "#076945" : "#5A6373" }}>
+              <span className="ops-mono">
                 {cl.checked}/{cl.total}
-                {cl.flagged ? ` · ${cl.flagged} FLAGGED` : ""}
+                {cl.flagged ? `, ${cl.flagged} flagged` : ""}
               </span>
             </span>
           </button>
-          {open &&
-            cl.items.map((it, i) => (
-              <ChecklistRow key={it.id} item={it} index={i} saving={savingItemId === it.id} onSet={onSetCheck} />
-            ))}
+          {open && (
+            <div id={listId}>
+              {cl.items.map((it, i) => (
+                <ChecklistRow key={it.id} item={it} index={i} saving={savingItemId === it.id} locked={answersLocked ?? locked} onSet={onSetCheck} />
+              ))}
+            </div>
+          )}
         </>
       )}
     </section>
@@ -143,37 +164,64 @@ export function ReviewSection({
 
 function Menu({
   label,
+  subject,
   busy,
   items,
 }: {
   label: string;
+  subject: string;
   busy: boolean;
   items: { label: string; tone?: "danger"; onClick: () => void }[];
 }): JSX.Element {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  // Button takes no ref, so reach the trigger through the wrapper.
+  const focusTrigger = () => ref.current?.querySelector<HTMLButtonElement>("button[aria-haspopup]")?.focus();
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        ref.current?.querySelector<HTMLButtonElement>("button[aria-haspopup]")?.focus();
+      }
+    };
     document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", esc);
+    };
   }, [open]);
   return (
-    <div ref={ref} style={{ position: "relative", flex: "none" }}>
-      <button type="button" disabled={busy} onClick={() => setOpen((v) => !v)} style={{ ...RS.smallBtn, color: "#5A6373" }} aria-haspopup="menu" aria-expanded={open}>
+    <div ref={ref} className="ops-menu">
+      <Button
+        variant="secondary"
+        size="sm"
+        trailingIcon="chevron-down"
+        disabled={busy}
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`${label}: ${subject}`}
+      >
         {label}
-      </button>
+      </Button>
       {open && (
-        <div role="menu" style={S.menu}>
+        <div role="menu" className="ops-menu__list">
           {items.map((it) => (
             <button
               key={it.label}
               type="button"
               role="menuitem"
-              onClick={() => { setOpen(false); it.onClick(); }}
-              style={{ ...S.menuItem, color: it.tone === "danger" ? "#A50E22" : "#1A1F2B" }}
+              onClick={() => {
+                setOpen(false);
+                focusTrigger();
+                it.onClick();
+              }}
+              className={it.tone === "danger" ? "ops-menu__item is-danger" : "ops-menu__item"}
             >
               {it.label}
             </button>
@@ -183,12 +231,3 @@ function Menu({
     </div>
   );
 }
-
-const S = {
-  head: { display: "flex", alignItems: "center", gap: 12, padding: "15px 18px", flexWrap: "wrap" },
-  glyph: { width: 28, height: 28, flex: "none", display: "grid", placeItems: "center", border: "1px solid", borderRadius: 999, font: "600 13px/1 'Instrument Sans',sans-serif" },
-  handDecide: { display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", padding: "12px 18px", background: "#FAFBFC", borderTop: "1px solid #F1F3F6", font: "400 12px/1.5 'Instrument Sans',sans-serif", color: "#5A6373" },
-  toggle: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, width: "100%", padding: "10px 18px", background: "#FAFBFC", border: "none", borderTop: "1px solid #F1F3F6", font: "600 12px/1 'Instrument Sans',sans-serif", color: "#5A6373", cursor: "pointer", flexWrap: "wrap" },
-  menu: { position: "absolute", right: 0, top: 36, zIndex: 20, minWidth: 240, padding: 4, background: "#FFFFFF", border: "1px solid #E4E7EC", borderRadius: "var(--r)", boxShadow: "0 12px 32px rgba(11,15,26,.14)" },
-  menuItem: { display: "block", width: "100%", padding: "10px 12px", background: "none", border: "none", borderRadius: "var(--r-sm)", textAlign: "left", font: "600 13px/1.3 'Instrument Sans',sans-serif", cursor: "pointer" },
-} satisfies Record<string, CSSProperties>;

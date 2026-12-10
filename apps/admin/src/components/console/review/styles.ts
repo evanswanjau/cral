@@ -4,6 +4,9 @@ import type { CSSProperties } from "react";
  * Shared look for the review screens (vehicle case + merchant file). Values
  * are the console's own - the same ones the vehicle case used inline - so
  * the two screens read as one tool.
+ *
+ * Phase 7 O2a: the review kit and the vehicle case no longer use these;
+ * `MerchantFile.tsx` still does (`RS`, `TONE_BTN`). Delete with the People PR.
  */
 export const RS = {
   loading: { padding: 40, font: "400 13px/1.6 'Instrument Sans',sans-serif", color: "#5A6373" },

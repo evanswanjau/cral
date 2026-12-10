@@ -438,7 +438,20 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | M10c2 | built (2026-12-10): onboarding Documents, Review and Done and the verify-email card on v2; same calls and payloads; Review checks everything the API checks, in `assertCompleteForSubmission`'s order (`submitBlockers`, tested against the API file, each rule alone and in pairs, terms last) and shows the first with a way to its step; document Remove waits for the server (404 is gone, except under assist); a failed upload, expiry save or submit shows the API's words for an explained 4xx only; Done's "what happens next" by offering, each line backed by a real review and its notification; "Usually within two working days", "Nothing to pay to list...", "Document review - free" and "the verified badge" dropped; under assist no email card, terms or Submit; files and Submit off offline, Back never; `onboarding/styles.ts` and `primitives.tsx` deleted |
 | M10d | built, in review (2026-12-10): merchant Sign in (with the 2FA step), Create account, Forgot and Reset password and the assist landing on v2 (props-only views in `components/auth/`, rules in `lib/auth-view.ts`); same calls and payloads; 2FA expiry clears the challenge, resend replaces it, locked and wrong-password words kept; the API's words only for an explained 4xx; one alert; network buttons off offline, the way back never; autoComplete values and the one-time-code boxes kept; "Continue with Google" and its OR rule dropped (never connected); "No sign-up fee ... We only earn when you do" now "Free to sign up"; assist "links work once" now "works for one hour"; `auth/styles.ts` and `primitives.tsx` deleted, the unused `PhoneInput` kept in its own file. M11 shell sweep deferred: `portal/styles.ts` |
 | O1 | built, in review (2026-12-10): Ops Inbox (`/inbox`) on v2 from the R5 preview (no canvas); contract-first `GET /admin/inbox` (counts and oldest time per queue, no names or amounts), scoped on the server by role and queue from one table (`packages/types/src/ops-access.ts`), tested per role; each count is its module's own SQL rule; merchants (and, for the owner, agent sign-ups) out of the total; no polling; every role but sales lands on the Inbox, sales still on My merchants; `/dashboard` redirects; the preview's "Recent" table dropped (no endpoint, PII and money) |
-| O2+ | not started |
+| O2a | built, in review (2026-12-10): the review kit (checklist row, sections, strip, dock, next step, toast, activity, confirm sheets on the v2 `Sheet`, scan viewer on `useDialog`) and the vehicle case (`/vehicles/:id`) on v2, not from a canvas or preview screen; rules in `lib/review-view.ts` (tested: explained-4xx words, re-read after any failure incl 409, actions off offline and while pending, `canConfirm`, `canWaive`, photo minimums equal to the API's); same calls and payloads; `MerchantFile` renders the v2 kit inside its v1 page until People; `money()` dashes only a missing amount |
+| O2b | not started: one v2 list frame for the six Review queues, "Show more" on each endpoint's existing cursor (Renters included) |
+| O2c | not started: drivers, outlets (with the visit record), renters files; parts Case, Reports, Reviews (split to O2c2 if over ~1,500 lines); confirm sheet on approve |
+| O2d | not started: sales Case, Reports, Viewings, Disputes, Money (waive owner only); confirm sheet on approve |
+| O2e | not started: sale and parts reports, viewings, disputes and reviews in the Inbox (new `INBOX_QUEUES` keys, contract first) |
+
+**Queued after O2e:** `POST /admin/sale-records/:id/decide` ("record"
+raises a sale-fee invoice) takes no `Idempotency-Key`: a contract-first
+API PR adds it (`openapi/admin-sales.yaml`, route, `sales-api.ts`, the
+stale "Nothing here moves money" comment). No double invoice is possible
+today (row lock, status guard, one live invoice per record); O2d keeps
+the call as is and disables the button while pending. Parts review
+remove (`POST /admin/parts/reviews/:id/remove`) has no key either; it is
+audited and moves no money.
 
 **Owner items from the merchant PRs (not blockers):**
 
