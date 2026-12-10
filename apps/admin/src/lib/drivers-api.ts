@@ -56,9 +56,10 @@ export interface DriverCase {
   documents: DriverCaseDocument[];
 }
 
-export function fetchDriverQueue(filter: DriverQueueFilter) {
+/** `cursor` (O2b "Show more"): the previous page's `next_cursor`. */
+export function fetchDriverQueue(filter: DriverQueueFilter, cursor?: string) {
   return apiGet<{ data: DriverQueueRow[]; total: number; has_more: boolean; next_cursor: string | null }>(
-    `/admin/drivers?filter=${filter}&limit=100`,
+    `/admin/drivers?filter=${filter}&limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
   );
 }
 

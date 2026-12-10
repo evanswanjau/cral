@@ -219,6 +219,28 @@ section).
   offline and while any action on the page is on its way (wider than v1,
   on purpose; the scan viewer and the way back stay usable); one
   `role="alert"` line per page. `money()` now dashes only a missing amount.
+- **The six Review lists are on v2** (Phase 7 O2b, 2026-12-10): one frame,
+  `components/console/review/QueueList.tsx`, rules in
+  `lib/queue-view.ts` (tested). Same calls and params as v1 plus the
+  endpoint's own `cursor` for "Show more" (Renters included, so it no
+  longer stops at 25 under a total of all). The count line prints the
+  API's `total` only as "Showing N of T" while more pages exist; the
+  vehicle list says "newest first" (the API's order), reads "With a
+  reviewer" unless the case is yours, shows bucket counts only without
+  "Only mine", and its overdue line counts only the rows shown. v1's
+  "Merchants get an SMS when we run late" is gone: nothing sends one.
+  The Queue files keep the `*_STATUS` and `S` exports v1 pages import
+  until O2c / O2d / Orders. Review next opens the longest-waiting open case
+  shown (none in a decided bucket); the overdue line skips decided cases;
+  an unknown `?bucket=` opens on Needs review.
+- **Review lists hold submitted rows only** (O2b, API): the drivers,
+  outlets and sale-listings lists, their `total` and their Inbox counts
+  now filter `whereNotNull("submitted_at")`, as parts already did. A row
+  with no `submitted_at` sorts nowhere under the cursor, so it was counted
+  but never reachable by "Show more"; no app path leaves draft without
+  setting it (submit sets it; pause, withdraw, sold and decisions start
+  from a submitted row; draft sale listings are deleted, not withdrawn),
+  so no real row drops out. Pinned per module by an API test.
 - **Confirm before every approve** (orchestrator decision on the O2 plan,
   2026-12-10): vehicles and merchants already confirm; drivers, outlets,
   sale listings and parts get a confirm sheet with the item's name and
@@ -480,6 +502,7 @@ Migration `20261119100000_assist_sessions`; `lib/assist.ts`,
 
 - Inbox: `openapi/admin-inbox.yaml`, `apps/api/src/modules/admin-inbox`, `packages/types/src/ops-access.ts`, `apps/admin/src/pages/Inbox.tsx`, `apps/admin/src/lib/inbox-view.ts`.
 - Contract for `/admin/auth/*`: `openapi/admin-identity.yaml`. Team: `GET/POST/PATCH /admin/team`, `.../deactivate`, `.../reactivate`, `.../reset-invite`.
-- Vehicle review: `POST /admin/vehicles/{id}/{assign,documents/{kind}/decision,decision}` and `.../checklist` (`setChecklistItem`); `decideListing`; `serializeCase` returns per-document `documents[].checklist` and `photos_checklist`. Queue rows show a `n/3` car-doc chip; `mine` / `decided_today` stay in the queue response for a future Dashboard. Screens `apps/admin/src/pages/vehicles/{Queue,Case}.tsx`, `pages/{Merchants,MerchantFile}.tsx` (cross-linked: queue row -> `/merchants/:id`, file -> `/vehicles/:id`), `pages/payouts/{Queue,Run}.tsx`.
+- Vehicle review: `POST /admin/vehicles/{id}/{assign,documents/{kind}/decision,decision}` and `.../checklist` (`setChecklistItem`); `decideListing`; `serializeCase` returns per-document `documents[].checklist` and `photos_checklist`. Queue rows show a `n/3` car-doc chip; `mine` / `decided_today` stay in the queue response for a future Dashboard. Screens `apps/admin/src/pages/vehicles/{Queue,Case}.tsx`, `pages/{Merchants,MerchantFile}.tsx` (cross-linked: case "Review the business" -> `/merchants/:id`, file -> `/vehicles/:id`; since O2b the queue row is one link to the case, the merchant name is text), `pages/payouts/{Queue,Run}.tsx`.
 - Review kit (v2, O2a): `apps/admin/src/components/console/review/*`, rules `apps/admin/src/lib/review-view.ts`, tests `apps/admin/src/lib/__tests__/review-{view,kit}.test.ts`.
+- Review lists (v2, O2b): `apps/admin/src/components/console/review/QueueList.tsx`, rules `apps/admin/src/lib/queue-view.ts`, tests `apps/admin/src/lib/__tests__/queue-view.test.ts`; pages `pages/{vehicles,drivers,outlets,parts,sales}/Queue.tsx`, `pages/Renters.tsx`.
 - Merchant file `GET /admin/merchants/{id}`; badges `new_merchant` / `verified` / `changes_requested`.

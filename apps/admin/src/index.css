@@ -280,6 +280,244 @@ input::placeholder {
 }
 
 /*
+ * The six Review lists (Phase 7 O2b): one frame, `review/QueueList.tsx`,
+ * on v2 tokens in the Inbox's row idiom. Not from a canvas or preview
+ * screen (the R5 preview has no review list).
+ */
+.ops-list {
+  max-width: 1120px;
+  font-family: var(--cr-sans);
+  color: var(--cr-ink);
+}
+.ops-list__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin-bottom: 12px;
+}
+.ops-list__intro {
+  flex: 1 1 360px;
+  min-width: 0;
+}
+.ops-list__h {
+  margin: 0 0 6px;
+  font-size: clamp(26px, 3.4vw, 32px);
+  line-height: 1.1;
+}
+.ops-list__lede {
+  margin: 0;
+  max-width: 640px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.ops-list__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* a pressed toggle (vehicles "Only mine"): filled, with its check, not colour alone */
+.ops-list__actions .cr-btn[aria-pressed="true"] {
+  border-color: var(--cr-blue);
+  background: var(--cr-blue-50);
+  color: var(--cr-blue-700);
+  box-shadow: inset 0 0 0 1px var(--cr-blue);
+}
+.ops-list__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  margin-bottom: 8px;
+}
+.ops-list__links .ops-review__link {
+  gap: 4px;
+  text-decoration: none;
+}
+.ops-list__banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-bottom: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--cr-rejected-border);
+  border-radius: var(--cr-r-lg);
+  background: var(--cr-rejected-tint);
+  color: var(--cr-rejected-text);
+  font-size: 14px;
+}
+.ops-list__banner p {
+  flex: 1 1 260px;
+  margin: 0;
+  font-weight: 600;
+}
+.ops-list__banner .ops-review__link {
+  color: var(--cr-rejected-text);
+}
+.ops-list__filters {
+  margin-bottom: 12px;
+}
+.ops-list__chipcount {
+  margin-left: 6px;
+  font-family: var(--cr-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ops-list__skel {
+  display: grid;
+  gap: 10px;
+}
+.ops-list__card {
+  border: 1px solid var(--cr-n200);
+  border-radius: var(--cr-r-lg);
+  background: #fff;
+}
+.ops-list__stale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 0 0 12px;
+  font-size: 14px;
+  color: var(--cr-n600);
+}
+.ops-list__count {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: var(--cr-n600);
+}
+.ops-list__rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--cr-n200);
+  border-radius: var(--cr-r-lg);
+  background: #fff;
+  overflow: hidden;
+}
+.ops-list__rows li + li {
+  border-top: 1px solid var(--cr-n100);
+}
+.ops-list__more {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.ops-list__note {
+  margin: 0;
+  font-size: 14px;
+}
+.ops-list__alert {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--cr-rejected-border);
+  border-radius: var(--cr-r-md);
+  background: var(--cr-rejected-tint);
+  color: var(--cr-rejected-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+.ops-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 150px 160px 20px;
+  align-items: center;
+  gap: 8px 18px;
+  min-height: 64px;
+  padding: 12px 16px;
+  color: inherit;
+  text-decoration: none;
+}
+.ops-row:hover {
+  background: var(--cr-n50);
+}
+.ops-row:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: -2px;
+}
+.ops-row__main,
+.ops-row__side {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.ops-row__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.3;
+}
+.ops-row__reg {
+  padding: 3px 8px;
+  border: 1.5px solid var(--cr-ink);
+  border-radius: var(--cr-r-sm);
+  font-family: var(--cr-mono);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.ops-row__sub {
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--cr-n600);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ops-row__flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.ops-row__flag--pending {
+  color: var(--cr-pending-text);
+}
+.ops-row__flag--rejected {
+  color: var(--cr-rejected-text);
+}
+.ops-row__meta {
+  color: var(--cr-n700);
+}
+.ops-qstatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border: 1px solid;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.ops-row > .cr-icon {
+  color: var(--cr-n400);
+}
+@media (max-width: 760px) {
+  .ops-row {
+    grid-template-columns: minmax(0, 1fr) 20px;
+  }
+  .ops-row > span {
+    grid-column: 1;
+  }
+  .ops-row > .cr-icon {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+  }
+  .ops-row__sub {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+/*
  * The review kit and the vehicle case (Phase 7 O2a), on v2 tokens. Not
  * from a canvas or preview screen: approach B makes the R5 preview the
  * source and it has no review screen; the checklist layout is the owner's

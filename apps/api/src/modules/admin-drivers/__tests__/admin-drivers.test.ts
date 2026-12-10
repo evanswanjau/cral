@@ -47,7 +47,34 @@ async function newMerchant(approved = true): Promise<string> {
   return merchantId;
 }
 
+
+/** Every id the list returns for a filter, following the cursor to the end. */
+async function allListed(token: string, filter: string): Promise<string[]> {
+  const ids: string[] = [];
+  let cursor: string | null = null;
+  do {
+    const res: request.Response = await request(app)
+      .get(`/admin/drivers?filter=${filter}&limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`)
+      .set(bearer(token));
+    expect(res.status).toBe(200);
+    ids.push(...res.body.data.map((r: { id: string }) => r.id));
+    cursor = res.body.has_more ? res.body.next_cursor : null;
+  } while (cursor);
+  return ids;
+}
+
 describe("admin driver review", () => {
+  it("lists and counts only submitted drivers, so the cursor reaches every counted row (O2b)", async () => {
+    const admin = await newAdmin();
+    const merchantId = await newMerchant();
+    const kept = await createTestDriver(merchantId, { status: "pending" }, "pending");
+    const unsent = await createTestDriver(merchantId, { status: "pending" }, "pending");
+    await db("drivers").where({ id: unsent }).update({ submitted_at: null });
+    const ids = await allListed(admin.token, "all");
+    expect(ids).toContain(kept);
+    expect(ids).not.toContain(unsent);
+  });
+
   it("is on the drivers queue", async () => {
     const vehiclesOnly = await newAdmin("admin_reviewer", ["vehicles"]);
     expect((await request(app).get("/admin/drivers").set(bearer(vehiclesOnly.token))).status).toBe(403);
@@ -63,7 +90,7 @@ describe("admin driver review", () => {
     const open = await request(app).get("/admin/drivers").set(bearer(admin.token));
     expect(open.body.data.map((d: { id: string }) => d.id)).toContain(driverId);
 
-    const res = await request(app)
+    const res: request.Response = await request(app)
       .post(`/admin/drivers/${driverId}/documents/driving_licence/decision`)
       .set(bearer(admin.token))
       .set(idem())
@@ -112,7 +139,7 @@ describe("admin driver review", () => {
       .send({ decision: "reject" });
     expect(noReason.status).toBe(422);
 
-    const res = await request(app)
+    const res: request.Response = await request(app)
       .post(`/admin/drivers/${driverId}/decision`)
       .set(bearer(admin.token))
       .set(idem())

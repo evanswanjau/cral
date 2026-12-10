@@ -1,18 +1,22 @@
 import { useState, type CSSProperties } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import { CONDITION_LABELS, fetchPartsQueue, kes, type PartsQueueFilter, type PartsQueueRow, type ProductStatus } from "../../lib/parts-api.js";
+import { fetchPartsQueue, type PartsQueueFilter, type ProductStatus } from "../../lib/parts-api.js";
+import { NOUNS, PART_FILTERS, partItem } from "../../lib/queue-view.js";
 import { usePageTitle } from "../../lib/use-page-title.js";
+import { QueueList, useQueuePages } from "../../components/console/review/QueueList.js";
 
 /**
  * The parts product queue (Phase 5 PT5 - docs/decisions/parts.md): a new
  * seller's first 20 products, waiting for a photo and listing check, plus
- * every product by status. Not from a canvas; built in the console's list
- * idiom (sales/Queue.tsx), from the existing tokens.
+ * every product by status. On v2 (Phase 7 O2b): the shared Review list
+ * frame, same call as v1 plus the cursor for "Show more". Not from a
+ * canvas or preview screen.
+ *
+ * v1 pages still importing from here: `parts/Case` (`PRODUCT_STATUS`),
+ * `parts/Reports` (`S`, `PRODUCT_STATUS`), `parts/ReviewsAdmin` (`S`) until
+ * O2c, and `parts-orders/Queue` (`S`) until the Orders PR.
  */
 
-const GRID = "minmax(0,1.4fr) minmax(0,1fr) 120px 150px 14px";
-
+/** v1 badge map, kept for this queue's v1 pages until they move to v2 (O2c / O2d). */
 export const PRODUCT_STATUS: Record<ProductStatus, { label: string; bg: string; border: string; fg: string }> = {
   pending: { label: "NEEDS REVIEW", bg: "#FFF3DB", border: "#F5D9A3", fg: "#8A5200" },
   review: { label: "WITH A REVIEWER", bg: "#E1F1FA", border: "#A9D6EE", fg: "#075D93" },
@@ -23,106 +27,37 @@ export const PRODUCT_STATUS: Record<ProductStatus, { label: string; bg: string; 
   removed: { label: "TAKEN DOWN", bg: "#FDE7EA", border: "#F7BDC5", fg: "#A50E22" },
 };
 
-const FILTERS: Array<{ key: PartsQueueFilter; label: string }> = [
-  { key: "open", label: "To review" },
-  { key: "changes_sent", label: "Changes sent" },
-  { key: "live", label: "On sale" },
-  { key: "rejected", label: "Rejected" },
-  { key: "removed", label: "Taken down" },
-  { key: "all", label: "All" },
-];
-
 export function Queue(): JSX.Element {
   usePageTitle("Parts");
-  const navigate = useNavigate();
   const [filter, setFilter] = useState<PartsQueueFilter>("open");
-  const { data, isLoading, error } = useQuery({
-    queryKey: ["admin", "parts", "list", filter],
-    queryFn: () => fetchPartsQueue(filter),
-  });
-
+  const list = useQueuePages(["admin", "parts", "list", filter], (cursor) => fetchPartsQueue(filter, cursor));
+  const now = new Date();
   return (
-    <div>
-      <div style={{ marginBottom: 20, display: "flex", justifyContent: "space-between", gap: 16, flexWrap: "wrap", alignItems: "flex-end" }}>
-        <div>
-          <h1 style={S.h1}>Parts</h1>
-          <p style={S.lede}>
-            A new seller's first 20 products wait here for a check of the photos and the listing. After that their
-            products go on sale at once, and customers' reports come to the reports screen.
-          </p>
-        </div>
-        <span style={{ display: "flex", gap: 16 }}>
-          <Link to="/parts/reviews" style={S.link}>Reviews ›</Link>
-          <Link to="/parts/reports" style={S.link}>Reported products ›</Link>
-        </span>
-      </div>
-
-      <div style={{ display: "flex", gap: 7, marginBottom: 16, flexWrap: "wrap" }}>
-        {FILTERS.map((f) => (
-          <button
-            key={f.key}
-            type="button"
-            onClick={() => setFilter(f.key)}
-            style={{
-              ...S.filterBtn,
-              background: filter === f.key ? "#1A1F2B" : "#FFFFFF",
-              color: filter === f.key ? "#FFFFFF" : "#333B4A",
-              borderColor: filter === f.key ? "#1A1F2B" : "#E4E7EC",
-            }}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
-
-      <div style={S.tableWrap}>
-        <div style={{ overflowX: "auto" }}>
-          <div style={{ minWidth: 700 }}>
-            <div style={{ ...S.rowGrid, ...S.tableHead }}>
-              {["PRODUCT", "SELLER", "PRICE", "STATUS", ""].map((h, i) => (
-                <span key={i} style={S.th}>{h}</span>
-              ))}
-            </div>
-            {isLoading && <div style={S.empty}>Loading products…</div>}
-            {error && <div style={S.empty}>Couldn't load products. Try again.</div>}
-            {data && data.data.length === 0 && <div style={S.empty}>Nothing in this filter.</div>}
-            {data?.data.map((d) => <Row key={d.id} d={d} onOpen={() => navigate(`/parts/${d.id}`)} />)}
-          </div>
-        </div>
-        {data && (
-          <div style={S.foot}>
-            {data.total} {data.total === 1 ? "PRODUCT" : "PRODUCTS"} · OLDEST FIRST
-          </div>
-        )}
-      </div>
-    </div>
+    <QueueList
+      {...list.state}
+      title="Parts"
+      lede="A new seller's first 20 products wait here for a check of the photos and the listing. After that their products go on sale at once, and customers' reports come to the reports screen."
+      links={[
+        { to: "/parts/reviews", label: "Reviews" },
+        { to: "/parts/reports", label: "Reported products" },
+      ]}
+      filters={PART_FILTERS}
+      filter={filter}
+      onFilter={setFilter}
+      waitingFilter="open"
+      noun={NOUNS.part}
+      order="oldest first"
+      items={list.rows.map((r) => partItem(r, now))}
+      total={list.first?.total ?? null}
+    />
   );
 }
 
-function Row({ d, onOpen }: { d: PartsQueueRow; onOpen: () => void }): JSX.Element {
-  const s = PRODUCT_STATUS[d.status];
-  return (
-    <div onClick={onOpen} style={{ ...S.rowGrid, ...S.row }}>
-      <div style={{ minWidth: 0 }}>
-        <div style={{ font: "600 15px/1.25 Archivo,sans-serif", color: "#1A1F2B" }}>{d.title}</div>
-        <div style={S.sub}>
-          {d.category} · {CONDITION_LABELS[d.condition] ?? d.condition}
-          {d.assignee_name ? ` · with ${d.assignee_name}` : ""}
-        </div>
-      </div>
-      <div style={{ minWidth: 0 }}>
-        <div style={S.sub}>{d.merchant_name}</div>
-        <div style={S.sub}>{d.merchant_approved_products} approved so far</div>
-        {d.open_reports > 0 && <div style={{ ...S.sub, color: "#A50E22" }}>{d.open_reports} open {d.open_reports === 1 ? "report" : "reports"}</div>}
-      </div>
-      <span style={{ font: "500 12px/1 'IBM Plex Mono',monospace", color: "#333B4A" }}>{kes(d.price)}</span>
-      <span>
-        <span style={{ ...S.badge, background: s.bg, borderColor: s.border, color: s.fg }}>{s.label}</span>
-      </span>
-      <span style={{ font: "400 16px/1 'Instrument Sans',sans-serif", color: "#CDD2DA" }}>›</span>
-    </div>
-  );
-}
+/**
+ * v1 list styles, kept only because v1 pages still import them (see the
+ * file comment). Not used by the list itself; removed with the last importer.
+ */
+const GRID = "minmax(0,1.4fr) minmax(0,1fr) 120px 150px 14px";
 
 export const S = {
   h1: { margin: "0 0 7px", font: "600 clamp(25px,3.4vw,32px)/1.1 Archivo,sans-serif", fontVariationSettings: "'wdth' 106", letterSpacing: "-.022em", color: "#1A1F2B" },
