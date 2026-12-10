@@ -452,21 +452,19 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 
 **Owner items from O3 (Orders; not blockers unless marked):**
 
-- **SECURITY/MONEY: reported 2026-12-10, owner deciding; do not fix
-  without the owner.** A garage refund can pay the same M-Pesa payment
-  back twice (by code reading; not reproduced, no test covers it).
-  `applySettlement` marks a second payment `success` and
-  `applyOrderPayment` refunds it as `order_duplicate` (or `order_closed`
-  for extra-work money that lands outside `in_progress`); the
-  `payment_requests` row stays `success`. `resolveProblem`
-  (`apps/api/src/modules/garage/orders.ts:980`) then refunds every
-  `success` row with reason `order_refunded`, and the unique index is
-  `(payment_request_id, reason)`, so a second refund row inserts and
-  `executeRefund` sends it. Two paths: a double-answered prompt, or late
-  extra-work money then a problem raised from `ready`; either needs Ops to
-  refund the problem. Loss per case = the duplicate payment's amount.
-  Likely fix (separate API PR, with a test): skip payments that already
-  have a non-failed refund row of any reason. O3 changes nothing here.
+- **SECURITY/MONEY: fixed, in review (2026-12-10, owner-approved).** A
+  garage refund could pay the same M-Pesa payment back twice: money
+  already returned as `order_duplicate` or `order_closed` was sent again
+  as `order_refunded` when Ops refunded a problem. Now a payment is never
+  refunded more than it took, whatever the reasons
+  (`docs/decisions/payments.md`, `lib/refund-room.ts`,
+  `garage/__tests__/double-refund.test.ts`). Parts item refunds on a
+  checkout paid twice had the same fault; fixed with it. The read-only SQL
+  for payments already over-refunded is in `payments.md`. **Owner items,
+  not built:** A. mark a failed refund settled by hand, so it can't be
+  paid again; B. a booking or merchant invoice paid twice never gets the
+  second payment back; C. a Co-op 5xx is treated as refused, and a late
+  success after it is dropped.
 - Confirm the new client-only sheets: tow quote send, tow decline, tow
   complete (O3a2), parts-order settle (O3c); the garage settle becomes a
   sheet (O3b).

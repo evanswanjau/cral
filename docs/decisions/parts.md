@@ -654,6 +654,12 @@ merchant `PartsOrders.tsx` actions; console `pages/parts-orders/{Queue,Case}.tsx
   `order:<order>`), unique per payment, reason and scope; the garage index
   now applies only to rows without a scope. Reasons `item_refunded`,
   `fee_refunded`, `order_not_sent`. Sent by `executeRefund` after commit.
+  All of a checkout's partials together never pass its payment
+  ([`payments.md`](./payments.md)). They are taken from the payment that
+  bought the order: `paymentOf` skips one that went back whole
+  (`checkout_duplicate`, `checkout_closed`), where it used to take the
+  oldest (fixed 2026-12-10). If the limit ever skips an item's refund, the
+  item still reads `refunded`; `refund.limited` in the audit names it.
 - **72 h sweep:** `autoConfirmStoreOrders` runs in the garage confirm job
   (every 15 minutes).
 - **Payouts:** a completed store order is payable through the shared

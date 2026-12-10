@@ -197,6 +197,17 @@ to-start count).
   `admin_finance`, Idempotency-Key) with `release` (completes, payable) or
   `refund` (every successful payment refunded once, reason
   `order_refunded`, partial unique on `(payment_request_id, reason)`).
+  **A payment is never refunded more than it took, whatever the reasons
+  (owner-approved, 2026-12-10).** A duplicate (`order_duplicate`) or money
+  that landed too late (`order_closed`) has already gone back, but its
+  payment row stays `success`; `resolveProblem` skips it and lists it in
+  the resolve audit row's `skipped_payments`, with why. A problem may
+  still be raised while an extra's prompt is open: refusing it would block
+  a complaint and close nothing (an expired prompt can still be paid).
+  `why`: `already_refunded`; `refund_not_sent` (a refund was recorded and
+  never went out) and `earlier_refund_failed_after_send` need Ops. The
+  customer is told "your money is on its way back" only when at least one
+  refund was recorded. The limit itself is in [`payments.md`](./payments.md).
   The console screen arrived in GS4 (below).
 - **Payouts**: a `completed` order is payable. `payableOrders` +
   `cutPayoutRun` add it as a `payout_run_lines` row with `order_id`
