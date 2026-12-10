@@ -22,6 +22,8 @@ export interface MerchantRow {
   joined: string;
   towns: string[];
   fleet: number;
+  /** Submitted drivers: a merchant with drivers and no car is listed too. */
+  drivers: number;
   live: number;
   waiting: number;
   /** Re-uploaded account documents on an approved merchant, counted into `waiting`. */

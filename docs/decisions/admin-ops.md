@@ -619,6 +619,23 @@ reasoning: `docs/plans/trucks-and-sales-agents.md`, "B1 as built".
   30/h, resend 5/h per merchant. Both POSTs keyed. Audit:
   `merchant.agent_invite`, `merchant.invite_resent`, `user.invite_accepted`.
 - Screens not from a canvas file (none exists); console idiom, phone-first.
+- **Merchants and My merchants are on v2** (Phase 7 O5a, 2026-12-10)
+  through the shared list frame. v1's calls, params and query keys (each
+  list adds `"pages"`), no API change; roles unchanged: the agent filter
+  and names show to the owner only.
+  - Merchants says "most waiting first" and "Showing N of T", and pages
+    past v1's first 25. It counts drivers too; the old "Back to vehicle
+    review" button is gone (403 without that queue), and so is the line
+    about rejection history (the list shows none).
+  - My merchants keeps Call, WhatsApp, Resend invite, Fill in onboarding
+    and the sign-up link card, whose failure now shows (v1 hid the card).
+  - **"We sent a new invite" is true**: `resendInvite` awaits the email
+    and answers `invite_sent`. The old link dies before the send, so a
+    failed send says that too. Only an unexplained failure (no answer, a
+    5xx) reads the owner again, and then it says "couldn't be confirmed"
+    unless `invited_at` moved. Resend stays locked until the list is read
+    again, 10 s at most. The 5 an hour limit has its own words.
+  - The assist panel and Add merchant stay v1 until O5c (`agents/ui.tsx`).
 
 **Taking the samples off (owner's call, 2026-12-06).**
 `npm run unseed:sample -w apps/api` (`src/scripts/unseed-sample.ts`)
@@ -700,5 +717,6 @@ Migration `20261119100000_assist_sessions`; `lib/assist.ts`,
 - Parts orders (v2, O3c): `apps/admin/src/pages/parts-orders/{Queue,Case}.tsx`, `StoreItemsSection` / `StoreSettleSheet` in `apps/admin/src/components/console/review/OrderParts.tsx`, rules `apps/admin/src/lib/parts-orders-view.ts`, tests `apps/admin/src/lib/__tests__/parts-orders-view.test.ts`.
 - Payouts (v2, O4): `apps/admin/src/pages/payouts/{Queue,Run}.tsx`, `apps/admin/src/components/console/review/MoneyParts.tsx`, rules `apps/admin/src/lib/payouts-view.ts` and `payout-{pay,mark}.ts` (what locks Pay), tests `apps/admin/src/lib/__tests__/payout{s-view,-pay,-mark}.test.ts`.
 - Sign-in (v2, O4b): `apps/admin/src/pages/SignIn.tsx`, `apps/admin/src/components/sign-in/SignInViews.tsx`, rules `apps/admin/src/lib/{sign-in-view,signed-out}.ts`, tests `apps/admin/src/lib/__tests__/sign-in.test.ts`.
+- Merchants and My merchants (v2, O5a): `apps/admin/src/pages/Merchants.tsx`, `apps/admin/src/pages/agents/MyMerchants.tsx`, `apps/admin/src/components/console/review/PeopleItems.tsx`, rules `apps/admin/src/lib/people-view.ts`, tests `apps/admin/src/lib/__tests__/people-view.test.ts`. `QueueList` filters are optional, and `rows` takes a page's own rows.
 - Review lists (v2, O2b): `apps/admin/src/components/console/review/QueueList.tsx`, rules `apps/admin/src/lib/queue-view.ts`, tests `apps/admin/src/lib/__tests__/queue-view.test.ts`; pages `pages/{vehicles,drivers,outlets,parts,sales}/Queue.tsx`, `pages/Renters.tsx`.
 - Merchant file `GET /admin/merchants/{id}`; badges `new_merchant` / `verified` / `changes_requested`.

@@ -1,6 +1,6 @@
 # O4 to O7 - Ops Money, People, Comms, Settings on v2: plan
 
-> From the code and the API handlers, 2026-12-10, with the plan review folded in. **O4 and O4b are built, in review; the rest is not built.** Check the tree.
+> From the code and the API handlers, 2026-12-10, with the plan review folded in. **O4, O4b and O5a are built, in review; the rest is not built.** Check the tree.
 
 **Goal:** the last four Ops groups on `@cral/ui/v2`. Restyle only: no new endpoint, no changed body, no money, fee, payout, role or payment rule change (a few extra GETs). **Not
 from a canvas:** the preview's only Ops screen is `OpsInbox.tsx`; `docs/brand/canvas` holds only the customer website; the `Cruz Admin *.dc.html` files v1 names aren't in
@@ -62,10 +62,10 @@ Files: `pages/payouts/{Queue,Run}.tsx`, `lib/payouts-view.ts` + test, `review/Mo
 Roles: Merchants = `admin_reviewer` + `merchants`; agent filter and column owner only; My merchants = `admin_sales` (own rows, API-scoped) + owner. **There is no suspend,
 close or reject of a merchant in the API; none is added.**
 
-**O5a lists.** `pages/Merchants.tsx`, `agents/MyMerchants.tsx`, new `lib/people-view.ts` + test; `QueueList.filters` becomes optional.
+**O5a lists (built, in review).** `pages/Merchants.tsx`, `agents/MyMerchants.tsx`, new `lib/people-view.ts` + test; `QueueList.filters` becomes optional.
 - Same: `fetchMerchants(cursor, agent)`, `fetchAgents` (owner only), `fetchAgentMerchants({q,cursor})`, `fetchSignupLink`, `resendAgentInvite`; keys
   `["admin","merchants","list",agent]`, `["admin","agents","roster"|"merchants",q|"link"]`.
-- Merchants: "most waiting first", "Showing N of T", lede "Merchants with a car, driver or document with us." (v1's "put a vehicle in front of us" misses drivers). Drop
+- Merchants: "most waiting first", "Showing N of T", lede "Merchants with a vehicle, driver or document with us." (v1's "put a vehicle in front of us" misses drivers). Drop
   "Back to vehicle review" (403 without that queue).
 - My merchants keeps Call, WhatsApp, Resend invite, Fill in onboarding, the link card (an error now shows; v1 hid the card) and "You can't approve anyone". Resend: "We
   sent a new invite to X. The old link no longer works." only if the handler awaits the send; if it queues, "A link is on its way to X by email."

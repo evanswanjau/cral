@@ -49,6 +49,7 @@ import {
  * the exports v1 pages still import from the Queue files.
  */
 
+type FrameProps = Extract<QueueListProps<string>, { filters: object }>;
 const NOW = new Date("2026-12-10T12:00:00.000Z");
 const BANNED = /[\u2013\u2014\u2026\u00b7\u2212]/;
 
@@ -303,7 +304,7 @@ describe("vehicle buckets and Review next", () => {
   });
 });
 
-const props = (over: Partial<QueueListProps<string>> = {}): QueueListProps<string> => ({
+const props = (over: Partial<FrameProps> = {}): FrameProps => ({
   online: true,
   loaded: true,
   error: false,

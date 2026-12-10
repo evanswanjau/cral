@@ -58,6 +58,7 @@ import {
  * opens again is `payout-pay.test.ts`.
  */
 
+type FrameProps = Extract<QueueListProps<string>, { filters: object }>;
 // eslint-disable-next-line no-control-regex -- the test bans control bytes on purpose
 const BANNED = /[^\x09\x0a\x0d\x20-\x7e]/;
 const flat = (src: string) => src.replace(/\s+/g, "").replace(/,([\])}])/g, "$1");
@@ -395,7 +396,7 @@ describe("roles", () => {
 });
 
 describe("renders", () => {
-  const list = (over: Partial<QueueListProps<string>> = {}) =>
+  const list = (over: Partial<FrameProps> = {}) =>
     html(
       createElement(QueueList<string>, {
         online: true,

@@ -43,6 +43,7 @@ import { FactSection } from "../../components/console/review/OrderParts.js";
  * percentage or deposit, role scoping unchanged, and the renders.
  */
 
+type FrameProps = Extract<QueueListProps<string>, { filters: object }>;
 // eslint-disable-next-line no-control-regex -- the test bans control bytes on purpose
 const BANNED = /[\u2013\u2014\u2026\u00b7\u2212\u2192\u0000-\u0008\u000b\u000c\u000e-\u001f]/;
 const flat = (src: string) => src.replace(/\s+/g, "").replace(/,([\])}])/g, "$1");
@@ -341,7 +342,7 @@ describe("role scoping (unchanged)", () => {
   });
 });
 
-const listProps = (over: Partial<QueueListProps<string>> = {}): QueueListProps<string> => ({
+const listProps = (over: Partial<FrameProps> = {}): FrameProps => ({
   online: true,
   loaded: true,
   error: false,
