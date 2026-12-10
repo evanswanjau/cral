@@ -311,7 +311,11 @@ sale".
   untouched. Paying (or a waive) lifts it at once.
 - **Ops**: `/admin/sale-invoices` (sales queue) lists open, overdue, paid
   and waived with totals; `admin_super` waives with a reason
-  (`invoice.waived`, the merchant is told the reason).
+  (`invoice.waived`, the merchant is told the reason). The list and its
+  totals hold every `kind` (sale fee, listing fee, boost); Open counts
+  not-yet-due sale fees and every unpaid listing fee and boost. Since
+  Phase 7 O2d2 `/sales/money` names each row's kind and says so (words
+  only; whether Open should mix the kinds is an owner item).
 - CS4's listing fees and boosts reuse `invoices` with their own `kind`.
 
 ## Merchant screens on v2 (Phase 7 M5a, 2026-12-07)

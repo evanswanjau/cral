@@ -1,17 +1,45 @@
-import { useState, type CSSProperties } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { ApiClientError } from "../../lib/api.js";
+import {
+  Button,
+  Chip,
+  ChipRow,
+  ClearState,
+  EmptyState,
+  ErrorState,
+  Icon,
+  OfflineState,
+  Skeleton,
+  useOnline,
+} from "@cral/ui/v2";
 import { getAdminClaims } from "../../lib/auth.js";
-import { fetchInvoices, waiveInvoice, type AdminInvoice, type InvoiceFilter, type InvoiceStatus, type Money } from "../../lib/sale-fees-api.js";
+import { fetchInvoices, waiveInvoice, type InvoiceFilter } from "../../lib/sale-fees-api.js";
 import { usePageTitle } from "../../lib/use-page-title.js";
-import { S as Q } from "./Queue.js";
+import { OFFLINE_ACTION_WORDS, actionsLocked, canWaive, failureOutcome } from "../../lib/review-view.js";
+import { showMoreView } from "../../lib/queue-view.js";
+import { MONEY_TILES, firstPageLine, invoiceListTotal, moneyTileFigures, rowActionsOff } from "../../lib/review-cases.js";
+import { CaseBack, StaleLine } from "../../components/console/review/CaseParts.js";
+import { InvoiceItem } from "../../components/console/review/SalesItems.js";
+import { Toast } from "../../components/console/review/Progress.js";
+import { useListFeedback } from "../../components/console/review/useListFeedback.js";
 
 /**
  * Sales money (Phase 6 CS3e, docs/decisions/car-sales.md "Success fee").
- * Every car sale fee: open, overdue, paid, waived, with totals. The owner
- * account waives with a reason the merchant reads. Not from a canvas;
- * built in the console's list idiom (Disputes.tsx).
+ * Every invoice CRAL raises on car sales: the sale fee on a car sold, and
+ * the listing fees and boosts sellers buy. The owner account waives an
+ * unpaid one with a reason the merchant reads.
+ *
+ * Phase 7 O2d2: on `@cral/ui/v2`, in the sale reports' idiom (O2d). Not
+ * from a canvas or preview screen. Same calls, arguments, query key,
+ * cursor and Idempotency-Key as v1. Every figure is the API's own (each
+ * invoice's amount, the summary's counts and totals) through `formatKes`;
+ * nothing is added up here. Each row says its kind from the API, and the
+ * Open tile says what the API counts in it (owner item: whether Open
+ * should mix the three kinds). Waive shows only to the owner
+ * (`canWaive`; the API enforces `admin_super`), is off offline and while
+ * a waive is on its way; a failure shows in the page's one alert, keeps
+ * the reason open with its words and re-reads.
  */
 
 const FILTERS: Array<{ key: InvoiceFilter; label: string }> = [
@@ -22,18 +50,22 @@ const FILTERS: Array<{ key: InvoiceFilter; label: string }> = [
   { key: "all", label: "All" },
 ];
 
-const STATUS: Record<InvoiceStatus, { label: string; bg: string; border: string; fg: string }> = {
-  open: { label: "Open", bg: "#FFF6E5", border: "#F2D49B", fg: "#8A5200" },
-  overdue: { label: "Overdue", bg: "#FDECEE", border: "#F4B9C0", fg: "#A50E22" },
-  paid: { label: "Paid", bg: "#DDF3E9", border: "#A8DEC7", fg: "#076945" },
-  waived: { label: "Waived", bg: "#F3F4F6", border: "#E4E7EC", fg: "#5A6373" },
+const NOUN = { one: "invoice", many: "invoices" };
+
+const EMPTY_WORDS: Record<Exclude<InvoiceFilter, "overdue">, string> = {
+  open: "No open invoices.",
+  paid: "No paid invoices yet.",
+  waived: "No waived invoices.",
+  all: "No invoices yet.",
 };
 
-const kes = (m: Money) => `KES ${Math.round(m.amount / 100).toLocaleString("en-KE")}`;
-const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Africa/Nairobi", day: "numeric", month: "short", year: "numeric" });
+const MORE_FAILED = "The next page didn't load. Try again.";
 
 export function SalesMoney(): JSX.Element {
   usePageTitle("Sales money");
+  const qc = useQueryClient();
+  const online = useOnline();
+  const owner = canWaive(getAdminClaims()?.role);
   const [filter, setFilter] = useState<InvoiceFilter>("overdue");
   const q = useInfiniteQuery({
     queryKey: ["admin", "sales", "invoices", filter],
@@ -43,140 +75,172 @@ export function SalesMoney(): JSX.Element {
   });
   const rows = q.data?.pages.flatMap((p) => p.data) ?? [];
   const summary = q.data?.pages[0]?.summary;
+  const refreshFailed = q.isError && !q.isFetchNextPageError;
 
-  return (
-    <div>
-      <Link to="/sales" style={{ ...Q.link, display: "inline-block", marginBottom: 14 }}>← Car sales</Link>
-      <div style={{ marginBottom: 20 }}>
-        <h1 style={Q.h1}>Sales money</h1>
-        <p style={Q.lede}>
-          CRAL's fee on each car sold, owed by the seller within 7 days. An overdue seller can't list another car for sale
-          and their cars for sale are hidden. Fee amounts are set under{" "}
-          <Link to="/settings?tab=invoicing" style={Q.link}>Settings → Invoicing</Link>.
-        </p>
-      </div>
+  const [waiving, setWaiving] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  // One alert: a failed waive, else a failed next page; either is scrolled into view.
+  const alertWords = actionError ?? (q.isFetchNextPageError ? MORE_FAILED : null);
+  const { toast, flash, alertRef, headingRef, focusHeading } = useListFeedback(alertWords);
 
-      {summary && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 10, marginBottom: 16 }}>
-          {(["overdue", "open", "paid", "waived"] as const).map((k) => (
-            <div key={k} style={M.tile}>
-              <div style={M.tileLabel}>{STATUS[k].label.toUpperCase()} · {summary[k].count}</div>
-              <div style={M.tileValue}>{kes(summary[k].total)}</div>
-            </div>
+  const mut = useMutation({
+    mutationFn: (v: { id: string; reason: string }) => waiveInvoice(v.id, v.reason),
+    onMutate: () => setActionError(null),
+    onSuccess: () => {
+      setWaiving(null);
+      void qc.invalidateQueries({ queryKey: ["admin", "sales", "invoices"] });
+      focusHeading();
+      flash("Waived. The merchant has been told.", "var(--cr-verified)");
+    },
+    onError: (e) => {
+      // The reason stays open with its words; the list is re-read, so an
+      // invoice paid meanwhile shows as paid.
+      const out = failureOutcome(e, "That didn't go through. Try again.");
+      setActionError(out.words);
+      if (out.reRead) void qc.invalidateQueries({ queryKey: ["admin", "sales", "invoices"] });
+    },
+  });
+  const locked = actionsLocked({ online, pending: mut.isPending });
+  const more = showMoreView({ hasMore: !!q.hasNextPage, online, loading: q.isFetching });
+
+  let body: JSX.Element;
+  if (!q.data) {
+    if (!online) body = <OfflineState onRetry={() => void q.refetch()} />;
+    else if (q.isError) body = <ErrorState title="Couldn't load the invoices" onRetry={() => void q.refetch()} />;
+    else
+      body = (
+        <div className="ops-list__skel" role="status" aria-busy="true" aria-label="Loading invoices">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} h={96} r={8} />
           ))}
         </div>
-      )}
-
-      <div style={{ display: "flex", gap: 7, marginBottom: 16, flexWrap: "wrap" }}>
-        {FILTERS.map((f) => (
-          <button
-            key={f.key}
-            type="button"
-            onClick={() => setFilter(f.key)}
-            style={{
-              ...Q.filterBtn,
-              background: filter === f.key ? "#1A1F2B" : "#FFFFFF",
-              color: filter === f.key ? "#FFFFFF" : "#333B4A",
-              borderColor: filter === f.key ? "#1A1F2B" : "#E4E7EC",
-            }}
-          >
-            {f.label}
-          </button>
-        ))}
+      );
+  } else if (rows.length === 0) {
+    body = (
+      <div className="ops-list__card">
+        {filter === "overdue" ? (
+          <ClearState title="Nothing overdue">No sale fee is past due.</ClearState>
+        ) : (
+          <EmptyState title="Nothing here">{EMPTY_WORDS[filter]}</EmptyState>
+        )}
       </div>
-
-      <div style={Q.tableWrap}>
-        {q.isLoading && <div style={Q.empty}>Loading fees…</div>}
-        {q.error && <div style={Q.empty}>Couldn't load fees. Try again.</div>}
-        {q.data && rows.length === 0 && <div style={Q.empty}>Nothing in this filter.</div>}
-        {rows.map((r) => <Row key={r.id} r={r} />)}
-        {q.hasNextPage && (
-          <div style={{ padding: 14 }}>
-            <button type="button" style={M.btn} disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
-              {q.isFetchingNextPage ? "Loading…" : "Load more"}
-            </button>
+    );
+  } else {
+    body = (
+      <>
+        <p className="ops-list__count" aria-live="polite">
+          {firstPageLine({
+            shown: rows.length,
+            total: invoiceListTotal(filter, summary),
+            hasMore: !!q.hasNextPage,
+            noun: NOUN,
+            order: "newest first",
+          })}
+        </p>
+        <ul className="ops-list__rows" aria-label="Invoices">
+          {rows.map((inv) => (
+            <InvoiceItem
+              key={inv.id}
+              inv={inv}
+              owner={owner}
+              waiving={waiving === inv.id}
+              off={rowActionsOff({ locked, openOn: waiving, id: inv.id })}
+              pending={mut.isPending && mut.variables?.id === inv.id}
+              online={online}
+              onOpen={() => {
+                setActionError(null);
+                setWaiving(inv.id);
+              }}
+              onCancel={() => setWaiving(null)}
+              onSend={(reason) => mut.mutate({ id: inv.id, reason: reason.trim() })}
+            />
+          ))}
+        </ul>
+        {more.show && (
+          <div className="ops-list__more">
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => void q.fetchNextPage()}
+              disabled={more.disabled}
+              loading={q.isFetchingNextPage}
+            >
+              Show more
+            </Button>
+            {more.note && <p className="cr-muted ops-list__note">{more.note}</p>}
           </div>
         )}
-        {q.data && <div style={Q.foot}>{rows.length} {rows.length === 1 ? "FEE" : "FEES"} · NEWEST FIRST</div>}
-      </div>
-    </div>
-  );
-}
-
-function Row({ r }: { r: AdminInvoice }): JSX.Element {
-  const qc = useQueryClient();
-  const isOwner = getAdminClaims()?.role === "admin_super";
-  const [open, setOpen] = useState(false);
-  const [reason, setReason] = useState("");
-  const [err, setErr] = useState<string | null>(null);
-  const mut = useMutation({
-    mutationFn: () => waiveInvoice(r.id, reason.trim()),
-    onSuccess: () => {
-      setOpen(false);
-      void qc.invalidateQueries({ queryKey: ["admin", "sales", "invoices"] });
-    },
-    onError: (e) => setErr(e instanceof ApiClientError ? e.message : "That didn't go through. Try again."),
-  });
-  const s = STATUS[r.status];
-  const payable = r.status === "open" || r.status === "overdue";
+      </>
+    );
+  }
 
   return (
-    <div style={{ padding: "15px 18px", borderBottom: "1px solid #F1F3F6" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ font: "600 15px/1.25 Archivo,sans-serif", color: "#1A1F2B" }}>
-            {kes(r.amount)} · {r.merchant.name}
-          </div>
-          <div style={Q.sub}>
-            {r.sale_listing_id ? <Link to={`/sales/${r.sale_listing_id}`} style={Q.link}>{r.ref}</Link> : r.ref} · {r.description}
-          </div>
-          <div style={Q.sub}>
-            {r.status === "paid" && r.paid_at
-              ? `Paid ${day(r.paid_at)}`
-              : r.status === "waived"
-                ? `Waived ${r.waived_at ? day(r.waived_at) : ""}${r.waive_reason ? `: ${r.waive_reason}` : ""}`
-                : `Due ${day(r.due_at)}`}{" "}
-            · raised {day(r.created_at)}
-          </div>
+    <div className="ops-list">
+      <CaseBack to="/sales" label="Back to car sales" />
+      <header className="ops-list__head">
+        <div className="ops-list__intro">
+          <h1 ref={headingRef} tabIndex={-1} className="cr-title ops-list__h">
+            Sales money
+          </h1>
+          <p className="cr-muted ops-list__lede">
+            Every invoice CRAL raises on car sales, each named by its kind: the sale fee on a car
+            sold, which the seller owes within 7 days, and the listing fees and boosts sellers buy.
+            Only a sale fee goes overdue: an overdue seller can't list another car for sale and
+            their cars for sale are hidden. An unpaid listing fee or boost lapses instead. Amounts
+            are set under{" "}
+            <Link to="/settings?tab=invoicing" className="ops-review__link">
+              Invoicing settings
+            </Link>
+            .
+          </p>
         </div>
-        <span>
-          <span style={{ ...Q.badge, background: s.bg, borderColor: s.border, color: s.fg }}>{s.label}</span>
-        </span>
-      </div>
-
-      {payable && isOwner && (
-        open ? (
-          <div style={{ display: "grid", gap: 8, marginTop: 10 }}>
-            <textarea
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              rows={2}
-              placeholder="Why it's waived. The merchant reads this (required)"
-              style={M.textarea}
-              aria-label="Reason"
-            />
-            {err && <div style={{ font: "500 13px/1.4 'Instrument Sans',sans-serif", color: "#A50E22" }}>{err}</div>}
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <button type="button" style={M.btn} disabled={mut.isPending || reason.trim().length < 3} onClick={() => mut.mutate()}>
-                Confirm: waive {kes(r.amount)}
-              </button>
-              <button type="button" style={M.btn} onClick={() => setOpen(false)}>Cancel</button>
-            </div>
-          </div>
-        ) : (
-          <div style={{ marginTop: 10 }}>
-            <button type="button" style={M.btn} onClick={() => { setErr(null); setOpen(true); }}>Waive</button>
-          </div>
-        )
+      </header>
+      {summary && (
+        <ul className="ops-tiles" aria-label="Totals">
+          {MONEY_TILES.map((t) => {
+            const f = moneyTileFigures(summary[t.key]);
+            return (
+              <li key={t.key} className="ops-tile">
+                <p className="ops-tile__label">
+                  {t.label}, {f.count}
+                </p>
+                <p className="ops-tile__value">{f.total}</p>
+                <p className="ops-tile__what">{t.what}</p>
+              </li>
+            );
+          })}
+        </ul>
       )}
+      <div className="ops-list__filters">
+        <ChipRow label="Filter invoices">
+          {FILTERS.map((f) => (
+            <Chip
+              key={f.key}
+              selected={f.key === filter}
+              onClick={() => {
+                setFilter(f.key);
+                setWaiving(null);
+                setActionError(null);
+              }}
+            >
+              {f.label}
+            </Chip>
+          ))}
+        </ChipRow>
+      </div>
+      {q.data && (
+        <StaleLine online={online} refreshFailed={refreshFailed} fetching={q.isFetching} onRetry={() => void q.refetch()} />
+      )}
+      <div ref={alertRef} className="ops-review__alert" role="alert">
+        {alertWords && (
+          <p>
+            <Icon name="alert" size={16} /> {alertWords}
+          </p>
+        )}
+      </div>
+      {!online && q.data && owner && <p className="ops-review__offline ops-review__gap">{OFFLINE_ACTION_WORDS}</p>}
+      {body}
+      <Toast toast={toast} />
     </div>
   );
 }
-
-const M: Record<string, CSSProperties> = {
-  tile: { background: "#FFFFFF", border: "1px solid #E4E7EC", borderRadius: 12, padding: "14px 16px" },
-  tileLabel: { font: "500 10px/1.3 'IBM Plex Mono',monospace", letterSpacing: ".08em", color: "#838C9B" },
-  tileValue: { marginTop: 6, font: "600 20px/1.2 Archivo,sans-serif", color: "#1A1F2B" },
-  btn: { minHeight: 40, padding: "0 14px", background: "#FFFFFF", color: "#1A1F2B", border: "1px solid #CDD2DA", borderRadius: 8, font: "600 13px/1 'Instrument Sans',sans-serif", cursor: "pointer" },
-  textarea: { width: "100%", boxSizing: "border-box", padding: "10px 12px", border: "1px solid #CDD2DA", borderRadius: 8, font: "400 14px/1.5 'Instrument Sans',sans-serif", resize: "vertical" },
-};
