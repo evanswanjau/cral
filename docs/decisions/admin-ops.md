@@ -342,9 +342,9 @@ section).
   booking reads "Gross, as booked", "Commission on record" and "Owner's
   share on record", with "A closed booking shows what it records after
   closing.", and never "Owner nets" or "Paid" (the API sends no refund,
-  so the page says refunds aren't shown). Garage jobs and parts orders
-  follow in O3b and O3c, with a confirm sheet on the parts settle
-  (orchestrator decision, client only, no payload change).
+  so the page says refunds aren't shown). Parts orders follow in O3c,
+  with a confirm sheet on the settle (orchestrator decision, client only,
+  no payload change).
 - **Ops Services (towing) is on v2** (Phase 7 O3a2, 2026-12-10):
   `/services` through the shared list frame, `/services/:id` in the
   review cases' idiom. Same calls, bodies and keys as v1 plus the list's
@@ -357,6 +357,18 @@ section).
   when one was sent (`quoted_at`), labelled by status ("Quoted price",
   "Agreed price", "Quote on record"; the API keeps it on close), never
   "paid": towing has no payment rail.
+- **Ops garage jobs is on v2** (Phase 7 O3b, 2026-12-10):
+  `/garage-orders` through the shared list frame (with the Garage / Parts
+  row), `/garage-orders/:id` in the review cases' idiom. Same calls, body,
+  keys and one `adm-` `Idempotency-Key` per attempt. A problem is settled
+  in a sheet: release names the API's `merchant_net`; **refund names no
+  amount** (a duplicate payment, or one already sent back and so skipped,
+  makes it differ from the order total). After a failed settle the page
+  stays locked until the job is read again, because a lost answer may have
+  settled it and a second try is a 409, not a replay. Money labelled by
+  status: the API keeps `total`, `commission` and `merchant_net` on a
+  refunded or cancelled job, so those read "on record", never "keeps" or
+  "paid"; "Paid by the customer" only with `paid_at`.
 - **Automatic checks are advisory and hidden**: `lib/vehicle-checks.ts`
   still runs and `checks` still ships, but the panel is gone.
   `CHECK_GLYPH` is kept, unused. "Logbook name match" is **not** a check -
@@ -621,5 +633,6 @@ Migration `20261119100000_assist_sessions`; `lib/assist.ts`,
 - Parts case, reports and reviews (v2, O2c2): `apps/admin/src/pages/parts/{Case,Reports,ReviewsAdmin}.tsx`, `apps/admin/src/components/console/review/PartsItems.tsx`, `NoteModal` in `review/modals.tsx`, rules `apps/admin/src/lib/review-cases.ts`, tests `apps/admin/src/lib/__tests__/parts-review.test.ts`.
 - Bookings (v2, O3a): `apps/admin/src/pages/{Bookings,BookingDetail}.tsx`, `apps/admin/src/components/console/review/OrderParts.tsx`, rules `apps/admin/src/lib/orders-view.ts`, tests `apps/admin/src/lib/__tests__/orders-view.test.ts`.
 - Services (v2, O3a2): `apps/admin/src/pages/services/{Queue,Case}.tsx`, rules `apps/admin/src/lib/orders-view.ts` (`service*`), list path `serviceRequestsPath` in `apps/admin/src/lib/services-api.ts`, tests `apps/admin/src/lib/__tests__/services-view.test.ts`.
+- Garage jobs (v2, O3b): `apps/admin/src/pages/garage-orders/{Queue,Case}.tsx`, `SettleSheet` / `QuoteSection` / `GarageKindChips` in `apps/admin/src/components/console/review/OrderParts.tsx`, rules `apps/admin/src/lib/garage-view.ts`, tests `apps/admin/src/lib/__tests__/garage-view.test.ts`.
 - Review lists (v2, O2b): `apps/admin/src/components/console/review/QueueList.tsx`, rules `apps/admin/src/lib/queue-view.ts`, tests `apps/admin/src/lib/__tests__/queue-view.test.ts`; pages `pages/{vehicles,drivers,outlets,parts,sales}/Queue.tsx`, `pages/Renters.tsx`.
 - Merchant file `GET /admin/merchants/{id}`; badges `new_merchant` / `verified` / `changes_requested`.

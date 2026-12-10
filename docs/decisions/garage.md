@@ -273,7 +273,8 @@ merchant `components/garage/YourWorkOnThisCar.tsx`,
   problem, job, money (commission included, Ops only), quotes and
   timeline, and settles a problem through GS3's resolve endpoint (release
   or refund, a note both sides read, a fresh `Idempotency-Key` per
-  submit). No new endpoint.
+  submit). No new endpoint. On v2 since Phase 7 O3b, the settle in a sheet
+  that names no refund amount ([`admin-ops.md`](./admin-ops.md)).
 - **Not built:** the logbook photo on My cars; picking one named garage
   (GS2's "garage listing pages" in the roadmap's PR detail table) needs
   public outlet pages and was left out: the owner's GS4 brief named the
