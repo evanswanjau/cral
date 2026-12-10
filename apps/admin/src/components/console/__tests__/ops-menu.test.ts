@@ -93,7 +93,32 @@ describe("landing (O1)", () => {
 
 describe("Inbox queues match the menu", () => {
   const menuLinks = OPS_MENU.flatMap((g) => g.links);
-  const pathOf = (to: string) => to.split("?")[0];
+  /** The menu link a queue sits under: its first path segment (`/sales/reports` is under `/sales`). */
+  const pathOf = (to: string) => "/" + to.split("?")[0]!.split("/")[1];
+  /**
+   * O2e: the queues that open a sub-page of their menu link. Admin tests run
+   * in node, so `App.tsx` is not rendered; these are its routes
+   * `sales/reports`, `sales/disputes` and `parts/reports`.
+   */
+  const SUB_PAGES = ["/sales/reports", "/sales/disputes", "/parts/reports"];
+
+  it("resolves each queue to its own menu link, never a look-alike", () => {
+    expect(pathOf("/sales/reports")).toBe("/sales");
+    expect(pathOf("/parts/reports")).toBe("/parts");
+    expect(pathOf("/parts-orders")).toBe("/parts-orders");
+    expect(pathOf("/renters?filter=pending")).toBe("/renters");
+  });
+
+  it("opens a sub-page only where the console has that route", () => {
+    for (const q of INBOX_QUEUES) {
+      const path = q.to.split("?")[0]!;
+      if (path !== pathOf(q.to)) expect(SUB_PAGES, q.key).toContain(path);
+    }
+    const byKey = Object.fromEntries(INBOX_QUEUES.map((q) => [q.key, q.to]));
+    expect(byKey.sale_reports).toBe("/sales/reports");
+    expect(byKey.sale_disputes).toBe("/sales/disputes");
+    expect(byKey.parts_reports).toBe("/parts/reports");
+  });
 
   it("gives each Inbox queue the same access as its menu link", () => {
     for (const q of INBOX_QUEUES) {

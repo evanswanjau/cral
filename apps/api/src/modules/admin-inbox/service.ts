@@ -3,8 +3,9 @@ import type { InboxCount } from "../../lib/inbox-count.js";
 import { countOpenVehicles } from "../admin-vehicles/service.js";
 import { countOpenDrivers } from "../admin-drivers/service.js";
 import { countOpenOutlets } from "../admin-outlets/service.js";
-import { countOpenSaleListings } from "../admin-sale-listings/service.js";
-import { countOpenParts } from "../admin-parts/service.js";
+import { countOpenSaleListings, countOpenSaleReports } from "../admin-sale-listings/service.js";
+import { countDisputedSaleRecords } from "../sale-records/service.js";
+import { countOpenParts, countOpenPartsReports } from "../admin-parts/service.js";
 import { countPending as countPendingRenters } from "../admin-renters/service.js";
 import { countOpenServiceRequests } from "../admin-service-requests/service.js";
 import { countProblemGarageOrders } from "../garage/orders.js";
@@ -42,7 +43,10 @@ const COUNTERS: Record<InboxQueueKey, (me: InboxViewer) => Promise<InboxCount>> 
   drivers: () => countOpenDrivers(),
   outlets: () => countOpenOutlets(),
   sales: () => countOpenSaleListings(),
+  sale_reports: () => countOpenSaleReports(),
+  sale_disputes: () => countDisputedSaleRecords(),
   parts: () => countOpenParts(),
+  parts_reports: () => countOpenPartsReports(),
   renters: () => countPendingRenters(),
   services: () => countOpenServiceRequests(),
   garage_orders: () => countProblemGarageOrders(),

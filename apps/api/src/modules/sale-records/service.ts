@@ -6,6 +6,7 @@ import { writeAuditEntry } from "../../lib/audit.js";
 import { isUniqueViolation } from "../../lib/pg-errors.js";
 import { notify } from "../../lib/notifications.js";
 import { decodeCursor, encodeCursor } from "../../lib/pagination.js";
+import { countWaiting, type InboxCount } from "../../lib/inbox-count.js";
 import { enqueueNotificationDelivery } from "../../jobs/notification-delivery.js";
 import { raiseSaleFee, voidSaleFeeInvoice } from "../sale-fees/service.js";
 import { getOrCreateMerchant, type RequestContext } from "../merchant/service.js";
@@ -454,6 +455,16 @@ function adminQuery(trx: Knex | Knex.Transaction = db) {
       "mu.phone as m_phone", "b.full_name as b_name", "b.phone as b_phone",
       "v.scheduled_at as v_scheduled", "v.buyer_answer as v_buyer_answer", "v.seller_answer as v_seller_answer",
     );
+}
+
+/**
+ * Ops Inbox (O2e): disputed sales waiting on a reviewer, the same rows
+ * `adminListRecords` counts as `counts.disputed` (its default view). Oldest:
+ * when the sale was disputed (else created, for rows written before the
+ * `disputed_at` column existed).
+ */
+export function countDisputedSaleRecords(): Promise<InboxCount> {
+  return countWaiting(db("sale_records").where("status", "disputed"), "coalesce(disputed_at, created_at)");
 }
 
 export async function adminListRecords(q: z.infer<typeof AdminRecordQuerySchema>) {

@@ -87,6 +87,20 @@ merchant review, team, communications or Ops payouts. Plans:
     scheduled or failed; merchants with something waiting; a sales
     agent's merchants still onboarding (the owner sees every agent's,
     as "Agent sign-ups still onboarding").
+  - **Review sub-page queues** (O2e, 2026-12-10): car sale reports `open`
+    and disputed car sales (`sale_records` `disputed`, the disputes
+    list's `counts.disputed`), both `admin_reviewer` + `sales`; parts
+    reports `open`, `admin_reviewer` + `parts`. Each count is exported
+    beside its list (`countOpenSaleReports`, `countDisputedSaleRecords`,
+    `countOpenPartsReports`) and reads the list's own status map, so the
+    count, the list total and the rows can't drift. Each report row
+    counts (several on one listing count separately). A dispute waits
+    from `disputed_at` (else `created_at`). All three are in the total.
+    They open `/sales/reports`, `/sales/disputes` and `/parts/reports`,
+    sub-pages that share their parent menu link's access (a test pins
+    them to `/sales` and `/parts`). The three pages also re-read the
+    Inbox after a decision made in the list (no page change to trigger
+    it); that is a refetch on the admin's own action, not polling.
   - **The total** leaves out merchants (the same vehicles and drivers
     again) and, for the owner, agent sign-ups (the agents' work). It
     sits on the Inbox nav item; the Renters nav count comes from the same
@@ -103,9 +117,15 @@ merchant review, team, communications or Ops payouts. Plans:
     focus, once 30 s old on a page change, and always when the Inbox page
     opens.
   - Not in the Inbox yet: Bookings (no "waiting" state), Disputes and
-    Invoicing (not built), sale and parts reports, viewings, disputes and
-    reviews (O2e, not built). The preview's "Recent" table was dropped (no endpoint,
-    and it would show names, phones and amounts).
+    Invoicing (not built). The O2 promise of viewings and parts reviews
+    in the Inbox (O2e) is **not built, owner to confirm** (2026-12-10):
+    nothing waits on Ops there. Parts reviews go live on submit (states
+    only `visible`/`removed`), and a `requested` viewing waits on the
+    seller (Ops reads, never acts; it lapses by sweep). Owner item: say
+    if you want a queue anyway; reviews would need a seen marker
+    (schema and contract), viewings a "24 h unanswered" rule outside the
+    total. The preview's "Recent" table was dropped (no endpoint, and it
+    would show names, phones and amounts).
   - `/dashboard` redirects to `/inbox`. The Inbox is built from the
     approved R5 preview, not a canvas file.
 - **Ctrl-K search** (R6): `GET /admin/search?q=` (contract

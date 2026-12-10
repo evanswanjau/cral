@@ -42,8 +42,19 @@ paths:
           `review`. Oldest: submitted.
         - sales: `admin_reviewer` + `sales`. Sale listings in `pending` or
           `review`. Oldest: submitted.
+        - sale_reports: `admin_reviewer` + `sales`. Car sale reports in
+          `open` (the reports page's default view). Each report counts, so
+          several reports on one listing count separately; one take-down
+          closes them all. Oldest: reported. In `total` (O2e).
+        - sale_disputes: `admin_reviewer` + `sales`. Sale records in
+          `disputed` (the disputes page's default view, its
+          `counts.disputed`). Oldest: disputed (else created). In `total`
+          (O2e).
         - parts: `admin_reviewer` + `parts`. Submitted parts products in
           `pending` or `review`. Oldest: submitted.
+        - parts_reports: `admin_reviewer` + `parts`. Parts reports in `open`
+          (the reports page's default view). Each report counts. Oldest:
+          reported. In `total` (O2e).
         - renters: `admin_reviewer` + `renters`. Renters whose identity
           papers are waiting to be read, or whose national ID is missing
           (the Renters queue's `pending`). Oldest: the oldest waiting paper
@@ -80,7 +91,7 @@ paths:
                 properties:
                   data:
                     type: array
-                    maxItems: 12
+                    maxItems: 15
                     items: { $ref: "#/components/schemas/InboxQueue" }
                   total:
                     type: integer
@@ -108,7 +119,10 @@ components:
             - drivers
             - outlets
             - sales
+            - sale_reports
+            - sale_disputes
             - parts
+            - parts_reports
             - renters
             - services
             - garage_orders

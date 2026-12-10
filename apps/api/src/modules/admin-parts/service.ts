@@ -60,6 +60,20 @@ export function countOpenParts(): Promise<InboxCount> {
   return countWaiting(db("parts_products").whereIn("status", FILTER_STATUSES.open!).whereNotNull("submitted_at"), "submitted_at");
 }
 export const PARTS_REPORT_FILTERS = ["open", "handled", "all"] as const;
+/** The statuses each reports filter reads; the list's rows, its total and the Inbox count all use this one map. */
+export const PARTS_REPORT_STATUSES: Record<(typeof PARTS_REPORT_FILTERS)[number], readonly string[]> = {
+  open: ["open"],
+  handled: ["dismissed", "actioned"],
+  all: ["open", "dismissed", "actioned"],
+};
+
+/**
+ * Ops Inbox (O2e): parts reports waiting on a reviewer (the reports list's
+ * `open` filter), and the oldest report. Each report row counts.
+ */
+export function countOpenPartsReports(): Promise<InboxCount> {
+  return countWaiting(db("parts_product_reports").whereIn("status", PARTS_REPORT_STATUSES.open), "created_at");
+}
 
 function invalid(code: string, message: string, field?: string): never {
   throw new ApiError({ status: 422, type: "validation_error", code, message, ...(field ? { field } : {}) });
@@ -574,7 +588,7 @@ async function serializeReports(rows: PartsReportRow[]) {
 }
 
 export async function listPartsReports(query: { filter: (typeof PARTS_REPORT_FILTERS)[number]; cursor?: string | undefined; limit: number }) {
-  const statuses = query.filter === "open" ? ["open"] : query.filter === "handled" ? ["dismissed", "actioned"] : ["open", "dismissed", "actioned"];
+  const statuses = PARTS_REPORT_STATUSES[query.filter];
   const total = Number((await db("parts_product_reports").whereIn("status", statuses).count<{ count: string }[]>("* as count"))[0]?.count ?? 0);
   const rows = (await applyCursor(db<PartsReportRow>("parts_product_reports").whereIn("status", statuses).select("*"), {
     sortColumn: "created_at",

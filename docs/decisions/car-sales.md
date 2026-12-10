@@ -98,6 +98,9 @@ buyer's report). Console `/sales`, `/sales/:listingId`, `/sales/reports`.
   sees who reported; the reporter's name is Ops-only. The merchant's
   listing page shows the note on `withdrawn` too.
 - **The buyer's "Report this listing" button ships with CS3's buy pages.**
+- **Inbox** (O2e, 2026-12-10): open reports are the `sale_reports` Inbox
+  queue (each report counts; oldest by `created_at`), opening
+  `/sales/reports`.
 
 ## Who sells (onboarding)
 
@@ -246,6 +249,13 @@ also runs `askAfterViewings`. Contracts in the three `*-sales.yaml`.
 Screens: the question on `/viewings` (customer), the question, the sale
 card and "Who bought it?" in Mark sold on `/sales/:id` (merchant), and
 Ops `/sales/disputes` ("Sales and disputes").
+
+**Inbox** (O2e, 2026-12-10): disputed records are the `sale_disputes`
+Inbox queue (the list's `counts.disputed`), waiting from `disputed_at`.
+Known, not changed: the disputes list runs `created_at` newest first, so
+the longest-waiting dispute sits at the bottom (and past 100, off the
+first page). Owner item beside the "Show more" one. Viewings are not an
+Inbox queue (Ops reads, never acts): not built, owner to confirm.
 
 - **Asked once, the day after.** When a confirmed viewing turns `done`
   CRAL asks the buyer "Did you buy it?" (bought / still deciding / no)
