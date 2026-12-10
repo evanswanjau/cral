@@ -447,26 +447,24 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | O2e | built, in review (2026-12-10): three Inbox queues, contract first (`openapi/admin-inbox.yaml`, 15 keys): car sale reports `open` and disputed car sales (`admin_reviewer` + `sales`), parts reports `open` (`admin_reviewer` + `parts`); each count exported beside its list from the list's own status map, tested per role and against its list (settled reads, bounds on the shared DB); all three in the total; rows open `/sales/reports`, `/sales/disputes`, `/parts/reports` (their pages' waiting view by default, tested on the API); the three pages re-read the Inbox after an in-list decision. Viewings and parts reviews in the Inbox: **not built, owner to confirm** (nothing waits on Ops: reviews go live on submit, viewings wait on the seller; say if you want a queue anyway, it needs a seen marker or a 24 h-unanswered rule) |
 | O3a | built, in review (2026-12-10): Ops Bookings list and detail on v2 (Orders group; plan `docs/superpowers/plans/2026-12-10-o3-orders.md`), not from a canvas or preview screen; split from Services for size (O3a2); same calls, params and query keys (`fetchBookings` plus its cursor for "Show more" past the first 25, `fetchBookingDetail`); Declined, Expired and Cancelled filters added (the API already takes them, client only); one named link per row, every state, 404 "That isn't on file"; money only from API fields with cents (v1 rounded), commission in shillings Ops only, no deposit (none on the wire); labelled by status: the API rewrites commission and owner's share on close (0 on decline, expiry and an owner's early cancel; the late-fee split on an owner's late cancel), so a closed booking shows "Commission on record" and "Owner's share on record" with "A closed booking shows what it records after closing." and never "Owner nets" or "Paid" (a payment that went through says how the booking ended and that refunds aren't shown here); Nairobi dates; read only, as v1; rules in `lib/orders-view.ts` (tested) |
 | O3a2 | built, in review (2026-12-10): Services (towing) list and case on v2, not from a canvas or preview screen; same calls, bodies and query keys (`fetchServiceRequests` plus its cursor for "Show more"; "Open" sends no `status`, tested as URLs; v1's quote check and `amount_cents` expression byte for byte), no `Idempotency-Key` (owner item); new client-only confirm sheets on tow quote (echoes `formatKes` of the cents sent: "4999.5" is KES 4,999.50, "1e5" KES 100,000; a blank amount reads "Subject to discussion"), decline (note sheet, 1 to 1000 as the API, kept on failure) and complete (the renter isn't emailed); a failure closes the sheet, shows one alert and re-reads the case, list and Inbox; quote panel only when `quoted_at` is set (v1 showed one on a request declined before any quote); quote labelled by status ("Quoted price", "Agreed price", "Quote on record"; the API keeps it on close), no paid words, no commission or deposit (towing has no payment rail); Nairobi times; rules in `lib/orders-view.ts` (tested) |
-| O3b | not built: Garage jobs list and case on v2; the settle becomes a sheet (same call and `adm-` key); refund sentence names no figure as the amount sent; money labelled by status (no paid or keep words on refunded or unpaid jobs) |
+| O3b | built, in review (2026-12-10): Garage jobs list and case on v2, not from a canvas or preview screen; same calls, params, body, cursor and query keys, one `adm-` `Idempotency-Key` per attempt as v1; the release / refund choice moves into a settle sheet (two radios, a required note of 5 to 2000), where release names the API's `merchant_net` and refund names no figure and says a payment already sent back isn't sent again; after a failed settle the page stays locked until the job is read again, and one already settled says so instead of an alert; money labelled by status ("Paid by the customer" only with `paid_at`; refunded and cancelled read "Order total" and "Garage's share on record"), commission in shillings Ops only; list totals no longer sit under "PAID" when unpaid; Nairobi times; role scoping unchanged (support and finance); rules in `lib/garage-view.ts` (tested) |
 | O3c | not built: Parts orders list and case on v2; a confirm sheet before settle (same call and `idem()`); v1's client "Refund now" sum dropped; fee-back words only when the API would refund a non-zero fee; `S` and `STORE_ORDER_STATUS` deleted once unused |
 
 **Owner items from O3 (Orders; not blockers unless marked):**
 
-- **SECURITY/MONEY: reported 2026-12-10, owner deciding; do not fix
-  without the owner.** A garage refund can pay the same M-Pesa payment
-  back twice (by code reading; not reproduced, no test covers it).
-  `applySettlement` marks a second payment `success` and
-  `applyOrderPayment` refunds it as `order_duplicate` (or `order_closed`
-  for extra-work money that lands outside `in_progress`); the
-  `payment_requests` row stays `success`. `resolveProblem`
-  (`apps/api/src/modules/garage/orders.ts:980`) then refunds every
-  `success` row with reason `order_refunded`, and the unique index is
-  `(payment_request_id, reason)`, so a second refund row inserts and
-  `executeRefund` sends it. Two paths: a double-answered prompt, or late
-  extra-work money then a problem raised from `ready`; either needs Ops to
-  refund the problem. Loss per case = the duplicate payment's amount.
-  Likely fix (separate API PR, with a test): skip payments that already
-  have a non-failed refund row of any reason. O3 changes nothing here.
+- **SECURITY/MONEY: fixed, in review (2026-12-10, owner-approved).** A
+  garage refund could pay the same M-Pesa payment back twice: money
+  already returned as `order_duplicate` or `order_closed` was sent again
+  as `order_refunded` when Ops refunded a problem. Now a payment is never
+  refunded more than it took, whatever the reasons
+  (`docs/decisions/payments.md`, `lib/refund-room.ts`,
+  `garage/__tests__/double-refund.test.ts`). Parts item refunds on a
+  checkout paid twice had the same fault; fixed with it. The read-only SQL
+  for payments already over-refunded is in `payments.md`. **Owner items,
+  not built:** A. mark a failed refund settled by hand, so it can't be
+  paid again; B. a booking or merchant invoice paid twice never gets the
+  second payment back; C. a Co-op 5xx is treated as refused, and a late
+  success after it is dropped.
 - Confirm the new client-only sheets: tow quote send, tow decline, tow
   complete (O3a2), parts-order settle (O3c); the garage settle becomes a
   sheet (O3b).
@@ -485,6 +483,15 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 - **Tow quote email shows odd cents oddly (O3a2, API copy):** the quote
   email prints `(amount / 100).toLocaleString("en-KE")`, so a quote of
   KES 4,999.50 reaches the renter as "KES 4,999.5". No amount changes.
+- **Ops can't see a garage refund (O3b, API):** the admin job sends no
+  refund, so the page can't say whether it reached the customer or which
+  payments were skipped (only the resolve audit row lists them).
+  Contract-first follow-up. Also: when every payment was skipped, the
+  garage is told "the customer was refunded" and the customer is told
+  nothing; and an extra-work quote still open when a problem is raised
+  stays open after the job is settled.
+- Garage jobs has no Cancelled filter (v1 had none; the API takes it).
+  Add it?
 - **Declining an accepted tow (O3a2):** v1 and the API let Ops decline a
   request the renter already accepted; the renter is then emailed "We
   can't take this one". Kept; say if an accepted job should only be

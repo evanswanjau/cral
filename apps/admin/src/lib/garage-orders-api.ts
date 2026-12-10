@@ -1,7 +1,8 @@
 import { apiGet, apiPost } from "./api.js";
 
 /**
- * Garage jobs for Ops (Phase 4 GS3 API, GS4 console):
+ * Garage jobs for Ops (Phase 4 GS3 API, GS4 console; status and
+ * money words in `lib/garage-view.ts`):
  * openapi/admin-garage-orders.yaml. `admin_support` and `admin_finance`
  * (and `admin_super`) only. Ops sees CRAL's commission and the customer's
  * phone; the merchant portal never does.
@@ -115,18 +116,6 @@ export const SERVICE_LABELS: Record<string, string> = {
   ac: "Air conditioning",
 };
 
-/** Status word plus colour; the word always carries the meaning, never the colour alone. */
-export const ORDER_STATUS: Record<GarageOrderStatus, { label: string; bg: string; border: string; fg: string }> = {
-  problem: { label: "PROBLEM RAISED", bg: "#FDE7EA", border: "#F7BDC5", fg: "#A50E22" },
-  awaiting_payment: { label: "AWAITING PAYMENT", bg: "#FFF3DB", border: "#F5D9A3", fg: "#8A5200" },
-  paid: { label: "PAID, NOT STARTED", bg: "#EDEFFC", border: "#C3CBF5", fg: "#0F23A8" },
-  in_progress: { label: "IN PROGRESS", bg: "#EDEFFC", border: "#C3CBF5", fg: "#0F23A8" },
-  ready: { label: "READY, AWAITING CONFIRM", bg: "#EDEFFC", border: "#C3CBF5", fg: "#0F23A8" },
-  completed: { label: "COMPLETED", bg: "#DDF3E9", border: "#A8DEC7", fg: "#076945" },
-  refunded: { label: "REFUNDED", bg: "#F1F3F6", border: "#E4E7EC", fg: "#5A6373" },
-  cancelled: { label: "CANCELLED", bg: "#F1F3F6", border: "#E4E7EC", fg: "#838C9B" },
-};
-
 export const CONDITION_LABELS = { genuine: "Genuine", oem: "OEM", used: "Used" } as const;
 
 /** What an order is for, in words: the garage service or the part. */
@@ -134,15 +123,3 @@ export function orderTitle(o: Pick<AdminGarageOrder, "kind" | "service_type" | "
   if (o.kind === "part") return `Part: ${o.part_name ?? "not named"}`;
   return o.service_type ? (SERVICE_LABELS[o.service_type] ?? o.service_type) : "Garage job";
 }
-
-/** A part order's own status words; the colours stay the garage set. */
-export function orderStatus(o: Pick<AdminGarageOrder, "kind" | "status" | "fulfilment">) {
-  const base = ORDER_STATUS[o.status];
-  if (o.kind !== "part") return base;
-  if (o.status === "problem") return { ...base, label: "WRONG PART DISPUTED" };
-  if (o.status === "ready") return { ...base, label: `${o.fulfilment === "fitted" ? "FITTED" : "DELIVERED"}, AWAITING CONFIRM` };
-  if (o.status === "paid") return { ...base, label: "PAID, NOT HANDED OVER" };
-  return base;
-}
-
-export const money = (m: Money) => `KES ${(m.amount / 100).toLocaleString("en-KE")}`;

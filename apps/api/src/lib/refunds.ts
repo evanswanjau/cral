@@ -3,6 +3,7 @@ import { db } from "../db/client.js";
 import { generateId } from "./ids.js";
 import { writeAuditEntry } from "./audit.js";
 import { createRefundDisbursement, sendDisbursement } from "./disbursements.js";
+import { limitRefund } from "./refund-room.js";
 
 /**
  * Sending a renter's money back.
@@ -55,8 +56,8 @@ export interface RefundRow {
  * nothing to refund - an unpaid booking is the normal case for a request
  * the owner turned down inside the window, and must not create a row.
  *
- * Idempotent on `(booking_id, reason)`: the unique index is what makes a
- * double-refund impossible under concurrency, not this lookup.
+ * Idempotent on `(booking_id, reason)`, by the unique index. Across
+ * reasons, `limitRefund` keeps the payment from going back twice.
  */
 export async function recordRefund(
   trx: Knex.Transaction,
@@ -83,8 +84,23 @@ export async function recordRefund(
     | undefined;
   if (!payment) return null;
 
-  const amount = Math.max(0, Math.min(input.amountCents ?? payment.amount_amount, payment.amount_amount));
+  const asked = Math.max(0, Math.min(input.amountCents ?? payment.amount_amount, payment.amount_amount));
   // Nothing owed (a full late-cancellation fee, say) is not a refund.
+  if (asked === 0) return null;
+
+  // Already refunded for this reason: nothing more owed, nothing to log.
+  if (await trx("refunds").where({ booking_id: input.bookingId, reason: input.reason }).first("id")) return null;
+  const amount = await limitRefund(trx, {
+    paymentRequestId: payment.id,
+    asked,
+    reason: input.reason,
+    entityType: "booking",
+    entityId: input.bookingId,
+    actorId: input.actorId,
+    actorType: input.actorId ? "user" : "system",
+    requestId: input.requestId,
+    ip: input.ip,
+  });
   if (amount === 0) return null;
 
   const id = generateId("refund");
@@ -127,9 +143,10 @@ export async function recordRefund(
  * A garage order's refund of one payment, in the caller's transaction.
  * An order can carry two payments (the original quote and an extra-work
  * quote), so the obligation is per payment: the partial unique index on
- * `(payment_request_id, reason)` is what makes a double-refund impossible.
+ * `(payment_request_id, reason)` stops the same reason twice, and
+ * `limitRefund` stops two reasons sending the same money back twice.
  * Returns the refund id for `executeRefund` after commit, or null when this
- * payment was already refunded for this reason.
+ * payment has nothing left to give back.
  */
 export async function recordOrderRefund(
   trx: Knex.Transaction,
@@ -150,6 +167,26 @@ export async function recordOrderRefund(
     | undefined;
   if (!payment) return null;
 
+  // Already refunded for this reason: nothing more owed, nothing to log.
+  const replay = await trx("refunds")
+    .where({ payment_request_id: payment.id, reason: input.reason })
+    .whereNotNull("order_id")
+    .whereNull("scope_key")
+    .first("id");
+  if (replay) return null;
+  const amount = await limitRefund(trx, {
+    paymentRequestId: payment.id,
+    asked: payment.amount_amount,
+    reason: input.reason,
+    entityType: "order",
+    entityId: input.orderId,
+    actorId: input.actorId,
+    actorType: input.actorType ?? (input.actorId ? "user" : "system"),
+    requestId: input.requestId,
+    ip: input.ip,
+  });
+  if (amount === 0) return null;
+
   const id = generateId("refund");
   // Raw for the partial index's arbiter (`WHERE order_id IS NOT NULL AND scope_key IS NULL`, PT8).
   const inserted = await trx.raw<{ rows: Array<{ id: string }> }>(
@@ -158,7 +195,7 @@ export async function recordOrderRefund(
      VALUES (?, NULL, ?, ?, ?, ?, ?, ?, 'pending', ?, now(), now())
      ON CONFLICT (payment_request_id, reason) WHERE order_id IS NOT NULL AND scope_key IS NULL DO NOTHING
      RETURNING id`,
-    [id, input.orderId, payment.id, payment.amount_amount, payment.amount_currency, payment.phone, input.reason, payment.provider],
+    [id, input.orderId, payment.id, amount, payment.amount_currency, payment.phone, input.reason, payment.provider],
   );
   const row = inserted.rows[0];
   if (!row) return null;
@@ -169,7 +206,7 @@ export async function recordOrderRefund(
     action: "refund.recorded",
     entityType: "order",
     entityId: input.orderId,
-    after: { refund_id: id, reason: input.reason, amount: payment.amount_amount, payment_request_id: payment.id },
+    after: { refund_id: id, reason: input.reason, amount, payment_request_id: payment.id },
     requestId: input.requestId,
     ip: input.ip,
   });
@@ -185,7 +222,8 @@ export async function recordOrderRefund(
  *
  * Never throws. A refund that can't be started (no usable phone on the
  * payment) is marked `failed` with the reason, for a human to settle by
- * hand - letting it bubble would turn "we owe you money" into a 500 on the
+ * hand (one `sendBlock` stopped is checked first, as its reason says) -
+ * letting it bubble would turn "we owe you money" into a 500 on the
  * merchant's decline button, which helps nobody and loses the record.
  */
 export async function executeRefund(refundId: string, bookingRef: string): Promise<void> {
@@ -196,8 +234,11 @@ export async function executeRefund(refundId: string, bookingRef: string): Promi
   try {
     disbursementId = await db.transaction((trx) => createRefundDisbursement(trx, refund.id));
   } catch (err) {
+    // One statement: a refund with an attempt still out (or already through)
+    // is not failed, whatever stopped this second one.
     await db("refunds")
-      .where({ id: refund.id })
+      .where({ id: refund.id, status: "pending" })
+      .whereNotExists(db("disbursements").select(db.raw("1")).where({ refund_id: refund.id }).whereNot({ status: "failed" }))
       .update({
         status: "failed",
         failure_reason: err instanceof Error ? err.message : String(err),
