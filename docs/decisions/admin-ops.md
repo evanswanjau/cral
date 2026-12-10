@@ -381,6 +381,47 @@ section).
   refunded part ("Order total after refunds"); refunded and cancelled
   read "on record". The sheet re-reads the order as it opens, and after a
   failed settle the page re-reads first, as the garage's.
+- **Ops payouts is on v2** (Phase 7 O4, 2026-12-10): `/payouts` through
+  the shared list frame, `/payouts/:id` in the order cases' idiom, Finance
+  and owner. v1's calls, empty body, keys and one `Idempotency-Key` per
+  open sheet; the run page is keyed by id, so a sheet and its key never
+  carry over to another run. No mark paid, hold or cut now.
+  - The figure is `sendable` (what Pay sends) everywhere; `net` is named
+    only on the run, when it differs. Commission in shillings.
+  - **The pay sheet names the account and holder, never a bank** (the run
+    holds none). A retry (a failed run, or any attempt behind it) says "It
+    may still have gone.", gives the amount and the narration to look for,
+    and Send stays off until "I checked the statement. It did not go."
+  - **After a failed press, Pay is locked until a plain read of the run
+    lands**, and it fails closed: no read, still locked, "Check again"
+    (unlike the orders pages: paying twice is worse than a locked page).
+    What happened is told by `last_attempt.id` and the attempt count,
+    since a retry that failed again also reads `failed`. Each refusal
+    code has its own words.
+  - **A press with no usable answer may have gone** (a timeout, a 5xx,
+    `idempotency_in_progress`): Pay stays locked at least 60 s (the API's
+    lease on a key), then opens only on a read asked for after that, and
+    the next sheet warns and needs the statement tick even with no past
+    attempt. This lasts until a new attempt shows or Finance ticks and
+    sends again. Leaving the page, **a reload, a sign-out and a second
+    tab all keep it**: the press is marked in `localStorage` per run
+    before the request goes out (a time, a flag and the last attempt's id
+    and count; no amount or personal data), for a day, and every step
+    looks at it first. It holds for this browser only; without storage,
+    memory alone (the real fix is the owner item in `payments.md`).
+    A 200 that leaves the run waiting with no new attempt, and a press
+    with no answer in 45 s, are unclear too. Rules: `lib/payout-pay.ts`
+    (one reducer) and `lib/payout-mark.ts`.
+  - "The payment failed", never "the bank answered no": the API's reason
+    can be its own and doesn't say whose. A run under a shilling offers no
+    Pay. An attempt with no `sent_at` reads "Started. Not shown as handed
+    to the bank."
+  - Nothing says sent, paid, refused or "nothing moved" unless the API's
+    status proves it. The 10 s re-read stops after 2 minutes ("Check
+    again"), so an open page can't hold off the idle sign-out.
+  - Merchant and booking links only where `canOpenOps` allows, so Finance
+    sees plain text. The list frame and `CaseLoadState` now say "Your
+    account can't open this" on a 403, on every page that uses them.
 - **Automatic checks are advisory and hidden**: `lib/vehicle-checks.ts`
   still runs and `checks` still ships, but the panel is gone.
   `CHECK_GLYPH` is kept, unused. "Logbook name match" is **not** a check -
@@ -646,5 +687,6 @@ Migration `20261119100000_assist_sessions`; `lib/assist.ts`,
 - Services (v2, O3a2): `apps/admin/src/pages/services/{Queue,Case}.tsx`, rules `apps/admin/src/lib/orders-view.ts` (`service*`), list path `serviceRequestsPath` in `apps/admin/src/lib/services-api.ts`, tests `apps/admin/src/lib/__tests__/services-view.test.ts`.
 - Garage jobs (v2, O3b): `apps/admin/src/pages/garage-orders/{Queue,Case}.tsx`, `SettleSheet` / `QuoteSection` / `GarageKindChips` in `apps/admin/src/components/console/review/OrderParts.tsx`, rules `apps/admin/src/lib/garage-view.ts`, tests `apps/admin/src/lib/__tests__/garage-view.test.ts`.
 - Parts orders (v2, O3c): `apps/admin/src/pages/parts-orders/{Queue,Case}.tsx`, `StoreItemsSection` / `StoreSettleSheet` in `apps/admin/src/components/console/review/OrderParts.tsx`, rules `apps/admin/src/lib/parts-orders-view.ts`, tests `apps/admin/src/lib/__tests__/parts-orders-view.test.ts`.
+- Payouts (v2, O4): `apps/admin/src/pages/payouts/{Queue,Run}.tsx`, `apps/admin/src/components/console/review/MoneyParts.tsx`, rules `apps/admin/src/lib/payouts-view.ts` and `payout-{pay,mark}.ts` (what locks Pay), tests `apps/admin/src/lib/__tests__/payout{s-view,-pay,-mark}.test.ts`.
 - Review lists (v2, O2b): `apps/admin/src/components/console/review/QueueList.tsx`, rules `apps/admin/src/lib/queue-view.ts`, tests `apps/admin/src/lib/__tests__/queue-view.test.ts`; pages `pages/{vehicles,drivers,outlets,parts,sales}/Queue.tsx`, `pages/Renters.tsx`.
 - Merchant file `GET /admin/merchants/{id}`; badges `new_merchant` / `verified` / `changes_requested`.

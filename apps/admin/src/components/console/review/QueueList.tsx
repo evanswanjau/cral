@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Button, Chip, ChipRow, ClearState, EmptyState, ErrorState, Icon, OfflineState, Skeleton, useOnline, type IconName } from "@cral/ui/v2";
+import { ApiClientError } from "../../../lib/api.js";
 import {
   countLine,
   emptyView,
@@ -31,6 +32,8 @@ export interface QueueListState {
   online: boolean;
   loaded: boolean;
   error: boolean;
+  /** The API said 403: this account can't open the list, so there is nothing to try again. */
+  forbidden?: boolean;
   refreshFailed: boolean;
   fetching: boolean;
   hasMore: boolean;
@@ -63,6 +66,7 @@ export function useQueuePages<P extends CursorPage<unknown>>(
       online,
       loaded: q.data !== undefined,
       error: q.isError,
+      forbidden: q.error instanceof ApiClientError && q.error.status === 403,
       refreshFailed: q.isRefetchError,
       fetching: q.isFetching,
       hasMore: q.hasNextPage,
@@ -115,7 +119,13 @@ export function QueueList<K extends string>(p: QueueListProps<K>): JSX.Element {
   const filterLabel = p.filters.find((f) => f.key === p.filter)?.label ?? "";
   let body: JSX.Element;
   if (!p.loaded) {
-    if (!p.online) body = <OfflineState onRetry={p.onRetry} />;
+    if (p.forbidden)
+      body = (
+        <div className="ops-list__card">
+          <EmptyState title="Your account can't open this">Ask the owner if you need it.</EmptyState>
+        </div>
+      );
+    else if (!p.online) body = <OfflineState onRetry={p.onRetry} />;
     else if (p.error) body = <ErrorState onRetry={p.onRetry} />;
     else
       body = (

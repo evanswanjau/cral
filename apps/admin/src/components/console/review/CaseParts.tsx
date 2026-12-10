@@ -24,7 +24,8 @@ export function CaseBack({ to, label }: { to: string; label: string }): JSX.Elem
 
 /**
  * A case page with nothing to show yet: a 404 says it isn't in the queue
- * with a way back; offline, a failure and loading each get their v2 state.
+ * with a way back; a 403 says this account can't open it; offline, a
+ * failure and loading each get their v2 state.
  * One h1 (hidden), so the page still has its heading.
  */
 export function CaseLoadState({
@@ -33,6 +34,7 @@ export function CaseLoadState({
   backLabel,
   missingTitle = "That isn't in the queue",
   missing,
+  errorNoun = "that case",
   error,
   isError,
   online,
@@ -45,6 +47,8 @@ export function CaseLoadState({
   missingTitle?: string | undefined;
   /** "This driver isn't waiting for review, or the link is wrong." */
   missing: string;
+  /** What didn't load, when it isn't a case ("that payout"). */
+  errorNoun?: string | undefined;
   error: unknown;
   isError: boolean;
   online: boolean;
@@ -67,8 +71,14 @@ export function CaseLoadState({
         </EmptyState>
       </div>
     );
+  } else if (error instanceof ApiClientError && error.status === 403) {
+    body = (
+      <div className="ops-review__card">
+        <EmptyState title="Your account can't open this">Ask the owner if you need it.</EmptyState>
+      </div>
+    );
   } else if (!online) body = <OfflineState onRetry={onRetry} />;
-  else if (isError) body = <ErrorState title="Couldn't load that case" onRetry={onRetry} />;
+  else if (isError) body = <ErrorState title={`Couldn't load ${errorNoun}`} onRetry={onRetry} />;
   else
     body = (
       <div className="ops-review__skel" role="status" aria-busy="true" aria-label="Loading the case">
