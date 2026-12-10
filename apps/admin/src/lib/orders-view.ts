@@ -1,10 +1,11 @@
 import { formatKes } from "@cral/ui/v2";
 import type { AdminBookingDetail, AdminBookingStatus, AdminBookingSummary } from "./bookings-api.js";
+import type { ServiceRequestCase, ServiceRequestQueueRow, ServiceRequestReason, ServiceRequestStatus } from "./services-api.js";
 import type { FilterOption, QueueItem, StatusView } from "./queue-view.js";
 import { nairobiDate, nairobiDateTime, nairobiDay } from "./review-cases.js";
 
 /**
- * The Ops Orders group's rules (Phase 7 O3a: Bookings), pure so they are
+ * The Ops Orders group's rules (Phase 7 O3a: Bookings; O3a2: Services), pure so they are
  * tested without a DOM. Status words, filters, row builders and the
  * detail's fact rows. Money only from the API's own fields through
  * `formatKes`: nothing summed or derived here, never a percentage, never
@@ -182,3 +183,217 @@ export function bookingMoneyRows(b: AdminBookingDetail): FactRow[] {
 export function bookingMoneyFoot(status: AdminBookingStatus): string | undefined {
   return bookingClosed(status) ? "A closed booking shows what it records after closing." : undefined;
 }
+
+// ---------------------------------------------------------------------
+// Services: towing and recovery (O3a2)
+// ---------------------------------------------------------------------
+
+/** v1's filter keys and labels, unchanged. "open" is the API's default set, sent as no `status`. */
+export const SERVICE_FILTERS: FilterOption<ServiceFilter>[] = [
+  { key: "open", label: "Open" },
+  { key: "requested", label: "Needs a quote" },
+  { key: "quoted", label: "Quoted" },
+  { key: "accepted", label: "Accepted" },
+  { key: "all", label: "All" },
+];
+
+export type ServiceFilter = "open" | "requested" | "quoted" | "accepted" | "all";
+
+export const SERVICE_NOUN = { one: "towing request", many: "towing requests" };
+
+/** v1's reason words. */
+const SERVICE_REASON_WORDS: Record<ServiceRequestReason, string> = {
+  mechanical_breakdown: "Mechanical breakdown",
+  accident: "Accident",
+};
+
+/** v1's reason words, or the API's code for one v1 didn't know. */
+export function serviceReasonWords(reason: string): string {
+  return SERVICE_REASON_WORDS[reason as ServiceRequestReason] ?? reason;
+}
+
+/** v1's badge words in sentence case, with a tone (glyph and word, never colour alone; never `boosted`). */
+export const SERVICE_STATUS_VIEW: Record<ServiceRequestStatus, StatusView> = {
+  requested: { tone: "pending", label: "Needs a quote" },
+  quoted: { tone: "review", label: "Quoted" },
+  accepted: { tone: "pending", label: "Accepted" },
+  declined: { tone: "rejected", label: "Declined" },
+  completed: { tone: "neutral", label: "Completed" },
+  cancelled: { tone: "neutral", label: "Cancelled" },
+};
+
+/** v1's line under the case's heading: where it stands and what Ops does next. */
+export const SERVICE_STATUS_WORDS: Record<ServiceRequestStatus, string> = {
+  requested: "Needs a quote",
+  quoted: "Quoted - waiting on the renter",
+  accepted: "Accepted - dispatch this",
+  declined: "Declined",
+  completed: "Completed",
+  cancelled: "Cancelled by the renter",
+};
+
+/** The list call's params: v1's `status` (the filter key; "open" becomes no param in `serviceRequestsPath`) plus the cursor. */
+export function serviceListParams(filter: ServiceFilter, cursor?: string): { status: string; cursor?: string } {
+  return { status: filter, ...(cursor ? { cursor } : {}) };
+}
+
+/** "Mechanical breakdown at Yaya Centre": the row's and the case's title (v1 joined them with a middle dot). */
+export function serviceTitle(r: Pick<ServiceRequestQueueRow, "reason" | "pickup_location">): string {
+  return `${serviceReasonWords(r.reason)} at ${r.pickup_location}`;
+}
+
+/** One request row: one link named in full (what, where, who, when filed in Nairobi, status). No money on the list (v1 showed none). */
+export function serviceItem(r: ServiceRequestQueueRow): QueueItem {
+  const status = SERVICE_STATUS_VIEW[r.status];
+  const title = serviceTitle(r);
+  const sub = r.requester_name ?? r.requester_email;
+  const meta = `Filed ${nairobiDate(r.created_at)}`;
+  return {
+    id: r.id,
+    to: `/services/${r.id}`,
+    name: [title, sub, meta, status.label].join(", "),
+    title,
+    sub,
+    flags: [],
+    meta,
+    status,
+  };
+}
+
+/** What Ops can do on a request, exactly v1's `canQuote` / `canDecline` / `canComplete` (the API's own state checks). */
+export function serviceActions(status: ServiceRequestStatus): { quote: boolean; decline: boolean; complete: boolean } {
+  return {
+    quote: status === "requested" || status === "quoted",
+    decline: !["completed", "cancelled", "declined"].includes(status),
+    complete: status === "accepted",
+  };
+}
+
+/** The quote call's body, exactly as v1 sent it. */
+export interface ServiceQuoteBody {
+  distance_km: number | null;
+  amount_cents: number | null;
+  note: string | null;
+}
+
+/** v1's message when the distance or the amount isn't a number. */
+export const QUOTE_NUMBERS_WORDS = "Distance and amount must be numbers.";
+
+/**
+ * v1's input check and body, byte for byte (the float multiply included:
+ * the payload must match v1). Run before the confirm sheet opens, so the
+ * sheet shows exactly what is sent. A blank amount is "subject to
+ * discussion" (`amount_cents: null`), never zero.
+ */
+export function serviceQuoteBody(form: {
+  distanceKm: string;
+  amount: string;
+  note: string;
+}): { ok: true; body: ServiceQuoteBody } | { ok: false; words: string } {
+  const { distanceKm, amount, note } = form;
+  if ((distanceKm.trim() && !Number.isFinite(Number(distanceKm))) || (amount.trim() && !Number.isFinite(Number(amount)))) {
+    return { ok: false, words: QUOTE_NUMBERS_WORDS };
+  }
+  const body: ServiceQuoteBody = {
+    distance_km: distanceKm.trim() ? Number(distanceKm) : null,
+    amount_cents: amount.trim() ? Math.round(Number(amount) * 100) : null,
+    note: note.trim() || null,
+  };
+  // The API's own limits (`QuoteServiceRequestSchema`: distance 0 to 9999,
+  // amount_cents not negative), checked on the body that would be sent, so
+  // a quote the API would refuse never reaches the sheet. Valid bodies are
+  // unchanged.
+  if (body.amount_cents !== null && body.amount_cents < 0) return { ok: false, words: QUOTE_AMOUNT_WORDS };
+  if (body.distance_km !== null && (body.distance_km < 0 || body.distance_km > QUOTE_MAX_KM)) return { ok: false, words: QUOTE_DISTANCE_WORDS };
+  return { ok: true, body };
+}
+
+/** The API's longest quoted distance (`distance_km` max). */
+export const QUOTE_MAX_KM = 9999;
+export const QUOTE_AMOUNT_WORDS = "The amount can't be below zero.";
+export const QUOTE_DISTANCE_WORDS = "The distance must be between 0 and 9999 km.";
+
+/** A quote's price in words: the cents as the API holds them, or "Subject to discussion" when none (never KES 0 or a blank). */
+export function serviceQuoteFigure(amountCents: number | null): string {
+  return amountCents === null ? "Subject to discussion" : formatKes(amountCents);
+}
+
+/**
+ * The quote confirm sheet's lines: the figure from the cents actually
+ * sent (not the typed text: "4999.5" is KES 4,999.50, "1e5" is KES
+ * 100,000), the distance if given, the note as written, and who is told.
+ * The API emails the renter the price and the note, never the distance.
+ */
+export function serviceQuoteSheetPoints(body: ServiceQuoteBody): string[] {
+  const points = [
+    body.amount_cents === null
+      ? "Price: Subject to discussion. You agree it with the renter on the call."
+      : `Price: ${serviceQuoteFigure(body.amount_cents)}`,
+  ];
+  if (body.distance_km !== null) points.push(`Distance: ${body.distance_km} km`);
+  if (body.note !== null) points.push(`Your note, as written: "${body.note}"`);
+  if (body.amount_cents === null) {
+    points.push(
+      body.note !== null
+        ? "The renter is emailed that the price is subject to discussion, and your note."
+        : "The renter is emailed that the price is subject to discussion.",
+    );
+  } else {
+    points.push(body.note !== null ? "The renter is emailed the price and your note." : "The renter is emailed the price.");
+  }
+  points.push("Nothing is dispatched until the renter accepts.");
+  return points;
+}
+
+/** The request as the renter filed it, v1's fields (Nairobi times), plus the closing reason when the API has one. */
+export function serviceRequestRows(c: ServiceRequestCase): FactRow[] {
+  const rows: FactRow[] = [
+    { label: "Requester", value: `${c.requester_name ?? "Not given"}, ${c.requester_email}` },
+    { label: "Contact number", value: c.contact_phone },
+    { label: "Pickup", value: c.pickup_location },
+    { label: "Destination", value: c.destination_location ?? "Not given" },
+  ];
+  if (c.description) rows.push({ label: "Notes", value: c.description });
+  rows.push({ label: "Filed", value: nairobiDateTime(c.created_at) });
+  if (c.decline_reason) rows.push({ label: "Decline reason", value: c.decline_reason });
+  if (c.cancel_reason) rows.push({ label: "Renter's cancel reason", value: c.cancel_reason });
+  return rows;
+}
+
+/** Whether a quote was ever sent (the API sets `quoted_at` on every quote; v1 keyed off the status and showed "Subject to discussion" on a request declined before any quote). */
+export function serviceHasQuote(c: Pick<ServiceRequestCase, "quoted_at">): boolean {
+  return c.quoted_at !== null;
+}
+
+/**
+ * The quote's price label, by status. The API never rewrites the quote on
+ * close (decline and cancel keep it), and towing has no payment rail, so
+ * no status says paid: quoted is the price offered, accepted and completed
+ * the price the renter accepted, a closed request the quote on record. A
+ * quote with no figure is never "agreed": the price is still settled on
+ * the call, so it stays "Quoted price: Subject to discussion".
+ */
+export function serviceQuoteLabel(status: ServiceRequestStatus, hasAmount = true): string {
+  if ((status === "accepted" || status === "completed") && hasAmount) return "Agreed price";
+  if (status === "declined" || status === "cancelled") return "Quote on record";
+  return "Quoted price";
+}
+
+/** The quote panel's rows, the API's own figure and words; none when no quote was ever sent. */
+export function serviceQuoteRows(c: ServiceRequestCase): FactRow[] {
+  if (!serviceHasQuote(c)) return [];
+  const rows: FactRow[] = [{ label: serviceQuoteLabel(c.status, c.quoted_amount !== null), value: serviceQuoteFigure(c.quoted_amount ? c.quoted_amount.amount : null) }];
+  if (c.distance_km !== null) rows.push({ label: "Distance", value: `${c.distance_km} km` });
+  if (c.quote_note) rows.push({ label: "Note", value: c.quote_note });
+  if (c.quoted_at) rows.push({ label: "Quoted", value: nairobiDateTime(c.quoted_at) });
+  return rows;
+}
+
+/** Under the quote: what the page can't show (towing takes no money through CRAL). */
+export const SERVICE_QUOTE_FOOT = "Towing has no payment rail: no money moves through CRAL for it.";
+
+/** The complete sheet's lines: the API emails nobody on complete, and a completed request is closed for good. */
+export const SERVICE_COMPLETE_POINTS = [
+  "The renter isn't emailed: only the status changes.",
+  "It leaves the Open list and can't be reopened.",
+];

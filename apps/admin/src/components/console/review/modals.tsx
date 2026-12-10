@@ -62,7 +62,8 @@ export function ApproveModal({
   onClose,
 }: {
   title: string;
-  sub: string;
+  /** Left out where there is nothing to add (the tow quote sheet with no figure). */
+  sub?: string | undefined;
   points: string[];
   cta: string;
   withNote?: boolean;
@@ -233,6 +234,7 @@ export function NoteModal({
   busy,
   initialNote,
   onNoteChange,
+  maxLength,
   onConfirm,
   onClose,
 }: {
@@ -242,6 +244,8 @@ export function NoteModal({
   label: string;
   cta: string;
   busy: boolean;
+  /** The API's own cap on the note, when it has one (tow decline: 1000). */
+  maxLength?: number | undefined;
   /** A note kept from a failed send (O2d review): the sheet reopens with it. */
   initialNote?: string | undefined;
   /** Every edit, so the page can keep the words if a failure closes the sheet. */
@@ -279,7 +283,7 @@ export function NoteModal({
           <label className="ops-label" htmlFor={noteId}>
             {label}
           </label>
-          <textarea id={noteId} data-autofocus value={note} onChange={(e) => setNote(e.target.value)} className="ops-textarea" />
+          <textarea id={noteId} data-autofocus value={note} onChange={(e) => setNote(e.target.value)} maxLength={maxLength} className="ops-textarea" />
         </div>
       </div>
     </Shell>
