@@ -8,6 +8,7 @@ import {
   REREAD_MS,
   SIGNUP_LINK_KEY,
   agentMerchantsKey,
+  fillButtonId,
   linkState,
   myMerchantsWords,
   resendOutcome,
@@ -26,8 +27,7 @@ import { AssistPanel } from "./AssistPanel.js";
  * The API does the scoping.
  *
  * Phase 7 O5a: on v2 through the shared list frame, not from a canvas or
- * preview screen. Same calls and keys as v1. The assist panel stays v1
- * until O5c.
+ * preview screen. Same calls and keys as v1.
  */
 export function MyMerchants(): JSX.Element {
   const isOwner = getAdminClaims()?.role === "admin_super";
@@ -151,9 +151,14 @@ function Row(props: {
   onResend: () => void;
 }): JSX.Element {
   const [assisting, setAssisting] = useState(false);
+  const close = () => {
+    setAssisting(false);
+    // The panel held focus: hand it back to the button that opened it.
+    window.setTimeout(() => document.getElementById(fillButtonId(props.m.id))?.focus(), 0);
+  };
   return (
     <AgentMerchantItem {...props} onFill={() => setAssisting(true)}>
-      {assisting && <AssistPanel m={props.m} onClose={() => setAssisting(false)} />}
+      {assisting && <AssistPanel m={props.m} onClose={close} />}
     </AgentMerchantItem>
   );
 }

@@ -1,6 +1,6 @@
 # O4 to O7 - Ops Money, People, Comms, Settings on v2: plan
 
-> From the code and the API handlers, 2026-12-10, with the plan review folded in. **O4, O4b, O5a and O5b are built, in review; the rest is not built.** Check the tree.
+> From the code and the API handlers, 2026-12-10, with the plan review folded in. **O4, O4b and all of O5 are built, in review; the rest is not built.** Check the tree.
 
 **Goal:** the last four Ops groups on `@cral/ui/v2`. Restyle only: no new endpoint, no changed body, no money, fee, payout, role or payment rule change (a few extra GETs). **Not
 from a canvas:** the preview's only Ops screen is `OpsInbox.tsx`; `docs/brand/canvas` holds only the customer website; the `Cruz Admin *.dc.html` files v1 names aren't in
@@ -80,7 +80,7 @@ close or reject of a merchant in the API; none is added.**
 - Deleted (no vehicle page imported any of them): `review/styles.ts` (`RS`, `TONE_BTN`), `status.ts` `statusTone`, `MERCHANT_BADGE`, `DOC_DOT`, `TONE_DOT`, `CHECK_GLYPH`, `READY_TONE` (
   `reviewTone`, `money`, `entityWord`, `BUCKET_ORDER`, `REASON_TEMPLATES` stay), `drivers/Queue.tsx` `DRIVER_STATUS`.
 
-**O5c add + assist.** `AddMerchant.tsx`, `AssistPanel.tsx`; delete `agents/ui.tsx`. Same three calls (`assist` confirm sends no key, on purpose: `routes.ts:102`), codes
+**O5c add + assist (built, in review).** `AddMerchant.tsx`, `AssistPanel.tsx`; delete `agents/ui.tsx`. Same three calls (`assist` confirm sends no key, on purpose: `routes.ts:102`), codes
 via `CodeInput`, portal link in a new tab. Keep "They still add the payout details, accept the terms and send it themselves" and "Only take it from them in person". "will
 get an email" becomes "We emailed X a link" (or "A link is on its way to X by email." if the handler queues it). The code and link never sit in a query cache. `agentMayStay` re-tested.
 

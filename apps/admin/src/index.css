@@ -2187,3 +2187,97 @@ p.ops-people__wide.ops-people__ok {
   outline: 2px solid var(--cr-blue) !important;
   outline-offset: 2px;
 }
+
+/* O5c: Add merchant and the "Fill in onboarding" panel */
+.ops-agent {
+  max-width: 560px;
+}
+.ops-agent__card {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--cr-n200);
+  border-radius: var(--cr-r-lg);
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+.ops-agent__card p:not([class]),
+.ops-agent__card p.cr-muted {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
+@media (min-width: 480px) {
+  .ops-agent__card {
+    padding: 20px;
+  }
+  .ops-agent__types {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+/* The box shows the focus ring (as sign-in's). */
+.ops-agent .cr-field__input:focus {
+  box-shadow: none;
+}
+p.ops-agent__alert,
+p.ops-agent__note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--cr-r-lg);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
+  background: var(--cr-n100);
+  color: var(--cr-n700);
+  overflow-wrap: anywhere;
+}
+p.ops-agent__alert {
+  background: var(--cr-rejected-tint);
+  color: var(--cr-rejected-text);
+}
+.ops-agent__alert svg {
+  flex: none;
+  margin-top: 1px;
+}
+.ops-agent__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ops-agent__card + .ops-agent__acts {
+  margin-top: 16px;
+}
+.ops-agent__panel {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--cr-n200);
+  border-radius: var(--cr-r-lg);
+  background: var(--cr-n50);
+}
+.ops-agent__panel h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.ops-agent__panel p:not([class]) {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.ops-agent__panel form {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.ops-agent__panel form .ops-agent__acts {
+  margin-top: 4px;
+}
+.ops-agent__code {
+  max-width: 400px;
+}

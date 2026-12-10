@@ -651,7 +651,28 @@ reasoning: `docs/plans/trucks-and-sales-agents.md`, "B1 as built".
     5xx) reads the owner again, and then it says "couldn't be confirmed"
     unless `invited_at` moved. Resend stays locked until the list is read
     again, 10 s at most. The 5 an hour limit has its own words.
-  - The assist panel and Add merchant stay v1 until O5c (`agents/ui.tsx`).
+- **Add merchant and Fill in onboarding are on v2** (Phase 7 O5c,
+  2026-12-10), not from a canvas. Same three calls, bodies and keys
+  (confirm sends none, on purpose), no API change; `agents/ui.tsx` is gone.
+  - **A lost answer to Add never invites a blind second press.** With no
+    usable answer the page searches My merchants by email. Found, invite
+    pending and made in the last 5 minutes: "Added - check the email".
+    Found otherwise: "Already on My merchants", nothing claimed. Not
+    found, or no list: the form locks and Add is replaced by Check again;
+    only a list that loads without them, or Start again (an empty form),
+    brings Add back.
+  - "We emailed X a link" only when the API says `invite_sent`, which it
+    awaits. A refused email or phone is said on its own field.
+  - **The owner's code and the assist link live in the panel's state
+    only** (the reducer in `lib/assist-panel-state.ts`): no React Query,
+    storage or log. The code goes once accepted; the link when the panel
+    closes or at its `expires_at`. As v1, a plain click on Open onboarding
+    closes the panel; a middle click or the browser's own "open in new
+    tab" doesn't, so the link then stays until Close or `expires_at`.
+  - A resend with no answer drops the code step: a text may have gone out,
+    but its challenge never reached the page, so that code can't be used.
+  - Any account but a sales agent or the owner reads "Your account can't
+    open this" on Add merchant. The offline note never blocks a button.
 
 **Taking the samples off (owner's call, 2026-12-06).**
 `npm run unseed:sample -w apps/api` (`src/scripts/unseed-sample.ts`)
@@ -734,6 +755,7 @@ Migration `20261119100000_assist_sessions`; `lib/assist.ts`,
 - Payouts (v2, O4): `apps/admin/src/pages/payouts/{Queue,Run}.tsx`, `apps/admin/src/components/console/review/MoneyParts.tsx`, rules `apps/admin/src/lib/payouts-view.ts` and `payout-{pay,mark}.ts` (what locks Pay), tests `apps/admin/src/lib/__tests__/payout{s-view,-pay,-mark}.test.ts`.
 - Sign-in (v2, O4b): `apps/admin/src/pages/SignIn.tsx`, `apps/admin/src/components/sign-in/SignInViews.tsx`, rules `apps/admin/src/lib/{sign-in-view,signed-out}.ts`, tests `apps/admin/src/lib/__tests__/sign-in.test.ts`.
 - Merchants and My merchants (v2, O5a): `apps/admin/src/pages/Merchants.tsx`, `apps/admin/src/pages/agents/MyMerchants.tsx`, `apps/admin/src/components/console/review/PeopleItems.tsx`, rules `apps/admin/src/lib/people-view.ts`, tests `apps/admin/src/lib/__tests__/people-view.test.ts`. `QueueList` filters are optional, and `rows` takes a page's own rows.
+- Add merchant and Fill in onboarding (v2, O5c): `apps/admin/src/pages/agents/{AddMerchant,AssistPanel}.tsx`, `apps/admin/src/components/console/review/AgentForms.tsx`, rules `apps/admin/src/lib/agent-forms-view.ts` and `assist-panel-state.ts`, tests `apps/admin/src/lib/__tests__/agent-forms.test.ts`.
 - Merchant file (v2, O5b): `apps/admin/src/pages/MerchantFile.tsx`, `apps/admin/src/components/console/review/MerchantFileParts.tsx`, rules `apps/admin/src/lib/merchant-file-view.ts`, tests `apps/admin/src/lib/__tests__/merchant-file.test.ts`.
 - Review lists (v2, O2b): `apps/admin/src/components/console/review/QueueList.tsx`, rules `apps/admin/src/lib/queue-view.ts`, tests `apps/admin/src/lib/__tests__/queue-view.test.ts`; pages `pages/{vehicles,drivers,outlets,parts,sales}/Queue.tsx`, `pages/Renters.tsx`.
 - Merchant file `GET /admin/merchants/{id}`; badges `new_merchant` / `verified` / `changes_requested`.

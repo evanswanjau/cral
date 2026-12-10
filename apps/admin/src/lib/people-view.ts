@@ -159,6 +159,9 @@ export function agentRowActions(m: Pick<AgentMerchant, "phone" | "invite_pending
   return { contact: m.phone !== null, resend: m.invite_pending, fill: !before ? "off" : m.assist_ready ? "ready" : "waiting" };
 }
 
+/** The row's Fill in onboarding button, so closing its panel can hand focus back. */
+export const fillButtonId = (id: string): string => `fill-btn-${id}`;
+
 export const FILL_WAITING_WORDS = "To fill in onboarding with them, the owner first verifies their phone in onboarding (Your details).";
 
 // ---------------------------------------------------------------------

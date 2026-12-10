@@ -8,6 +8,7 @@ import {
   agentRowActions,
   agentRowNotes,
   agentStatusView,
+  fillButtonId,
   listOf,
   ownerName,
   shareHref,
@@ -205,6 +206,7 @@ export function AgentMerchantItem({
         )}
         {can.fill !== "off" && (
           <Button
+            id={fillButtonId(m.id)}
             variant="secondary"
             size="md"
             aria-disabled={fillOff ? true : undefined}
