@@ -98,14 +98,3 @@ export async function driverPhotoObjectUrl(driverId: string): Promise<string> {
   if (!res.ok) throw new Error(`photo ${res.status}`);
   return URL.createObjectURL(await res.blob());
 }
-
-export function rateLine(rates: DriverCase["rates"]): string {
-  const fmt = (m: Money) => `KES ${(m.amount / 100).toLocaleString("en-KE")}`;
-  return [
-    rates.day && `${fmt(rates.day)} / day`,
-    rates.hour && `${fmt(rates.hour)} / hour`,
-    rates.trip && `${fmt(rates.trip)} / trip`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}

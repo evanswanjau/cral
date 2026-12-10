@@ -391,7 +391,8 @@ describe("exports v1 pages still import", () => {
   it("keeps every Queue file's export until its importers move", () => {
     expect(typeof DriversQueue.Queue).toBe("function");
     expect(Object.keys(DriversQueue.DRIVER_STATUS).sort()).toEqual(["action", "live", "paused", "pending", "rejected", "review"]);
-    expect(Object.keys(OutletsQueue.OUTLET_STATUS).sort()).toEqual(["action", "live", "paused", "pending", "rejected", "review"]);
+    // O2c: the outlet case is on v2, so nothing imports OUTLET_STATUS any more.
+    expect("OUTLET_STATUS" in OutletsQueue).toBe(false);
     expect(Object.keys(PartsQueue.PRODUCT_STATUS).sort()).toEqual(["action", "live", "paused", "pending", "rejected", "removed", "review"]);
     expect(Object.keys(SalesQueue.SALE_STATUS).sort()).toEqual(
       ["action", "held", "live", "paused", "pending", "rejected", "review", "sold", "withdrawn"].sort(),
