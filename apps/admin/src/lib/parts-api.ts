@@ -78,6 +78,17 @@ export interface PartsReport {
   product: { id: string; title: string; status: ProductStatus; merchant_id: string; merchant_name: string };
 }
 
+/** One parts review on the Ops list (`GET /admin/parts/reviews`, PT10). */
+export interface AdminPartsReview {
+  id: string;
+  rating: number;
+  body: string | null;
+  status: "visible" | "removed";
+  removed_note: string | null;
+  product: { id: string; title: string };
+  created_at: string;
+}
+
 export const PARTS_REPORT_REASON_LABELS: Record<string, string> = {
   counterfeit: "Looks counterfeit",
   wrong_category: "Wrong category",

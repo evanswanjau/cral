@@ -247,7 +247,9 @@ section).
   ref in O2c / O2c2 / O2d. Client only, no payload change. **Built for
   drivers and outlets (O2c)**: neither has a plated ref, so the sheet
   names the driver or premises and the merchant; the approve body is
-  still `{ action: "approve" }`. Parts in O2c2, sale listings in O2d.
+  still `{ action: "approve" }`. **Built for parts (O2c2)**: the sheet
+  names the product, its price and the seller's count toward the first
+  20; the body is still `{ action: "approve" }`. Sale listings in O2d.
 - **Driver, outlet and renter files are on v2** (Phase 7 O2c,
   2026-12-10): `pages/drivers/Case.tsx`, `pages/outlets/Case.tsx`,
   `pages/RenterFile.tsx`, sharing `components/console/review/CaseParts.tsx`
@@ -263,6 +265,20 @@ section).
   case since this PR) lock with everything else while any save is in
   flight, so two saves can't land out of order. Not from a canvas or
   preview screen.
+- **Parts case, reports and reviews are on v2** (Phase 7 O2c2,
+  2026-12-10): `pages/parts/{Case,Reports,ReviewsAdmin}.tsx`, the case in
+  the outlet case's idiom (`ActionDock` holds its one alert), the two
+  lists with props-only items (`components/console/review/PartsItems.tsx`)
+  and one alert region each; take down and the seller pause are a v2
+  note sheet (`NoteModal`), lifting the pause stays one click. Rules in
+  `lib/review-cases.ts` (tested). Same calls, arguments and query keys.
+  A failed review removal now shows (it was silent); every failure shows
+  the API's words only for an explained 4xx and re-reads. The commission
+  stays on the case in shillings, Ops only. Both lists still read one
+  page of 100 (v1's call); the count says "Showing 100 of N" (reports)
+  or "Showing the first 100" (reviews) instead of v1's bare total.
+  `PRODUCT_STATUS` is deleted from `parts/Queue` (no importer left); its
+  `S` stays for `parts-orders/Queue` until the Orders PR.
 - **Automatic checks are advisory and hidden**: `lib/vehicle-checks.ts`
   still runs and `checks` still ships, but the panel is gone.
   `CHECK_GLYPH` is kept, unused. "Logbook name match" is **not** a check -
@@ -523,5 +539,6 @@ Migration `20261119100000_assist_sessions`; `lib/assist.ts`,
 - Vehicle review: `POST /admin/vehicles/{id}/{assign,documents/{kind}/decision,decision}` and `.../checklist` (`setChecklistItem`); `decideListing`; `serializeCase` returns per-document `documents[].checklist` and `photos_checklist`. Queue rows show a `n/3` car-doc chip; `mine` / `decided_today` stay in the queue response for a future Dashboard. Screens `apps/admin/src/pages/vehicles/{Queue,Case}.tsx`, `pages/{Merchants,MerchantFile}.tsx` (cross-linked: case "Review the business" -> `/merchants/:id`, file -> `/vehicles/:id`; since O2b the queue row is one link to the case, the merchant name is text), `pages/payouts/{Queue,Run}.tsx`.
 - Review kit (v2, O2a): `apps/admin/src/components/console/review/*`, rules `apps/admin/src/lib/review-view.ts`, tests `apps/admin/src/lib/__tests__/review-{view,kit}.test.ts`.
 - Driver, outlet and renter files (v2, O2c): `apps/admin/src/components/console/review/CaseParts.tsx`, rules `apps/admin/src/lib/review-cases.ts`, tests `apps/admin/src/lib/__tests__/review-cases.test.ts`.
+- Parts case, reports and reviews (v2, O2c2): `apps/admin/src/pages/parts/{Case,Reports,ReviewsAdmin}.tsx`, `apps/admin/src/components/console/review/PartsItems.tsx`, `NoteModal` in `review/modals.tsx`, rules `apps/admin/src/lib/review-cases.ts`, tests `apps/admin/src/lib/__tests__/parts-review.test.ts`.
 - Review lists (v2, O2b): `apps/admin/src/components/console/review/QueueList.tsx`, rules `apps/admin/src/lib/queue-view.ts`, tests `apps/admin/src/lib/__tests__/queue-view.test.ts`; pages `pages/{vehicles,drivers,outlets,parts,sales}/Queue.tsx`, `pages/Renters.tsx`.
 - Merchant file `GET /admin/merchants/{id}`; badges `new_merchant` / `verified` / `changes_requested`.

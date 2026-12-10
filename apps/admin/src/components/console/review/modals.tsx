@@ -211,6 +211,61 @@ export function ReasonModal({
   );
 }
 
+/**
+ * A one-note confirm sheet (O2c2: parts take down and the seller pause).
+ * The note is required and the reader gets it as written.
+ */
+export function NoteModal({
+  title,
+  sub,
+  label,
+  cta,
+  busy,
+  onConfirm,
+  onClose,
+}: {
+  title: string;
+  sub: string;
+  /** "What the seller reads" */
+  label: string;
+  cta: string;
+  busy: boolean;
+  onConfirm: (note: string) => void;
+  onClose: () => void;
+}): JSX.Element | null {
+  const [note, setNote] = useState("");
+  const online = useOnline();
+  const noteId = useId();
+  const ok = canConfirm({ pending: busy, online, note, noteRequired: true });
+  return (
+    <Shell
+      title={title}
+      sub={sub}
+      busy={busy}
+      onClose={onClose}
+      footer={
+        <Footer offline={!online}>
+          <Button variant="ghost" disabled={busy} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="danger" disabled={!ok} loading={busy} onClick={() => onConfirm(note.trim())}>
+            {cta}
+          </Button>
+        </Footer>
+      }
+    >
+      <div className="ops-sheet-body">
+        <div>
+          <label className="ops-label" htmlFor={noteId}>
+            {label}
+          </label>
+          <textarea id={noteId} data-autofocus value={note} onChange={(e) => setNote(e.target.value)} className="ops-textarea" />
+        </div>
+      </div>
+    </Shell>
+  );
+}
+
 /** "Ask for a new upload" on one document - the merchant reads the note verbatim. */
 export function UploadRequestModal({
   docLabel,

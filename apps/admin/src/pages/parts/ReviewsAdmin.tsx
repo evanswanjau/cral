@@ -1,106 +1,183 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Chip,
+  ChipRow,
+  EmptyState,
+  ErrorState,
+  Icon,
+  OfflineState,
+  Skeleton,
+  useOnline,
+} from "@cral/ui/v2";
 import { apiGet, apiPost } from "../../lib/api.js";
+import type { AdminPartsReview } from "../../lib/parts-api.js";
 import { usePageTitle } from "../../lib/use-page-title.js";
-import { S as Q } from "./Queue.js";
+import { OFFLINE_ACTION_WORDS, actionsLocked, failureOutcome } from "../../lib/review-view.js";
+import { firstPageLine } from "../../lib/review-cases.js";
+import { CaseBack, StaleLine } from "../../components/console/review/CaseParts.js";
+import { ReviewItem } from "../../components/console/review/PartsItems.js";
+import { Toast } from "../../components/console/review/Progress.js";
+import { useListFeedback } from "../../components/console/review/useListFeedback.js";
 
 /**
  * Parts reviews (Phase 5 PT10, docs/decisions/parts.md, "Reviews"):
  * newest first. Every review is from a completed purchase; Ops removes
- * abuse with a note (audited). Nothing else hides a review. Not from a
- * canvas; built in the console's list idiom.
+ * abuse with a note (audited). Nothing else hides a review.
+ *
+ * Phase 7 O2c2: on `@cral/ui/v2`. Not from a canvas or preview screen.
+ * Same calls, body and query key as v1. A failed removal now shows in the
+ * page's one alert (v1 said nothing) and re-reads the list; Remove is off
+ * offline and while one is on its way.
  */
 
-interface AdminReview {
-  id: string;
-  rating: number;
-  body: string | null;
-  status: "visible" | "removed";
-  removed_note: string | null;
-  product: { id: string; title: string };
-  created_at: string;
-}
+const STATUSES: Array<{ key: "visible" | "removed"; label: string }> = [
+  { key: "visible", label: "Showing" },
+  { key: "removed", label: "Removed" },
+];
+
+const NOUN = { one: "review", many: "reviews" };
 
 export function ReviewsAdmin(): JSX.Element {
   usePageTitle("Parts reviews");
   const qc = useQueryClient();
+  const online = useOnline();
   const [status, setStatus] = useState<"visible" | "removed">("visible");
   const [removing, setRemoving] = useState<string | null>(null);
-  const [note, setNote] = useState("");
-  const { data, isLoading } = useQuery({
+  const [actionError, setActionError] = useState<string | null>(null);
+  const { toast, flash, alertRef, headingRef, focusHeading } = useListFeedback(actionError);
+  const { data, isError, isFetching, refetch } = useQuery({
     queryKey: ["admin", "parts", "reviews", status],
-    queryFn: () => apiGet<{ data: AdminReview[] }>(`/admin/parts/reviews?status=${status}&limit=100`),
+    queryFn: () =>
+      apiGet<{ data: AdminPartsReview[]; has_more?: boolean }>(
+        `/admin/parts/reviews?status=${status}&limit=100`,
+      ),
   });
   const remove = useMutation({
-    mutationFn: (id: string) => apiPost(`/admin/parts/reviews/${id}/remove`, { note }),
+    mutationFn: (v: { id: string; note: string }) =>
+      apiPost(`/admin/parts/reviews/${v.id}/remove`, { note: v.note }),
+    onMutate: () => setActionError(null),
     onSuccess: () => {
       setRemoving(null);
-      setNote("");
       void qc.invalidateQueries({ queryKey: ["admin", "parts", "reviews"] });
+      focusHeading();
+      flash("Review removed.", "var(--cr-verified)");
+    },
+    onError: (e) => {
+      // v1 had no onError: a failed removal said nothing. The reason stays
+      // open with its words, and the list is re-read.
+      const out = failureOutcome(e, "That didn't go through. Try again.");
+      setActionError(out.words);
+      if (out.reRead) void qc.invalidateQueries({ queryKey: ["admin", "parts", "reviews"] });
     },
   });
+  const locked = actionsLocked({ online, pending: remove.isPending });
+
+  let body: JSX.Element;
+  if (!data) {
+    if (!online) body = <OfflineState onRetry={() => void refetch()} />;
+    else if (isError)
+      body = <ErrorState title="Couldn't load the reviews" onRetry={() => void refetch()} />;
+    else
+      body = (
+        <div className="ops-list__skel" role="status" aria-busy="true" aria-label="Loading reviews">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} h={88} r={8} />
+          ))}
+        </div>
+      );
+  } else if (data.data.length === 0) {
+    body = (
+      <div className="ops-list__card">
+        <EmptyState title="Nothing here">
+          {status === "visible" ? "No reviews showing yet." : "No reviews removed."}
+        </EmptyState>
+      </div>
+    );
+  } else {
+    body = (
+      <>
+        <p className="ops-list__count">
+          {firstPageLine({
+            shown: data.data.length,
+            total: null,
+            hasMore: data.has_more ?? false,
+            noun: NOUN,
+            order: "newest first",
+          })}
+        </p>
+        <ul className="ops-list__rows" aria-label="Parts reviews">
+          {data.data.map((r) => (
+            <ReviewItem
+              key={r.id}
+              r={r}
+              removing={removing === r.id}
+              off={locked}
+              pending={remove.isPending && remove.variables?.id === r.id}
+              online={online}
+              onOpen={() => {
+                setActionError(null);
+                setRemoving(r.id);
+              }}
+              onCancel={() => setRemoving(null)}
+              onSend={(note) => remove.mutate({ id: r.id, note })}
+            />
+          ))}
+        </ul>
+      </>
+    );
+  }
+
   return (
-    <div>
-      <Link to="/parts" style={{ ...Q.link, display: "inline-block", marginBottom: 14 }}>← Parts</Link>
-      <h1 style={Q.h1}>Parts reviews</h1>
-      <p style={{ ...Q.lede, marginBottom: 16 }}>Reviews from customers who bought and kept the part. Remove only abuse, with a note.</p>
-      <div style={{ display: "flex", gap: 7, marginBottom: 16 }}>
-        {(["visible", "removed"] as const).map((s) => (
-          <button
-            key={s}
-            type="button"
-            onClick={() => setStatus(s)}
-            style={{ ...Q.filterBtn, background: status === s ? "#1A1F2B" : "#FFFFFF", color: status === s ? "#FFFFFF" : "#333B4A", borderColor: status === s ? "#1A1F2B" : "#E4E7EC" }}
-          >
-            {s === "visible" ? "Showing" : "Removed"}
-          </button>
-        ))}
+    <div className="ops-list">
+      <CaseBack to="/parts" label="Back to parts" />
+      <header className="ops-list__head">
+        <div className="ops-list__intro">
+          <h1 ref={headingRef} tabIndex={-1} className="cr-title ops-list__h">
+            Parts reviews
+          </h1>
+          <p className="cr-muted ops-list__lede">
+            Reviews from customers who bought and kept the part. Remove only abuse, with a note.
+          </p>
+        </div>
+      </header>
+      <div className="ops-list__filters">
+        <ChipRow label="Filter reviews">
+          {STATUSES.map((s) => (
+            <Chip
+              key={s.key}
+              selected={s.key === status}
+              onClick={() => {
+                setStatus(s.key);
+                setRemoving(null);
+                setActionError(null);
+              }}
+            >
+              {s.label}
+            </Chip>
+          ))}
+        </ChipRow>
       </div>
-      <div style={Q.tableWrap}>
-        {isLoading && <div style={Q.empty}>Loading…</div>}
-        {data && data.data.length === 0 && <div style={Q.empty}>Nothing here.</div>}
-        {data?.data.map((r) => (
-          <div key={r.id} style={{ padding: "14px 18px", borderBottom: "1px solid #F1F3F6" }}>
-            <Link to={`/parts/${r.product.id}`} style={{ font: "600 14px/1.3 Archivo,sans-serif", color: "#1A1F2B", textDecoration: "none" }}>
-              {r.product.title}
-            </Link>
-            <div style={Q.sub}>
-              {r.rating} of 5 · {new Date(r.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
-            </div>
-            {r.body && <div style={{ ...Q.lede, fontSize: 13, marginTop: 4 }}>{r.body}</div>}
-            {r.removed_note && <div style={{ ...Q.sub, marginTop: 4 }}>Removed: {r.removed_note}</div>}
-            {r.status === "visible" &&
-              (removing === r.id ? (
-                <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
-                  <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why (required)" style={{ height: 32, padding: "0 10px", border: "1px solid #E4E7EC", borderRadius: 6, minWidth: 220 }} />
-                  <button type="button" disabled={note.trim().length < 3 || remove.isPending} onClick={() => remove.mutate(r.id)} style={btn("#D81E32")}>
-                    Remove
-                  </button>
-                  <button type="button" onClick={() => setRemoving(null)} style={btn("#0F23A8")}>
-                    Cancel
-                  </button>
-                </div>
-              ) : (
-                <button type="button" onClick={() => setRemoving(r.id)} style={{ ...btn("#D81E32"), marginTop: 8 }}>
-                  Remove as abuse
-                </button>
-              ))}
-          </div>
-        ))}
+      {data && (
+        <StaleLine
+          online={online}
+          refreshFailed={isError}
+          fetching={isFetching}
+          onRetry={() => void refetch()}
+        />
+      )}
+      <div ref={alertRef} className="ops-review__alert" role="alert">
+        {actionError && (
+          <p>
+            <Icon name="alert" size={16} /> {actionError}
+          </p>
+        )}
       </div>
+      {!online && data && (
+        <p className="ops-review__offline ops-review__gap">{OFFLINE_ACTION_WORDS}</p>
+      )}
+      {body}
+      <Toast toast={toast} />
     </div>
   );
 }
-
-const btn = (c: string) =>
-  ({
-    height: 32,
-    padding: "0 12px",
-    background: "#FFFFFF",
-    color: c,
-    border: "1px solid #E4E7EC",
-    borderRadius: "var(--r-sm)",
-    font: "600 12px/1 'Instrument Sans',sans-serif",
-    cursor: "pointer",
-  }) as const;

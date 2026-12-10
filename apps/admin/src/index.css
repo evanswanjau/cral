@@ -1654,6 +1654,58 @@ input::placeholder {
   color: var(--cr-pending-text);
 }
 
+/* O2c2: parts case, reports and reviews */
+.ops-plainlist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ops-prewrap {
+  white-space: pre-wrap;
+}
+.ops-item {
+  padding: 16px 18px;
+}
+.ops-item__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.ops-item__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.ops-item__sub,
+.ops-item__body {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--cr-n600);
+}
+.ops-item__body {
+  color: var(--cr-n700);
+  white-space: pre-wrap;
+}
+.ops-item__reason {
+  margin: 8px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--cr-rejected-text);
+}
+.ops-item__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.ops-item__form {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ops-bar__fill {
     transition: none;

@@ -441,7 +441,7 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | O2a | built, in review (2026-12-10): the review kit (checklist row, sections, strip, dock, next step, toast, activity, confirm sheets on the v2 `Sheet`, scan viewer on `useDialog`) and the vehicle case (`/vehicles/:id`) on v2, not from a canvas or preview screen; rules in `lib/review-view.ts` (tested: explained-4xx words, re-read after any failure incl 409, actions off offline and while pending, `canConfirm`, `canWaive`, photo minimums equal to the API's); same calls and payloads; `MerchantFile` renders the v2 kit inside its v1 page until People; `money()` dashes only a missing amount |
 | O2b | built, in review (2026-12-10): one v2 list frame (`review/QueueList.tsx`, rules in `lib/queue-view.ts`) for the six Review queues, not from a canvas or preview screen; same calls plus each endpoint's own cursor for "Show more" (Renters too, past its first 25); "Showing N of T" only with the API's total while more pages exist; one named link per row, labelled chips, every state, 64 px rows; vehicles "newest first" (the API's order), "With you" only for your own case, bucket counts only without "Only mine", overdue line from the rows shown; v1's late-SMS claim dropped (nothing sends one); Review next opens the longest-waiting open case shown; drivers, outlets and sale-listings lists, totals and Inbox counts take only submitted rows (API, tested), so every counted row is reachable; `*_STATUS` / `S` exports kept for v1 pages until O2c / O2d / Orders |
 | O2c | built, in review (2026-12-10): driver, outlet (with the visit record, same `visited_on`/`visited_by` payload, a flag clears it) and renter files on v2, not from a canvas or preview screen; shared `review/CaseParts.tsx`, rules in `lib/review-cases.ts` (tested); same calls, payloads and query keys; Approve on a driver and an outlet now asks first in a confirm sheet (owner's call); a failed renter document decision now shows (was silent); the API's words only for an explained 4xx, then the case and list are re-read; decisions and checklist answers off offline and while anything is pending (the vehicle case's answers too, closing a save race), Open scan and Back stay on; photos say "Couldn't load" or "Offline"; `OUTLET_STATUS` and the unused `rateLine` deleted |
-| O2c2 | not started: parts Case, Reports, Reviews (split from O2c for size); confirm sheet on approve; the parts review remove failure shows |
+| O2c2 | built, in review (2026-12-10): parts Case, Reports and Reviews on v2, not from a canvas or preview screen; rules in `lib/review-cases.ts`, props-only report and review items in `review/PartsItems.tsx` (tested); same calls, arguments and query keys; Approve on a product now asks first in a confirm sheet (owner's call); take down and the seller pause in a v2 note sheet; a failed review removal now shows (was silent); the API's words only for an explained 4xx, then re-read; everything off offline and while anything is pending; the commission stays in shillings, Ops only; "Paused by CRAL" only from `ops_paused`; lists say "Showing 100 of N" instead of a bare total; `PRODUCT_STATUS` deleted (`S` kept for `parts-orders/Queue`) |
 | O2d | not started: sales Case, Reports, Viewings, Disputes, Money (waive owner only); confirm sheet on approve |
 | O2e | not started: sale and parts reports, viewings, disputes and reviews in the Inbox (new `INBOX_QUEUES` keys, contract first) |
 
@@ -453,6 +453,23 @@ today (row lock, status guard, one live invoice per record); O2d keeps
 the call as is and disables the button while pending. Parts review
 remove (`POST /admin/parts/reviews/:id/remove`) has no key either; it is
 audited and moves no money.
+
+**Owner items from O2c2 (not blockers):**
+
+- Parts reports and reviews read one page of 100 (v1's call, kept; the
+  API has a cursor). Past 100 the page now says so ("Showing 100 of N",
+  "Showing the first 100") instead of v1's total over a short list.
+  "Show more" there needs a new query key; with O2e or on request.
+- The parts case doesn't say whether this approval is the product's
+  first, which is the one that counts toward the seller's 20
+  (`first_approved_at` isn't on the wire, and `live_at` is no stand-in: a
+  trusted seller's product goes live on submit without an approval), so
+  the approve sheet says "Only a product's first approval counts toward
+  20" and, at 19, "If this is its first approval, it makes 20. At 20,
+  this seller's new products go live without review." Exposing
+  `first_approved_at` would let it say which.
+- Lifting a seller's parts pause stays one click with no sheet (v1);
+  pausing asks for a note.
 
 **Owner items from the merchant PRs (not blockers):**
 

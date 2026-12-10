@@ -393,7 +393,8 @@ describe("exports v1 pages still import", () => {
     expect(Object.keys(DriversQueue.DRIVER_STATUS).sort()).toEqual(["action", "live", "paused", "pending", "rejected", "review"]);
     // O2c: the outlet case is on v2, so nothing imports OUTLET_STATUS any more.
     expect("OUTLET_STATUS" in OutletsQueue).toBe(false);
-    expect(Object.keys(PartsQueue.PRODUCT_STATUS).sort()).toEqual(["action", "live", "paused", "pending", "rejected", "removed", "review"]);
+    // O2c2: the parts case, reports and reviews are on v2, so nothing imports PRODUCT_STATUS any more.
+    expect("PRODUCT_STATUS" in PartsQueue).toBe(false);
     expect(Object.keys(SalesQueue.SALE_STATUS).sort()).toEqual(
       ["action", "held", "live", "paused", "pending", "rejected", "review", "sold", "withdrawn"].sort(),
     );
