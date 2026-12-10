@@ -1,29 +1,42 @@
-import type { CSSProperties, ReactNode } from "react";
-import { SECTION_META, reviewProgress, scrollToSection, sectionOpen, sectionStatus, type SectionModel } from "./model.js";
-import { RS } from "./styles.js";
+import type { ReactNode } from "react";
+import { Button, Icon } from "@cral/ui/v2";
+import { progressWords } from "../../../lib/review-view.js";
+import { SECTION_VIEW, reviewProgress, scrollToSection, sectionOpen, sectionStatus, type SectionModel } from "./model.js";
+
+/**
+ * The review kit's progress pieces (Phase 7 O2a, on `@cral/ui/v2`; not
+ * from a canvas or preview screen). Same exports and props as v1, so the
+ * merchant file renders them unchanged until the People PR.
+ */
 
 /** The row of section chips in the header - where the review stands, one click to each part. */
 export function ProgressStrip({ sections }: { sections: SectionModel[] }): JSX.Element {
   return (
-    <nav aria-label="Review sections" style={S.strip}>
-      {sections.map((s, i) => {
-        const status = sectionStatus(s);
-        const meta = SECTION_META[status];
-        return (
-          <span key={s.key} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-            {i > 0 && <span style={{ color: "#CDD2DA" }} aria-hidden>›</span>}
-            <button type="button" onClick={() => scrollToSection(s.key)} style={{ ...S.step, borderColor: meta.border, background: meta.bg, color: meta.fg }}>
-              <span aria-hidden>{meta.glyph}</span>
-              {s.label}
-              {s.checklist.total > 0 && !s.checklist.complete && (
-                <span style={{ ...RS.mono, color: meta.fg, opacity: 0.8 }}>
-                  {s.checklist.checked}/{s.checklist.total}
-                </span>
-              )}
-            </button>
-          </span>
-        );
-      })}
+    <nav aria-label="Review sections" className="ops-strip">
+      <ol className="ops-strip__list">
+        {sections.map((s) => {
+          const view = SECTION_VIEW[sectionStatus(s)];
+          const count = s.checklist.total > 0 && !s.checklist.complete ? `${s.checklist.checked}/${s.checklist.total}` : null;
+          return (
+            <li key={s.key}>
+              <button
+                type="button"
+                onClick={() => scrollToSection(s.key)}
+                className={`ops-strip__step ops-tone--${view.tone}`}
+                aria-label={`${s.label}: ${view.label}${count ? `, ${s.checklist.checked} of ${s.checklist.total} answered` : ""}`}
+              >
+                <Icon name={view.icon} size={14} />
+                <span aria-hidden="true">{s.label}</span>
+                {count && (
+                  <span className="ops-mono" aria-hidden="true">
+                    {count}
+                  </span>
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ol>
     </nav>
   );
 }
@@ -40,6 +53,7 @@ export function DecisionDock({
   notice,
   actions,
   outcome,
+  alert,
 }: {
   sections: SectionModel[];
   canDecide: boolean;
@@ -48,58 +62,63 @@ export function DecisionDock({
   actions: ReactNode;
   /** When the case is already decided, shown instead of progress. */
   outcome?: ReactNode;
+  /**
+   * The page's one `role="alert"` region, sticky with the dock so a failed
+   * action is seen wherever the reviewer is. Left out (undefined), no
+   * region is drawn: the page keeps its own (the merchant file).
+   */
+  alert?: ReactNode;
 }): JSX.Element {
   const p = reviewProgress(sections);
   const pct = p.total ? Math.round((p.checked / p.total) * 100) : 100;
   const next = sections.find(sectionOpen);
   return (
-    <div style={S.dockWrap}>
-      <div style={S.dock}>
+    <div className="ops-dock-wrap">
+      {alert !== undefined && (
+        <div className="ops-review__alert" role="alert">
+          {alert}
+        </div>
+      )}
+      <section className="ops-dock" aria-label="Decision">
         {/* A notice explains the decisions, so it waits for them. */}
-        {notice && (canDecide || outcome) && <div style={S.notice}>{notice}</div>}
-        <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
-          <div style={{ flex: 1, minWidth: 220 }}>
+        {notice && (canDecide || outcome) && <div className="ops-dock__notice">{notice}</div>}
+        <div className="ops-dock__row">
+          <div className="ops-dock__status">
             {outcome ?? (
               <>
-                <div style={{ font: "600 14px/1.3 'Instrument Sans',sans-serif", color: "#1A1F2B" }}>
-                  {canDecide
-                    ? p.flagged
-                      ? `Checklist done · ${p.flagged} flagged`
-                      : "Checklist done · everything passed"
-                    : `${p.total - p.checked} check${p.total - p.checked === 1 ? "" : "s"} left`}
-                </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 7 }}>
-                  <span style={{ ...RS.bar, flex: 1, maxWidth: 320 }}>
-                    <span style={{ width: `${pct}%`, background: p.flagged ? "#C77400" : "#0B8A5B", transition: "width .25s" }} />
+                <p className="ops-dock__words">{progressWords(p, canDecide)}</p>
+                <div className="ops-dock__bar">
+                  <span className="ops-bar" aria-hidden="true">
+                    <span className={p.flagged ? "ops-bar__fill is-flag" : "ops-bar__fill"} style={{ width: `${pct}%` }} />
                   </span>
-                  <span style={{ ...RS.mono, color: "#5A6373" }}>
+                  <span className="ops-mono cr-muted">
                     {p.checked}/{p.total}
                   </span>
                 </div>
               </>
             )}
           </div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <div className="ops-dock__acts">
             {canDecide || outcome ? (
               actions
             ) : (
               <>
-                <span style={{ font: "400 12px/1.45 'Instrument Sans',sans-serif", color: "#838C9B", maxWidth: 260 }}>
-                  Decisions unlock once every check is answered.
-                </span>
+                <span className="ops-dock__wait">Decisions unlock once every check is answered.</span>
                 {next && (
-                  <button type="button" onClick={() => scrollToSection(next.key)} style={{ ...RS.actBtn, background: "#0F23A8", color: "#FFFFFF" }}>
-                    Continue: {next.label} →
-                  </button>
+                  <Button variant="primary" size="md" trailingIcon="arrow-right" onClick={() => scrollToSection(next.key)}>
+                    Continue: {next.label}
+                  </Button>
                 )}
               </>
             )}
           </div>
         </div>
-      </div>
+      </section>
     </div>
   );
 }
+
+const NEXT_TONE = { blue: "review", green: "verified", amber: "pending" } as const;
 
 /** A prompt that points the reviewer at the next thing to do - the other gate, or the next case. */
 export function NextStep({
@@ -113,40 +132,32 @@ export function NextStep({
   body?: ReactNode;
   actions: ReactNode;
 }): JSX.Element {
-  const t = TONES[tone];
   return (
-    <div style={{ ...S.next, background: t.bg, borderColor: t.border }}>
-      <span style={{ width: 9, height: 9, borderRadius: 999, background: t.core, flex: "none", marginTop: 6 }} />
-      <div style={{ flex: 1, minWidth: 200 }}>
-        <div style={{ font: "600 14px/1.35 'Instrument Sans',sans-serif", color: t.fg }}>{title}</div>
-        {body && <div style={{ font: "400 13px/1.5 'Instrument Sans',sans-serif", color: t.fg, marginTop: 3, opacity: 0.9 }}>{body}</div>}
+    <div className={`ops-next ops-tone--${NEXT_TONE[tone]}`}>
+      <span className="ops-next__dot" aria-hidden="true" />
+      <div className="ops-next__text">
+        <p className="ops-next__title">{title}</p>
+        {body && <div className="ops-next__body">{body}</div>}
       </div>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>{actions}</div>
+      {actions && <div className="ops-next__acts">{actions}</div>}
     </div>
   );
 }
 
-const TONES = {
-  blue: { bg: "#E1F1FA", border: "#A9D6EE", fg: "#075D93", core: "#0B7BC1" },
-  green: { bg: "#DDF3E9", border: "#A8DEC7", fg: "#076945", core: "#0B8A5B" },
-  amber: { bg: "#FFF3DB", border: "#F5D9A3", fg: "#8A5200", core: "#C77400" },
-};
-
-export function Toast({ toast }: { toast: { text: string; dot: string } | null }): JSX.Element | null {
-  if (!toast) return null;
+/**
+ * A short confirmation after an action. The `role="status"` region is
+ * always in the page, so a screen reader hears each new line; errors go
+ * to the page's one `role="alert"` line instead.
+ */
+export function Toast({ toast }: { toast: { text: string; dot: string } | null }): JSX.Element {
   return (
-    <div style={RS.toast} role="status">
-      <span style={{ width: 8, height: 8, borderRadius: 999, background: toast.dot, flex: "none" }} />
-      <span style={{ font: "500 13px/1.35 'Instrument Sans',sans-serif", color: "#1A1F2B" }}>{toast.text}</span>
+    <div className="ops-toast-region" role="status" aria-live="polite">
+      {toast && (
+        <div className="ops-toast">
+          <span className="ops-toast__dot" style={{ background: toast.dot }} aria-hidden="true" />
+          <span>{toast.text}</span>
+        </div>
+      )}
     </div>
   );
 }
-
-const S = {
-  strip: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 18, paddingTop: 16, borderTop: "1px solid #F1F3F6" },
-  step: { display: "inline-flex", alignItems: "center", gap: 7, height: 30, padding: "0 11px", border: "1px solid", borderRadius: 999, font: "600 12px/1 'Instrument Sans',sans-serif", cursor: "pointer" },
-  dockWrap: { position: "sticky", bottom: 12, zIndex: 30, marginTop: 16 },
-  dock: { background: "#FFFFFF", border: "1px solid #E4E7EC", borderRadius: "var(--r-lg)", padding: "14px 18px", boxShadow: "0 10px 30px rgba(11,15,26,.12)" },
-  notice: { marginBottom: 12, paddingBottom: 12, borderBottom: "1px solid #F1F3F6", font: "400 13px/1.5 'Instrument Sans',sans-serif", color: "#333B4A" },
-  next: { display: "flex", alignItems: "flex-start", gap: 12, padding: "14px 18px", border: "1px solid", borderRadius: "var(--r-lg)", marginBottom: 16, flexWrap: "wrap" },
-} satisfies Record<string, CSSProperties>;

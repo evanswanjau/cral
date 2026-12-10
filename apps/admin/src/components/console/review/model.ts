@@ -1,3 +1,4 @@
+import type { IconName } from "@cral/ui/v2";
 import type { ChecklistBlock, DocState } from "../../../lib/vehicles-api.js";
 
 /**
@@ -66,18 +67,22 @@ export function sectionOpen(s: SectionModel): boolean {
   return !s.checklist.complete || needsDecision(s);
 }
 
-type Meta = { label: string; glyph: string; fg: string; bg: string; border: string; core: string };
+/** The v2 tone a section's chip is drawn in: the four status tints, or plain grey. */
+export type SectionTone = "neutral" | "review" | "verified" | "pending" | "rejected";
 
-/** Glyph + word + colour, never colour alone. */
-export const SECTION_META: Record<SectionStatus, Meta> = {
-  todo: { label: "To review", glyph: "○", fg: "#5A6373", bg: "#F1F3F6", border: "#E4E7EC", core: "#CDD2DA" },
-  working: { label: "In progress", glyph: "◐", fg: "#075D93", bg: "#E1F1FA", border: "#A9D6EE", core: "#0B7BC1" },
-  accepted: { label: "Accepted", glyph: "✓", fg: "#076945", bg: "#DDF3E9", border: "#A8DEC7", core: "#0B8A5B" },
-  done: { label: "Checked", glyph: "✓", fg: "#076945", bg: "#DDF3E9", border: "#A8DEC7", core: "#0B8A5B" },
-  flagged: { label: "Needs changes", glyph: "⚑", fg: "#8A5200", bg: "#FFF3DB", border: "#F5D9A3", core: "#C77400" },
-  expiring: { label: "Expiring soon", glyph: "!", fg: "#8A5200", bg: "#FFF3DB", border: "#F5D9A3", core: "#C77400" },
-  sent_back: { label: "New upload requested", glyph: "↺", fg: "#A50E22", bg: "#FDE7EA", border: "#F7BDC5", core: "#D81E32" },
-  missing: { label: "Not uploaded", glyph: "–", fg: "#838C9B", bg: "#F1F3F6", border: "#E4E7EC", core: "#E4E7EC" },
+/**
+ * Icon + word + tone, never colour alone (Phase 7 O2a: v2 icons replace
+ * the v1 glyphs, which were not in the brand fonts).
+ */
+export const SECTION_VIEW: Record<SectionStatus, { label: string; icon: IconName; tone: SectionTone }> = {
+  todo: { label: "To review", icon: "clock", tone: "neutral" },
+  working: { label: "In progress", icon: "eye", tone: "review" },
+  accepted: { label: "Accepted", icon: "check", tone: "verified" },
+  done: { label: "Checked", icon: "check", tone: "verified" },
+  flagged: { label: "Needs changes", icon: "alert", tone: "pending" },
+  expiring: { label: "Expiring soon", icon: "clock", tone: "pending" },
+  sent_back: { label: "New upload requested", icon: "refresh", tone: "rejected" },
+  missing: { label: "Not uploaded", icon: "doc", tone: "neutral" },
 };
 
 export function sectionAnchor(key: string): string {
@@ -85,7 +90,8 @@ export function sectionAnchor(key: string): string {
 }
 
 export function scrollToSection(key: string): void {
-  document.getElementById(sectionAnchor(key))?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  document.getElementById(sectionAnchor(key))?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
 }
 
 /** Totals across every section - the dock's progress. */

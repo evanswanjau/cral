@@ -1,3 +1,4 @@
+import type { StatusTone } from "@cral/ui/v2";
 import type {
   BackendVehicleStatus,
   CheckOutcome,
@@ -37,6 +38,25 @@ const STATUS_TO_KEY: Record<BackendVehicleStatus, keyof typeof S> = {
 
 export function statusTone(status: BackendVehicleStatus): Tone {
   return S[STATUS_TO_KEY[status]];
+}
+
+/**
+ * The v2 badge tone for a listing's review status (Phase 7 O2a). "Changes
+ * sent" waits on the merchant, so it reads pending. The v1 maps above stay
+ * for the screens not yet on v2 (vehicle queue, merchant file, team).
+ */
+export function reviewTone(status: BackendVehicleStatus): StatusTone {
+  switch (status) {
+    case "pending":
+    case "action":
+      return "pending";
+    case "review":
+      return "review";
+    case "live":
+      return "verified";
+    case "rejected":
+      return "rejected";
+  }
 }
 
 /** Every check answered, nothing decided yet - the case (or file) is waiting on a decision, not a review. */
@@ -158,7 +178,8 @@ export const REASON_TEMPLATES: { changes: [string, string][]; reject: [string, s
   ],
 };
 
+/** A missing amount reads "-"; a zero amount is a real KES 0 (Phase 7 O2a: was a dash too). */
 export function money(amount: number | null | undefined): string {
-  if (!amount) return "—";
+  if (amount == null) return "-";
   return `KES ${(amount / 100).toLocaleString("en-KE")}`;
 }

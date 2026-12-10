@@ -1,29 +1,40 @@
 import type { CaseEvent } from "../../../lib/vehicles-api.js";
-import { TONE_DOT } from "../status.js";
-import { RS } from "./styles.js";
 
-/** The case / file timeline - newest first. */
+const WHEN = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Africa/Nairobi",
+});
+
+/**
+ * The case / file timeline - newest first. Phase 7 O2a on v2 tokens, not
+ * from a canvas or preview screen. Times in Nairobi (display only).
+ */
 export function ActivityPanel({ events }: { events: CaseEvent[] }): JSX.Element {
   return (
-    <section style={{ ...RS.panel, padding: 18 }}>
-      <div style={{ ...RS.kicker, marginBottom: 16 }}>ACTIVITY</div>
-      {events.length === 0 && <div style={RS.panelSub}>Nothing yet.</div>}
-      {events.map((e, i) => (
-        <div key={i} style={{ display: "grid", gridTemplateColumns: "14px minmax(0,1fr)", gap: 12 }}>
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-            <span style={{ width: 9, height: 9, borderRadius: 999, background: TONE_DOT[e.tone], marginTop: 5, flex: "none" }} />
-            {i < events.length - 1 && <span style={{ flex: 1, width: 1, background: "#E4E7EC", minHeight: 8 }} />}
-          </div>
-          <div style={{ paddingBottom: 16 }}>
-            <div style={{ font: "600 13px/1.35 'Instrument Sans',sans-serif", color: "#1A1F2B" }}>{e.label}</div>
-            {e.body && <div style={{ font: "400 12px/1.5 'Instrument Sans',sans-serif", color: "#5A6373", marginTop: 3, whiteSpace: "pre-wrap" }}>{e.body}</div>}
-            <div style={{ font: "400 11px/1.3 'IBM Plex Mono',monospace", letterSpacing: ".03em", color: "#838C9B", marginTop: 5 }}>
-              {new Date(e.occurred_at).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).toUpperCase()}
-              {e.actor_name ? ` · ${e.actor_name}` : ""}
-            </div>
-          </div>
-        </div>
-      ))}
+    <section className="ops-panel ops-activity" aria-label="Activity">
+      <h2 className="ops-panel__title">Activity</h2>
+      {events.length === 0 ? (
+        <p className="ops-panel__sub">Nothing yet.</p>
+      ) : (
+        <ol className="ops-activity__list">
+          {events.map((e, i) => (
+            <li key={i} className="ops-activity__item">
+              <span className={`ops-dot ops-dot--${e.tone}`} aria-hidden="true" />
+              <div>
+                <p className="ops-activity__label">{e.label}</p>
+                {e.body && <p className="ops-activity__body">{e.body}</p>}
+                <p className="ops-activity__when">
+                  <time dateTime={e.occurred_at}>{WHEN.format(new Date(e.occurred_at))}</time>
+                  {e.actor_name ? `, ${e.actor_name}` : ""}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
     </section>
   );
 }
