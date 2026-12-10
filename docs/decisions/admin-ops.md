@@ -32,6 +32,17 @@ merchant review, team, communications or Ops payouts. Plans:
   a row id. Idle timeout means a full login (`idle_timeout_2fa_required`):
   stricter than the spec's "second factor only" re-prompt, which is
   deferred.
+- **The sign-in page is on v2** (Phase 7 O4b, 2026-12-10): v1's two calls,
+  bodies, session and landing (`/`; it keeps no "return to" path). It
+  never says which of email and password was wrong. There is no resend:
+  "Start over" and the password again texts a new code. An expired code
+  and five wrong ones share one API code, so both go back to the password
+  with the same words. When the API refuses a refresh, `lib/signed-out.ts`
+  keeps the reason in memory (never stored, never waited on) so the page
+  can say "You were signed out after 20 minutes idle." Pressing Sign out
+  shows none of that (`markSigningOut`). Start over works while a code is
+  being checked: the late answer is dropped, so it never signs anyone in.
+  (If that code was right, the API's unused session idles out.)
 - The session pair lives in `sessionStorage` (shared Ops machines), no
   "keep me signed in".
 - **The first admin** comes from `npm run admin:create -w apps/api --
@@ -688,5 +699,6 @@ Migration `20261119100000_assist_sessions`; `lib/assist.ts`,
 - Garage jobs (v2, O3b): `apps/admin/src/pages/garage-orders/{Queue,Case}.tsx`, `SettleSheet` / `QuoteSection` / `GarageKindChips` in `apps/admin/src/components/console/review/OrderParts.tsx`, rules `apps/admin/src/lib/garage-view.ts`, tests `apps/admin/src/lib/__tests__/garage-view.test.ts`.
 - Parts orders (v2, O3c): `apps/admin/src/pages/parts-orders/{Queue,Case}.tsx`, `StoreItemsSection` / `StoreSettleSheet` in `apps/admin/src/components/console/review/OrderParts.tsx`, rules `apps/admin/src/lib/parts-orders-view.ts`, tests `apps/admin/src/lib/__tests__/parts-orders-view.test.ts`.
 - Payouts (v2, O4): `apps/admin/src/pages/payouts/{Queue,Run}.tsx`, `apps/admin/src/components/console/review/MoneyParts.tsx`, rules `apps/admin/src/lib/payouts-view.ts` and `payout-{pay,mark}.ts` (what locks Pay), tests `apps/admin/src/lib/__tests__/payout{s-view,-pay,-mark}.test.ts`.
+- Sign-in (v2, O4b): `apps/admin/src/pages/SignIn.tsx`, `apps/admin/src/components/sign-in/SignInViews.tsx`, rules `apps/admin/src/lib/{sign-in-view,signed-out}.ts`, tests `apps/admin/src/lib/__tests__/sign-in.test.ts`.
 - Review lists (v2, O2b): `apps/admin/src/components/console/review/QueueList.tsx`, rules `apps/admin/src/lib/queue-view.ts`, tests `apps/admin/src/lib/__tests__/queue-view.test.ts`; pages `pages/{vehicles,drivers,outlets,parts,sales}/Queue.tsx`, `pages/Renters.tsx`.
 - Merchant file `GET /admin/merchants/{id}`; badges `new_merchant` / `verified` / `changes_requested`.

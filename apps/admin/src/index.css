@@ -1914,3 +1914,130 @@ input::placeholder {
     min-height: 280px;
   }
 }
+
+/* O4b: Ops sign-in (password step, code step) */
+.ops-signin {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 420px);
+  justify-content: center;
+  align-content: center;
+  padding: 20px;
+  border-top: 4px solid var(--cr-blue);
+  background: var(--cr-canvas);
+}
+.ops-signin__card {
+  min-width: 0;
+  padding: clamp(20px, 5vw, 36px);
+  border: 1px solid var(--cr-n200);
+  border-radius: var(--cr-r-lg);
+  background: #fff;
+  box-shadow: var(--cr-shadow-2);
+}
+.ops-signin__brand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 22px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--cr-n600);
+}
+.ops-signin__brand img {
+  display: block;
+  width: auto;
+  height: 26px;
+}
+.ops-signin__title {
+  margin: 0 0 6px;
+  font-size: 26px;
+  line-height: 1.15;
+  color: var(--cr-night);
+}
+.ops-signin__sub {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--cr-n600);
+  overflow-wrap: anywhere;
+}
+.ops-signin__form {
+  display: grid;
+  gap: 16px;
+  margin-top: 20px;
+}
+.ops-signin__note,
+.ops-signin__alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 10px 14px;
+  border-radius: var(--cr-r-lg);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
+  background: var(--cr-n100);
+  color: var(--cr-n700);
+}
+.ops-signin__alert {
+  background: var(--cr-rejected-tint);
+  color: var(--cr-rejected-text);
+}
+.ops-signin__alert svg {
+  flex: none;
+  margin-top: 1px;
+}
+.ops-signin__again {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+  font-size: 14px;
+  color: var(--cr-n600);
+}
+/* The box shows the focus ring; the base `input:focus` shadow would show inside it. */
+.ops-signin .cr-field__input:focus {
+  box-shadow: none;
+}
+.ops-signin__toggle {
+  flex: none;
+  align-self: stretch;
+  min-width: 64px;
+  padding: 0 14px;
+  border: 0;
+  border-left: 1px solid var(--cr-n200);
+  background: var(--cr-n50);
+  color: var(--cr-blue);
+  font: 600 14px/1 var(--cr-sans);
+  cursor: pointer;
+}
+.ops-signin__toggle:hover {
+  background: var(--cr-blue-50);
+}
+/* The field box clips, so the ring sits inside. */
+.ops-signin__toggle:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: -2px;
+}
+/* The shared CodeInput styles its boxes inline; only !important gets v2's look past that. */
+.ops-signin__code input {
+  font: 600 24px/1 var(--cr-mono) !important;
+  color: var(--cr-ink) !important;
+  border: 1px solid var(--cr-n300) !important;
+  border-radius: var(--cr-r-md) !important;
+}
+.ops-signin__code input[aria-invalid="true"] {
+  border-color: var(--cr-red) !important;
+}
+.ops-signin__code input:focus {
+  border-color: var(--cr-blue) !important;
+  box-shadow: 0 0 0 3px rgba(15, 35, 168, 0.14) !important;
+}
+.ops-signin__code input:focus-visible {
+  outline: 2px solid var(--cr-blue) !important;
+  outline-offset: 2px;
+}

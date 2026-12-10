@@ -1,6 +1,6 @@
 # O4 to O7 - Ops Money, People, Comms, Settings on v2: plan
 
-> From the code and the API handlers, 2026-12-10, with the plan review folded in. **O4 is built, in review; the rest is not built.** Check the tree.
+> From the code and the API handlers, 2026-12-10, with the plan review folded in. **O4 and O4b are built, in review; the rest is not built.** Check the tree.
 
 **Goal:** the last four Ops groups on `@cral/ui/v2`. Restyle only: no new endpoint, no changed body, no money, fee, payout, role or payment rule change (a few extra GETs). **Not
 from a canvas:** the preview's only Ops screen is `OpsInbox.tsx`; `docs/brand/canvas` holds only the customer website; the `Cruz Admin *.dc.html` files v1 names aren't in
@@ -130,9 +130,9 @@ sent and, with the tick on, "New sales are charged these amounts."; off, "No fee
 **O7d Parts catalogue.** Same calls. Hide and Stop used parts ask first ("Hidden from the store. Products that use it stay."); Show doesn't. Rename errors show in the
 sheet (v1 toasts behind it). Split tabs into files.
 
-## O4b - Sign-in (early, on its own)
+## O4b - Sign-in (early, on its own) - built, in review
 
-`SignIn.tsx` (260; copy and auth calls unchanged). States, each tested: wrong password, disabled account, code wrong / expired / resend wait, idle timeout back to a full
+`pages/SignIn.tsx`, `components/sign-in/SignInViews.tsx`, `lib/{sign-in-view,signed-out}.ts`. Auth calls unchanged. Ops has no resend call: "Start over" texts a new code. States, each tested: wrong password, disabled account, code wrong / expired, idle timeout back to a full
 sign-in (`idle_timeout_2fa_required`), offline, rate limit.
 
 ## After O7: still v1 in `apps/admin` (O8)

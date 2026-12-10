@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { adminLogout } from "../../lib/auth-api.js";
 import { setSession } from "../../lib/auth.js";
+import { markSigningOut } from "../../lib/signed-out.js";
 import { PM, ROLE_LABEL } from "./styles.js";
 
 /**
@@ -52,6 +53,7 @@ export function ProfileMenu({
   }, [open]);
 
   async function handleLogout() {
+    markSigningOut();
     try {
       await adminLogout();
     } catch {
