@@ -12,6 +12,7 @@ import {
   useOnline,
 } from "@cral/ui/v2";
 import { fetchSaleReports, resolveSaleReport, type ReportFilter } from "../../lib/sales-api.js";
+import { INBOX_QUERY_KEY } from "../../lib/inbox-api.js";
 import { usePageTitle } from "../../lib/use-page-title.js";
 import { OFFLINE_ACTION_WORDS, actionsLocked, failureOutcome } from "../../lib/review-view.js";
 import { firstPageLine, reportArgs, type SaleReportAction } from "../../lib/review-cases.js";
@@ -68,6 +69,8 @@ export function Reports(): JSX.Element {
     onSuccess: (_r, v) => {
       setActing(null);
       void qc.invalidateQueries({ queryKey: ["admin", "sales"] });
+      // O2e: this page is an Inbox queue; the badge and the Inbox re-read now, not on the next page change.
+      void qc.invalidateQueries({ queryKey: INBOX_QUERY_KEY });
       focusHeading();
       flash(DONE_WORDS[v.action], v.action === "dismiss" ? "var(--cr-verified)" : "var(--cr-pending)");
     },
@@ -76,7 +79,10 @@ export function Reports(): JSX.Element {
       // report someone else handled shows as handled.
       const out = failureOutcome(e, "That didn't go through. Try again.");
       setActionError(out.words);
-      if (out.reRead) void qc.invalidateQueries({ queryKey: ["admin", "sales"] });
+      if (out.reRead) {
+        void qc.invalidateQueries({ queryKey: ["admin", "sales"] });
+        void qc.invalidateQueries({ queryKey: INBOX_QUERY_KEY });
+      }
     },
   });
   const locked = actionsLocked({ online, pending: mut.isPending });

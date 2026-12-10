@@ -16,6 +16,7 @@ import {
   resolvePartsReport,
   type PartsReportFilter,
 } from "../../lib/parts-api.js";
+import { INBOX_QUERY_KEY } from "../../lib/inbox-api.js";
 import { usePageTitle } from "../../lib/use-page-title.js";
 import { OFFLINE_ACTION_WORDS, actionsLocked, failureOutcome } from "../../lib/review-view.js";
 import { firstPageLine, reportArgs, type ReportAction } from "../../lib/review-cases.js";
@@ -65,6 +66,8 @@ export function Reports(): JSX.Element {
     onSuccess: (_r, v) => {
       setActing(null);
       void qc.invalidateQueries({ queryKey: ["admin", "parts"] });
+      // O2e: this page is an Inbox queue; the badge and the Inbox re-read now, not on the next page change.
+      void qc.invalidateQueries({ queryKey: INBOX_QUERY_KEY });
       focusHeading();
       flash(
         v.action === "dismiss"
@@ -78,7 +81,10 @@ export function Reports(): JSX.Element {
       // report someone else handled shows as handled.
       const out = failureOutcome(e, "That didn't go through. Try again.");
       setActionError(out.words);
-      if (out.reRead) void qc.invalidateQueries({ queryKey: ["admin", "parts"] });
+      if (out.reRead) {
+        void qc.invalidateQueries({ queryKey: ["admin", "parts"] });
+        void qc.invalidateQueries({ queryKey: INBOX_QUERY_KEY });
+      }
     },
   });
   const locked = actionsLocked({ online, pending: mut.isPending });

@@ -90,6 +90,39 @@ describe("inboxView", () => {
     expect(renterFilterFrom(to.slice(to.indexOf("?")))).toBe("pending");
   });
 
+  it("opens car sale reports, disputed sales and parts reports on their own pages (O2e)", () => {
+    const res: InboxResponse = {
+      data: [
+        { key: "sales", count: 1, oldest_at: "2026-12-09T08:00:00.000Z" },
+        { key: "sale_reports", count: 2, oldest_at: "2026-12-07T08:00:00.000Z" },
+        { key: "sale_disputes", count: 1, oldest_at: "2026-12-09T10:00:00.000Z" },
+        { key: "parts", count: 0, oldest_at: null },
+        { key: "parts_reports", count: 3, oldest_at: "2026-12-08T08:00:00.000Z" },
+      ],
+      total: 7,
+    };
+    const view = inboxView(res, "admin_reviewer");
+    expect(view.kind).toBe("rows");
+    if (view.kind !== "rows") return;
+    expect(view.rows.map((r) => [r.key, r.to])).toEqual([
+      ["sale_reports", "/sales/reports"],
+      ["parts_reports", "/parts/reports"],
+      ["sales", "/sales"],
+      ["sale_disputes", "/sales/disputes"],
+    ]);
+    expect(view.rows.every((r) => r.group === "Review")).toBe(true);
+  });
+
+  it("gives the three new queues only to a reviewer holding sales or parts", () => {
+    const keys = (role: "admin_reviewer" | "admin_support" | "admin_finance", queues: string[]) =>
+      inboxQueuesFor({ role, assigned_queues: queues }).map((q) => q.key);
+    expect(keys("admin_reviewer", ["sales"])).toEqual(["sales", "sale_reports", "sale_disputes"]);
+    expect(keys("admin_reviewer", ["parts"])).toEqual(["parts", "parts_reports"]);
+    expect(keys("admin_reviewer", ["vehicles"])).toEqual(["vehicles"]);
+    expect(keys("admin_support", ["sales", "parts"])).toEqual(["garage_orders", "parts_orders"]);
+    expect(keys("admin_finance", ["sales", "parts"])).toEqual(["garage_orders", "parts_orders", "payouts"]);
+  });
+
   it("drops a key it doesn't know instead of drawing a blank row", () => {
     const res = { data: [{ key: "something_new", count: 5, oldest_at: null }], total: 5 } as unknown as InboxResponse;
     expect(inboxView(res, "admin_super")).toEqual({ kind: "clear" });

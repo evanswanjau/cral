@@ -16,7 +16,9 @@ export const INBOX_QUERY_KEY = ["admin", "inbox"] as const;
  * 30 s old, on the next page change (`SideNav`). The Inbox page itself
  * always refetches when it opens (`refetchOnMount: "always"`), so a count
  * is fresh after a decision made on a queue page. The decision mutations
- * have no shared invalidation helper to hook, so they don't invalidate it.
+ * have no shared invalidation helper to hook, so they don't invalidate it,
+ * except on the three pages where the work is done in the list itself with
+ * no page change (car sale reports, disputed sales, parts reports; O2e).
  */
 export function useInbox(opts: { refetchOnMount?: boolean | "always" } = {}) {
   return useQuery({

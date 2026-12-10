@@ -42,7 +42,10 @@ export const INBOX_QUEUE_KEYS = [
   "drivers",
   "outlets",
   "sales",
+  "sale_reports",
+  "sale_disputes",
   "parts",
+  "parts_reports",
   "renters",
   "services",
   "garage_orders",
@@ -61,7 +64,11 @@ export interface InboxQueueDef {
   label: string;
   /** What `admin_super` reads instead, where the role's own wording would be wrong for an owner. */
   superLabel?: string;
-  /** The console page the row opens: its menu link's path, plus the waiting filter where the page reads one. */
+  /**
+   * The console page the row opens: its menu link's path (or a sub-page of
+   * it, sharing the link's access), plus the waiting filter where the page
+   * reads one.
+   */
   to: string;
   access: OpsAccess;
 }
@@ -72,7 +79,22 @@ export const INBOX_QUEUES: readonly InboxQueueDef[] = [
   { key: "drivers", group: "review", label: "Drivers to review", to: "/drivers", access: { roles: ["admin_reviewer"], queue: "drivers" } },
   { key: "outlets", group: "review", label: "Outlets to review", to: "/outlets", access: { roles: ["admin_reviewer"], queue: "outlets" } },
   { key: "sales", group: "review", label: "Cars for sale to review", to: "/sales", access: { roles: ["admin_reviewer"], queue: "sales" } },
+  {
+    key: "sale_reports",
+    group: "review",
+    label: "Car sale reports to handle",
+    to: "/sales/reports",
+    access: { roles: ["admin_reviewer"], queue: "sales" },
+  },
+  {
+    key: "sale_disputes",
+    group: "review",
+    label: "Disputed car sales to decide",
+    to: "/sales/disputes",
+    access: { roles: ["admin_reviewer"], queue: "sales" },
+  },
   { key: "parts", group: "review", label: "Parts to review", to: "/parts", access: { roles: ["admin_reviewer"], queue: "parts" } },
+  { key: "parts_reports", group: "review", label: "Parts reports to handle", to: "/parts/reports", access: { roles: ["admin_reviewer"], queue: "parts" } },
   { key: "renters", group: "review", label: "Renters to review", to: "/renters?filter=pending", access: { roles: ["admin_reviewer"], queue: "renters" } },
   {
     key: "services",

@@ -484,7 +484,8 @@ Team tab).
 - **Reports:** `POST /parts/products/:id/reports` (signed in, live products
   only, one open per customer per product, 5 an hour). Ops dismisses or
   takes the product down from `/parts/reports`. The seller never sees who
-  reported.
+  reported. Open reports are the `parts_reports` Inbox queue (O2e,
+  2026-12-10; each report counts, oldest by `created_at`).
 - **Pausing a seller's parts** (`POST /admin/merchants/:id/parts-pause`,
   note required; `.../parts-resume`): every live product goes `paused` with
   `ops_paused`; while `merchants.parts_paused_at` is set the seller gets
@@ -712,7 +713,9 @@ console `pages/parts/ReviewsAdmin.tsx` (`/parts/reviews`); merchant
   there are none; nothing is seeded or faked.
 - **Ops** `GET /admin/parts/reviews`, `POST /admin/parts/reviews/:id/remove`
   (a note; `admin_reviewer` with the `parts` queue; audited) for abuse.
-  Sellers can't hide or answer reviews (later, if wanted).
+  Sellers can't hide or answer reviews (later, if wanted). Reviews are
+  not an Inbox queue: they go live on submit, so nothing waits on Ops
+  (O2e: not built, owner to confirm).
 - **Copy:** `/join/parts` now leads with listing stock (search by part
   number or car, pay CRAL, deliver or pickup, the first 20 products
   checked, new-only safety categories, CSV import) and keeps quote
