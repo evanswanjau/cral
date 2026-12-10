@@ -1,10 +1,13 @@
 import { useRef, type MouseEvent, type ReactNode } from "react";
 import { formatKes } from "./money.js";
+import type { IconName } from "./icons.js";
 import { PhotoStrip, type Photo } from "./PhotoStrip.js";
 
 export interface ListingCardProps {
   href: string;
   photos: Photo[];
+  /** Stands in for a missing or failed photo. */
+  fallbackIcon?: IconName | undefined;
   title: string;
   /** e.g. "Westlands, Nairobi". */
   place: string;
@@ -32,6 +35,7 @@ export interface ListingCardProps {
 export function ListingCard({
   href,
   photos,
+  fallbackIcon,
   title,
   place,
   facts,
@@ -47,7 +51,7 @@ export function ListingCard({
   return (
     <article className={boosted ? "cr-card is-boosted" : "cr-card"}>
       <div className="cr-card__media">
-        <PhotoStrip photos={photos} label={`${title} photos`} priority={priority} onOpen={() => link.current?.click()} />
+        <PhotoStrip photos={photos} label={`${title} photos`} priority={priority} fallbackIcon={fallbackIcon} onOpen={() => link.current?.click()} />
         {badge && <span className="cr-card__badge">{badge}</span>}
         {boosted && (
           <span className="cr-card__boost">

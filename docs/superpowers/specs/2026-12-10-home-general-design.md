@@ -1,8 +1,8 @@
 # Customer home page: the general front door (design, 2026-12-10)
 
 Status: **v3 approved by the owner, on screen, 2026-12-10.** It is in the
-`packages/ui` preview (`#/home`). `apps/customer` still runs C1's Home:
-building v3 there is a separate PR. The v1 and v2 sections below are
+`packages/ui` preview (`#/home`). `apps/customer` follows it:
+`docs/superpowers/plans/2026-12-10-home-v3-customer.md`. The v1 and v2 sections below are
 history. The preview uses sample listings and contact details.
 
 ## Why

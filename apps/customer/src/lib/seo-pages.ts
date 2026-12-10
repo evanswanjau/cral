@@ -23,7 +23,7 @@ export const SITE_TITLE = "Cral - Cruz Ride Auto Limited";
 export const MARKETING_PAGES = {
   "/": {
     title: null,
-    description: "Hire a car, a truck, machinery or a driver in Kenya, or buy a car. Pay by M-Pesa.",
+    description: "Hire a car, a truck, machinery or a driver in Kenya. Buy a car, or sell yours.",
   },
   "/how-it-works": {
     title: "How it works",

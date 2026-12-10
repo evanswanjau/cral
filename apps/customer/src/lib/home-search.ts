@@ -1,99 +1,69 @@
-import type { IconName } from "@cral/ui/v2";
 import { sellYourCarHref } from "./merchant-app.js";
 
 /**
- * The Home search hero's six service tabs (Phase 7 C1), from the approved
- * R5 preview (`packages/ui/preview/screens/Home.tsx`). Each tab lists its
- * fields by key: a key two tabs share (`where`, `from`, `until`) is the
- * same field, so switching between them keeps its value and it doesn't
- * animate - only the fields that change slide in.
- *
- * Where the preview's fields didn't match what the search pages read, the
- * search pages win (docs/superpowers/plans/2026-12-07-c1-home-search.md,
- * "Decisions"): "Where" is a county, trucks take no date, machinery takes
- * a window, and drivers' "For" becomes the end date.
+ * Home's search, read as a sentence (Home v3, approved by the owner
+ * 2026-12-10): "I want to [hire] [a car] in [any county]". The words pick
+ * a page, and the county goes along under the key all of them read.
  */
 
-export type HomeService = "cars" | "trucks" | "machinery" | "drivers" | "buy" | "sell";
-export type FieldKey = "where" | "from" | "until" | "pickup" | "drop" | "machine" | "days" | "make" | "budget";
-export type HomeValues = Partial<Record<FieldKey, string>>;
+export type Verb = "hire" | "buy" | "sell";
+/** Which list of live counties the sentence offers; null when it asks for none. */
+export type PlaceSource = "cars" | "trucks" | "machinery" | "drivers" | "sale" | null;
 
-export interface HomeServiceSpec {
-  tab: string;
-  icon: IconName;
-  lead: string;
-  word: string;
+export interface SentenceObject {
+  value: string;
+  label: string;
   cta: string;
-  fields: FieldKey[];
+  place: PlaceSource;
 }
 
-export const HOME_SERVICES: Record<HomeService, HomeServiceSpec> = {
-  cars: { tab: "Cars", icon: "car", lead: "Hire a", word: "car", cta: "Search cars", fields: ["where", "from", "until"] },
-  trucks: { tab: "Trucks", icon: "truck", lead: "Hire a", word: "truck", cta: "Get truck quotes", fields: ["pickup", "drop"] },
-  machinery: {
-    tab: "Machinery",
-    icon: "machinery",
-    lead: "Hire a",
-    word: "machine",
-    cta: "Search machinery",
-    fields: ["where", "machine", "from", "until"],
-  },
-  drivers: { tab: "Drivers", icon: "driver", lead: "Hire a", word: "driver", cta: "Find drivers", fields: ["where", "from", "days"] },
-  buy: { tab: "Buy a car", icon: "tag", lead: "Buy a", word: "car", cta: "See cars for sale", fields: ["make", "budget"] },
-  sell: { tab: "Sell your car", icon: "key", lead: "Sell your", word: "car", cta: "List your car", fields: [] },
-};
-
-export const HOME_ORDER: HomeService[] = ["cars", "trucks", "machinery", "drivers", "buy", "sell"];
-
-/** Drivers' "For", from the preview. */
-export const DAYS_OPTIONS = [
-  { value: "1", label: "1 day" },
-  { value: "3", label: "3 days" },
-  { value: "7", label: "A week" },
+export const VERBS: Array<{ value: Verb; label: string }> = [
+  { value: "hire", label: "hire" },
+  { value: "buy", label: "buy" },
+  { value: "sell", label: "sell" },
 ];
 
-/** `YYYY-MM-DD` plus `n` days, in UTC so no time zone moves the day. */
-export function addDays(day: string, n: number): string {
-  return new Date(Date.parse(`${day}T00:00:00.000Z`) + n * 86_400_000).toISOString().slice(0, 10);
+export const OBJECTS: Record<Verb, [SentenceObject, ...SentenceObject[]]> = {
+  hire: [
+    { value: "car", label: "a car", cta: "Show cars", place: "cars" },
+    { value: "truck", label: "a truck", cta: "Get truck quotes", place: "trucks" },
+    { value: "machine", label: "a machine", cta: "Show machinery", place: "machinery" },
+    { value: "driver", label: "a driver", cta: "Find drivers", place: "drivers" },
+  ],
+  buy: [{ value: "car", label: "a car", cta: "See cars for sale", place: "sale" }],
+  sell: [{ value: "car", label: "my car", cta: "List my car", place: null }],
+};
+
+/** The verb's object with that value, else its first. */
+export function objectFor(verb: Verb, value: string): SentenceObject {
+  return OBJECTS[verb].find((o) => o.value === value) ?? OBJECTS[verb][0];
 }
 
-function build(path: string, pairs: Array<[string, string | undefined]>): string {
-  const q = new URLSearchParams();
-  for (const [k, v] of pairs) if (v) q.set(k, v);
-  const s = q.toString();
-  return s ? `${path}?${s}` : path;
+const PAGE: Record<Exclude<PlaceSource, null>, string> = {
+  cars: "/hire?type=cars",
+  trucks: "/hire?type=trucks",
+  machinery: "/hire?type=machinery",
+  drivers: "/drivers",
+  sale: "/buy",
+};
+
+/** Where the sentence goes. Selling leaves for the merchant app. */
+export function sentenceHref(object: SentenceObject, county: string): string {
+  if (object.place === null) return sellYourCarHref();
+  const page = PAGE[object.place];
+  if (!county) return page;
+  return `${page}${page.includes("?") ? "&" : "?"}county=${encodeURIComponent(county)}`;
 }
 
 /**
- * Where a tab's Search goes, with the keys that page reads. Empty values
- * are left out, and a date is only sent as a pair (the catalog answers a
- * lone date with a 422).
+ * `n` of the newest from two lists, newest first. Each list gets half the
+ * places, so one that was added to in a burst can't crowd out the other;
+ * places a short list leaves go to the longer one.
  */
-export function homeSearchHref(svc: HomeService, v: HomeValues): string {
-  const span = v.from && v.until ? { from: v.from, to: v.until } : { from: undefined, to: undefined };
-  switch (svc) {
-    case "cars":
-      return build("/hire", [["type", "cars"], ["county", v.where], ["from", span.from], ["to", span.to]]);
-    case "trucks":
-      return build("/hire", [["type", "trucks"], ["county", v.pickup], ["to_county", v.drop]]);
-    case "machinery":
-      return build("/hire", [
-        ["type", "machinery"],
-        ["county", v.where],
-        ["from", span.from],
-        ["to", span.to],
-        ["machine_type", v.machine],
-      ]);
-    case "drivers": {
-      // "For" shows "1 day" until changed, so unset means one day.
-      const days = Number(v.days || "1");
-      // Inclusive, as `hireDays` counts: 1 day ends the day it starts.
-      const to = v.from && days >= 1 ? addDays(v.from, days - 1) : undefined;
-      return build("/drivers", [["county", v.where], ["from", to ? v.from : undefined], ["to", to]]);
-    }
-    case "buy":
-      return build("/buy", [["make", v.make], ["price", v.budget]]);
-    case "sell":
-      return sellYourCarHref();
-  }
+export function mixNewest<T extends { at: string }>(a: T[], b: T[], n: number): T[] {
+  const newest = (rows: T[]) => [...rows].sort((x, y) => Date.parse(y.at) - Date.parse(x.at));
+  const half = Math.ceil(n / 2);
+  const fromA = Math.max(half, n - b.length);
+  const picked = newest(a).slice(0, fromA);
+  return newest([...picked, ...newest(b).slice(0, n - picked.length)]).slice(0, n);
 }

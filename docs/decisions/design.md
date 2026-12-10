@@ -34,13 +34,16 @@ Read before building or changing any screen in any of the three portals.
   Home (`packages/ui/preview/screens/Home.tsx`) is now a general front
   door, replacing R5's search-first Home. Design:
   `docs/superpowers/specs/2026-12-10-home-general-design.md` (v3).
-  `apps/customer` still runs C1's Home until its own PR. Decided with it:
+  `apps/customer` follows it (`customer-portal.md`). Decided with it:
   - Menu order is Buy and sell, Hire (Cars, Trucks, Machinery), Drivers,
     each with its icon.
   - Home copy names no payment method ("pay", "pay through CRAL"): more
     options are coming.
   - Home cards show a facts line, not the listing ref. `ListingCard`'s
     `badge` slot also takes a plain "For hire" or "For sale" label.
+  - A photo that is missing or fails shows the listing kind's icon on a
+    neutral panel (`PhotoStrip` `fallbackIcon`), never the browser's
+    broken-image mark. It is not a trust or status mark.
 
 ## Fonts
 

@@ -75,12 +75,13 @@ portals.
     `/trucks/:id/request`, ...) did not move. The sitemap lists `/hire`
     and its three typed views (each its own canonical URL), not the old
     paths.
-- **Masthead "Hire"** is a dropdown (All vehicles, Cars, Trucks,
-  Machinery), each straight to results: opens on click or tap, closes on
-  Escape and outside click, arrow keys move, 44px rows, portalled so the
-  phone's scrolling tab row can't clip it. Drivers, Towing, Garage and
-  Parts stay plain tabs. **"Buy and sell" is the first tab** (CS3b), a
-  plain tab to `/buy`, and first in the footer's SERVICES column.
+- **Masthead** (Home v3, owner 2026-12-10; `menuItems` in
+  `components/site/header-tabs.ts`): Buy and sell, Hire (a dropdown of
+  Cars, Trucks and Machinery), Drivers, each with its icon, then any
+  launched service. "Earn with CRAL" is a text link, so a page's own
+  button is the only solid blue one. On a phone the menu is a second row,
+  where Hire goes to `/hire`; Home has no second row. The footer lists
+  the services one by one in the same order.
 - **Cars for sale** (CS3b, 2026-12-03, `car-sales.md` "Buy pages"):
   `/buy` (the `/hire` page's shape: count, one filter bar of make, price
   band, year, county, gearbox, body and sort, removable tags, "Show 24
@@ -99,19 +100,22 @@ portals.
   and five questions became a paragraph and three questions below the
   results; "Drive for a living?" is last. Drivers stays its own masthead
   tab right after Hire. Server rules in `docs/decisions/drivers.md`.
-- **Home opens with the hire search** (Phase 7 C1, 2026-12-07, from the
-  approved R5 preview; replaces H4's Type/County/dates box). Six service
-  tabs (Cars, Trucks, Machinery, Drivers, Buy a car, Sell your car) morph
-  the search in place: the headline word rolls and only the fields that
-  change slide in (`lib/home-search.ts`). "Where" is a county with a live
-  listing, not free text; Trucks ask Load from and Deliver to (no date);
-  Machinery asks Where, Machine and a date window; Drivers' "For" sets the
-  end date; Sell your car is a link to the merchant sign-up. Below: "New
-  on CRAL" (the three newest of the tab's kind; the preview's "Ready this
-  week" isn't backed) and one quiet "Coming soon" row of the services the
-  launch switch has off, each a button opening a Notify me sheet, never a
-  link (`lib/coming-soon.ts`). The buy block, trust strip, service doors
-  and merchant link went; the masthead is solid on Home too.
+- **Home is a general front door** (Home v3, approved by the owner on
+  screen 2026-12-10; replaces C1's search-first Home and its six tabs).
+  It links every service, in the menu's order, and says what CRAL is. The
+  search is a sentence, "I want to hire a car in any county"
+  (`lib/home-search.ts`); its county list is live counties only, and "any
+  county" works without it. "New on CRAL" mixes the newest hire and sale
+  listings, half each, with a facts line and no listing ref. Home's copy
+  names no payment method, and "Pay through CRAL" is said of hiring only
+  (a car buyer pays the seller). Coming soon still follows the launch
+  switch, a button opening a Notify me sheet, never a link
+  (`lib/coming-soon.ts`); a launched service moves to an "Also on CRAL"
+  row above it. "Earn with CRAL" on Home goes to its For business band.
+  Brief: `docs/superpowers/plans/2026-12-10-home-v3-customer.md`.
+  Still open: LCP is over budget (`docs/plans/redesign.md` "Baseline").
+- **A new page opens at its top** (Home v3): `SiteShell` scrolls up on a
+  new path. Back and forward, and a change of query alone, don't.
 - **`/hire` on v2** (C1): county chips (the six busiest, then "All
   counties" in a sheet) and type chips (one at a time; tap again for All)
   stick under the masthead; v2 one-photo cards; each type's own filters,

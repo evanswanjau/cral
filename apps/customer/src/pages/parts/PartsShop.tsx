@@ -179,6 +179,7 @@ export function PartsShop(): JSX.Element {
               key={p.id}
               href={`/parts/p/${p.id}`}
               {...card}
+              fallbackIcon="box"
               priority={i < 2}
               badge={sample ? <SampleTag /> : undefined}
               onOpen={(e: MouseEvent<HTMLAnchorElement>) => {
