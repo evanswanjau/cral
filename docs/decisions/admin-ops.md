@@ -87,20 +87,19 @@ merchant review, team, communications or Ops payouts. Plans:
     scheduled or failed; merchants with something waiting; a sales
     agent's merchants still onboarding (the owner sees every agent's,
     as "Agent sign-ups still onboarding").
-  - **Review sub-page queues** (O2e, 2026-12-10): car sale reports `open`
-    and disputed car sales (`sale_records` `disputed`, the disputes
-    list's `counts.disputed`), both `admin_reviewer` + `sales`; parts
-    reports `open`, `admin_reviewer` + `parts`. Each count is exported
-    beside its list (`countOpenSaleReports`, `countDisputedSaleRecords`,
-    `countOpenPartsReports`) and reads the list's own status map, so the
-    count, the list total and the rows can't drift. Each report row
-    counts (several on one listing count separately). A dispute waits
-    from `disputed_at` (else `created_at`). All three are in the total.
-    They open `/sales/reports`, `/sales/disputes` and `/parts/reports`,
-    sub-pages that share their parent menu link's access (a test pins
-    them to `/sales` and `/parts`). The three pages also re-read the
-    Inbox after a decision made in the list (no page change to trigger
-    it); that is a refetch on the admin's own action, not polling.
+  - **Review sub-page queues** (O2e, 2026-12-10): car sale reports `open`,
+    `admin_reviewer` + `sales`; parts reports `open`, `admin_reviewer` +
+    `parts`. Each count is exported beside its list
+    (`countOpenSaleReports`, `countOpenPartsReports`) and reads the list's
+    own status map, so the count, the list total and the rows can't
+    drift. Each report row counts (several on one listing count
+    separately). Both are in the total. They open `/sales/reports` and
+    `/parts/reports`, sub-pages that share their parent menu link's
+    access (a test pins them to `/sales` and `/parts`). Both pages also
+    re-read the Inbox after a decision made in the list (no page change
+    to trigger it); that is a refetch on the admin's own action, not
+    polling. A third, disputed car sales, went with the disputes
+    themselves (owner, 2026-12-10, `car-sales.md`).
   - **The total** leaves out merchants (the same vehicles and drivers
     again) and, for the owner, agent sign-ups (the agents' work). It
     sits on the Inbox nav item; the Renters nav count comes from the same
@@ -117,14 +116,11 @@ merchant review, team, communications or Ops payouts. Plans:
     focus, once 30 s old on a page change, and always when the Inbox page
     opens.
   - Not in the Inbox yet: Bookings (no "waiting" state), Disputes and
-    Invoicing (not built). The O2 promise of viewings and parts reviews
-    in the Inbox (O2e) is **not built, owner to confirm** (2026-12-10):
-    nothing waits on Ops there. Parts reviews go live on submit (states
-    only `visible`/`removed`), and a `requested` viewing waits on the
-    seller (Ops reads, never acts; it lapses by sweep). Owner item: say
-    if you want a queue anyway; reviews would need a seen marker
-    (schema and contract), viewings a "24 h unanswered" rule outside the
-    total. The preview's "Recent" table was dropped (no endpoint, and it
+    Invoicing (not built). The O2 promise of parts reviews in the Inbox
+    (O2e) is **not built, owner to confirm** (2026-12-10): nothing waits
+    on Ops there. Parts reviews go live on submit (states only
+    `visible`/`removed`), so a queue would need a seen marker (schema and
+    contract). The preview's "Recent" table was dropped (no endpoint, and it
     would show names, phones and amounts).
   - `/dashboard` redirects to `/inbox`. The Inbox is built from the
     approved R5 preview, not a canvas file.
@@ -170,7 +166,11 @@ Approving the merchant and approving a car are **separate decisions**
   `merchant_not_approved` until the account is approved, then needs the
   three car documents (`logbook`, `comprehensive_insurance`,
   `tracker_certificate`, from `vehicle_review.required_document_kinds`)
-  accepted (422 `documents_not_all_accepted`). The case shows the account
+  accepted (422 `documents_not_all_accepted`). Insurance may be
+  comprehensive or third party (2026-12-10): checklist item `ins_comp`
+  kept its id and now asks only that the paper is motor insurance
+  (migration `20261215090000`, which also re-opened answers flagged under
+  the old rule). The case shows the account
   documents read-only, or links to the merchant file.
 - Driver approval is a third gate (`drivers.md`).
 - **Wording follows `owner_type`**: an individual is an "account", a
@@ -302,13 +302,13 @@ section).
   or "Showing the first 100" (reviews) instead of v1's bare total.
   `PRODUCT_STATUS` is deleted from `parts/Queue` (no importer left); its
   `S` stays for `parts-orders/Queue` until the Orders PR.
-- **Car sales case, reports and viewings are on v2** (Phase 7 O2d,
-  2026-12-10): `pages/sales/{Case,Reports,Viewings}.tsx`, the case in the
+- **Car sales case and reports are on v2** (Phase 7 O2d, 2026-12-10; its
+  Viewings page was removed the same day): `pages/sales/{Case,Reports}.tsx`, the case in the
   parts case's idiom (`ActionDock` holds its one alert; the sale ref is a
   `Plate`, the registration text; the logbook is shown for a person to
   compare, nothing says it matched), the lists with props-only items
-  (`components/console/review/SalesItems.tsx`), one alert on Reports, none
-  on the read-only Viewings. Rules in `lib/review-cases.ts` (tested). Same
+  (`components/console/review/SalesItems.tsx`), one alert on Reports.
+  Rules in `lib/review-cases.ts` (tested). Same
   calls, arguments, query keys and `Idempotency-Key`s. Every failure shows
   the API's words only for an explained 4xx and re-reads; everything is
   off offline and while anything is pending. Both lists still read one
@@ -323,8 +323,8 @@ section).
   `admin_super`) and only on an unpaid invoice. Every figure is the API's
   (each amount, the summary's counts and totals), formatted, never summed
   on the client. Money names each invoice's kind from the API and says
-  Open holds not-yet-due sale fees and every unpaid listing fee and boost
-  (words only; what Open counts is an owner item). Phones on a disputed
+  Open holds every unpaid listing fee and boost, and any not-yet-due sale
+  fee raised before CRAL dropped it (`car-sales.md`). Phones on a disputed
   sale exactly as v1 (the API sends them only then). `SALE_STATUS` and
   `S` are deleted from `sales/Queue`.
 - **Ops Bookings is on v2** (Phase 7 O3a, 2026-12-10; the Orders group's
@@ -342,9 +342,9 @@ section).
   booking reads "Gross, as booked", "Commission on record" and "Owner's
   share on record", with "A closed booking shows what it records after
   closing.", and never "Owner nets" or "Paid" (the API sends no refund,
-  so the page says refunds aren't shown). Garage jobs and parts orders
-  follow in O3b and O3c, with a confirm sheet on the parts settle
-  (orchestrator decision, client only, no payload change).
+  so the page says refunds aren't shown). Parts orders follow in O3c,
+  with a confirm sheet on the settle (orchestrator decision, client only,
+  no payload change).
 - **Ops Services (towing) is on v2** (Phase 7 O3a2, 2026-12-10):
   `/services` through the shared list frame, `/services/:id` in the
   review cases' idiom. Same calls, bodies and keys as v1 plus the list's
@@ -357,6 +357,18 @@ section).
   when one was sent (`quoted_at`), labelled by status ("Quoted price",
   "Agreed price", "Quote on record"; the API keeps it on close), never
   "paid": towing has no payment rail.
+- **Ops garage jobs is on v2** (Phase 7 O3b, 2026-12-10):
+  `/garage-orders` through the shared list frame (with the Garage / Parts
+  row), `/garage-orders/:id` in the review cases' idiom. Same calls, body,
+  keys and one `adm-` `Idempotency-Key` per attempt. A problem is settled
+  in a sheet: release names the API's `merchant_net`; **refund names no
+  amount** (a duplicate payment, or one already sent back and so skipped,
+  makes it differ from the order total). After a failed settle the page
+  stays locked until the job is read again, because a lost answer may have
+  settled it and a second try is a 409, not a replay. Money labelled by
+  status: the API keeps `total`, `commission` and `merchant_net` on a
+  refunded or cancelled job, so those read "on record", never "keeps" or
+  "paid"; "Paid by the customer" only with `paid_at`.
 - **Automatic checks are advisory and hidden**: `lib/vehicle-checks.ts`
   still runs and `checks` still ships, but the panel is gone.
   `CHECK_GLYPH` is kept, unused. "Logbook name match" is **not** a check -
@@ -398,7 +410,7 @@ screens `pages/vehicles/{Queue,Case}.tsx`.
   with 100 live hire listings (60 cars, 25 trucks, 15 machines) from 12
   approved merchants in 11 counties, one free-licence photo each, no two
   listings sharing one (owner's call 2026-12-02; `seed-assets/vehicles/<model>/`,
-  credits in `CREDITS.md`), plus 2
+  credits in `CREDITS.md`), plus 10
   renters with ID and licence accepted. Refuses production, any database
   but `cral_dev`/`cral_test`, `/srv/cral/` and a non-local host without
   `--server`. Accounts are `@cral-seed.test` with no phone; plates `KZZ
@@ -429,10 +441,9 @@ forbids.
   printed or kept, so nobody signs in as one. Drivers and parts refuse to
   mix: a sample run needs sample merchants, a normal run needs real ones.
   `seed:sales --sample` seeds only the 100 live cars for sale (no draft,
-  review or sold ones for the Ops queue), no buyers and no viewing
-  requests, and refuses a seller that exists as a real merchant. A sample
+  review or sold ones for the Ops queue), no buyers, and refuses a seller that exists as a real merchant. A sample
   car for sale carries `is_sample`, shows the tag, and `POST
-  /sale-listings/:id/viewings` refuses it.
+  /sale-listings/:id/contact` refuses it.
 - Every public car, driver and part carries `sample: true|false`. The
   customer app shows a dark "Sample listing" pill on cards, and in place of
   the request/book/add-to-cart controls a note saying it can't be booked
@@ -621,5 +632,6 @@ Migration `20261119100000_assist_sessions`; `lib/assist.ts`,
 - Parts case, reports and reviews (v2, O2c2): `apps/admin/src/pages/parts/{Case,Reports,ReviewsAdmin}.tsx`, `apps/admin/src/components/console/review/PartsItems.tsx`, `NoteModal` in `review/modals.tsx`, rules `apps/admin/src/lib/review-cases.ts`, tests `apps/admin/src/lib/__tests__/parts-review.test.ts`.
 - Bookings (v2, O3a): `apps/admin/src/pages/{Bookings,BookingDetail}.tsx`, `apps/admin/src/components/console/review/OrderParts.tsx`, rules `apps/admin/src/lib/orders-view.ts`, tests `apps/admin/src/lib/__tests__/orders-view.test.ts`.
 - Services (v2, O3a2): `apps/admin/src/pages/services/{Queue,Case}.tsx`, rules `apps/admin/src/lib/orders-view.ts` (`service*`), list path `serviceRequestsPath` in `apps/admin/src/lib/services-api.ts`, tests `apps/admin/src/lib/__tests__/services-view.test.ts`.
+- Garage jobs (v2, O3b): `apps/admin/src/pages/garage-orders/{Queue,Case}.tsx`, `SettleSheet` / `QuoteSection` / `GarageKindChips` in `apps/admin/src/components/console/review/OrderParts.tsx`, rules `apps/admin/src/lib/garage-view.ts`, tests `apps/admin/src/lib/__tests__/garage-view.test.ts`.
 - Review lists (v2, O2b): `apps/admin/src/components/console/review/QueueList.tsx`, rules `apps/admin/src/lib/queue-view.ts`, tests `apps/admin/src/lib/__tests__/queue-view.test.ts`; pages `pages/{vehicles,drivers,outlets,parts,sales}/Queue.tsx`, `pages/Renters.tsx`.
 - Merchant file `GET /admin/merchants/{id}`; badges `new_merchant` / `verified` / `changes_requested`.

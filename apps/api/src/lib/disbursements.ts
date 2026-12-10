@@ -6,6 +6,7 @@ import { generateId } from "./ids.js";
 import { writeAuditEntry } from "./audit.js";
 import { notify } from "./notifications.js";
 import { normalizePhone } from "./identifier.js";
+import { sendBlock } from "./refund-room.js";
 import { COOP_BANK_NAME, pesalinkBankCode } from "./bank-codes.js";
 import { createDisbursementAdapter } from "../adapters/disbursement/index.js";
 import type {
@@ -185,12 +186,24 @@ export async function createPayoutDisbursement(trx: Knex.Transaction, runId: str
   return id;
 }
 
-/** A refund goes back by Send to M-Pesa to the line the payment came from. */
+/**
+ * A refund goes back by Send to M-Pesa to the line the payment came from.
+ * Refuses one an earlier attempt may already have paid, or that would take
+ * the payment's refunds past what it took (`lib/refund-room.ts#sendBlock`).
+ * Locks the payment, then the refund.
+ */
 export async function createRefundDisbursement(trx: Knex.Transaction, refundId: string): Promise<string> {
-  const refund = (await trx("refunds").where({ id: refundId }).forUpdate().first()) as
-    | { id: string; phone: string; amount_amount: number; amount_currency: string; booking_id: string }
+  const found = (await trx("refunds").where({ id: refundId }).first("payment_request_id")) as { payment_request_id: string } | undefined;
+  if (!found) throw new Error(`refund ${refundId} not found`);
+  const payment = (await trx("payment_requests").where({ id: found.payment_request_id }).forUpdate().first("amount_amount")) as
+    | { amount_amount: number }
     | undefined;
-  if (!refund) throw new Error(`refund ${refundId} not found`);
+  const refund = (await trx("refunds").where({ id: refundId }).forUpdate().first()) as
+    | { id: string; payment_request_id: string; phone: string; amount_amount: number; amount_currency: string; status: string }
+    | undefined;
+  if (!payment || !refund || refund.status !== "pending") throw new Error(`refund ${refundId} is not waiting to be sent`);
+  const blocked = await sendBlock(trx, refund, Number(payment.amount_amount));
+  if (blocked) throw new Error(blocked);
   const phone = normalizePhone(refund.phone);
   if (!phone) throw new Error(`refund ${refundId} has no usable phone (${refund.phone})`);
 

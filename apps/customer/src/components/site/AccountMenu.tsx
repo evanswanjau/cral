@@ -146,8 +146,6 @@ export function AccountMenu(): JSX.Element {
     // Phase 5 PT1: parts requests and orders (the `/parts` landing leads here too).
     { label: "My parts", go: goTo("/my-parts"), tag: "" },
     { label: "Parts orders", go: goTo("/parts-orders"), tag: "" },
-    // Phase 6 CS3c: requests to view cars for sale.
-    { label: "My viewings", go: goTo("/viewings"), tag: "" },
   ];
   return (
     <div ref={rootRef} style={{ position: "relative" }}>
@@ -155,6 +153,7 @@ export function AccountMenu(): JSX.Element {
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-label="Your account"
+        aria-expanded={open}
         title={me.full_name ?? me.email}
         style={{
           position: "relative",
@@ -194,6 +193,10 @@ export function AccountMenu(): JSX.Element {
             top: 47,
             right: 0,
             width: 262,
+            // Always fully on screen, however small the phone.
+            maxWidth: "calc(100vw - 32px)",
+            maxHeight: "calc(100dvh - 72px)",
+            overflowY: "auto",
             background: "#FFFFFF",
             border: "1px solid #E4E7EC",
             borderRadius: 12,

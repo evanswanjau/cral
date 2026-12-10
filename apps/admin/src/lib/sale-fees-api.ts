@@ -1,8 +1,9 @@
 import { apiGet, apiPost, apiPut } from "./api.js";
 
 /**
- * CRAL's fee on a sold car (Phase 6 CS3e) - openapi/admin-sales.yaml
- * "Sales money" and the fee bands. Always shillings, never a percentage.
+ * What sellers pay CRAL for car sales - openapi/admin-sales.yaml "Sales
+ * money". The fee on a sold car is gone (owner, 2026-12-10); invoices
+ * raised before that stay listed. Always shillings, never a percentage.
  */
 
 export interface Money {
@@ -42,22 +43,11 @@ export interface InvoicePage {
   has_more: boolean;
 }
 
-export interface FeeBands {
-  agreed: boolean;
-  bands: Array<{ up_to: Money | null; fee: Money }>;
-}
-
 export const fetchInvoices = (status: InvoiceFilter, cursor?: string) =>
   apiGet<InvoicePage>(`/admin/sale-invoices?status=${status}&limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
 
 export const waiveInvoice = (id: string, reason: string) =>
   apiPost<AdminInvoice>(`/admin/sale-invoices/${id}/waive`, { reason }, { headers: { "Idempotency-Key": `adm-${crypto.randomUUID()}` } });
-
-export const fetchFeeBands = () => apiGet<FeeBands>("/admin/settings/sale-fee-bands");
-
-/** The API takes cents in `up_to_amount` / `fee_amount`. */
-export const saveFeeBands = (b: { agreed: boolean; bands: Array<{ up_to_amount: number | null; fee_amount: number }> }) =>
-  apiPut<FeeBands>("/admin/settings/sale-fee-bands", b);
 
 // CS4: boost packages and the listing fee.
 

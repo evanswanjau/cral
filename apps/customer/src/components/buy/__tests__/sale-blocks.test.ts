@@ -4,8 +4,9 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { ApiClientError } from "../../../lib/api.js";
 import { detailState } from "../../../lib/listing-detail.js";
-import type { SaleListingDetail } from "../../../lib/sales-api.js";
+import { contactError, type SaleListingDetail } from "../../../lib/sales-api.js";
 import { CHECKED_LINE } from "../buy-copy.js";
+import { SellerContactView } from "../ContactSeller.js";
 import { SaleDetails, SaleSummary, SaleUnavailable } from "../SaleBlocks.js";
 import { countiesByCount } from "../sale-card-props.js";
 
@@ -91,6 +92,22 @@ describe("SaleDetails", () => {
   it("says a bank holds the logbook only when the seller declared it", () => {
     expect(html(createElement(SaleDetails, { car: car() }))).not.toContain("A bank has a claim");
     expect(html(createElement(SaleDetails, { car: car({ encumbered: true }) }))).toContain("A bank has a claim");
+  });
+});
+
+describe("contacting the seller", () => {
+  it("gives a number to tap, and says so plainly when there isn't one", () => {
+    const out = html(createElement(SellerContactView, { contact: { seller_name: "Jane", phone: "+254722000000" } }));
+    expect(out).toContain('href="tel:+254722000000"');
+    expect(out).toContain("Jane");
+    const none = html(createElement(SellerContactView, { contact: { seller_name: "Jane", phone: null } }));
+    expect(none).not.toContain("tel:");
+    expect(none).toContain("hasn&#x27;t confirmed a phone number");
+  });
+  it("says why a number can't be shown", () => {
+    expect(contactError(new Error("offline")).code).toBe("network");
+    expect(contactError(new ApiClientError(404, "sale_listing_not_found", "x")).message).toContain("isn't for sale any more");
+    expect(contactError(new ApiClientError(429, "rate_limited", "x")).message).toContain("Try again later");
   });
 });
 

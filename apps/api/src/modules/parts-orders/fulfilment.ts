@@ -5,6 +5,7 @@ import { generateId } from "../../lib/ids.js";
 import { writeAuditEntry } from "../../lib/audit.js";
 import { notify } from "../../lib/notifications.js";
 import { executeRefund } from "../../lib/refunds.js";
+import { limitRefund } from "../../lib/refund-room.js";
 import { enqueueNotificationDelivery } from "../../jobs/notification-delivery.js";
 import { getOrCreateMerchant } from "../merchant/service.js";
 import type { OrderItemRow, StoreOrderRow } from "./orders.js";
@@ -101,11 +102,25 @@ async function deliver(notices: Notice[]) {
   for (const n of notices) await enqueueNotificationDelivery(n.merchantId, [n.id]);
 }
 
-/** The checkout payment this order's money came from. */
+/**
+ * The checkout payment this order's money came from. A checkout can hold
+ * others that went back whole (paid twice, or landed after it closed):
+ * refunding against one of those would either pay it back twice or, now
+ * that refunds are limited to their payment, pay the customer nothing.
+ */
 async function paymentOf(trx: Knex.Transaction, o: StoreOrderRow) {
-  const p = (await trx("payment_requests").where({ checkout_id: o.checkout_id, status: "success" }).orderBy("created_at", "asc").first()) as
-    | { id: string; amount_amount: number; amount_currency: string; phone: string; provider: string }
-    | undefined;
+  const paid = (await trx("payment_requests").where({ checkout_id: o.checkout_id, status: "success" }).orderBy("created_at", "asc")) as Array<{
+    id: string;
+    amount_amount: number;
+    amount_currency: string;
+    phone: string;
+    provider: string;
+  }>;
+  const sentBack = (await trx("refunds")
+    .where({ checkout_id: o.checkout_id })
+    .whereIn("reason", ["checkout_duplicate", "checkout_closed"])
+    .pluck("payment_request_id")) as string[];
+  const p = paid.find((x) => !sentBack.includes(x.id)) ?? paid[0];
   if (!p) throw new Error(`order ${o.id} has no settled checkout payment`);
   return p;
 }
@@ -121,7 +136,21 @@ async function recordRefund(
   ctx: Ctx,
 ): Promise<string | null> {
   if (amount <= 0) return null;
+  if (await trx("refunds").where({ order_id: o.id, reason, scope_key: scope }).first("id")) return null;
   const p = await paymentOf(trx, o);
+  const cents = await limitRefund(trx, {
+    paymentRequestId: p.id,
+    asked: Math.min(amount, p.amount_amount),
+    reason,
+    scope,
+    entityType: "order",
+    entityId: o.id,
+    actorId: actor.id,
+    actorType: actor.type,
+    requestId: ctx.requestId,
+    ip: ctx.ip,
+  });
+  if (!cents) return null;
   const id = generateId("refund");
   const inserted = await trx.raw<{ rows: Array<{ id: string }> }>(
     `INSERT INTO refunds
@@ -129,10 +158,10 @@ async function recordRefund(
      VALUES (?, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, 'pending', ?, now(), now())
      ON CONFLICT (payment_request_id, reason, scope_key) WHERE scope_key IS NOT NULL DO NOTHING
      RETURNING id`,
-    [id, o.id, p.id, Math.min(amount, p.amount_amount), p.amount_currency, p.phone, reason, scope, p.provider],
+    [id, o.id, p.id, cents, p.amount_currency, p.phone, reason, scope, p.provider],
   );
   if (!inserted.rows[0]) return null;
-  await audit(trx, actor, "refund.recorded", o.id, ctx, undefined, { refund_id: id, reason, scope, amount });
+  await audit(trx, actor, "refund.recorded", o.id, ctx, undefined, { refund_id: id, reason, scope, amount: cents });
   return id;
 }
 

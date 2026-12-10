@@ -4,9 +4,7 @@ import { Button, Icon } from "@cral/ui/v2";
 import { useToast } from "../components/portal/Toast.js";
 import { EMPTY_SALE, SaleFields, saleFormErrors, toInput, type SaleFormValue } from "../components/sale/SaleFields.js";
 import { ApiClientError } from "../lib/api.js";
-import { OverdueLine } from "../components/sales/OverdueLine.js";
-import { hasOverdueFee } from "../lib/sale-view.js";
-import { createSaleListing, MIN_SALE_PHOTOS, useSaleFees } from "../lib/sales-api.js";
+import { createSaleListing, MIN_SALE_PHOTOS } from "../lib/sales-api.js";
 import { usePageTitle } from "../lib/use-page-title.js";
 import "../components/vehicles/vehicles.css";
 
@@ -25,7 +23,6 @@ export function AddSaleListing(): JSX.Element {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const invalid = Object.keys(saleFormErrors(value)).length > 0;
-  const fees = useSaleFees();
 
   async function save() {
     if (invalid) {
@@ -56,7 +53,6 @@ export function AddSaleListing(): JSX.Element {
           The car as buyers will see it. After you save, add photos and the logbook and send it to CRAL. We check the listing against the logbook before it goes up.
         </p>
       </header>
-      {hasOverdueFee(fees.data?.data) && <OverdueLine />}
       <div role="alert">{error && <p className="m-vh__error">{error}</p>}</div>
 
       <section className="m-vh-card">
@@ -69,8 +65,7 @@ export function AddSaleListing(): JSX.Element {
             <span className="cr-btn__label">Cancel</span>
           </span>
         </Link>
-        {/* An overdue sale fee: the API refuses a new listing until it is paid. */}
-        <Button loading={saving} disabled={hasOverdueFee(fees.data?.data)} onClick={() => void save()}>
+        <Button loading={saving} onClick={() => void save()}>
           Save listing
         </Button>
       </div>

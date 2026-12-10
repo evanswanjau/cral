@@ -155,7 +155,7 @@ export function CarDetail(): JSX.Element {
       <div className="cral-detail__top">{back}</div>
       {photos.length > 0 && (
         <div className="cral-detail__hero">
-          <PhotoStrip photos={photos} label={`${title} photos`} priority ratio="4 / 3" size="hero" />
+          <PhotoStrip photos={photos} label={`${title} photos`} priority ratio="4 / 3" size="hero" fallbackIcon={price.fallbackIcon} />
         </div>
       )}
       <div className="cral-detail__grid">

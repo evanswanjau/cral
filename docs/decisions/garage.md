@@ -197,6 +197,17 @@ to-start count).
   `admin_finance`, Idempotency-Key) with `release` (completes, payable) or
   `refund` (every successful payment refunded once, reason
   `order_refunded`, partial unique on `(payment_request_id, reason)`).
+  **A payment is never refunded more than it took, whatever the reasons
+  (owner-approved, 2026-12-10).** A duplicate (`order_duplicate`) or money
+  that landed too late (`order_closed`) has already gone back, but its
+  payment row stays `success`; `resolveProblem` skips it and lists it in
+  the resolve audit row's `skipped_payments`, with why. A problem may
+  still be raised while an extra's prompt is open: refusing it would block
+  a complaint and close nothing (an expired prompt can still be paid).
+  `why`: `already_refunded`; `refund_not_sent` (a refund was recorded and
+  never went out) and `earlier_refund_failed_after_send` need Ops. The
+  customer is told "your money is on its way back" only when at least one
+  refund was recorded. The limit itself is in [`payments.md`](./payments.md).
   The console screen arrived in GS4 (below).
 - **Payouts**: a `completed` order is payable. `payableOrders` +
   `cutPayoutRun` add it as a `payout_run_lines` row with `order_id`
@@ -262,7 +273,8 @@ merchant `components/garage/YourWorkOnThisCar.tsx`,
   problem, job, money (commission included, Ops only), quotes and
   timeline, and settles a problem through GS3's resolve endpoint (release
   or refund, a note both sides read, a fresh `Idempotency-Key` per
-  submit). No new endpoint.
+  submit). No new endpoint. On v2 since Phase 7 O3b, the settle in a sheet
+  that names no refund amount ([`admin-ops.md`](./admin-ops.md)).
 - **Not built:** the logbook photo on My cars; picking one named garage
   (GS2's "garage listing pages" in the roadmap's PR detail table) needs
   public outlet pages and was left out: the owner's GS4 brief named the

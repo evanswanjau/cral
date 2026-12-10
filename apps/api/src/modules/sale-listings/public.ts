@@ -4,7 +4,6 @@ import { z } from "zod";
 import { db } from "../../db/client.js";
 import { decodeCursor, encodeCursor } from "../../lib/pagination.js";
 import { BODY_TYPES, TRANSMISSIONS } from "./schemas.js";
-import { overdueMerchantIds } from "../sale-fees/service.js";
 import { BOOSTED_NOW_SQL } from "../sale-fees/boosts.js";
 import { readSaleFile } from "./service.js";
 
@@ -20,22 +19,18 @@ import { readSaleFile } from "./service.js";
  * The projection is an allowlist. The registration plate, the logbook,
  * the seller's surname, phone and email, the reviewer's note and anything
  * about reports are never selected, so a serializer bug can't leak them.
- * The seller's phone is CS3c's, and only once a viewing is confirmed.
+ * The seller's phone is `contact.ts`'s, and only for a signed-in buyer
+ * with a verified phone.
  */
 
 const SORTS = ["newest", "price_asc", "price_desc"] as const;
 
-/**
- * Only `live`, only an approved merchant, and not a seller whose CRAL fee
- * is overdue (CS3e: their cars for sale are hidden until it's paid; hire
- * is untouched). Exported for the sitemap.
- */
+/** Only `live`, only an approved merchant. Exported for the sitemap. */
 export function basePublicSaleQuery(): Knex.QueryBuilder {
   return db("sale_listings as l")
     .join("merchants as m", "m.id", "l.merchant_id")
     .where("l.status", "live")
-    .whereNotNull("m.approved_at")
-    .whereNotIn("l.merchant_id", overdueMerchantIds());
+    .whereNotNull("m.approved_at");
 }
 
 const COLUMNS = [
@@ -123,7 +118,7 @@ export const PublicSaleQuerySchema = PaginationQuerySchema.extend({
 });
 export type PublicSaleQuery = z.infer<typeof PublicSaleQuerySchema>;
 
-function sellerOf(r: PublicRow) {
+export function sellerDisplay(r: Pick<PublicRow, "m_owner_type" | "m_first_name" | "m_company_name" | "m_trading_name">) {
   if (r.m_owner_type === "company") {
     return { name: r.m_trading_name || r.m_company_name || "A dealer", kind: "dealer" as const };
   }
@@ -163,7 +158,7 @@ function summary(r: PublicRow, photos: string[]) {
     negotiable: r.negotiable,
     county: r.county,
     photo_url: photos[0] ? photoPath(r.id, photos[0]) : null,
-    seller: sellerOf(r),
+    seller: sellerDisplay(r),
     is_sample: r.m_is_sample,
     live_at: (r.live_at ?? r.created_at).toISOString(),
     boosted: r.boosted === true,

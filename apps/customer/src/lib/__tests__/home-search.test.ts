@@ -1,58 +1,44 @@
 import { describe, expect, it } from "vitest";
-import { HOME_ORDER, HOME_SERVICES, addDays, homeSearchHref } from "../home-search.js";
+import { OBJECTS, mixNewest, objectFor, sentenceHref } from "../home-search.js";
 
-/**
- * Phase 7 C1: each Home tab's Search lands on the page that serves it,
- * with the exact keys that page reads (`/hire`, `/drivers`, `/buy`).
- */
-describe("homeSearchHref", () => {
-  it("cars: county and a full window", () =>
-    expect(homeSearchHref("cars", { where: "Nairobi", from: "2026-12-10", until: "2026-12-12" })).toBe(
-      "/hire?type=cars&county=Nairobi&from=2026-12-10&to=2026-12-12",
-    ));
+/** Home v3: the sentence lands on the page that serves it, with the keys that page reads. */
+describe("sentenceHref", () => {
+  it.each([
+    ["car", "/hire?type=cars"],
+    ["truck", "/hire?type=trucks"],
+    ["machine", "/hire?type=machinery"],
+    ["driver", "/drivers"],
+  ])("hire %s, any county", (value, want) => expect(sentenceHref(objectFor("hire", value), "")).toBe(want));
 
-  it("cars: a lone date is dropped", () => expect(homeSearchHref("cars", { from: "2026-12-10" })).toBe("/hire?type=cars"));
+  it("carries the county, escaped", () => {
+    expect(sentenceHref(objectFor("hire", "car"), "Homa Bay")).toBe("/hire?type=cars&county=Homa%20Bay");
+    expect(sentenceHref(objectFor("hire", "driver"), "Nairobi")).toBe("/drivers?county=Nairobi");
+    expect(sentenceHref(objectFor("buy", "car"), "Kiambu")).toBe("/buy?county=Kiambu");
+  });
 
-  it("trucks: load from is county, deliver to is to_county, no dates", () =>
-    expect(homeSearchHref("trucks", { pickup: "Kiambu", drop: "Mombasa", from: "2026-12-10" })).toBe(
-      "/hire?type=trucks&county=Kiambu&to_county=Mombasa",
-    ));
+  it("sell: the merchant sign-up with selling picked, whatever the county", () =>
+    expect(sentenceHref(objectFor("sell", "car"), "Nairobi")).toMatch(/\/create-account\?offer=selling$/));
 
-  it("machinery: machine type and window", () =>
-    expect(
-      homeSearchHref("machinery", { where: "Nakuru", machine: "excavator", from: "2026-12-10", until: "2026-12-11" }),
-    ).toBe("/hire?type=machinery&county=Nakuru&from=2026-12-10&to=2026-12-11&machine_type=excavator"));
-
-  it("drivers: For 3 days ends two days after From, across a year end", () =>
-    expect(homeSearchHref("drivers", { where: "Nairobi", from: "2026-12-30", days: "3" })).toBe(
-      "/drivers?county=Nairobi&from=2026-12-30&to=2027-01-01",
-    ));
-
-  it("drivers: For 1 day ends the day it starts", () =>
-    expect(homeSearchHref("drivers", { from: "2026-12-10", days: "1" })).toBe("/drivers?from=2026-12-10&to=2026-12-10"));
-
-  it("drivers: For left at its first option is one day", () =>
-    expect(homeSearchHref("drivers", { from: "2026-12-10" })).toBe("/drivers?from=2026-12-10&to=2026-12-10"));
-
-  it("drivers: For without From sends no dates", () => expect(homeSearchHref("drivers", { days: "7" })).toBe("/drivers"));
-
-  it("buy: make and budget band", () =>
-    expect(homeSearchHref("buy", { make: "Toyota", budget: "1-2m" })).toBe("/buy?make=Toyota&price=1-2m"));
-
-  it("sell: the merchant sign-up with selling picked", () =>
-    expect(homeSearchHref("sell", {})).toMatch(/\/create-account\?offer=selling$/));
-
-  it("keeps the preview's six tabs in order", () =>
-    expect(HOME_ORDER.map((s) => HOME_SERVICES[s].tab)).toEqual([
-      "Cars",
-      "Trucks",
-      "Machinery",
-      "Drivers",
-      "Buy a car",
-      "Sell your car",
-    ]));
+  it("an object the verb doesn't offer falls back to its first", () => {
+    expect(objectFor("buy", "truck")).toBe(OBJECTS.buy[0]);
+    expect(objectFor("hire", "truck").cta).toBe("Get truck quotes");
+  });
 });
 
-describe("addDays", () => {
-  it("crosses a month end", () => expect(addDays("2026-02-28", 1)).toBe("2026-03-01"));
+describe("mixNewest", () => {
+  const rows = (prefix: string, days: number[]) => days.map((d) => ({ id: `${prefix}${d}`, at: `2026-12-0${d}T08:00:00.000Z` }));
+  const ids = (a: ReturnType<typeof rows>, b: ReturnType<typeof rows>) => mixNewest(a, b, 4).map((x) => x.id);
+
+  it("gives each list half, newest first", () =>
+    expect(ids(rows("h", [1, 2, 3]), rows("s", [6, 7, 8, 9]))).toEqual(["s9", "s8", "h3", "h2"]));
+
+  it("a short list leaves its places to the other, either way round", () => {
+    expect(ids(rows("h", [5]), rows("s", [6, 7, 8, 9]))).toEqual(["s9", "s8", "s7", "h5"]);
+    expect(ids(rows("h", [1, 2, 3, 4]), rows("s", [9]))).toEqual(["s9", "h4", "h3", "h2"]);
+  });
+
+  it("one list alone fills the row", () => {
+    expect(ids([], rows("s", [1, 2, 3, 4]))).toEqual(["s4", "s3", "s2", "s1"]);
+    expect(ids(rows("h", [1, 2]), [])).toEqual(["h2", "h1"]);
+  });
 });

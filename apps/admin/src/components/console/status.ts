@@ -120,10 +120,6 @@ export const CHECK_GLYPH: Record<CheckOutcome, { glyph: string; tint: string; fg
 export const REASON_TEMPLATES: { changes: [string, string][]; reject: [string, string][] } = {
   changes: [
     [
-      "Insurance is third-party only",
-      "The certificate uploaded is third-party only. A vehicle carrying paying passengers on Cruz Ride Auto must carry comprehensive cover with a PSV endorsement. Upload the comprehensive certificate and we will finish the review the same day.",
-    ],
-    [
       "Scan is unreadable",
       "One or more corners of the scan are cut off, so we cannot read the details. Photograph the whole page flat, in daylight, with all four corners in frame.",
     ],

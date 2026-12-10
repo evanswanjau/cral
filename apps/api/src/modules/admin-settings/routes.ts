@@ -12,7 +12,7 @@ import { LaunchServicesSchema, getLaunchServices, putLaunchServices } from "../.
  * flip is audited in the same transaction (`lib/launch.ts`).
  *
  * No `Idempotency-Key`: it moves no money, and repeating the same PUT
- * changes nothing (same footing as `PUT /admin/settings/sale-fee-bands`).
+ * changes nothing (same footing as `PUT /admin/settings/sale-boost-packages`).
  */
 export const adminSettingsRouter = Router();
 

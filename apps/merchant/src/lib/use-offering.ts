@@ -81,8 +81,7 @@ export function useOffering(): Offering {
     fleet: FLEET_WORDS[fleetKind(input)],
     driverCount: drivers?.counts.all ?? 0,
     premisesActionCount: outlets?.counts.needs_action ?? 0,
-    // Listings sent back, plus viewing requests waiting for an answer (CS3c).
-    saleActionCount: (sales?.counts.needs_action ?? 0) + (sales?.counts.viewings_waiting ?? 0),
+    saleActionCount: sales?.counts.needs_action ?? 0,
     productActionCount: (products?.counts.needs_action ?? 0) + (products?.counts.out_of_stock ?? 0),
     showGarage:
       (outlets?.data ?? []).some((o) => o.kind !== "parts") ||

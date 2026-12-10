@@ -1,6 +1,7 @@
 import type { Knex } from "knex";
 import { generateId } from "../../lib/ids.js";
 import { writeAuditEntry } from "../../lib/audit.js";
+import { limitRefund } from "../../lib/refund-room.js";
 import { notify } from "../../lib/notifications.js";
 import { nextOrderRef } from "../garage/orders.js";
 import type { CheckoutItemRow, CheckoutRow, CheckoutShopRow } from "./checkout.js";
@@ -54,7 +55,19 @@ async function recordCheckoutRefund(
   reason: RefundReason,
   ctx: { ip: string | null; requestId: string | null },
 ): Promise<string | null> {
-  const cents = Math.max(0, Math.min(amount, payment.amount_amount));
+  const replay = await trx("refunds").where({ payment_request_id: payment.id, reason }).whereNotNull("checkout_id").first("id");
+  if (replay) return null;
+  const cents = await limitRefund(trx, {
+    paymentRequestId: payment.id,
+    asked: Math.min(amount, payment.amount_amount),
+    reason,
+    entityType: "checkout",
+    entityId: payment.checkout_id!,
+    actorId: `${payment.provider}-settlement`,
+    actorType: "system",
+    requestId: ctx.requestId,
+    ip: ctx.ip,
+  });
   if (!cents) return null;
   const id = generateId("refund");
   const inserted = await trx.raw<{ rows: Array<{ id: string }> }>(

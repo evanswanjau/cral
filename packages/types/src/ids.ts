@@ -107,9 +107,9 @@ export const ID_PREFIXES = {
   saleListingFile: "slf",
   // Phase 6 CS2: a buyer's report of a live listing, for Ops.
   saleListingReport: "slr",
-  // Phase 6 CS3c: a buyer's request to view a car for sale.
+  // Phase 6 CS3c: a buyer's request to view a car for sale. Old rows only.
   saleViewing: "svw",
-  // Phase 6 CS3d: a recorded sale of a car for sale (who bought it).
+  // Phase 6 CS3d: a recorded sale of a car for sale. Old rows only.
   saleRecord: "sar",
   // Phase 6 CS4: a paid boost (placement for N days) on a car for sale.
   saleBoost: "sbo",

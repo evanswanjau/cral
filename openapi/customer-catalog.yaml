@@ -340,7 +340,7 @@ paths:
       security: []
       description: >
         Live drivers with a licence in date, on an approved merchant. Thin
-        public projection - the driver's full name, county, rates and who
+        public projection - the driver's first name, county, rates and who
         they drive for. Never the ID, KRA PIN, licence or phone.
 
         With `pickup_at` and `dropoff_at`, a driver already on a confirmed
@@ -649,7 +649,7 @@ components:
       type: object
       properties:
         id: { type: string }
-        display_name: { type: string, example: Peter Kamau Njoroge, description: "The driver's full name (owner's call, 2026-10-19)." }
+        display_name: { type: string, example: Peter, description: "The driver's first name only (owner's call, 2026-12-10). The surname never reaches a customer." }
         county: { type: string }
         rates:
           type: object

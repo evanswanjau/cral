@@ -179,7 +179,7 @@ export function ProductPage(): JSX.Element {
       {back}
       <div className="cral-pshop__grid">
         <div className="cral-pshop__photo">
-          {photos.length > 0 ? <PhotoStrip photos={photos} ratio="1 / 1" size="hero" priority label={`${p.title} photos`} /> : <div className="cral-pshop__nophoto">NO PHOTO</div>}
+          {photos.length > 0 ? <PhotoStrip photos={photos} ratio="1 / 1" size="hero" priority label={`${p.title} photos`} fallbackIcon="box" /> : <div className="cral-pshop__nophoto">NO PHOTO</div>}
         </div>
 
         <div>

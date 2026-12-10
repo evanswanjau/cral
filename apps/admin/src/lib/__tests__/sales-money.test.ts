@@ -4,17 +4,13 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { formatKes } from "@cral/ui/v2";
 import saleFeesService from "../../../../api/src/modules/sale-fees/service.ts?raw";
-import saleRecordsService from "../../../../api/src/modules/sale-records/service.ts?raw";
-import disputesPage from "../../pages/sales/Disputes.tsx?raw";
 import moneyPage from "../../pages/sales/Money.tsx?raw";
 import salesQueuePage from "../../pages/sales/Queue.tsx?raw";
 import salesItemsSrc from "../../components/console/review/SalesItems.tsx?raw";
-import salesApiSrc from "../sales-api.ts?raw";
 import saleFeesApiSrc from "../sale-fees-api.ts?raw";
 import reviewCasesSrc from "../review-cases.ts?raw";
-import type { AdminSaleRecord } from "../sales-api.js";
 import type { AdminInvoice, InvoiceStatus, MoneyCount } from "../sale-fees-api.js";
-import { InvoiceItem, SaleRecordItem } from "../../components/console/review/SalesItems.js";
+import { InvoiceItem } from "../../components/console/review/SalesItems.js";
 import {
   INVOICE_STATUS_VIEW,
   MONEY_TILES,
@@ -25,30 +21,18 @@ import {
   invoiceTitle,
   invoiceWhenWords,
   moneyTileFigures,
-  SALE_RECORD_MONEY_WORDS,
   nairobiDate,
   nairobiDateTime,
   nairobiDay,
   rowActionsOff,
-  saleRecordAnswers,
-  saleRecordArgs,
-  saleRecordCanDecide,
-  saleRecordCountsLine,
-  saleRecordDecidedWords,
-  saleRecordLine,
-  saleRecordNoteOk,
-  saleRecordListTotal,
-  saleRecordPeople,
-  saleRecordReaders,
   waiveReasonOk,
 } from "../review-cases.js";
 
 /**
- * Phase 7 O2d2: car sales Disputes and Money on v2. Each rule is v1's,
- * moved into `review-cases.ts`; these pin it, the calls the pages send
- * (the sale-record decision exactly as v1), money only from the API's own
- * figures, Waive for the owner only, and the props-only sale and invoice
- * items.
+ * Phase 7 O2d2: car sales Money on v2. Each rule is v1's, moved into
+ * `review-cases.ts`; these pin it, the calls the page sends, money only
+ * from the API's own figures, Waive for the owner only, and the
+ * props-only invoice item.
  */
 
 // eslint-disable-next-line no-control-regex -- the test bans control bytes on purpose
@@ -72,30 +56,6 @@ const isDisabled = (tag: string) => /^<button [^>]*\sdisabled=""/.test(tag);
 /** The source with no whitespace and no trailing commas, so wrapping doesn't matter. */
 const flat = (src: string) => src.replace(/\s+/g, "").replace(/,([\])}])/g, "$1");
 const calls = (src: string, name: string) => flat(src).includes(`${name}(`);
-/** The API's `decideSaleRecord`, from its signature to the next export. */
-const decideSource = () => {
-  const from = saleRecordsService.indexOf("export async function decideSaleRecord(");
-  const to = saleRecordsService.indexOf("export ", from + 1);
-  return saleRecordsService.slice(from, to === -1 ? undefined : to);
-};
-
-const record = (over: Partial<AdminSaleRecord> = {}): AdminSaleRecord => ({
-  id: "sar_1",
-  status: "disputed",
-  source: "buyer_answered",
-  disputed_by: "seller",
-  listing: { id: "sal_1", ref: "S-1001", title: "2019 Toyota Fielder", status: "held", county: "Nairobi" },
-  asking_price: { amount: 85_000_000, currency: "KES" },
-  seller: { name: "Wanjiru Motors", phone: "+254700000001" },
-  buyer: { name: "Otieno", phone: "+254700000002" },
-  viewing: { id: "svw_1", scheduled_at: null, buyer_answer: "bought", seller_answer: "available" },
-  created_at: "2026-12-05T08:00:00Z",
-  disputed_at: "2026-12-05T09:00:00Z",
-  decided_at: null,
-  decision_note: null,
-  ...over,
-});
-
 const invoice = (over: Partial<AdminInvoice> = {}): AdminInvoice => ({
   id: "inv_1",
   kind: "sale_fee",
@@ -114,74 +74,13 @@ const invoice = (over: Partial<AdminInvoice> = {}): AdminInvoice => ({
   ...over,
 });
 
-describe("sales and disputes rules", () => {
-  it("decides only a disputed sale (v1, the API's 409)", () => {
-    expect(saleRecordCanDecide("disputed")).toBe(true);
-    expect(saleRecordCanDecide("recorded")).toBe(false);
-    expect(saleRecordCanDecide("dismissed")).toBe(false);
-  });
-
-  it("needs a note of 2 characters, the API's own minimum, and sends it trimmed", () => {
-    expect(/note: z\.string\(\)\.trim\(\)\.min\(2\b/.test(saleRecordsService)).toBe(true);
-    expect(saleRecordNoteOk(" a ")).toBe(false);
-    expect(saleRecordNoteOk("ok")).toBe(true);
-    expect(saleRecordArgs("record", "  Both confirmed  ")).toEqual({ action: "record", note: "Both confirmed" });
-  });
-
-  it("words a sale as v1 did, the price from the API's amount", () => {
-    expect(saleRecordLine(record())).toBe(`S-1001, ${formatKes(85_000_000)} asking, buyer said they bought it 5 Dec`);
-    expect(saleRecordPeople(record())).toBe("Seller Wanjiru Motors (+254700000001), Buyer Otieno (+254700000002)");
-    expect(saleRecordPeople(record({ seller: { name: "Wanjiru Motors", phone: null }, buyer: null }))).toBe(
-      "Seller Wanjiru Motors, Buyer: someone else",
-    );
-    expect(saleRecordAnswers(record().viewing)).toBe("Buyer: bought it. Seller: still available.");
-    expect(saleRecordAnswers({ id: "svw_1", scheduled_at: null, buyer_answer: null, seller_answer: null })).toBeNull();
-    expect(saleRecordAnswers(null)).toBeNull();
-    expect(saleRecordCountsLine({ disputed: 2, recorded: 14 })).toBe("2 disputed, 14 recorded");
-  });
-
-  it("names who reads the note as the API tells them: the buyer only through the record's viewing", () => {
-    expect(saleRecordReaders(record().viewing)).toBe("The seller and the buyer from the viewing read your note");
-    expect(saleRecordReaders(null)).toBe("The seller reads your note");
-    const decide = decideSource();
-    expect(flat(decide)).toContain("if(rec.sale_viewing_id){");
-    expect(flat(decide)).toContain("awaittellBuyer(");
-    expect(disputesPage).not.toMatch(/both sides/i);
-    expect(salesItemsSrc).not.toMatch(/both sides/i);
-  });
-
-  it("says what each decision does to money, as the API does it", () => {
-    expect(SALE_RECORD_MONEY_WORDS.record).toBe("Recording raises the seller's sale fee when the fee bands are agreed.");
-    expect(SALE_RECORD_MONEY_WORDS.dismiss).toBe("Dismissing voids an unpaid sale fee.");
-    const decide = decideSource();
-    expect(flat(decide)).toContain("awaitraiseSaleFee(trx,rec,l);");
-    expect(flat(decide)).toContain("awaitvoidSaleFeeInvoice(trx,rec.id,");
-    expect(flat(saleFeesService)).toContain("if(!bands.agreed||bands.bands.length===0)returnnull;");
-    expect(flat(saleFeesService)).toContain('.where({sale_record_id:recordId,status:"open"}).update({status:"void"');
-  });
-
-  it("gives the list the API's own count for Disputed and Recorded only", () => {
-    const counts = { disputed: 2, recorded: 14 };
-    expect(saleRecordListTotal("disputed", counts)).toBe(2);
-    expect(saleRecordListTotal("recorded", counts)).toBe(14);
-    expect(saleRecordListTotal("dismissed", counts)).toBeNull();
-    expect(saleRecordListTotal("all", counts)).toBeNull();
-  });
-
+describe("list rules", () => {
   it("turns other rows' open buttons off while a form is open, so a typed note survives", () => {
     expect(rowActionsOff({ locked: false, openOn: null, id: "a" })).toBe(false);
     expect(rowActionsOff({ locked: false, openOn: "a", id: "a" })).toBe(false);
     expect(rowActionsOff({ locked: false, openOn: "a", id: "b" })).toBe(true);
     expect(rowActionsOff({ locked: true, openOn: null, id: "a" })).toBe(true);
-    for (const src of [disputesPage, moneyPage]) expect(calls(src, "rowActionsOff")).toBe(true);
-  });
-
-  it("says how a decided sale ended, with its note", () => {
-    expect(saleRecordDecidedWords(record())).toBeNull();
-    expect(
-      saleRecordDecidedWords(record({ status: "recorded", decided_at: "2026-12-06T08:00:00Z", decision_note: "Both confirmed" })),
-    ).toBe("Recorded 6 Dec: Both confirmed");
-    expect(saleRecordDecidedWords(record({ status: "dismissed", decision_note: "No sale" }))).toBe("Dismissed: No sale");
+    expect(calls(moneyPage, "rowActionsOff")).toBe(true);
   });
 
   it("shows days in Nairobi", () => {
@@ -263,36 +162,16 @@ describe("money only from the API's own figures", () => {
   });
 
   it("no O2d2 page or item computes money or names a commission or percentage", () => {
-    for (const src of [disputesPage, moneyPage, salesItemsSrc]) {
+    for (const src of [moneyPage, salesItemsSrc]) {
       expect(src).not.toMatch(/commission|percent|COMMISSION_RATE/i);
       expect(src).not.toMatch(/amount\s*\/\s*100/);
       expect(src).not.toMatch(/\.reduce\(/);
     }
   });
-
-  it("the lede's 7 days is the API's due period", () => {
-    expect(Number(/export const INVOICE_DUE_DAYS = (\d+);/.exec(saleFeesService)?.[1])).toBe(7);
-    expect(flat(moneyPage)).toContain("oweswithin7days");
-  });
 });
 
 describe("same calls as v1", () => {
   const key = (src: string, parts: string[]) => flat(src).includes(`[${parts.join(",")}]`);
-
-  it("Disputes keeps v1's call, arguments and query keys", () => {
-    expect(flat(disputesPage)).toContain("queryFn:()=>fetchSaleRecords(filter)");
-    expect(key(disputesPage, ['"admin"', '"sales"', '"records"', "filter"])).toBe(true);
-    expect(flat(disputesPage)).toContain("decideSaleRecord(v.id,v.action,v.note)");
-    expect(flat(disputesPage)).toContain("invalidateQueries({queryKey:[\"admin\",\"sales\"]})");
-  });
-
-  it("the sale-record decision is v1's path and body, now with an Idempotency-Key", () => {
-    expect(flat(salesApiSrc)).toContain("apiPost<AdminSaleRecord>(`/admin/sale-records/${id}/decide`,{action,note},idem())");
-    const decide = /export const decideSaleRecord = [\s\S]*?;\r?\n/.exec(salesApiSrc)?.[0] ?? "";
-    expect(decide).toContain("idem()");
-    expect(salesApiSrc).toContain('const idem = () => ({ headers: { "Idempotency-Key": `adm-${crypto.randomUUID()}` } });');
-    expect(flat(salesApiSrc)).toContain("`/admin/sale-records?status=${status}&limit=100`");
-  });
 
   it("Money keeps v1's calls, query key, cursor and Idempotency-Key", () => {
     expect(flat(moneyPage)).toContain("queryFn:({pageParam})=>fetchInvoices(filter,pageParam)");
@@ -312,8 +191,7 @@ describe("same calls as v1", () => {
 });
 
 describe("one alert per page", () => {
-  it("Disputes and Money each have one alert region; the items none", () => {
-    expect(disputesPage.match(/role="alert"/g) ?? []).toHaveLength(1);
+  it("Money has one alert region; the items none", () => {
     expect(moneyPage.match(/role="alert"/g) ?? []).toHaveLength(1);
     expect(salesItemsSrc).not.toContain('role="alert"');
   });
@@ -322,77 +200,9 @@ describe("one alert per page", () => {
     expect(flat(moneyPage)).toContain("useListFeedback(alertWords)");
   });
 
-  it("both move focus to the heading after a decision", () => {
-    for (const src of [disputesPage, moneyPage]) {
-      expect(flat(src)).toContain("<h1ref={headingRef}tabIndex={-1}");
-      expect(calls(src, "focusHeading")).toBe(true);
-    }
-  });
-});
-
-describe("SaleRecordItem", () => {
-  type Props = Parameters<typeof SaleRecordItem>[0];
-  const item = (over: Partial<Props> = {}) =>
-    html(
-      createElement(
-        "ul",
-        null,
-        createElement(SaleRecordItem, {
-          r: record(),
-          acting: null,
-          off: false,
-          pending: false,
-          online: true,
-          onOpen: () => {},
-          onCancel: () => {},
-          onSend: () => {},
-          ...over,
-        }),
-      ),
-    );
-
-  it("links the listing, names both sides and labels each action in full", () => {
-    const out = item();
-    expect(tagsWith(out, { href: "/sales/sal_1" })).toHaveLength(1);
-    expect(text(out)).toContain("Sale disputed");
-    expect(text(out)).toContain("Seller Wanjiru Motors (+254700000001), Buyer Otieno (+254700000002)");
-    expect(tagsWith(out, { "aria-label": "Record the sale of 2019 Toyota Fielder" })).toHaveLength(1);
-    expect(tagsWith(out, { "aria-label": "No sale for 2019 Toyota Fielder" })).toHaveLength(1);
-  });
-
-  it("turns every action off while locked", () => {
-    const all = [...button(item({ off: true }), "Record the sale"), ...button(item({ off: true }), "No sale")];
-    expect(all).toHaveLength(2);
-    for (const b of all) expect(isDisabled(b)).toBe(true);
-    for (const b of [...button(item(), "Record the sale"), ...button(item(), "No sale")]) expect(isDisabled(b)).toBe(false);
-  });
-
-  it("needs the note both sides read before sending", () => {
-    const out = item({ acting: "record" });
-    expect(text(out)).toContain("What you found (required). The seller and the buyer from the viewing read your note.");
-    expect(text(out)).toContain("Recording raises the seller's sale fee when the fee bands are agreed.");
-    expect(text(item({ acting: "dismiss", r: record({ viewing: null }) }))).toContain(
-      "What you found (required). The seller reads your note.",
-    );
-    expect(tagsWith(out, { for: tagsWith(out, { class: "ops-textarea ops-textarea--short" })[0]!.match(/id="([^"]+)"/)![1]! })).toHaveLength(1);
-    expect(isDisabled(button(out, "Record the sale")[0]!)).toBe(true);
-    expect(isDisabled(button(item({ acting: "dismiss" }), "Confirm no sale")[0]!)).toBe(true);
-  });
-
-  it("a decided sale shows its note and names only, with no actions", () => {
-    const out = item({
-      r: record({
-        status: "recorded",
-        listing: { ...record().listing, status: "sold" },
-        seller: { name: "Wanjiru Motors", phone: null },
-        buyer: { name: "Otieno", phone: null },
-        decided_at: "2026-12-06T08:00:00Z",
-        decision_note: "Both confirmed",
-      }),
-    });
-    expect(text(out)).toContain("Recorded 6 Dec: Both confirmed");
-    expect(out).not.toContain("+2547");
-    expect(out.match(/<button\b/g) ?? []).toHaveLength(0);
+  it("moves focus to the heading after a waive", () => {
+    expect(flat(moneyPage)).toContain("<h1ref={headingRef}tabIndex={-1}");
+    expect(calls(moneyPage, "focusHeading")).toBe(true);
   });
 });
 
@@ -453,7 +263,7 @@ describe("InvoiceItem", () => {
 
 describe("copy and exports", () => {
   it("uses no long dash, ellipsis, middle dot, arrow, minus sign or control byte in the O2d2 files", () => {
-    for (const src of [disputesPage, moneyPage, salesItemsSrc, reviewCasesSrc, salesQueuePage]) {
+    for (const src of [moneyPage, salesItemsSrc, reviewCasesSrc, salesQueuePage]) {
       expect(src).not.toMatch(BANNED);
     }
   });

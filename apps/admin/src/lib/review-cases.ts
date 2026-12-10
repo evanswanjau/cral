@@ -5,7 +5,7 @@ import type { PartsCase, PartsReport, ProductStatus, setPartsCheck } from "./par
 import { PRODUCT_STATUS_VIEW, SALE_STATUS_VIEW, type StatusView } from "./queue-view.js";
 import type { RenterDocument } from "./renters-api.js";
 import type { AdminInvoice, InvoiceFilter, InvoiceStatus, MoneyCount } from "./sale-fees-api.js";
-import type { AdminSaleRecord, SaleRecordFilter, AdminSaleViewing, SaleCase, SaleStatus, ViewingStatus, setSaleCheck } from "./sales-api.js";
+import type { SaleCase, SaleStatus, setSaleCheck } from "./sales-api.js";
 import type { AdminRole } from "./auth-api.js";
 import { PHOTO_MINIMUM, canWaive } from "./review-view.js";
 
@@ -479,7 +479,7 @@ export function saleDecidedWords(status: SaleStatus, title: string, merchant: st
     case "paused":
       return `${title} is paused.`;
     case "held":
-      return `${title} is held while its sale is disputed.`;
+      return `${title} is on hold.`;
     case "sold":
       return `${title} is sold.`;
     case "withdrawn":
@@ -503,98 +503,14 @@ export function saleReportNoteRequired(action: SaleReportAction): boolean {
   return action !== "dismiss";
 }
 
-// Viewings ----------------------------------------------------------------
-
-/** A viewing request's status in words with its tone (v1's words). Never the paid `boosted` tone. */
-export const VIEWING_STATUS_VIEW: Record<ViewingStatus, StatusView> = {
-  requested: { tone: "pending", label: "Waiting" },
-  confirmed: { tone: "verified", label: "Confirmed" },
-  declined: { tone: "neutral", label: "Declined" },
-  cancelled: { tone: "neutral", label: "Cancelled" },
-  lapsed: { tone: "rejected", label: "Lapsed" },
-  done: { tone: "neutral", label: "Done" },
-};
-
-const NAIROBI_SHORT = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Africa/Nairobi",
-  day: "numeric",
-  month: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-});
-
-/** "5 Dec, 14:30" in Nairobi. */
-export function nairobiShort(iso: string): string {
-  return NAIROBI_SHORT.format(new Date(iso));
-}
-
-/** How long a request has waited: "5h", or "2d 3h" past a day (v1's `age`). */
-export function waitedWords(iso: string, now: number = Date.now()): string {
-  const h = Math.max(0, Math.floor((now - Date.parse(iso)) / 3_600_000));
-  return h < 24 ? `${h}h` : `${Math.floor(h / 24)}d ${h % 24}h`;
-}
-
-const CANCELLED_BY: Record<"buyer" | "seller", string> = {
-  buyer: "the buyer",
-  seller: "the seller",
-};
-
-/**
- * A request the system closed: the API's `listing_sold`, `listing_withdrawn`
- * or `listing_taken_down` (`closeOpenViewingsForListing`). Nobody chose to
- * cancel it, so it says it closed and why.
- */
-const SYSTEM_CLOSED: Record<string, string> = {
-  listing_sold: "listing sold",
-  listing_withdrawn: "listing withdrawn",
-  listing_taken_down: "listing taken down",
-};
-
-function cancelledWords(by: AdminSaleViewing["cancelled_by"], reason: string | null): string {
-  if (by === "system") {
-    const why = reason ? (SYSTEM_CLOSED[reason] ?? reason.replace(/_/g, " ")) : null;
-    return `Closed automatically${why ? ` (${why})` : ""}`;
-  }
-  return `Cancelled by ${by ? CANCELLED_BY[by] : "someone"}${reason ? ` (${reason.replace(/_/g, " ")})` : ""}`;
-}
-
-/** Who asked, when, and for which day (v1's line, with commas for its middle dots). Names only. */
-export function viewingAskedWords(v: Pick<AdminSaleViewing, "listing" | "seller" | "buyer" | "created_at" | "preferred_day" | "preferred_slot">): string {
-  return `${v.listing.ref}, seller ${v.seller.name}, buyer ${v.buyer.name}, asked ${nairobiShort(v.created_at)} for ${dayWords(v.preferred_day)}, ${v.preferred_slot}`;
-}
-
-/** Where a request stands, in v1's words, or null where the status chip says it all. */
-export function viewingOutcome(
-  v: Pick<AdminSaleViewing, "status" | "scheduled_at" | "place" | "decline_reason" | "cancelled_by" | "cancel_reason" | "created_at">,
-  now: number = Date.now(),
-): string | null {
-  switch (v.status) {
-    case "confirmed":
-      return v.scheduled_at ? `Meeting ${nairobiShort(v.scheduled_at)}${v.place ? ` at ${v.place}` : ""}` : null;
-    case "declined":
-      return `Declined${v.decline_reason ? `: ${v.decline_reason}` : ""}`;
-    case "cancelled":
-      return cancelledWords(v.cancelled_by, v.cancel_reason);
-    case "requested":
-      return `Waiting ${waitedWords(v.created_at, now)} for the seller`;
-    default:
-      return null;
-  }
-}
-
-/** The API's own counts over the list: "3 waiting, 1 over a day, 2 confirmed". */
-export function viewingCountsLine(c: { requested: number; waiting_over_24h: number; confirmed: number }): string {
-  return `${c.requested} waiting, ${c.waiting_over_24h} over a day, ${c.confirmed} confirmed`;
-}
-
 // ---------------------------------------------------------------------
-// Sales and disputes (O2d2)
+// Dates in Nairobi, and list rows (O2d2)
 // ---------------------------------------------------------------------
 
 const NAIROBI_DAY = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Nairobi", day: "numeric", month: "short" });
 const NAIROBI_DATE = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Nairobi", day: "numeric", month: "short", year: "numeric" });
 
-/** "5 Dec" in Nairobi (v1's `day` on Disputes). */
+/** "5 Dec" in Nairobi. */
 export function nairobiDay(iso: string): string {
   return NAIROBI_DAY.format(new Date(iso));
 }
@@ -618,62 +534,6 @@ export function nairobiDate(iso: string): string {
   return NAIROBI_DATE.format(new Date(iso));
 }
 
-export type SaleRecordAction = "record" | "dismiss";
-
-/** v1's words for how the sale was recorded. */
-const SALE_RECORD_SOURCE: Record<AdminSaleRecord["source"], string> = {
-  seller_marked: "seller marked it sold",
-  seller_answered: "seller said sold to this buyer",
-  buyer_answered: "buyer said they bought it",
-};
-
-/** v1's words for each side's answer after a viewing. */
-const SALE_ANSWER: Record<string, string> = {
-  bought: "bought it",
-  deciding: "still deciding",
-  not_bought: "didn't buy it",
-  sold: "sold to them",
-  available: "still available",
-};
-
-/** Record and dismiss only while the sale is disputed (v1, and the API's 409 `sale_record_not_disputed`). */
-export function saleRecordCanDecide(status: AdminSaleRecord["status"]): boolean {
-  return status === "disputed";
-}
-
-/** The decision note: at least 2 characters (v1, the API's `DecideSaleSchema`). */
-export function saleRecordNoteOk(note: string): boolean {
-  return note.trim().length >= 2;
-}
-
-/**
- * Who reads the decision note. The API tells the seller always, and the
- * buyer only through the record's viewing (`decideSaleRecord`: `tellBuyer`
- * runs only with a `sale_viewing_id`), so a sale with no viewing tells
- * the seller alone.
- */
-export function saleRecordReaders(viewing: AdminSaleRecord["viewing"]): string {
-  return viewing ? "The seller and the buyer from the viewing read your note" : "The seller reads your note";
-}
-
-/**
- * What each decision does to money, as the API does it: recording raises
- * the sale fee only while the fee bands are agreed (`feeFor` is null
- * otherwise); dismissing voids an open sale-fee invoice (a paid one stays
- * paid). Shown in the form; no amount here.
- */
-export const SALE_RECORD_MONEY_WORDS: Record<SaleRecordAction, string> = {
-  record: "Recording raises the seller's sale fee when the fee bands are agreed.",
-  dismiss: "Dismissing voids an unpaid sale fee.",
-};
-
-/** The list's total: the API's own count for Disputed and Recorded, none for the others (it sends none). */
-export function saleRecordListTotal(filter: SaleRecordFilter, counts: { disputed: number; recorded: number }): number | null {
-  if (filter === "disputed") return counts.disputed;
-  if (filter === "recorded") return counts.recorded;
-  return null;
-}
-
 /**
  * A row's open buttons: off while the page is locked, and off while a
  * form is open on another row, so opening a second one can't wipe a
@@ -681,45 +541,6 @@ export function saleRecordListTotal(filter: SaleRecordFilter, counts: { disputed
  */
 export function rowActionsOff({ locked, openOn, id }: { locked: boolean; openOn: string | null; id: string }): boolean {
   return locked || (openOn !== null && openOn !== id);
-}
-
-/** The decision's arguments, the note trimmed as v1 sent it. */
-export function saleRecordArgs(action: SaleRecordAction, note: string): { action: SaleRecordAction; note: string } {
-  return { action, note: note.trim() };
-}
-
-/** "S-1001, KES 850,000 asking, buyer said they bought it 5 Dec": the API's asking price, never recomputed. */
-export function saleRecordLine(r: Pick<AdminSaleRecord, "listing" | "asking_price" | "source" | "created_at">): string {
-  return `${r.listing.ref}, ${formatKes(r.asking_price.amount)} asking, ${SALE_RECORD_SOURCE[r.source]} ${nairobiDay(r.created_at)}`;
-}
-
-/**
- * Who sold and who bought (v1's line, commas for its middle dots). The
- * API sends phones only on a disputed sale, because Ops calls both; a
- * recorded or dismissed sale shows names only.
- */
-export function saleRecordPeople(r: Pick<AdminSaleRecord, "seller" | "buyer">): string {
-  const who = (label: string, p: { name: string; phone: string | null } | null) =>
-    p ? `${label} ${p.name}${p.phone ? ` (${p.phone})` : ""}` : `${label}: someone else`;
-  return `${who("Seller", r.seller)}, ${who("Buyer", r.buyer)}`;
-}
-
-/** Each side's answer after the viewing, or null when neither answered (v1). */
-export function saleRecordAnswers(viewing: AdminSaleRecord["viewing"]): string | null {
-  if (!viewing || (!viewing.buyer_answer && !viewing.seller_answer)) return null;
-  const said = (a: string | null) => (a ? (SALE_ANSWER[a] ?? a.replace(/_/g, " ")) : "no answer");
-  return `Buyer: ${said(viewing.buyer_answer)}. Seller: ${said(viewing.seller_answer)}.`;
-}
-
-/** How a decided sale ended, with its decision note (v1), or null. */
-export function saleRecordDecidedWords(r: Pick<AdminSaleRecord, "status" | "decided_at" | "decision_note">): string | null {
-  if (r.status === "disputed" || !r.decision_note) return null;
-  return `${r.status === "dismissed" ? "Dismissed" : "Recorded"}${r.decided_at ? ` ${nairobiDay(r.decided_at)}` : ""}: ${r.decision_note}`;
-}
-
-/** The API's own counts over the list: "2 disputed, 14 recorded". */
-export function saleRecordCountsLine(c: { disputed: number; recorded: number }): string {
-  return `${c.disputed} disputed, ${c.recorded} recorded`;
 }
 
 // ---------------------------------------------------------------------

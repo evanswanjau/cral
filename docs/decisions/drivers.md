@@ -31,8 +31,14 @@ What shipped: [`docs/plans/drivers.md`](../plans/drivers.md). Contracts
   each accepted, paid and paid out on its own, so **a booking always has
   exactly one payee**. Don't "simplify" this into one booking with two
   payees.
-- **Renters see the driver's full name** - never the ID, KRA PIN, licence
-  number or phone.
+- **Renters see the driver's first name only** (owner's call, 2026-12-10;
+  it was the full name) - never the surname, ID, KRA PIN, licence number
+  or phone. The API cuts it, not the screen: `driverFirstName`
+  (`lib/booking-subject.ts`) makes every public and customer
+  `display_name`, and customer emails and notifications use
+  `BookingSubject.forRenter`. `subject.short` / `long` carry the full name
+  and are for the merchant; Ops is unchanged. Notifications stored before
+  this keep the words they were sent with.
 - **Money goes through CRAL**; the merchant is paid out at the usual
   commission, never the driver directly. Day, hour and trip rates; hourly
   is live for drivers (the driver booking page has time pickers).

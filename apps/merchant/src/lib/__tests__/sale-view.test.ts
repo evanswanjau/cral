@@ -2,11 +2,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import { OverdueLine } from "../../components/sales/OverdueLine.js";
 import { SaleRows } from "../../components/sales/SaleRows.js";
 import type { SaleStatus } from "../../components/portal/status.js";
 import type { SaleFeeInvoice, SaleListing, SaleListingInput } from "../sales-api.js";
-import { feeLine, feeStatus, hasOverdueFee, isPayable, listingFeeWords, pollOutcome, priceWords, saleActions, saleEditBody, saleMeta, saleSendBlockers, saleStatus } from "../sale-view.js";
+import { feeLine, feeStatus, isPayable, listingFeeWords, pollOutcome, priceWords, saleActions, saleEditBody, saleMeta, saleSendBlockers, saleStatus } from "../sale-view.js";
 
 /**
  * Phase 7 M5a, the merchant's Cars for sale on v2: actions only where the
@@ -51,7 +50,6 @@ const listing = (over: Partial<SaleListing> = {}): SaleListing => ({
   sold_at: null,
   boosted_until: null,
   created_at: "2026-12-01T07:00:00Z",
-  viewings_waiting: 0,
   ...over,
 });
 
@@ -153,12 +151,6 @@ describe("fees", () => {
     expect(pollOutcome({ ...base, payment: { id: "p", status: "expired", failure_reason: null } })).toEqual({ kind: "failed", message: "The M-Pesa payment didn't go through. Try again." });
   });
 
-  it("knows the overdue lock only from an overdue invoice", () => {
-    expect(hasOverdueFee(undefined)).toBe(false);
-    expect(hasOverdueFee([inv(), inv({ status: "paid" })])).toBe(false);
-    expect(hasOverdueFee([inv({ status: "overdue" })])).toBe(true);
-  });
-
   it("is payable only while open or overdue", () => {
     expect((["open", "overdue", "paid", "waived"] as const).filter(isPayable)).toEqual(["open", "overdue"]);
   });
@@ -172,20 +164,11 @@ describe("saleSendBlockers", () => {
   });
 });
 
-describe("OverdueLine", () => {
-  it("links to Fees with no dash or percentage", () => {
-    const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(OverdueLine)));
-    expect(html).toContain('href="/sales/fees"');
-    expect(html.replace(/<[^>]+>/g, " ")).not.toMatch(UNBACKED);
-  });
-});
-
 describe("SaleRows", () => {
-  it("links each car with its price in shillings and waiting viewings", () => {
-    const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(SaleRows, { rows: [listing({ viewings_waiting: 2 })] })));
+  it("links each car with its price in shillings", () => {
+    const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(SaleRows, { rows: [listing()] })));
     expect(html).toContain('href="/sales/sal_01"');
     expect(html).toContain("2015 Toyota Premio - KES 1,250,000");
-    expect(html).toContain("2 viewing requests waiting");
     expect(html.replace(/<[^>]+>/g, " ")).not.toMatch(UNBACKED);
   });
 });

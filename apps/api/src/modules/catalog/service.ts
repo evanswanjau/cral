@@ -406,7 +406,7 @@ export async function listCatalog(query: CatalogSearchQuery) {
  */
 const DOC_LABELS: Record<(typeof VEHICLE_DOC_KINDS)[number], string> = {
   logbook: "Logbook",
-  comprehensive_insurance: "Comprehensive insurance",
+  comprehensive_insurance: "Insurance",
   tracker_certificate: "Tracker certificate",
 };
 

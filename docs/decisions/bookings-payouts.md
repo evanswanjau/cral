@@ -84,9 +84,19 @@ all-zero**, until someone rates. Merchants rate hirers
 (`BookingSummary.hirer_rating`, `HirerHistory.average_rating` +
 `rating_count`); `GET /merchant/profile` carries `merchant_rating`. The
 renter-side flow that writes `ratee_type = "merchant"` isn't built yet
-(only `seed-demo.ts` writes those). Shared
+(only `seed:demo` and `seed:ratings` write those). Shared
 `components/portal/RatingBadge.tsx` (glyph + number, never colour alone).
 The customer car page shows real per-car ratings.
+
+`seed:ratings` (owner's call, 2026-12-10) puts ratings on the `seed:hire`
+and `seed:parts` data, local and dev only: completed hires rated in either
+direction and completed parts orders with reviews, some left unrated. It
+has no production mode, because invented stars there would be a fabricated
+trust signal. Its hires keep `deposit_released` false, so they are never
+payable and stay under "clearing" on the seed merchants' payouts; its parts
+orders show as owed but cannot be cut, because a seed merchant has no
+verified phone - never give one a phone. Run order: `seed:hire`,
+`seed:parts`, `seed:ratings`; clear in the reverse order.
 
 ### Hirer trust
 

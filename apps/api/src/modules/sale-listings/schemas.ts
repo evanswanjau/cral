@@ -86,8 +86,6 @@ export const UploadSaleFileSchema = z.object({ kind: z.enum(SALE_FILE_KINDS) });
 
 export const SetSaleStatusSchema = z.object({
   to: z.enum(["paused", "live", "sold", "withdrawn"]),
-  // CS3d: on "sold", the viewing of the buyer who bought it; null or absent = someone else.
-  buyer_viewing_id: z.string().trim().min(1).nullable().optional(),
 });
 export type SetSaleStatusInput = z.infer<typeof SetSaleStatusSchema>;
 

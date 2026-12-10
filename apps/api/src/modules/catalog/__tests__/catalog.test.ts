@@ -831,7 +831,7 @@ describe("what CRAL checked, and the owner's rating", () => {
     const before = await request(app).get(`/catalog/vehicles/${id}`);
     expect(before.body.documents_cleared).toEqual([
       { kind: "logbook", label: "Logbook", cleared: false },
-      { kind: "comprehensive_insurance", label: "Comprehensive insurance", cleared: false },
+      { kind: "comprehensive_insurance", label: "Insurance", cleared: false },
       { kind: "tracker_certificate", label: "Tracker certificate", cleared: false },
     ]);
 

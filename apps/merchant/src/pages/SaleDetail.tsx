@@ -3,14 +3,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Button, EmptyState, ErrorState, Icon, OfflineState, Skeleton, SlowBar, StatusBadge, useOnline } from "@cral/ui/v2";
 import { useToast } from "../components/portal/Toast.js";
-import { OverdueLine } from "../components/sales/OverdueLine.js";
 import { SaleBoost } from "../components/sales/SaleBoost.js";
 import { SaleFiles } from "../components/sales/SaleFiles.js";
-import { SaleViewings } from "../components/sales/SaleViewings.js";
 import { DeleteDraftSheet, EditSaleSheet, MoveSheet } from "../components/sales/SaleSheets.js";
 import { ApiClientError } from "../lib/api.js";
-import { hasOverdueFee, priceWords, saleActions, saleSendBlockers, saleStatus } from "../lib/sale-view.js";
-import { ACCIDENT_LABELS, BODY_LABELS, FULLY_EDITABLE, IMPORT_LABELS, useSaleFees, useSaleListing, useSetSaleStatus, useSubmitSaleListing, type SaleListing } from "../lib/sales-api.js";
+import { priceWords, saleActions, saleSendBlockers, saleStatus } from "../lib/sale-view.js";
+import { ACCIDENT_LABELS, BODY_LABELS, FULLY_EDITABLE, IMPORT_LABELS, useSaleListing, useSetSaleStatus, useSubmitSaleListing, type SaleListing } from "../lib/sales-api.js";
 import { usePageTitle } from "../lib/use-page-title.js";
 import { useSlow } from "../lib/use-slow.js";
 import "../components/vehicles/vehicles.css";
@@ -31,14 +29,13 @@ function facts(l: SaleListing): [string, string][] {
     ["Accidents", ACCIDENT_LABELS[l.accident_history]],
     ["Logbook", l.encumbered ? "A bank or lender is joint owner" : "Clear"],
     ["Known faults", l.known_faults],
-    ["Viewing", `${l.viewing_area}, ${l.county}`],
+    ["Can be seen in", `${l.viewing_area}, ${l.county}`],
   ];
 }
 
 /**
  * One car for sale on v2 (Phase 7 M5a, M5b): the frame, the facts, the
- * reviewer's note, the sheets, the photos and logbook, the boost and the
- * viewing requests. Same calls and rules as before. Not from a canvas
+ * reviewer's note, the sheets, the photos and logbook, and the boost. Same calls and rules as before. Not from a canvas
  * file: v2 tokens.
  */
 export function SaleDetail(): JSX.Element {
@@ -53,7 +50,6 @@ export function SaleDetail(): JSX.Element {
   usePageTitle(l ? `${l.make} ${l.model}` : "Car for sale");
 
   const submit = useSubmitSaleListing(listingId ?? "");
-  const fees = useSaleFees();
   const qc = useQueryClient();
   const setStatus = useSetSaleStatus(listingId ?? "");
   const [sheet, setSheet] = useState<SheetKind>(null);
@@ -95,7 +91,6 @@ export function SaleDetail(): JSX.Element {
   const fullyEditable = FULLY_EDITABLE.includes(l.status);
   const fail = (err: unknown) => flash(errText(err), RED);
   const blockers = a.send ? saleSendBlockers(l) : [];
-  const overdue = hasOverdueFee(fees.data?.data);
 
   return (
     <div className="m-vh m-vh--detail">
@@ -176,10 +171,8 @@ export function SaleDetail(): JSX.Element {
             To send it, add {blockers.join(" and ")}.
           </p>
         )}
-        {l.status === "held" && <p className="m-vh__muted">On hold while CRAL looks into the sale. Buyers can't see it, and CRAL will call you and the buyer.</p>}
+        {l.status === "held" && <p className="m-vh__muted">On hold. Buyers can't see it. Contact CRAL about this listing.</p>}
       </header>
-
-      {overdue && <OverdueLine />}
 
       {l.reviewer_note && (l.status === "action" || l.status === "rejected" || l.status === "withdrawn") && (
         <section className="m-vh-note" role={l.status === "withdrawn" ? undefined : "alert"}>
@@ -203,9 +196,7 @@ export function SaleDetail(): JSX.Element {
 
       <SaleFiles l={l} editable={fullyEditable} flash={flash} />
       {/* Paid boosts (CS4): live cars buyers can see, once CRAL has agreed its prices. */}
-      <SaleBoost l={l} overdue={overdue} flash={flash} />
-      {/* Viewing requests (CS3c): once a listing has been live it can have them. */}
-      {l.live_at && <SaleViewings listingId={l.id} viewingArea={l.viewing_area} canAnswer={l.status === "live"} sellable={["live", "paused", "withdrawn"].includes(l.status)} flash={flash} />}
+      <SaleBoost l={l} flash={flash} />
 
       {sheet === "edit" && <EditSaleSheet l={l} onClose={() => setSheet(null)} />}
       {(sheet === "sold" || sheet === "withdrawn") && <MoveSheet l={l} to={sheet} onClose={() => setSheet(null)} />}

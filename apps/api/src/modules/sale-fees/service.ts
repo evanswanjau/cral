@@ -2,7 +2,6 @@ import type { Knex } from "knex";
 import { z } from "zod";
 import { ApiError, kes } from "@cral/types";
 import { db } from "../../db/client.js";
-import { generateId } from "../../lib/ids.js";
 import { writeAuditEntry } from "../../lib/audit.js";
 import { notify } from "../../lib/notifications.js";
 import { normalizePhone } from "../../lib/identifier.js";
@@ -13,35 +12,16 @@ import { startStkPush, type PaymentRequestRow } from "../payments/service.js";
 import { getBoostPackages, getListingFee, grantBoost, serializePackages } from "./boosts.js";
 
 /**
- * The success fee on a car sale (Phase 6 CS3e, docs/plans/buy-and-sell-cars.md
- * "From viewing to sold, and the fee", docs/decisions/car-sales.md
- * "Success fee").
+ * What a seller owes CRAL for a car listed for sale: the listing fee and
+ * boosts (`boosts.ts`), paid by M-Pesa from the portal's Fees page
+ * (docs/decisions/car-sales.md "Listing fees and boosts").
  *
- * - A fixed shilling amount by the car's asking price band, set by Ops
- *   (`platform_settings` `sales.fee_bands`). Never a percentage, anywhere.
- * - The seller pays, never the buyer. Raised when a sale is `recorded`,
- *   frozen on the invoice, due in 7 days, paid by M-Pesa from the portal.
- * - Reminders on day 3 and on the due day. Unpaid past the due day: the
- *   seller can't submit a new car for sale and their other sale listings
- *   are hidden from buyers. Hire is untouched. Ops can waive with a reason.
- * - While the bands are not marked agreed (they ship as placeholders), no
- *   invoice is raised and no fee is shown.
+ * `sale_fee` invoices are the success fee CRAL stopped charging on
+ * 2026-12-10: none is raised, reminded about or locks anything any more.
+ * One raised before that stays listed, payable and waivable.
  */
 
-export const INVOICE_DUE_DAYS = 7;
-const DAY_MS = 86_400_000;
-
-export interface FeeBand {
-  /** Upper bound of the asking price, inclusive, in cents; null for the last band. */
-  up_to_amount: number | null;
-  fee_amount: number;
-}
-export interface FeeBands {
-  agreed: boolean;
-  bands: FeeBand[];
-}
-
-/** sale_fee (CS3e); listing_fee and boost (CS4). */
+/** sale_fee (no longer raised); listing_fee and boost (CS4). */
 export type InvoiceKind = "sale_fee" | "listing_fee" | "boost";
 
 export interface InvoiceRow {
@@ -83,216 +63,6 @@ function fail(status: number, code: string, message: string, field?: string): ne
 const shillings = (cents: number) => `KES ${Math.round(cents / 100).toLocaleString("en-KE")}`;
 
 // ---------------------------------------------------------------------
-// Bands
-// ---------------------------------------------------------------------
-
-const EMPTY: FeeBands = { agreed: false, bands: [] };
-
-export const FeeBandsSchema = z
-  .object({
-    agreed: z.boolean(),
-    bands: z
-      .array(
-        z.object({
-          up_to_amount: z.number().int().positive().nullable(),
-          fee_amount: z.number().int().positive(),
-        }),
-      )
-      .min(1)
-      .max(12),
-  })
-  .superRefine((v, ctx) => {
-    const last = v.bands.length - 1;
-    v.bands.forEach((b, i) => {
-      if (i === last && b.up_to_amount !== null) {
-        ctx.addIssue({ code: "custom", path: ["bands", i, "up_to_amount"], message: "The last band has no upper limit." });
-      }
-      if (i < last && b.up_to_amount === null) {
-        ctx.addIssue({ code: "custom", path: ["bands", i, "up_to_amount"], message: "Only the last band can be open-ended." });
-      }
-      const prev = v.bands[i - 1]?.up_to_amount;
-      if (i > 0 && i < last + 1 && b.up_to_amount !== null && prev !== null && prev !== undefined && b.up_to_amount <= prev) {
-        ctx.addIssue({ code: "custom", path: ["bands", i, "up_to_amount"], message: "Each band must start above the one before." });
-      }
-      if (b.fee_amount % 100 !== 0) {
-        ctx.addIssue({ code: "custom", path: ["bands", i, "fee_amount"], message: "Fees are whole shillings." });
-      }
-    });
-  });
-
-function parseBands(value: unknown): FeeBands {
-  const r = FeeBandsSchema.safeParse(value);
-  return r.success ? r.data : EMPTY;
-}
-
-export async function getFeeBands(trx: Knex | Knex.Transaction = db): Promise<FeeBands> {
-  const row = await trx<{ key: string; value: unknown }>("platform_settings").where({ key: "sales.fee_bands" }).first();
-  return parseBands(row?.value);
-}
-
-/** The fee for an asking price, or null while the bands aren't agreed. */
-export function feeFor(bands: FeeBands, askingCents: number): { amount: number; description: string } | null {
-  if (!bands.agreed || bands.bands.length === 0) return null;
-  const band = bands.bands.find((b) => b.up_to_amount === null || askingCents <= b.up_to_amount);
-  if (!band) return null;
-  const idx = bands.bands.indexOf(band);
-  const from = idx === 0 ? 0 : (bands.bands[idx - 1]!.up_to_amount ?? 0) + 100;
-  const range =
-    band.up_to_amount === null ? `asking price over ${shillings(from - 100)}` : `asking price ${shillings(from)} to ${shillings(band.up_to_amount)}`;
-  return { amount: band.fee_amount, description: `Sale fee, ${range}` };
-}
-
-export async function putFeeBands(input: z.infer<typeof FeeBandsSchema>, admin: { adminId: string; requestId: string | null; ip: string | null }) {
-  await db.transaction(async (trx) => {
-    const before = await getFeeBands(trx);
-    await trx("platform_settings")
-      .insert({ key: "sales.fee_bands", value: JSON.stringify(input) })
-      .onConflict("key")
-      .merge({ value: JSON.stringify(input) });
-    await writeAuditEntry(trx, {
-      actorId: admin.adminId,
-      actorType: "admin",
-      action: "settings.sale_fee_bands_updated",
-      entityType: "platform_setting",
-      entityId: "sales.fee_bands",
-      before: before as unknown as Record<string, unknown>,
-      after: input as unknown as Record<string, unknown>,
-      requestId: admin.requestId,
-      ip: admin.ip,
-    });
-  });
-  return serializeBands(await getFeeBands());
-}
-
-export function serializeBands(b: FeeBands) {
-  return {
-    agreed: b.agreed,
-    bands: b.bands.map((x) => ({ up_to: x.up_to_amount === null ? null : kes(x.up_to_amount), fee: kes(x.fee_amount) })),
-  };
-}
-
-// ---------------------------------------------------------------------
-// Raising and voiding (called from sale-records, inside its transaction)
-// ---------------------------------------------------------------------
-
-interface SaleLike {
-  id: string;
-  merchant_id: string;
-  sale_listing_id: string;
-  asking_price_amount: string | number;
-}
-
-/**
- * Raises the fee for a sale that has just become `recorded`. Returns the
- * notification id to deliver after the commit, or null when nothing was
- * raised (bands not agreed, or this sale already has a live invoice).
- */
-export async function raiseSaleFeeInvoice(
-  trx: Knex.Transaction,
-  record: SaleLike,
-  listing: { ref: string; make: string; model: string; year: number },
-  now = new Date(),
-): Promise<string | null> {
-  const bands = await getFeeBands(trx);
-  const fee = feeFor(bands, Number(record.asking_price_amount));
-  if (!fee) return null;
-  const live = await trx("invoices").where({ sale_record_id: record.id }).whereNot("status", "void").first("id");
-  if (live) return null;
-  const id = generateId("invoice");
-  const dueAt = new Date(now.getTime() + INVOICE_DUE_DAYS * DAY_MS);
-  await trx("invoices").insert({
-    id,
-    merchant_id: record.merchant_id,
-    kind: "sale_fee",
-    status: "open",
-    amount_amount: fee.amount,
-    amount_currency: "KES",
-    description: fee.description,
-    sale_record_id: record.id,
-    sale_listing_id: record.sale_listing_id,
-    ref: listing.ref,
-    due_at: dueAt,
-  });
-  await writeAuditEntry(trx, {
-    actorId: null,
-    actorType: "system",
-    action: "invoice.raised",
-    entityType: "invoice",
-    entityId: id,
-    after: { kind: "sale_fee", amount_amount: fee.amount, sale_record_id: record.id, due_at: dueAt.toISOString() },
-  });
-  return notify(trx, {
-    merchantId: record.merchant_id,
-    category: "payout",
-    title: `CRAL's fee for the ${listing.make} ${listing.model} ${listing.year}: ${shillings(fee.amount)}`,
-    body: `The car is recorded as sold. Pay ${shillings(fee.amount)} by M-Pesa from Sales -> Fees within ${INVOICE_DUE_DAYS} days.`,
-    ref: listing.ref,
-    subjectType: "invoice",
-    subjectId: id,
-  });
-}
-
-/**
- * `raiseSaleFeeInvoice` plus delivery of its notice once the surrounding
- * transaction commits (nothing is sent for a rolled-back sale).
- */
-export async function raiseSaleFee(
-  trx: Knex.Transaction,
-  record: SaleLike,
-  listing: { ref: string; make: string; model: string; year: number },
-): Promise<void> {
-  const noticeId = await raiseSaleFeeInvoice(trx, record, listing);
-  if (!noticeId) return;
-  trx.executionPromise
-    .then(() => enqueueNotificationDelivery(record.merchant_id, [noticeId]))
-    .catch(() => {
-      /* rolled back: nothing to send */
-    });
-}
-
-/** The sale stopped being a sale (disputed or dismissed): an unpaid invoice is voided. */
-export async function voidSaleFeeInvoice(trx: Knex.Transaction, recordId: string, reason: string): Promise<void> {
-  const now = new Date();
-  const rows = (await trx("invoices")
-    .where({ sale_record_id: recordId, status: "open" })
-    .update({ status: "void", voided_at: now, void_reason: reason, updated_at: now })
-    .returning("id")) as Array<{ id: string }>;
-  for (const r of rows) {
-    await writeAuditEntry(trx, {
-      actorId: null,
-      actorType: "system",
-      action: "invoice.voided",
-      entityType: "invoice",
-      entityId: r.id,
-      after: { reason },
-    });
-  }
-}
-
-// ---------------------------------------------------------------------
-// The lock
-// ---------------------------------------------------------------------
-
-/**
- * Merchants with an open sale fee past its due date. Only the sale fee
- * locks: an unpaid boost or listing fee just isn't bought.
- */
-export function overdueMerchantIds(trx: Knex | Knex.Transaction = db, now = new Date()) {
-  return trx("invoices").where({ status: "open", kind: "sale_fee" }).where("due_at", "<", now).distinct("merchant_id");
-}
-
-export async function assertNoOverdueFee(trx: Knex | Knex.Transaction, merchantId: string, now = new Date()): Promise<void> {
-  const row = await trx("invoices").where({ merchant_id: merchantId, status: "open", kind: "sale_fee" }).where("due_at", "<", now).first("id", "amount_amount");
-  if (row) {
-    fail(
-      409,
-      "sale_fee_overdue",
-      `CRAL's fee of ${shillings(Number(row.amount_amount))} for a car you sold is overdue. Pay it under Sales -> Fees to list another car for sale.`,
-    );
-  }
-}
-
-// ---------------------------------------------------------------------
 // Merchant: list, pay
 // ---------------------------------------------------------------------
 
@@ -319,11 +89,9 @@ export function serializeInvoice(r: InvoiceRow, now = new Date()) {
 export async function merchantInvoices(userId: string) {
   const merchant = await getOrCreateMerchant(userId);
   const rows = (await db("invoices").where({ merchant_id: merchant.id }).whereNot("status", "void").orderBy("created_at", "desc").limit(100)) as InvoiceRow[];
-  const [bands, packages, listingFee] = await Promise.all([getFeeBands(), getBoostPackages(), getListingFee()]);
+  const [packages, listingFee] = await Promise.all([getBoostPackages(), getListingFee()]);
   return {
     data: rows.map((r) => serializeInvoice(r)),
-    // The listing form shows the fee for the price typed in.
-    fee_bands: bands.agreed ? serializeBands(bands) : null,
     // CS4: what a boost costs (null while not agreed) and the listing fee (null while off).
     boost_packages: packages.agreed ? serializePackages(packages).packages : null,
     listing_fee: listingFee > 0 ? kes(listingFee) : null,
@@ -411,67 +179,6 @@ export async function applyInvoicePayment(trx: Knex.Transaction, payment: Paymen
     subjectId: inv.id,
   });
   return { merchantId: inv.merchant_id, id };
-}
-
-// ---------------------------------------------------------------------
-// Reminders (hourly, from jobs/sale-viewing-sweep.ts)
-// ---------------------------------------------------------------------
-
-export async function remindInvoices(now = new Date()): Promise<{ day3: number; due: number }> {
-  const out: Array<{ merchantId: string; ids: string[] }> = [];
-  let day3 = 0;
-  let due = 0;
-  await db.transaction(async (trx) => {
-    const d3 = (await trx("invoices")
-      .where({ status: "open", kind: "sale_fee" })
-      .whereNull("reminded_day3_at")
-      .where("created_at", "<=", new Date(now.getTime() - 3 * DAY_MS))
-      .where("due_at", ">", now)
-      .update({ reminded_day3_at: now, updated_at: now })
-      .returning("*")) as InvoiceRow[];
-    for (const inv of d3) {
-      day3 += 1;
-      out.push({
-        merchantId: inv.merchant_id,
-        ids: [
-          await notify(trx, {
-            merchantId: inv.merchant_id,
-            category: "payout",
-            title: `Reminder: ${shillings(Number(inv.amount_amount))} fee due ${inv.due_at.toISOString().slice(0, 10)}`,
-            body: `Pay CRAL's fee for ${inv.ref} by M-Pesa from Sales -> Fees.`,
-            ref: inv.ref,
-            subjectType: "invoice",
-            subjectId: inv.id,
-          }),
-        ],
-      });
-    }
-    const dueRows = (await trx("invoices")
-      .where({ status: "open", kind: "sale_fee" })
-      .whereNull("reminded_due_at")
-      .where("due_at", "<=", now)
-      .update({ reminded_due_at: now, updated_at: now })
-      .returning("*")) as InvoiceRow[];
-    for (const inv of dueRows) {
-      due += 1;
-      out.push({
-        merchantId: inv.merchant_id,
-        ids: [
-          await notify(trx, {
-            merchantId: inv.merchant_id,
-            category: "payout",
-            title: `Fee overdue: ${shillings(Number(inv.amount_amount))}`,
-            body: `Until it's paid you can't list another car for sale, and your other cars for sale are hidden from buyers. Your hire listings aren't affected.`,
-            ref: inv.ref,
-            subjectType: "invoice",
-            subjectId: inv.id,
-          }),
-        ],
-      });
-    }
-  });
-  for (const m of out) await enqueueNotificationDelivery(m.merchantId, m.ids);
-  return { day3, due };
 }
 
 // ---------------------------------------------------------------------

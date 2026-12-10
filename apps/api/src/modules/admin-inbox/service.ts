@@ -4,7 +4,6 @@ import { countOpenVehicles } from "../admin-vehicles/service.js";
 import { countOpenDrivers } from "../admin-drivers/service.js";
 import { countOpenOutlets } from "../admin-outlets/service.js";
 import { countOpenSaleListings, countOpenSaleReports } from "../admin-sale-listings/service.js";
-import { countDisputedSaleRecords } from "../sale-records/service.js";
 import { countOpenParts, countOpenPartsReports } from "../admin-parts/service.js";
 import { countPending as countPendingRenters } from "../admin-renters/service.js";
 import { countOpenServiceRequests } from "../admin-service-requests/service.js";
@@ -44,7 +43,6 @@ const COUNTERS: Record<InboxQueueKey, (me: InboxViewer) => Promise<InboxCount>> 
   outlets: () => countOpenOutlets(),
   sales: () => countOpenSaleListings(),
   sale_reports: () => countOpenSaleReports(),
-  sale_disputes: () => countDisputedSaleRecords(),
   parts: () => countOpenParts(),
   parts_reports: () => countOpenPartsReports(),
   renters: () => countPendingRenters(),

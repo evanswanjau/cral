@@ -8,7 +8,7 @@ import { photoSrc } from "../../lib/catalog-api.js";
 import { detailState } from "../../lib/listing-detail.js";
 import { cap, getSaleListing, km, type SaleListingDetail } from "../../lib/sales-api.js";
 import { SaleDetails, SaleSummary, SaleUnavailable, saleTitle } from "../../components/buy/SaleBlocks.js";
-import { BuySteps } from "../../components/buy/BuySteps.js";
+import { ContactSeller } from "../../components/buy/ContactSeller.js";
 import { ReportListing } from "../../components/buy/ReportListing.js";
 import "../detail.css";
 import "../../components/buy/buy.css";
@@ -17,10 +17,10 @@ import "../../components/buy/buy.css";
  * `/buy/:id` - one car for sale (CS3b), on v2 in Phase 7 C5 from the
  * approved preview's BuyCar screen: big photos (one loads first), the sale
  * ref as a plate, the price, the car's facts and what the seller declared,
- * and the buying steps ending at "Book a viewing" - never a checkout.
+ * and "Contact the seller" - never a checkout.
  *
  * Only what the API sends (no plate, logbook, surname or phone). A sample
- * car is tagged, has no steps, no check line and no "Report". A car that
+ * car is tagged, has no contact, no check line and no "Report". A car that
  * isn't live any more (sold, paused, held, taken down) is the plain "isn't
  * for sale any more" page, never an error.
  */
@@ -127,14 +127,14 @@ export function BuyCar(): JSX.Element {
         <div className="cral-sale__sum">
           <SaleSummary car={car} />
         </div>
-        <aside id="book" className="cral-sale__book" aria-label={car.is_sample ? "Sample listing" : "Book a viewing"}>
+        <aside id="book" className="cral-sale__book" aria-label={car.is_sample ? "Sample listing" : "Contact the seller"}>
           {car.is_sample ? (
             <p className="cral-sale__note">
               <Icon name="eye" size={18} />
               <span>This is a sample listing. It shows what CRAL offers and can't be bought.</span>
             </p>
           ) : (
-            <BuySteps key={car.id} car={car} />
+            <ContactSeller key={car.id} car={car} />
           )}
         </aside>
         <div className="cral-sale__details">
@@ -146,7 +146,7 @@ export function BuyCar(): JSX.Element {
   );
 }
 
-/** C2's phone bar: the price and "Book a viewing", which scrolls to the steps; hidden while they are on screen. */
+/** C2's phone bar: the price and "Contact the seller", which scrolls to that panel; hidden while it is on screen. */
 function PhoneBar({ priceCents }: { priceCents: number }): JSX.Element {
   const [panelInView, setPanelInView] = useState(false);
   useEffect(() => {
@@ -156,7 +156,7 @@ function PhoneBar({ priceCents }: { priceCents: number }): JSX.Element {
     io.observe(el);
     return () => io.disconnect();
   }, []);
-  const goToSteps = () => {
+  const goToContact = () => {
     const el = document.getElementById("book");
     if (!el) return;
     el.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
@@ -165,7 +165,7 @@ function PhoneBar({ priceCents }: { priceCents: number }): JSX.Element {
   return (
     <div className={`cral-detail__bar${panelInView ? " is-hidden" : ""}`}>
       <span className="cr-money cral-detail__sum">{formatKes(priceCents)}</span>
-      <Button onClick={goToSteps}>Book a viewing</Button>
+      <Button onClick={goToContact}>Contact the seller</Button>
     </div>
   );
 }

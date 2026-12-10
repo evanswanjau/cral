@@ -95,7 +95,7 @@ function insuranceExpiry(vehicle: VehicleRow): CheckResult {
   if (daysLeft <= EXPIRING_WITHIN_DAYS) {
     return { id: "insurance_expiry", outcome: "look", label: "Insurance expiry", detail: `Cover lapses on ${date} — within ${EXPIRING_WITHIN_DAYS} days.` };
   }
-  return { id: "insurance_expiry", outcome: "pass", label: "Insurance expiry", detail: `Comprehensive cover valid to ${date}.` };
+  return { id: "insurance_expiry", outcome: "pass", label: "Insurance expiry", detail: `Cover valid to ${date}.` };
 }
 
 /** Runs the enabled checks for one vehicle. `trx` is any Knex handle. */

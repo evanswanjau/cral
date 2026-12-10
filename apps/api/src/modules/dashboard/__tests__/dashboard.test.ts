@@ -347,7 +347,7 @@ describe("merchant dashboard", () => {
   it("surfaces vehicles that need the merchant, capped at two, with the whole-set count", async () => {
     const merchant = await newMerchant();
     await newVehicle(merchant.merchantId, { status: "action", reviewer_note: "Logbook name does not match." });
-    await newVehicle(merchant.merchantId, { status: "rejected", reviewer_note: "Third-party cover only." });
+    await newVehicle(merchant.merchantId, { status: "rejected", reviewer_note: "The cover has expired." });
     await newVehicle(merchant.merchantId, { status: "action", reviewer_note: "Tracker certificate expired." });
     await newVehicle(merchant.merchantId, { status: "live" });
 

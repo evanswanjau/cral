@@ -80,8 +80,6 @@ export interface SaleListing extends SaleListingInput {
   /** CS4: when the paid boost running now ends; null when none. */
   boosted_until: string | null;
   created_at: string;
-  /** Viewing requests waiting for an answer (CS3c). */
-  viewings_waiting: number;
 }
 
 /** Every field can change only here; on live/paused only price, negotiable, viewing area and description. */
@@ -91,7 +89,7 @@ export const OPEN_EDITABLE: SaleStatus[] = ["live", "paused"];
 export const fmtKes = (m: Money): string => `KES ${Math.round(m.amount / 100).toLocaleString("en-KE")}`;
 
 export const listSaleListings = () =>
-  apiGet<{ data: SaleListing[]; counts: { all: number; needs_action: number; live: number; viewings_waiting: number } }>("/merchant/sale-listings?limit=100");
+  apiGet<{ data: SaleListing[]; counts: { all: number; needs_action: number; live: number } }>("/merchant/sale-listings?limit=100");
 export const createSaleListing = (input: SaleListingInput) => apiPost<SaleListing>("/merchant/sale-listings", input);
 export const saleFileBlob = (listingId: string, fileId: string) => apiBlob(`/merchant/sale-listings/${listingId}/files/${fileId}`);
 
@@ -99,7 +97,7 @@ interface SalePage {
   data: SaleListing[];
   next_cursor: string | null;
   has_more: boolean;
-  counts: { all: number; needs_action: number; live: number; viewings_waiting: number };
+  counts: { all: number; needs_action: number; live: number };
 }
 
 /** Every page of the merchant's cars for sale (Phase 7 M5a): the old list stopped at the first 100. Under "sale-listings", so mutations refresh it. */
@@ -165,114 +163,15 @@ export function useSubmitSaleListing(id: string) {
 
 export function useSetSaleStatus(id: string) {
   const invalidate = useInvalidate(id);
-  const qc = useQueryClient();
   return useMutation({
-    // CS3d: on "sold", `buyer_viewing_id` names who bought it (null = someone else).
-    mutationFn: (to: "paused" | "live" | "sold" | "withdrawn" | { to: "sold"; buyer_viewing_id: string | null }) =>
-      apiPost<SaleListing>(`/merchant/sale-listings/${id}/status`, typeof to === "string" ? { to } : to),
-    onSuccess: () => {
-      invalidate();
-      void qc.invalidateQueries({ queryKey: ["sale-viewings", id] });
-      void qc.invalidateQueries({ queryKey: ["sale-record", id] });
-    },
+    mutationFn: (to: "paused" | "live" | "sold" | "withdrawn") => apiPost<SaleListing>(`/merchant/sale-listings/${id}/status`, { to }),
+    onSuccess: invalidate,
   });
 }
 
 export function useDeleteSaleListing(id: string) {
   const invalidate = useInvalidate();
   return useMutation({ mutationFn: () => apiDelete<void>(`/merchant/sale-listings/${id}`), onSuccess: invalidate });
-}
-
-// --- Viewing requests (CS3c) ------------------------------------------------
-
-export type ViewingSlot = "morning" | "afternoon" | "evening";
-export type ViewingStatus = "requested" | "confirmed" | "declined" | "cancelled" | "lapsed" | "done";
-
-/** A viewing request as the seller sees it. `buyer.phone` is set only while confirmed. */
-export interface SaleViewing {
-  id: string;
-  status: ViewingStatus;
-  listing: { id: string; ref: string; title: string; county: string };
-  preferred_day: string;
-  preferred_slot: ViewingSlot;
-  message: string | null;
-  scheduled_at: string | null;
-  place: string | null;
-  decline_reason: string | null;
-  cancelled_by: "buyer" | "seller" | "system" | null;
-  cancel_reason: string | null;
-  lapses_at: string | null;
-  created_at: string;
-  responded_at: string | null;
-  // CS3d: the after-viewing answers.
-  asked_at: string | null;
-  buyer_answer: "bought" | "deciding" | "not_bought" | null;
-  seller_answer: "sold" | "available" | null;
-  buyer: { name: string; phone: string | null };
-}
-
-/** The sale recorded on a listing (CS3d). */
-export interface ListingSale {
-  id: string;
-  status: "recorded" | "disputed";
-  source: "seller_marked" | "seller_answered" | "buyer_answered";
-  buyer_name: string | null;
-  disputed_by: "buyer" | "seller" | null;
-  created_at: string;
-}
-
-export function useListingSale(listingId: string | undefined) {
-  return useQuery({
-    queryKey: ["sale-record", listingId],
-    queryFn: () => apiGet<{ sale: ListingSale | null }>(`/merchant/sale-listings/${listingId}/sale`),
-    enabled: !!listingId,
-  });
-}
-
-export function useSellerAnswer(listingId: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, answer }: { id: string; answer: "sold" | "available" }) => apiPost<SaleViewing>(`/merchant/sale-viewings/${id}/answer`, { answer }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["sale-viewings", listingId] });
-      void qc.invalidateQueries({ queryKey: ["sale-record", listingId] });
-      void qc.invalidateQueries({ queryKey: ["sale-listing", listingId] });
-      void qc.invalidateQueries({ queryKey: ["sale-listings"] });
-    },
-  });
-}
-
-export const SLOT_LABELS: Record<ViewingSlot, string> = {
-  morning: "morning (8am to 12pm)",
-  afternoon: "afternoon (12pm to 4pm)",
-  evening: "evening (4pm to 7pm)",
-};
-
-export function useSaleViewings(listingId: string | undefined) {
-  return useQuery({
-    queryKey: ["sale-viewings", listingId],
-    queryFn: () => apiGet<{ data: SaleViewing[] }>(`/merchant/sale-listings/${listingId}/viewings`),
-    enabled: !!listingId,
-  });
-}
-
-export function useAnswerViewing(listingId: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (
-      a:
-        | { id: string; action: "confirm"; scheduled_at: string; place: string }
-        | { id: string; action: "decline"; reason: string }
-        | { id: string; action: "cancel"; reason: string | null },
-    ) => {
-      const { id, action, ...body } = a;
-      return apiPost<SaleViewing>(`/merchant/sale-viewings/${id}/${action}`, body);
-    },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["sale-viewings", listingId] });
-      void qc.invalidateQueries({ queryKey: ["sale-listings"] });
-    },
-  });
 }
 
 // ---------------------------------------------------------------------
@@ -299,11 +198,6 @@ export interface SaleFeeInvoice {
   created_at: string;
 }
 
-export interface SaleFeeBands {
-  agreed: boolean;
-  bands: Array<{ up_to: Money | null; fee: Money }>;
-}
-
 export interface SaleFeePaymentState {
   invoice: SaleFeeInvoice;
   payment: { id: string; status: "pending" | "success" | "failed" | "expired"; failure_reason: string | null } | null;
@@ -314,15 +208,8 @@ export function useSaleFees(enabled = true) {
     enabled,
     queryKey: ["sale-fees"],
     queryFn: () =>
-      apiGet<{ data: SaleFeeInvoice[]; fee_bands: SaleFeeBands | null; boost_packages: BoostPackage[] | null; listing_fee: Money | null }>("/merchant/sale-fees"),
+      apiGet<{ data: SaleFeeInvoice[]; boost_packages: BoostPackage[] | null; listing_fee: Money | null }>("/merchant/sale-fees"),
   });
-}
-
-/** The fee for an asking price in cents, or null while CRAL hasn't set its fees. */
-export function feeForAsking(bands: SaleFeeBands | null | undefined, askingCents: number): Money | null {
-  if (!bands?.agreed || !Number.isFinite(askingCents) || askingCents <= 0) return null;
-  const band = bands.bands.find((b) => b.up_to === null || askingCents <= b.up_to.amount);
-  return band?.fee ?? null;
 }
 
 const feeKey = () => `fee-${Date.now()}-${Math.random().toString(36).slice(2)}`;

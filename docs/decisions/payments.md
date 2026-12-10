@@ -171,6 +171,83 @@ owner/Co-op blockers).
   `COOPBANK_SOURCE_ACCOUNT`.
 - **Refunds** go out by Send to M-Pesa via `executeRefund`
   (`lib/refunds.ts`). `PaymentAdapter` has no `refund`.
+- **A payment's refunds never total more than it took, whatever the
+  reasons** (owner, 2026-12-10; `lib/refund-room.ts`). Every place that
+  inserts a refund (bookings, garage and part orders, parts checkouts,
+  store items) goes through `limitRefund`, which locks the payment row,
+  subtracts its other refunds and gives what is left. Less than asked is
+  logged and audited as `refund.limited` (asked, room, given, why); it
+  never throws, so a settlement or decision is never rolled back by it.
+  `createRefundDisbursement` checks again at the send.
+  - Counted: `pending`, `success`, and a `failed` refund with any attempt
+    handed to the adapter (`sent_at` set), including one the rail refused.
+    Only a refund with no handed-over attempt frees its room.
+  - **A refund is sent at most once.** One whose own earlier attempt was
+    handed to the adapter (or is still open) is never re-sent, since the
+    money may have left: "An earlier attempt may have gone out. Check with
+    the bank before paying by hand." Only a never-sent refund can go out.
+    (A payout run still can be retried after a failure, as above.)
+  - One that would pass the payment stops at the send: "Not sent: it would
+    pass what the payment took. Check its other refunds before paying by
+    hand."
+  - No migration: a constraint can't sum rows, and a trigger would throw
+    inside a settlement.
+
+### Checking refunds (read-only SQL, owner runs)
+
+Payments already refunded more than they took, before this fix. `/100.0`
+is for reading only:
+
+```sql
+SELECT p.id, p.status, p.order_id, p.checkout_id, p.booking_id, p.phone,
+       p.amount_amount / 100.0 AS paid_kes,
+       sum(r.amount_amount) / 100.0 AS refunded_kes,
+       string_agg(r.id || ' ' || r.reason || ':' || r.status, ', ') AS refunds
+  FROM payment_requests p
+  JOIN refunds r ON r.payment_request_id = p.id
+ WHERE r.status <> 'failed'
+    OR EXISTS (SELECT 1 FROM disbursements d
+                WHERE d.refund_id = r.id AND (d.status <> 'failed' OR d.sent_at IS NOT NULL))
+ GROUP BY p.id
+HAVING sum(r.amount_amount) > p.amount_amount;
+```
+
+Refunds recorded but never sent (the API stopped between the commit and
+the send). Nothing picks these up, and they hold their payment's room:
+
+```sql
+SELECT r.id, r.created_at, r.reason, r.payment_request_id, r.order_id, r.checkout_id, r.booking_id, r.phone,
+       r.amount_amount / 100.0 AS amount_kes
+  FROM refunds r
+ WHERE r.status = 'pending'
+   AND NOT EXISTS (SELECT 1 FROM disbursements d WHERE d.refund_id = r.id)
+ ORDER BY r.created_at;
+```
+
+Refunds the limit cut or skipped since. `why`: `already_refunded` (nothing
+owed if the room was 0), `refund_not_sent` (see the query above),
+`earlier_refund_failed_after_send` (check with the bank, then pay by hand):
+
+```sql
+SELECT created_at, action, entity_type, entity_id, after
+  FROM audit_log
+ WHERE action = 'refund.limited'
+    OR (action = 'order.problem_refunded'
+        AND jsonb_array_length(coalesce(after::jsonb -> 'skipped_payments', '[]'::jsonb)) > 0)
+ ORDER BY created_at DESC;
+```
+
+### Open owner items (not built, 2026-12-10)
+
+- **A.** A `failed` refund Ops settles by hand is recorded nowhere, so a
+  later refund of the same payment could pay it again. Needs a "settled by
+  hand" mark.
+- **B.** A booking or a merchant invoice paid twice: the second payment is
+  never sent back.
+- **C.** Co-op's adapter reads any answer of 400 or above as refused, 5xx
+  included, though the money may have moved; and `settleDisbursement`
+  drops a success that arrives after a `failed`. Refunds now count such a
+  send as gone; payouts still treat it as free to retry.
 
 ## Code anchors
 
