@@ -165,8 +165,8 @@ Approving the merchant and approving a car are **separate decisions**
 - **Account approval** happens on the merchant file:
   `POST /admin/merchants/{id}/documents/{kind}/decision`, then
   `POST /admin/merchants/{id}/approve`, which sets
-  `merchants.approved_at`, notifies the merchant and lights the
-  `✓ VERIFIED` chip. `.../reopen` reverses it; `.../request-changes` sets
+  `merchants.approved_at`, notifies the merchant and lights the Verified
+  chip. `.../reopen` reverses it and tells the merchant nothing; `.../request-changes` sets
   `review_changes_requested_at` + `review_note` (badge
   `changes_requested`, cleared on approve). There is **no business-level
   reject**: that's account suspension, its own slice. Required account
@@ -227,8 +227,7 @@ section).
 - **Working a case claims it**: answering a check or deciding a document
   on a `pending` or unassigned case assigns it and moves it to `review`
   ("With you"). It never takes a case from another reviewer; "Assign to
-  me" does. All answered, nothing decided -> **Ready to decide**
-  (`READY_TONE`, `READY TO DECIDE` badge).
+  me" does. All answered, nothing decided -> **Ready to decide**.
 - **UI** (`apps/admin/src/components/console/review/`): sections fold
   when complete, a decided section shows a chip + "Change" menu, decisions
   live in a sticky dock that shows progress until the checklist is done,
@@ -241,8 +240,7 @@ section).
   `UploadRequestModal`, now the v2 `Sheet`) keep their exports and props;
   the scan viewer keeps its own full-size dialog on `useDialog`. Classes
   `ops-*` in `apps/admin/src/index.css`, not from a canvas or preview
-  screen. `MerchantFile.tsx` renders the v2 kit inside its v1 page until
-  the People PR; `review/styles.ts` (`RS`, `TONE_BTN`) stays for it.
+  screen.
   Rules in `lib/review-view.ts` (tested): the API's words only for an
   explained 4xx (`explainedWords`), plain fallback otherwise; after any
   failed action the case and queue are re-read (a 409 shows the new
@@ -536,7 +534,25 @@ screens `pages/{Merchants,MerchantFile}.tsx`.
   the scans), `events` (an Ops-only reader over `audit_log`), the
   fleet with links to each case, and `review_next`.
 - **"Message merchant"** deep-links into Communications compose with the
-  merchant pre-selected (`?merchant=&name=`).
+  merchant pre-selected (`?merchant=&name=`). Owner only, since compose is.
+- **The file is on v2** (Phase 7 O5b, 2026-12-10), in the vehicle case's
+  idiom, not from a canvas or preview screen. v1's calls, bodies, keys and
+  invalidations; no API change.
+  - **Reopen review asks first** (client only): their listings come off the
+    customer site, the daily payout run skips them, and "They aren't told."
+    Approve and Request changes say "They see this in the app. We also try
+    SMS and email.": the in-app row is written with the decision, the rest
+    is queued.
+  - Vehicle and driver rows, `?from=` and the next case are links only where
+    `canOpenOps` allows; plain rows otherwise.
+  - A failed press closes its sheet, keeps the note and locks the page until
+    one plain read of the file ends (up to 45 s for the press, then 35 s for
+    the read; offline both fail at once). Cancel drops the note. An
+    unexplained one says "couldn't confirm", never "failed".
+  - "Verified" only from `badge` / `approved_at` and, on the phone, from
+    `phone_verified`. Payout details show unmasked, as v1 showed them.
+  - `fleet_summary` isn't shown: it says nothing waits while a driver or a
+    document still does. The page counts vehicles and says so.
 - `lib/merchant-display.ts` (`merchantDisplayName`, `initials`) is shared.
 
 ## Other queues
@@ -718,5 +734,6 @@ Migration `20261119100000_assist_sessions`; `lib/assist.ts`,
 - Payouts (v2, O4): `apps/admin/src/pages/payouts/{Queue,Run}.tsx`, `apps/admin/src/components/console/review/MoneyParts.tsx`, rules `apps/admin/src/lib/payouts-view.ts` and `payout-{pay,mark}.ts` (what locks Pay), tests `apps/admin/src/lib/__tests__/payout{s-view,-pay,-mark}.test.ts`.
 - Sign-in (v2, O4b): `apps/admin/src/pages/SignIn.tsx`, `apps/admin/src/components/sign-in/SignInViews.tsx`, rules `apps/admin/src/lib/{sign-in-view,signed-out}.ts`, tests `apps/admin/src/lib/__tests__/sign-in.test.ts`.
 - Merchants and My merchants (v2, O5a): `apps/admin/src/pages/Merchants.tsx`, `apps/admin/src/pages/agents/MyMerchants.tsx`, `apps/admin/src/components/console/review/PeopleItems.tsx`, rules `apps/admin/src/lib/people-view.ts`, tests `apps/admin/src/lib/__tests__/people-view.test.ts`. `QueueList` filters are optional, and `rows` takes a page's own rows.
+- Merchant file (v2, O5b): `apps/admin/src/pages/MerchantFile.tsx`, `apps/admin/src/components/console/review/MerchantFileParts.tsx`, rules `apps/admin/src/lib/merchant-file-view.ts`, tests `apps/admin/src/lib/__tests__/merchant-file.test.ts`.
 - Review lists (v2, O2b): `apps/admin/src/components/console/review/QueueList.tsx`, rules `apps/admin/src/lib/queue-view.ts`, tests `apps/admin/src/lib/__tests__/queue-view.test.ts`; pages `pages/{vehicles,drivers,outlets,parts,sales}/Queue.tsx`, `pages/Renters.tsx`.
 - Merchant file `GET /admin/merchants/{id}`; badges `new_merchant` / `verified` / `changes_requested`.

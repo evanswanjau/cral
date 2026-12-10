@@ -517,6 +517,37 @@ input::placeholder {
   }
 }
 
+/* The merchant file's fleet and drivers (Phase 7 O5b): the list row in a narrower column, plain where the page can't be opened */
+.ops-row.is-plain:hover {
+  background: none;
+}
+@media (max-width: 760px) {
+  /* no chevron, so no column for one */
+  .ops-row.is-plain {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.ops-file__stats {
+  flex-basis: 100%;
+  padding: 0;
+}
+.ops-fleet li + li {
+  border-top: 1px solid var(--cr-n100);
+}
+.ops-fleet {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ops-fleet .ops-row__meta {
+  display: none;
+}
+@media (min-width: 761px) {
+  .ops-fleet .ops-row {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto 20px;
+  }
+}
+
 /* Merchants and My merchants (Phase 7 O5a): the agent filter, the sign-up link and one owner's row */
 .ops-people__filter {
   max-width: 420px;
@@ -638,8 +669,7 @@ p.ops-people__wide.ops-people__ok {
  * from a canvas or preview screen: approach B makes the R5 preview the
  * source and it has no review screen; the checklist layout is the owner's
  * deliberate departure from `Cruz Admin Vehicles.dc.html` (design.md).
- * The merchant file renders the same kit inside its v1 page until the
- * People PR.
+ * The merchant file uses the same kit (O5b).
  */
 .ops-review {
   max-width: 1180px;

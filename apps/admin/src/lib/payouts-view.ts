@@ -156,7 +156,7 @@ export function lineView(l: PayoutLine): { title: string; detail: string; net: s
  * the menu's own access row (`canOpenOps`), so Finance isn't sent to a
  * page that answers 403.
  */
-export function pageLink(me: OpsViewer | undefined, page: "/merchants" | "/bookings", id: string | null): string | null {
+export function pageLink(me: OpsViewer | undefined, page: "/merchants" | "/bookings" | "/vehicles" | "/drivers", id: string | null): string | null {
   const link = OPS_MENU.flatMap((g) => g.links).find((l) => l.to === page);
   return me && link && id && canOpenOps(me, link.access) ? `${page}/${id}` : null;
 }
@@ -348,8 +348,8 @@ export const listKey = (filter: PayoutFilter) => ["admin", "payout-runs", "list"
 /** Longer than the API client's own 30 s, for what it doesn't time out (the token refresh). */
 export const READ_TIMEOUT_MS = 35_000;
 
-/** One plain read that always ends: the run, or null on a failure, an empty or wrong answer, or no answer in time. */
-export async function readRun(id: string, read: (id: string) => Promise<PayoutRunDetail | null>, ms: number = READ_TIMEOUT_MS): Promise<PayoutRunDetail | null> {
+/** One plain read that always ends: the run (or any record with an id), or null on a failure, an empty or wrong answer, or no answer in time. */
+export async function readRun<T extends { id: string } = PayoutRunDetail>(id: string, read: (id: string) => Promise<T | null>, ms: number = READ_TIMEOUT_MS): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<null>((done) => {
     timer = setTimeout(() => done(null), ms);

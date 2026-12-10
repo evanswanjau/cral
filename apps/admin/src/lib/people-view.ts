@@ -37,6 +37,10 @@ const MERCHANT_STATUS: Record<MerchantBadge, StatusView> = {
   new_merchant: { tone: "neutral", label: "Not verified yet" },
 };
 
+/** The file's badge: every check answered and nothing decided reads as waiting on a decision. */
+export const merchantStatusView = (m: { badge: MerchantBadge; can_decide?: boolean }): StatusView =>
+  m.badge === "new_merchant" && m.can_decide ? { tone: "review", label: "Ready to decide" } : MERCHANT_STATUS[m.badge];
+
 /** "3 vehicles, 2 live, 1 driver": the API's own counts. Live is vehicles only. */
 export function fleetWords(m: Pick<MerchantRow, "fleet" | "live" | "drivers">): string {
   return (
@@ -66,6 +70,8 @@ export function broughtInWords(agent: MerchantRow["agent"]): string | null {
 
 const NAIROBI_MONTH = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Nairobi", month: "short", year: "numeric" });
 
+export const joinedWords = (iso: string): string => `Joined ${NAIROBI_MONTH.format(new Date(iso))}`;
+
 export function merchantItem(m: MerchantRow, owner: boolean): QueueItem {
   const waiting = waitingWords(m);
   const agent = owner ? broughtInWords(m.agent) : null;
@@ -77,8 +83,8 @@ export function merchantItem(m: MerchantRow, owner: boolean): QueueItem {
     side: contactWords(m.contact),
     ...(agent ? { sideNote: agent } : {}),
     flags: waiting ? [{ words: waiting, tone: "pending" }] : [],
-    meta: `Joined ${NAIROBI_MONTH.format(new Date(m.joined))}`,
-    status: MERCHANT_STATUS[m.badge],
+    meta: joinedWords(m.joined),
+    status: merchantStatusView({ badge: m.badge }),
   });
 }
 

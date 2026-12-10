@@ -268,17 +268,19 @@ export function QueueStatus({ status }: { status: StatusView }): JSX.Element {
   );
 }
 
-function Row({ item }: { item: QueueItem }): JSX.Element {
-  return (
-    <Link to={item.to} className="ops-row" aria-label={item.name}>
-      <span className="ops-row__main" aria-hidden="true">
+/** One row: a link named in full, or `plain` (the merchant file's fleet, for someone who can't open the page). */
+export function Row({ item, plain = false }: { item: QueueItem; plain?: boolean }): JSX.Element {
+  const hide = plain ? undefined : true;
+  const inside = (
+    <>
+      <span className="ops-row__main" aria-hidden={hide}>
         <span className="ops-row__title">
           {item.reg && <span className="ops-row__reg">{item.reg}</span>}
           <span>{item.title}</span>
         </span>
         {item.sub && <span className="ops-row__sub">{item.sub}</span>}
       </span>
-      <span className="ops-row__side" aria-hidden="true">
+      <span className="ops-row__side" aria-hidden={hide}>
         {item.side && <span className="ops-row__sub">{item.side}</span>}
         {item.sideNote && <span className="ops-row__sub">{item.sideNote}</span>}
         {item.flags.map((f) => (
@@ -288,13 +290,19 @@ function Row({ item }: { item: QueueItem }): JSX.Element {
           </span>
         ))}
       </span>
-      <span className="ops-row__meta ops-mono" aria-hidden="true">
+      <span className="ops-row__meta ops-mono" aria-hidden={hide}>
         {item.meta}
       </span>
-      <span className="ops-row__status" aria-hidden="true">
+      <span className="ops-row__status" aria-hidden={hide}>
         <QueueStatus status={item.status} />
       </span>
-      <Icon name="chevron-right" size={18} />
+      {!plain && <Icon name="chevron-right" size={18} />}
+    </>
+  );
+  if (plain) return <div className="ops-row is-plain">{inside}</div>;
+  return (
+    <Link to={item.to} className="ops-row" aria-label={item.name}>
+      {inside}
     </Link>
   );
 }

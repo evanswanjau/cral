@@ -452,6 +452,7 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | O4 | built, in review (2026-12-10): Ops payouts queue and run on v2 (Money group; plan `docs/superpowers/plans/2026-12-10-o4-o7-money-people-comms-settings.md`), not from a canvas or preview screen; same calls, empty body, query keys (plus the list's cursor) and one `Idempotency-Key` per open sheet, the run page keyed by id; no mark paid, hold or cut now; `sendable` is the figure everywhere, `net` only on the run when it differs; Pay asks in a sheet that re-reads the run first and names the account, never a bank; a retry needs "I checked the statement. It did not go."; after a failed press Pay is locked until a plain read lands (fails closed, "Check again"), at least 60 s when the press proved nothing, and the next try then needs the statement tick (kept across leaving the page, a reload and other tabs of the browser); what happened is told by the attempts, never the status alone; words for every refusal code; nothing says sent or paid unless the status proves it; the 10 s re-read stops after 2 minutes; links only where `canOpenOps` allows; 403 words on the shared list and case states; `payouts/status.ts` deleted; rules in `lib/payouts-view.ts` and the `lib/payout-pay.ts` reducer with `lib/payout-mark.ts` (tested). Reviewed 2026-12-10: no musts, nine findings then five, all applied |
 | O4b | built, in review (2026-12-10): Ops sign-in on v2 (password step, code step), not from a canvas or preview screen; same two calls, bodies, session and landing as v1, no API change; words for a wrong pair (never which), a disabled account, a wrong or expired code, a rate limit, no connection and a server error; one focused `role="alert"`; the page now says why a session ended ("You were signed out after 20 minutes idle."), kept in memory when the API refuses a refresh; Ops has no resend call, so Start over texts a new code; rules in `lib/sign-in-view.ts` and `lib/signed-out.ts` (tested) |
 | O5a | built, in review (2026-12-10): Ops Merchants list and the sales agent's My merchants list on v2 (People group), not from a canvas or preview screen; same calls, params, bodies and query keys (plus `"pages"`), no API change; agent filter and names owner only, agents see only their own rows (API-scoped); Merchants pages past v1's 25 with "Showing N of T", counts drivers, drops "Back to vehicle review"; My merchants shows a failed sign-up link (v1 hid it) and puts each resend's result on its row ("We sent a new invite" only when the API says `invite_sent`, which it awaits); `QueueList` filters optional; rules in `lib/people-view.ts` (tested); reviewed 2026-12-10 (no musts, seven notes applied: Resend locked until the list is read again, its own rate-limit words, a re-read only after an unexplained failure, one status region per row, readable reasons on disabled buttons); the assist panel and Add merchant stay v1 until O5c |
+| O5b | built, in review (2026-12-10): Ops merchant file on v2, not from a canvas or preview screen; same seven calls, bodies, keys, query key, invalidations, `?from=` and checklist-first gate, no API change; Reopen review now asks first in a sheet (client only) that says they aren't told; Approve and Request changes say "We also try SMS and email"; "Message merchant" owner only (v1 sent reviewers to a 403), fleet and driver rows links only where `canOpenOps` allows; 403 and 404 words; a failed press closes its sheet, keeps the note, locks the page until one plain read ends (up to 45 s for the press, then 35 s for the read) and never says "failed" unexplained; "Verified" only where the API says so; payout details as v1 showed them; `review/styles.ts`, `DRIVER_STATUS` and the v1 colour maps in `console/status.ts` deleted; rules in `lib/merchant-file-view.ts` (tested) |
 
 **Owner items from O3 (Orders; not blockers unless marked):**
 
@@ -517,6 +518,15 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
   then shows them instead of "Refunds aren't shown here".
   Booking cancel / refund / dispute (and the Disputes page, still
   `built: false`) is a later phase.
+
+**Owner items from O5b (not blockers):**
+
+- Reopening an approval tells the merchant nothing, though their listings
+  come off the site and payouts stop. Tell them? (A later API change.)
+- The file shows the payout account number in full to every reviewer with
+  the `merchants` queue, as v1 did. Mask it?
+- "Cut now" (API only, no screen) still pays a merchant whose approval is
+  reopened; only the daily run skips them (`docs/decisions/payments.md`).
 
 **Owner items from O4 (Money; the screen doesn't wait on them, switching payouts on does):**
 

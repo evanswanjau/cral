@@ -5,8 +5,7 @@ import { SECTION_VIEW, reviewProgress, scrollToSection, sectionOpen, sectionStat
 
 /**
  * The review kit's progress pieces (Phase 7 O2a, on `@cral/ui/v2`; not
- * from a canvas or preview screen). Same exports and props as v1, so the
- * merchant file renders them unchanged until the People PR.
+ * from a canvas or preview screen).
  */
 
 /** The row of section chips in the header - where the review stands, one click to each part. */
@@ -65,7 +64,7 @@ export function DecisionDock({
   /**
    * The page's one `role="alert"` region, sticky with the dock so a failed
    * action is seen wherever the reviewer is. Left out (undefined), no
-   * region is drawn: the page keeps its own (the merchant file).
+   * region is drawn.
    */
   alert?: ReactNode;
 }): JSX.Element {

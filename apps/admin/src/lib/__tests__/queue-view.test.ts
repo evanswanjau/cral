@@ -391,7 +391,8 @@ describe("QueueList", () => {
 describe("exports v1 pages still import", () => {
   it("keeps every Queue file's export until its importers move", () => {
     expect(typeof DriversQueue.Queue).toBe("function");
-    expect(Object.keys(DriversQueue.DRIVER_STATUS).sort()).toEqual(["action", "live", "paused", "pending", "rejected", "review"]);
+    // O5b: the merchant file is on v2, so nothing imports DRIVER_STATUS any more.
+    expect("DRIVER_STATUS" in DriversQueue).toBe(false);
     // O2c: the outlet case is on v2, so nothing imports OUTLET_STATUS any more.
     expect("OUTLET_STATUS" in OutletsQueue).toBe(false);
     // O2c2: the parts case, reports and reviews are on v2, so nothing imports PRODUCT_STATUS any more.

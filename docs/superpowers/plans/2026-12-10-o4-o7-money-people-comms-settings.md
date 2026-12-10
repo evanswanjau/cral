@@ -1,6 +1,6 @@
 # O4 to O7 - Ops Money, People, Comms, Settings on v2: plan
 
-> From the code and the API handlers, 2026-12-10, with the plan review folded in. **O4, O4b and O5a are built, in review; the rest is not built.** Check the tree.
+> From the code and the API handlers, 2026-12-10, with the plan review folded in. **O4, O4b, O5a and O5b are built, in review; the rest is not built.** Check the tree.
 
 **Goal:** the last four Ops groups on `@cral/ui/v2`. Restyle only: no new endpoint, no changed body, no money, fee, payout, role or payment rule change (a few extra GETs). **Not
 from a canvas:** the preview's only Ops screen is `OpsInbox.tsx`; `docs/brand/canvas` holds only the customer website; the `Cruz Admin *.dc.html` files v1 names aren't in
@@ -70,14 +70,14 @@ close or reject of a merchant in the API; none is added.**
 - My merchants keeps Call, WhatsApp, Resend invite, Fill in onboarding, the link card (an error now shows; v1 hid the card) and "You can't approve anyone". Resend: "We
   sent a new invite to X. The old link no longer works." only if the handler awaits the send; if it queues, "A link is on its way to X by email."
 
-**O5b file.** `pages/MerchantFile.tsx`, `lib/people-view.ts`. Same seven calls, key `["admin","merchants","file",id]`, `?from=`, invalidations, checklist-first dock.
-- **Reopen review (one click in v1) gets a sheet:** "Reopen {name}'s approval?" - "Their listings come off the customer site until you approve again." / "No new payout
-  runs are cut until then." / "They aren't told." True: `approved_at` is cleared with no `notify` (`admin-merchants/service.ts:865`); public lists need it
+**O5b file (built, in review).** `pages/MerchantFile.tsx`, `review/MerchantFileParts.tsx`, `lib/merchant-file-view.ts` + test. Same seven calls, key `["admin","merchants","file",id]`, `?from=`, invalidations, checklist-first dock.
+- **Reopen review (one click in v1) gets a sheet:** "Reopen {name}'s approval?" - "Their listings come off the customer site until you approve again." / "The daily payout
+  run skips them until then." (cut now doesn't check) / "They aren't told." True: `approved_at` is cleared with no `notify` (`admin-merchants/service.ts:865`); public lists need it
   (`catalog/service.ts:126`, `drivers.ts:25`, `garage:295`, `parts-store:65`, `sale-listings/public.ts:37`), so does `payouts/schedule.ts:129`.
 - Approve and Request changes stay on kit sheets. v1's "by SMS and email" becomes "They see this in the app. We also try SMS and email."
 - **Bug:** "Message merchant" goes to an owner-only page: show it to the owner only. Fleet and driver rows are links only if `canOpenOps` allows them, else plain rows.
 - Phone "verified" only from `phone_verified`. Re-read + lock after any failure.
-- Deletes, in the last small step (`vehicles/{Case,Queue}.tsx` still import some): `review/styles.ts` (`RS`, `TONE_BTN`), `status.ts` `statusTone`, `MERCHANT_BADGE`, `DOC_DOT`, `TONE_DOT`, `CHECK_GLYPH`, `READY_TONE` (grep first;
+- Deleted (no vehicle page imported any of them): `review/styles.ts` (`RS`, `TONE_BTN`), `status.ts` `statusTone`, `MERCHANT_BADGE`, `DOC_DOT`, `TONE_DOT`, `CHECK_GLYPH`, `READY_TONE` (
   `reviewTone`, `money`, `entityWord`, `BUCKET_ORDER`, `REASON_TEMPLATES` stay), `drivers/Queue.tsx` `DRIVER_STATUS`.
 
 **O5c add + assist.** `AddMerchant.tsx`, `AssistPanel.tsx`; delete `agents/ui.tsx`. Same three calls (`assist` confirm sends no key, on purpose: `routes.ts:102`), codes

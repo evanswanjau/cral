@@ -8,8 +8,7 @@ import { SECTION_VIEW, needsDecision, sectionStatus, type SectionModel } from ".
  * The review kit's confirm sheets and scan viewer (Phase 7 O2a). The
  * sheets are the v2 `Sheet` (focus trapped and returned, Esc and the scrim
  * close); the scan viewer keeps its own full-size dialog on `useDialog`.
- * Not from a canvas or preview screen. Same exports and props as v1, so
- * the merchant file renders them unchanged until the People PR. Each sheet
+ * Not from a canvas or preview screen. Each sheet
  * reads the browser's online flag itself: its main button is off offline.
  */
 
@@ -57,6 +56,7 @@ export function ApproveModal({
   points,
   cta,
   withNote,
+  warn = false,
   busy,
   onConfirm,
   onClose,
@@ -67,6 +67,8 @@ export function ApproveModal({
   points: string[];
   cta: string;
   withNote?: boolean;
+  /** The points are consequences to weigh, not checks passed (Reopen review). */
+  warn?: boolean;
   busy: boolean;
   onConfirm: (note?: string) => void;
   onClose: () => void;
@@ -88,7 +90,7 @@ export function ApproveModal({
             Cancel
           </Button>
           <Button
-            variant="primary"
+            variant={warn ? "danger" : "primary"}
             disabled={!ok}
             loading={busy}
             data-autofocus={withNote ? undefined : true}
@@ -103,7 +105,7 @@ export function ApproveModal({
         <ul className="ops-points">
           {points.map((t) => (
             <li key={t}>
-              <Icon name="check" size={16} />
+              <Icon name={warn ? "alert" : "check"} size={16} />
               <span>{t}</span>
             </li>
           ))}
@@ -295,16 +297,25 @@ export function UploadRequestModal({
   docLabel,
   flaggedNote,
   busy,
+  initialNote,
+  onNoteChange,
   onConfirm,
   onClose,
 }: {
   docLabel: string;
   flaggedNote: string;
   busy: boolean;
+  /** A note kept from a failed send, as in `ReasonModal`. */
+  initialNote?: string | undefined;
+  onNoteChange?: ((note: string) => void) | undefined;
   onConfirm: (note: string) => void;
   onClose: () => void;
 }): JSX.Element | null {
-  const [note, setNote] = useState(flaggedNote);
+  const [note, setNoteState] = useState(initialNote ?? flaggedNote);
+  const setNote = (v: string) => {
+    setNoteState(v);
+    onNoteChange?.(v);
+  };
   const online = useOnline();
   const noteId = useId();
   const ok = canConfirm({ pending: busy, online, note, noteRequired: true });
