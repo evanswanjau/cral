@@ -318,7 +318,7 @@ section).
   (`SaleRecordItem`, `InvoiceItem` in `review/SalesItems.tsx`) and one
   alert each; inline notes as in v1. Same calls, arguments, query keys,
   invoices cursor and waive `Idempotency-Key`;
-  `POST /admin/sale-records/:id/decide` still has no key (queued API PR).
+  `POST /admin/sale-records/:id/decide` sends one too (2026-12-10).
   Waive is shown to the owner only (`canWaive`; the API enforces
   `admin_super`) and only on an unpaid invoice. Every figure is the API's
   (each amount, the summary's counts and totals), formatted, never summed

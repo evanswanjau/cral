@@ -286,8 +286,11 @@ describe("same calls as v1", () => {
     expect(flat(disputesPage)).toContain("invalidateQueries({queryKey:[\"admin\",\"sales\"]})");
   });
 
-  it("the sale-record decision is v1's path and body, untouched in sales-api", () => {
-    expect(flat(salesApiSrc)).toContain("apiPost<AdminSaleRecord>(`/admin/sale-records/${id}/decide`,{action,note}");
+  it("the sale-record decision is v1's path and body, now with an Idempotency-Key", () => {
+    expect(flat(salesApiSrc)).toContain("apiPost<AdminSaleRecord>(`/admin/sale-records/${id}/decide`,{action,note},idem())");
+    const decide = /export const decideSaleRecord = [\s\S]*?;\r?\n/.exec(salesApiSrc)?.[0] ?? "";
+    expect(decide).toContain("idem()");
+    expect(salesApiSrc).toContain('const idem = () => ({ headers: { "Idempotency-Key": `adm-${crypto.randomUUID()}` } });');
     expect(flat(salesApiSrc)).toContain("`/admin/sale-records?status=${status}&limit=100`");
   });
 

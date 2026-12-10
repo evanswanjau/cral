@@ -18,6 +18,7 @@ import { askAfterViewings } from "../service.js";
 const app = createApp();
 const userIds: string[] = [];
 const bearer = (t: string) => ({ Authorization: `Bearer ${t}` });
+const idem = (key = `sar-${ulid()}`) => ({ "Idempotency-Key": key });
 
 afterAll(async () => {
   if (userIds.length) await db("users").whereIn("id", userIds).delete();
@@ -129,12 +130,12 @@ describe("sale records", () => {
     expect(row.seller.phone).toBe(seller.phone);
     expect(row.viewing).toMatchObject({ buyer_answer: "bought", seller_answer: "available" });
 
-    const out = await request(app).post(`/admin/sale-records/${row.id}/decide`).set(bearer(ops.token)).send({ action: "dismiss", note: "Spoke to both; the buyer picked another car." });
+    const out = await request(app).post(`/admin/sale-records/${row.id}/decide`).set(bearer(ops.token)).set(idem()).send({ action: "dismiss", note: "Spoke to both; the buyer picked another car." });
     expect(out.status).toBe(200);
     expect(out.body.status).toBe("dismissed");
     expect(out.body.buyer.phone).toBeNull();
     expect(await listingStatus(listingId)).toBe("live");
-    expect((await request(app).post(`/admin/sale-records/${row.id}/decide`).set(bearer(ops.token)).send({ action: "record", note: "again" })).status).toBe(409);
+    expect((await request(app).post(`/admin/sale-records/${row.id}/decide`).set(bearer(ops.token)).set(idem()).send({ action: "record", note: "again" })).status).toBe(409);
     expect((await request(app).get("/admin/sale-records").set(bearer(buyer.accessToken))).status).not.toBe(200);
   });
 
@@ -147,8 +148,43 @@ describe("sale records", () => {
     expect(await listingStatus(listingId)).toBe("held");
     const [rec] = await records(listingId);
     const ops = await createTestAdmin("admin_reviewer", ["sales"]);
-    await request(app).post(`/admin/sale-records/${rec.id}/decide`).set(bearer(ops.token)).send({ action: "record", note: "The seller confirmed on the phone." });
+    await request(app).post(`/admin/sale-records/${rec.id}/decide`).set(bearer(ops.token)).set(idem()).send({ action: "record", note: "The seller confirmed on the phone." });
     expect(await listingStatus(listingId)).toBe("sold");
+    expect((await records(listingId))[0].status).toBe("recorded");
+  });
+
+  it("takes an Idempotency-Key on Ops' decide: required, replayed once, refused on another body", async () => {
+    const { listingId, seller } = await liveListing();
+    const { buyer, viewingId } = await viewed(listingId, seller.accessToken);
+    await sellerSays(seller.accessToken, viewingId, "available");
+    await buyerSays(buyer.accessToken, viewingId, "bought");
+    const [rec] = await records(listingId);
+    const ops = await createTestAdmin("admin_reviewer", ["sales"]);
+    const url = `/admin/sale-records/${rec.id}/decide`;
+    const body = { action: "record", note: "The seller confirmed on the phone." };
+
+    const bare = await request(app).post(url).set(bearer(ops.token)).send(body);
+    expect(bare.status).toBe(400);
+    expect(bare.body.error.code).toBe("idempotency_key_required");
+    expect((await records(listingId))[0].status).toBe("disputed");
+
+    const key = `sar-${ulid()}`;
+    const first: request.Response = await request(app).post(url).set(bearer(ops.token)).set(idem(key)).send(body);
+    expect(first.status).toBe(200);
+    expect(first.body.status).toBe("recorded");
+    const invoicesAfterFirst = await db("invoices").where({ sale_record_id: rec.id });
+    const auditAfterFirst = await db("audit_log").where({ entity_id: listingId, action: "sale_record.upheld" });
+    expect(auditAfterFirst).toHaveLength(1);
+
+    const replay: request.Response = await request(app).post(url).set(bearer(ops.token)).set(idem(key)).send(body);
+    expect(replay.status).toBe(200);
+    expect(replay.body).toEqual(first.body);
+    expect(await db("invoices").where({ sale_record_id: rec.id })).toHaveLength(invoicesAfterFirst.length);
+    expect(await db("audit_log").where({ entity_id: listingId, action: "sale_record.upheld" })).toHaveLength(1);
+
+    const other: request.Response = await request(app).post(url).set(bearer(ops.token)).set(idem(key)).send({ action: "dismiss", note: "Changed my mind." });
+    expect(other.status).toBe(409);
+    expect(other.body.error.code).toBe("idempotency_conflict");
     expect((await records(listingId))[0].status).toBe("recorded");
   });
 

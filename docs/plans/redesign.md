@@ -446,7 +446,20 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | O2d2 | built, in review (2026-12-10): sales Disputes and Money on v2, not from a canvas or preview screen; rules in `lib/review-cases.ts`, props-only sale and invoice items in `review/SalesItems.tsx` (tested); same calls, arguments, query keys, cursor and waive `Idempotency-Key` (the sale-record decision untouched, still no key); waive owner only via `canWaive`; money only from API figures (`formatKes` of each amount and the summary's own totals, nothing summed); each invoice named by its `kind`, listing fees and boosts say they lapse, the lede and Open tile say what the API counts (words only, no amount or rule change); every state, one alert per page, note or reason kept on failure, re-read; `SALE_STATUS` / `S` deleted from `sales/Queue` |
 | O2e | built, in review (2026-12-10): three Inbox queues, contract first (`openapi/admin-inbox.yaml`, 15 keys): car sale reports `open` and disputed car sales (`admin_reviewer` + `sales`), parts reports `open` (`admin_reviewer` + `parts`); each count exported beside its list from the list's own status map, tested per role and against its list (settled reads, bounds on the shared DB); all three in the total; rows open `/sales/reports`, `/sales/disputes`, `/parts/reports` (their pages' waiting view by default, tested on the API); the three pages re-read the Inbox after an in-list decision. Viewings and parts reviews in the Inbox: **not built, owner to confirm** (nothing waits on Ops: reviews go live on submit, viewings wait on the seller; say if you want a queue anyway, it needs a seen marker or a 24 h-unanswered rule) |
 
-**Queued after O2e:** `POST /admin/sale-records/:id/decide` ("record"
+**Sale-records `Idempotency-Key`: built, in review (2026-12-10)** -
+contract, route (after `requireAdmin`, replay returns the stored
+response), `sales-api.ts` (`idem()`, one key per click) and API tests
+(missing key 400, replay with no second invoice or audit row, another
+body 409); no decision, body, fee or void rule changed.
+Owner items from its review (not changed, every keyed route): the
+idempotency scope uses the route pattern (`:recordId`), not the real id,
+so the same key and body on another record would replay the first
+record's answer (the portals send a fresh key per call, so they can't hit
+it; fix: hash `req.originalUrl` into the scope); a throw after commit
+(enqueue, re-read) gives 500 and releases the key, so a retry gets 409
+`sale_record_not_disputed`, not a replay.
+
+**Was queued after O2e:** `POST /admin/sale-records/:id/decide` ("record"
 raises a sale-fee invoice) takes no `Idempotency-Key`: a contract-first
 API PR adds it (`openapi/admin-sales.yaml`, route, `sales-api.ts`, the
 stale "Nothing here moves money" comment). No double invoice is possible

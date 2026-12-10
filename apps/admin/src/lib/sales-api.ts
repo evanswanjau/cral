@@ -191,5 +191,6 @@ export const fetchSaleRecords = (status: SaleRecordFilter) =>
     `/admin/sale-records?status=${status}&limit=100`,
   );
 
+/** Raises or voids the sale fee, so it sends an Idempotency-Key (one per click). */
 export const decideSaleRecord = (id: string, action: "record" | "dismiss", note: string) =>
-  apiPost<AdminSaleRecord>(`/admin/sale-records/${id}/decide`, { action, note });
+  apiPost<AdminSaleRecord>(`/admin/sale-records/${id}/decide`, { action, note }, idem());
