@@ -84,7 +84,7 @@ Someone signed in whose `users.phone_verified` is true is not texted a
 code to book or buy anything. Only two customer actions read the flag, and
 only to refuse a phone that was **never** confirmed (422
 `phone_verification_required`): `POST /bookings` (a car, truck, machine or
-driver) and `POST /sale-listings/{id}/viewings`. Towing, garage and parts
+driver) and `POST /sale-listings/{id}/contact`. Towing, garage and parts
 checkout ask for no code at all. Don't add a per-action code.
 
 - `POST /auth/phone/verification/start` on a verified phone texts nothing

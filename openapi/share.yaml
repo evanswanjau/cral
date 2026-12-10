@@ -20,7 +20,7 @@ info:
 
     **Anything that is not a live public listing gets the plain shell**,
     the built file unchanged, with `200`: an unknown, malformed, paused,
-    hidden or deleted listing, an unapproved or fee-overdue merchant, a
+    hidden or deleted listing, an unapproved merchant, a
     sample merchant's listing, or a vehicle asked for under another
     sub-site's path. Never an error page and never another listing's data.
 

@@ -70,8 +70,7 @@ export const SERVICES: Service[] = [
   {
     // Phase 6 CS3b: live, and first in the menu (owner, 2026-11-26,
     // docs/plans/buy-and-sell-cars.md). A plain tab straight to `/buy`.
-    // No "verified" or "no cut of your sale" line: Ops compares the
-    // listing with the logbook by eye, and a success fee comes with CS3e.
+    // No "verified" line: Ops compares the listing with the logbook by eye.
     status: "live",
     key: "selling",
     tab: "Buy and sell",

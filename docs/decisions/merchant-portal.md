@@ -74,9 +74,15 @@ dashboard or notifications. Bookings and payouts are in
 - **Account documents come in three groups**: company documents (company
   only: `certificate_of_incorporation`, `company_kra_pin`, `cr12`), your
   documents (everyone: `national_id`, `kra_pin`), and per-vehicle car
-  documents (logbook, comprehensive insurance, tracker). `requiredOwnerDocs`
+  documents (logbook, insurance, tracker). `requiredOwnerDocs`
   in `assertCompleteForSubmission` adds the three company kinds for a
   company. The Review step lists them in that order.
+- **Insurance is either type** (owner's call, 2026-12-10): comprehensive
+  or third party, still required, still with an expiry date. The merchant
+  uploads "Insurance" and is not asked which. The stored kind stays
+  `comprehensive_insurance` (a key in the database, the contracts and
+  three apps); nothing a person reads says comprehensive-only, least of
+  all the customer's "Checked by CRAL" row.
 - **Expiry dates can't be backdated**: `Documents.tsx` blocks a typed-in
   past date (the input `min` only stops the picker) and the server
   re-checks via `lib/dates.ts#assertNotPast` (422 `expiry_in_past`).
@@ -129,9 +135,7 @@ dashboard or notifications. Bookings and payouts are in
   - **More** is a v2 `Sheet` with every other `navSections` item, Help
     (`whatsappLink()`) and "Switch to buying". "Switch to buying" also
     stays in the profile menu.
-  - **No Viewings tab yet:** viewings live inside each listing and there is
-    no merchant-wide viewings page; a seller reads Today, For sale, Fees,
-    More until that page is built (M-PR for Cars for sale).
+  - A seller reads Today, For sale, Fees, More.
   - **PWA:** `public/manifest.webmanifest` (standalone, icons 192 and 512)
     and `theme-color` `#0F23A8`. **No service worker**: offline is the
     app's own "you're offline" state (spec 5.2).
@@ -291,8 +295,8 @@ Contract `openapi/merchant-dashboard.yaml`, module
   commission line, never a percentage, never a hirer's deposit.
   **"Earned today" has no API figure** and defining it (hires ended
   today? paid today?) is a money call: open for the owner. A seller with
-  no vehicles and no drivers gets no money block; their sale fees are a
-  fix row.
+  no vehicles and no drivers gets no money block; their unpaid fees
+  are a fix row.
 - **`next_handover` (new in M1, `merchant-dashboard.yaml`)**: the earliest
   confirmed pickup or active return over all the merchant's bookings, no
   week bound, so a late pickup or an overdue return is never missed
@@ -311,9 +315,6 @@ Contract `openapi/merchant-dashboard.yaml`, module
   expire); the handover due today or late; the next waiting item; the
   first fix; "Add your first vehicle" (only once the offering lists have
   loaded, never for driver-, garage- or sells-only); else "See bookings".
-- **Next viewing has no merchant-wide read**: viewings are per listing, so
-  Today shows "Answer N viewing requests" from `viewings_waiting`, not a
-  time.
 - **Dropped from the old dashboard**: the six-month net chart, the week
   list, the activity list. Activity lives in Notifications; the chart is
   for the Payouts tab's own PR. The API still returns them.
@@ -470,7 +471,7 @@ screen: v2 tokens.
 sheets), `pages/SaleFees.tsx` and the `pages/AddSaleListing.tsx` frame on
 `@cral/ui/v2`; rows and sheets in `components/sales/`, rules in
 `lib/sale-view.ts` (tested). M5b moved the listing page's sections
-(photos and logbook, boost, viewing requests, the sold picker) to
+(photos and logbook, boost) to
 `components/sales/`; the shared `components/sale/SaleFields.tsx` form
 moved to v2 in M10a. Not from a canvas or preview screen: v2 tokens.
 
@@ -487,38 +488,29 @@ moved to v2 in M10a. Not from a canvas or preview screen: v2 tokens.
 - **The listing fee comes from the API** (`listing_fee`): "Listing is
   free" only while it is null or 0, on the list and in the form. The old
   copy said free always, but Ops can switch a fee on. The Fees lede says
-  each fee only once CRAL has set it (`fee_bands.agreed`,
-  `boost_packages`, `listing_fee`).
-- **The overdue lock shows** on the list, the listing and the add page
-  with a link to Fees: an overdue sale fee hides every car for sale.
+  each fee only once CRAL has set it (`boost_packages`, `listing_fee`).
 - **Send** names the API's checks (four photos, the logbook); a 409
   `listing_fee_due` refreshes Fees, where its invoice now is.
-- **Mark sold** waits for the viewers to load, says the named buyer is
-  told and shows CRAL's fee for the price when the bands are agreed.
-  Withdraw says open viewing requests close; "CRAL stops checking it"
-  only while pending or in review.
+- **Mark sold** only asks to confirm: CRAL doesn't record who bought the
+  car (owner, 2026-12-10). Withdraw says "CRAL stops checking it" only
+  while pending or in review.
 - Boost and listing-fee invoices read "Lapses if not paid within 24
   hours" (they never go overdue). Withdrawn and Waived use the pending
   and review tones: v2 has no neutral tone (recorded choice).
-- Held reads hidden from buyers, CRAL will call both sides
-  (`car-sales.md`).
+- Held (left by a removed sale dispute) reads hidden from buyers, contact
+  CRAL.
 - **Fees**: the payment flow is unchanged (one M-Pesa prompt per tap with
   an Idempotency-Key, then the invoice polled every 3 s). Shillings only.
 - Every page of listings through the cursor; the old list stopped at 100.
 - The "never pay or take a deposit to hold a car" line is a safety
   warning to sellers, not a hirer's deposit.
-- **Boost (M5b)** is offered only on a live car with no overdue sale fee
-  (an overdue fee hides the seller's cars), once CRAL has set prices. It
+- **Boost (M5b)** is offered only on a live car, once CRAL has set prices. It
   counts as paid only when its invoice is (`boostOutcome`), since the
   boost row exists only after settlement. Copy says a boosted car *can*
   show in the strip: up to four, at random, matching the buyer's search.
   A boost on a hidden car says buyers see it only while it is for sale.
-- **Viewings (M5b)**: same payloads; the confirm time is Nairobi, sent as
-  UTC, and refused before sending if bad or already passed
-  (`viewingBody`). A passed viewing reads "Set for ...", never "Viewed":
-  `done` means the day passed or the car was marked sold first. A sale
-  with no buyer named reads "Sold", not "to someone outside CRAL". "It
-  stays for sale" only on a live car the buyer didn't claim.
+- **Viewing requests, the sold picker and the recorded-sale note are
+  gone** (owner, 2026-12-10, `car-sales.md`): the buyer calls the seller.
 
 ### Premises on v2 (Phase 7 M6a)
 
@@ -1247,8 +1239,7 @@ from a canvas or preview screen: v2 tokens, no skewed rules. Plan
 - **Copy dropped as unbacked:** the monthly earnings example (owner item),
   "nothing is charged while you're not working", "It's free" (document
   review), "About 10 minutes", "Free to list" (the selling card and
-  option; Ops can set a `listing_fee`), "CRAL takes no cut of the sale"
-  (there is a sale fee), "and it's why hirers trust what they book here",
+  option; Ops can set a `listing_fee`), "CRAL takes no cut of the sale", "and it's why hirers trust what they book here",
   and the step-3 screens' "It takes a few minutes" and "Listing is free".
   The footer's "HELLO@CRAL.CO.KE" and "+254 733 376061" became
   `SUPPORT_EMAIL` and the WhatsApp link from `lib/support.ts`. Upper-case

@@ -25,9 +25,9 @@ import { Toast } from "../../components/console/review/Progress.js";
 import { useListFeedback } from "../../components/console/review/useListFeedback.js";
 
 /**
- * Sales money (Phase 6 CS3e, docs/decisions/car-sales.md "Success fee").
- * Every invoice CRAL raises on car sales: the sale fee on a car sold, and
- * the listing fees and boosts sellers buy. The owner account waives an
+ * Sales money (docs/decisions/car-sales.md "Listing fees and boosts").
+ * Every invoice on car sales: the listing fees and boosts sellers buy, and
+ * the sale fees raised before CRAL dropped them (2026-12-10). The owner account waives an
  * unpaid one with a reason the merchant reads.
  *
  * Phase 7 O2d2: on `@cral/ui/v2`, in the sale reports' idiom (O2d). Not
@@ -66,7 +66,7 @@ export function SalesMoney(): JSX.Element {
   const qc = useQueryClient();
   const online = useOnline();
   const owner = canWaive(getAdminClaims()?.role);
-  const [filter, setFilter] = useState<InvoiceFilter>("overdue");
+  const [filter, setFilter] = useState<InvoiceFilter>("open");
   const q = useInfiniteQuery({
     queryKey: ["admin", "sales", "invoices", filter],
     queryFn: ({ pageParam }) => fetchInvoices(filter, pageParam),
@@ -183,11 +183,9 @@ export function SalesMoney(): JSX.Element {
             Sales money
           </h1>
           <p className="cr-muted ops-list__lede">
-            Every invoice CRAL raises on car sales, each named by its kind: the sale fee on a car
-            sold, which the seller owes within 7 days, and the listing fees and boosts sellers buy.
-            Only a sale fee goes overdue: an overdue seller can't list another car for sale and
-            their cars for sale are hidden. An unpaid listing fee or boost lapses instead. Amounts
-            are set under{" "}
+            Every invoice on car sales, each named by its kind: the listing fees and boosts sellers
+            buy, and the sale fees raised before CRAL stopped charging them. An unpaid listing fee
+            or boost lapses. Amounts are set under{" "}
             <Link to="/settings?tab=invoicing" className="ops-review__link">
               Invoicing settings
             </Link>

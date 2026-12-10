@@ -8,6 +8,7 @@ import { assertDeclaredTypeMatchesBytes, createUpload, safeContentType, safeDisp
 import type { RequestContext } from "../merchant/service.js";
 import { sendPhoto } from "../outlets/routes.js";
 import * as sales from "./service.js";
+import { showSellerContact } from "./contact.js";
 import { fileSaleReport } from "./reports.js";
 import * as publicSales from "./public.js";
 import {
@@ -135,6 +136,23 @@ saleListingsRouter.post(
   validateBody(ReportSaleListingSchema),
   asyncHandler(async (req, res) => {
     res.status(201).json(await fileSaleReport(req.auth!.sub, id(req), req.body, ctxOf(req)));
+  }),
+);
+
+/**
+ * The seller's name and phone, for a signed-in buyer with a verified phone
+ * (openapi/customer-sales.yaml). Capped by the hour and by the day, so the
+ * numbers can't be collected in bulk.
+ */
+const buyerKey = (req: Request) => req.auth?.sub ?? req.ip ?? "unknown";
+saleListingsRouter.post(
+  "/sale-listings/:listingId/contact",
+  authenticate(),
+  rateLimit({ bucket: "sale_contact", limit: 20, windowSeconds: 3600, keyFn: buyerKey }),
+  rateLimit({ bucket: "sale_contact_day", limit: 60, windowSeconds: 86_400, keyFn: buyerKey }),
+  asyncHandler(async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.status(200).json(await showSellerContact(req.auth!.sub, id(req), ctxOf(req)));
   }),
 );
 

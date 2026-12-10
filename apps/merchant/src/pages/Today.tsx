@@ -79,7 +79,6 @@ export function Today(): JSX.Element {
     quoteRequests: offering.showPremises ? (garageRequests.data?.counts.to_quote ?? 0) : 0,
     garageJobsToStart: offering.showPremises ? (garageJobs.data?.counts.to_start ?? 0) : 0,
     partsOrdersToSend: offering.showProducts ? (partsOrders.data?.counts.to_send ?? 0) : 0,
-    viewingsWaiting: salesCounts?.viewings_waiting ?? 0,
   });
   const handoverToday = h ? handoverIsToday(h, today) : false;
   // "Add your first vehicle" only once the shell's lists have landed, so a

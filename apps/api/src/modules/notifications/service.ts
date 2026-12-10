@@ -75,8 +75,8 @@ function ctaFor(row: NotificationRow): { cta: string; cta_href: string } | null 
     case "sale_listing":
       return row.subject_id ? { cta: "Open listing", cta_href: `/sales/${row.subject_id}` } : null;
     case "sale_viewing":
-      // A buyer's viewing request (CS3c): their list on the customer site.
-      return { cta: "Open my viewings", cta_href: "/viewings" };
+      // No longer raised (owner, 2026-12-10); a buyer's old row opens cars for sale.
+      return { cta: "See cars for sale", cta_href: "/buy" };
     case "parts_product":
       return row.subject_id ? { cta: "Open product", cta_href: `/products/${row.subject_id}` } : null;
     case "parts_order":

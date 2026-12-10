@@ -11,7 +11,6 @@ import { countMerchantsWaiting, listMerchants } from "../../admin-merchants/serv
 import { countStillOnboarding, listAgentMerchants } from "../../admin-agents/service.js";
 import { countOpenSaleReports, listSaleReports } from "../../admin-sale-listings/service.js";
 import { countOpenPartsReports, listPartsReports } from "../../admin-parts/service.js";
-import { adminListRecords, countDisputedSaleRecords } from "../../sale-records/service.js";
 
 /**
  * Phase 7 O1, redesign Review focus 5: the Ops Inbox. Each role gets only
@@ -126,9 +125,6 @@ async function newRenter(docs: Array<{ kind: "national_id" | "driving_licence"; 
 const OPEN_AT = new Date(Date.now() - 60 * 60 * 1000);
 const DECIDED_AT = new Date(OPEN_AT.getTime() - 60 * 60 * 1000);
 
-// O2e: a disputed record's own creation, older again, so an oldest read
-// from `created_at` instead of `disputed_at` would show.
-const RECORD_CREATED_AT = new Date(DECIDED_AT.getTime() - 30 * 60 * 1000);
 // Words that must never reach the Inbox payload.
 const REPORT_DETAILS = `Inbox private details ${ulid().slice(-6)}`;
 let saleRef = "";
@@ -163,19 +159,6 @@ async function newSaleListing(merchantId: string, status: string): Promise<{ id:
   });
   saleListingIds.push(id);
   return { id, ref };
-}
-
-async function newSaleRecord(listingId: string, merchantId: string, fields: Record<string, unknown>): Promise<void> {
-  await db("sale_records").insert({
-    id: generateId("saleRecord"),
-    sale_listing_id: listingId,
-    merchant_id: merchantId,
-    source: "seller_marked",
-    asking_price_amount: 1_200_000_00,
-    asking_price_currency: "KES",
-    listing_status_before: "live",
-    ...fields,
-  });
 }
 
 async function newPartsProduct(merchantId: string): Promise<string> {
@@ -241,12 +224,6 @@ beforeAll(async () => {
       created_at: DECIDED_AT,
     },
   ]);
-  // One record per listing that isn't dismissed, so two listings.
-  const held = await newSaleListing(seller, "held");
-  await newSaleRecord(held.id, seller, { status: "disputed", disputed_by: "seller", disputed_at: OPEN_AT, created_at: RECORD_CREATED_AT });
-  const sold = await newSaleListing(seller, "sold");
-  await newSaleRecord(sold.id, seller, { status: "recorded", created_at: DECIDED_AT });
-
   const product = await newPartsProduct(seller);
   await db("parts_product_reports").insert([
     { id: generateId("partsProductReport"), product_id: product, reason: "counterfeit", details: REPORT_DETAILS, status: "open", created_at: OPEN_AT },
@@ -335,7 +312,6 @@ describe("GET /admin/inbox: each role sees only its own queues", () => {
       "outlets",
       "sales",
       "sale_reports",
-      "sale_disputes",
       "parts",
       "parts_reports",
       "renters",
@@ -344,9 +320,9 @@ describe("GET /admin/inbox: each role sees only its own queues", () => {
     ]);
   });
 
-  it("gives sale reports and disputes with the sales queue, parts reports with parts, and nothing else (O2e)", async () => {
+  it("gives sale reports with the sales queue, parts reports with parts, and nothing else (O2e)", async () => {
     const cases: Array<[string[], string[]]> = [
-      [["sales"], ["sales", "sale_reports", "sale_disputes"]],
+      [["sales"], ["sales", "sale_reports"]],
       [["parts"], ["parts", "parts_reports"]],
       [["vehicles"], ["vehicles"]],
       [["renters"], ["renters"]],
@@ -442,27 +418,23 @@ describe("GET /admin/inbox: the figures", () => {
     expect(body.total).toBe(vehicles.count);
   });
 
-  it("adds sale reports, disputes and parts reports to a reviewer's total (O2e)", async () => {
+  it("adds sale reports and parts reports to a reviewer's total (O2e)", async () => {
     const { token } = await newAdmin("admin_reviewer", ["sales", "parts"]);
     const { body } = await inbox(token);
-    expect(keysOf(body)).toEqual(["sales", "sale_reports", "sale_disputes", "parts", "parts_reports"]);
+    expect(keysOf(body)).toEqual(["sales", "sale_reports", "parts", "parts_reports"]);
     const sum = body.data.reduce((s: number, r: { count: number }) => s + r.count, 0);
     expect(body.total).toBe(sum);
   });
 
-  it("counts only waiting reports and disputes: a closed one is never the oldest (O2e)", async () => {
+  it("counts only waiting reports: a closed one is never the oldest (O2e)", async () => {
     const { token } = await newAdmin("admin_reviewer", ["sales", "parts"]);
     const { body } = await inbox(token);
-    for (const key of ["sale_reports", "sale_disputes", "parts_reports"]) {
+    for (const key of ["sale_reports", "parts_reports"]) {
       const row = body.data.find((r: { key: string }) => r.key === key);
       expect(row.count, key).toBeGreaterThanOrEqual(1);
       expect(new Date(row.oldest_at).getTime(), key).toBeLessThanOrEqual(OPEN_AT.getTime());
       expect(row.oldest_at, key).not.toBe(DECIDED_AT.toISOString());
     }
-    // A dispute waits from when it was disputed, not when the record was made.
-    const disputes = body.data.find((r: { key: string }) => r.key === "sale_disputes");
-    expect(disputes.oldest_at).not.toBe(RECORD_CREATED_AT.toISOString());
-
     // The dismissed reports never reach the open lists.
     const saleIds = (await listSaleReports({ filter: "open", limit: 100 })).data.map((r) => r.id);
     const partsIds = (await listPartsReports({ filter: "open", limit: 100 })).data.map((r) => r.id);
@@ -531,32 +503,11 @@ describe("Inbox counts match each queue's own list", () => {
     expect(both.oldest).toBe(both.first);
   });
 
-  it("sale disputes: countDisputedSaleRecords equals the disputes list's counts.disputed (O2e)", async () => {
-    const both = await settled(async () => {
-      const c = await countDisputedSaleRecords();
-      const list = await adminListRecords({ status: "disputed", limit: 1 });
-      const row = (await db("sale_records")
-        .where("status", "disputed")
-        .select(db.raw("min(coalesce(disputed_at, created_at)) as oldest"))
-        .first()) as { oldest: Date | null } | undefined;
-      return {
-        count: c.count,
-        disputed: list.counts.disputed as number,
-        oldest: c.oldest_at ? c.oldest_at.toISOString() : null,
-        expected: row?.oldest ? new Date(row.oldest).toISOString() : null,
-      };
-    });
-    expect(both.count).toBe(both.disputed);
-    expect(both.oldest).toBe(both.expected);
-    expect(both.count).toBeGreaterThanOrEqual(1);
-  });
-
   it("each new queue's page opens on its waiting view by default (O2e)", async () => {
     const ops = await newAdmin("admin_reviewer", ["sales", "parts"]);
     const pages: Array<[string, string]> = [
       ["/admin/sale-reports", "open"],
       ["/admin/parts/reports", "open"],
-      ["/admin/sale-records", "disputed"],
     ];
     for (const [path, waiting] of pages) {
       const res: request.Response = await request(app).get(path).set(bearer(ops.token));

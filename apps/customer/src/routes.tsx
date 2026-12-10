@@ -39,7 +39,6 @@ const GarageHome = lazy(() => import("./pages/garage/GarageHome.js").then((m) =>
 const GarageRequestPage = lazy(() => import("./pages/garage/GarageRequestPage.js").then((m) => ({ default: m.GarageRequestPage })));
 const GarageOrderPage = lazy(() => import("./pages/garage/GarageOrderPage.js").then((m) => ({ default: m.GarageOrderPage })));
 const MyParts = lazy(() => import("./pages/parts/MyParts.js").then((m) => ({ default: m.MyParts })));
-const MyViewings = lazy(() => import("./pages/buy/MyViewings.js").then((m) => ({ default: m.MyViewings })));
 const PartsShop = lazy(() => import("./pages/parts/PartsShop.js").then((m) => ({ default: m.PartsShop })));
 const ProductPage = lazy(() => import("./pages/parts/ProductPage.js").then((m) => ({ default: m.ProductPage })));
 const Cart = lazy(() => import("./pages/parts/Cart.js").then((m) => ({ default: m.Cart })));
@@ -175,8 +174,8 @@ export const routes: RouteObject[] = [
           { path: "/checkout", element: <Checkout /> },
           { path: "/parts-orders", element: <StoreOrders /> },
           { path: "/parts-orders/:id", element: <StoreOrderPage /> },
-          // Cars for sale (CS3c): the buyer's viewing requests.
-          { path: "/viewings", element: <MyViewings /> },
+          // Viewing requests are gone (2026-12-10); old emails still link here.
+          { path: "/viewings", element: <Navigate to="/buy" replace /> },
         ],
       },
     ],

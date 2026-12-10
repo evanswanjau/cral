@@ -1,40 +1,27 @@
 import { useEffect, useId, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button, formatKes } from "@cral/ui/v2";
-import { REPORT_REASON_LABELS, type AdminSaleRecord, type AdminSaleViewing, type SaleReport } from "../../../lib/sales-api.js";
+import { REPORT_REASON_LABELS, type SaleReport } from "../../../lib/sales-api.js";
 import type { AdminInvoice } from "../../../lib/sale-fees-api.js";
 import { canConfirm } from "../../../lib/review-view.js";
 import {
   INVOICE_KIND,
   INVOICE_STATUS_VIEW,
-  SALE_RECORD_MONEY_WORDS,
-  VIEWING_STATUS_VIEW,
   invoicePayable,
   invoiceTitle,
   invoiceWhenWords,
   reportHandledWords,
-  saleRecordAnswers,
-  saleRecordCanDecide,
-  saleRecordDecidedWords,
-  saleRecordLine,
-  saleRecordNoteOk,
-  saleRecordPeople,
-  saleRecordReaders,
   saleReportCanAct,
   saleReportNoteRequired,
   saleStatusView,
-  viewingAskedWords,
-  viewingOutcome,
   waiveReasonOk,
-  type SaleRecordAction,
   type SaleReportAction,
 } from "../../../lib/review-cases.js";
 import { StatusChip } from "./CaseParts.js";
 
 /**
- * One reported sale listing and one viewing request, for the car sales
- * Reports and Viewings pages (Phase 7 O2d); one recorded sale and one
- * invoice, for Disputes and Money (O2d2). Props only, no data hooks, so
+ * One reported sale listing, for the car sales Reports page (Phase 7 O2d),
+ * and one invoice, for Money (O2d2). Props only, no data hooks, so
  * each renders in a test. Not from a canvas or preview screen: `@cral/ui/v2`
  * and its tokens, the `ops-item*` classes of the parts lists (O2c2). The
  * page holds the one alert region; a failure leaves the open note as it was.
@@ -178,150 +165,6 @@ export function SaleReportItem({
               </Button>
             </>
           )}
-        </div>
-      )}
-    </li>
-  );
-}
-
-/** One viewing request: read only. Names, never a phone (the API sends none). */
-export function ViewingItem({ v, now }: { v: AdminSaleViewing; now?: number }): JSX.Element {
-  const outcome = viewingOutcome(v, now);
-  return (
-    <li className="ops-item">
-      <div className="ops-item__head">
-        <div>
-          <h2 className="ops-item__title">
-            <Link to={`/sales/${v.listing.id}`} className="ops-review__link">
-              {v.listing.title}
-            </Link>
-          </h2>
-          <p className="ops-item__sub">{viewingAskedWords(v)}</p>
-        </div>
-        <StatusChip view={VIEWING_STATUS_VIEW[v.status]} />
-      </div>
-      {outcome && <p className="ops-item__body">{outcome}</p>}
-    </li>
-  );
-}
-
-const RECORD_WORDS: Record<SaleRecordAction, { open: string; send: string; aria: string }> = {
-  record: { open: "Record the sale", send: "Record the sale", aria: "Record the sale of" },
-  dismiss: { open: "No sale", send: "Confirm no sale", aria: "No sale for" },
-};
-
-/**
- * One recorded sale (O2d2). A disputed one offers Record and No sale,
- * each opening an inline note the seller reads (and the buyer, when the
- * sale came from a viewing); the note keeps its words
- * if the call fails (the page leaves it open). Phones only as the API
- * sends them (on a disputed sale).
- */
-export function SaleRecordItem({
-  r,
-  acting,
-  off,
-  pending,
-  online,
-  onOpen,
-  onCancel,
-  onSend,
-}: {
-  r: AdminSaleRecord;
-  /** The note open on this sale, if any. */
-  acting: SaleRecordAction | null;
-  /** Every action off: offline, or any action on the page on its way. */
-  off: boolean;
-  /** This sale's own decision is on its way. */
-  pending: boolean;
-  online: boolean;
-  onOpen: (action: SaleRecordAction) => void;
-  onCancel: () => void;
-  onSend: (action: SaleRecordAction, note: string) => void;
-}): JSX.Element {
-  const [note, setNote] = useState("");
-  const noteId = useId();
-  const ids = { record: useId(), dismiss: useId() };
-  useEffect(() => {
-    if (!acting) setNote("");
-  }, [acting]);
-  const canSend = acting
-    ? canConfirm({ pending: off, online, note, noteRequired: true }) && saleRecordNoteOk(note)
-    : false;
-  const title = r.listing.title;
-  const answers = saleRecordAnswers(r.viewing);
-  const decided = saleRecordDecidedWords(r);
-
-  return (
-    <li className="ops-item">
-      <div className="ops-item__head">
-        <div>
-          <h2 className="ops-item__title">
-            <Link to={`/sales/${r.listing.id}`} className="ops-review__link">
-              {title}
-            </Link>
-          </h2>
-          <p className="ops-item__sub">{saleRecordLine(r)}</p>
-        </div>
-        <StatusChip view={saleStatusView(r.listing.status)} />
-      </div>
-      <p className="ops-item__body">{saleRecordPeople(r)}</p>
-      {answers && <p className="ops-item__sub">{answers}</p>}
-
-      {!saleRecordCanDecide(r.status) ? (
-        decided && <p className="ops-item__sub">{decided}</p>
-      ) : acting ? (
-        <div className="ops-item__form">
-          <label className="ops-label" htmlFor={noteId}>
-            What you found (required). {saleRecordReaders(r.viewing)}.
-          </label>
-          <p className="ops-item__sub">{SALE_RECORD_MONEY_WORDS[acting]}</p>
-          <textarea
-            id={noteId}
-            autoFocus
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            className="ops-textarea ops-textarea--short"
-          />
-          <div className="ops-docline__formacts">
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={pending}
-              onClick={() => {
-                const back = ids[acting];
-                onCancel();
-                window.setTimeout(() => document.getElementById(back)?.focus(), 0);
-              }}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant={acting === "record" ? "primary" : "secondary"}
-              size="sm"
-              disabled={!canSend}
-              loading={pending}
-              onClick={() => onSend(acting, note)}
-            >
-              {RECORD_WORDS[acting].send}
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <div className="ops-item__acts">
-          {(["record", "dismiss"] as const).map((a) => (
-            <Button
-              key={a}
-              id={ids[a]}
-              variant="secondary"
-              size="sm"
-              disabled={off}
-              aria-label={`${RECORD_WORDS[a].aria} ${title}`}
-              onClick={() => onOpen(a)}
-            >
-              {RECORD_WORDS[a].open}
-            </Button>
-          ))}
         </div>
       )}
     </li>

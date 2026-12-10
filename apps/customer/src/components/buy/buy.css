@@ -121,7 +121,7 @@
   border-top: 1px solid var(--cr-n200);
 }
 
-/* The steps (the preview's pv-buy__flow). */
+/* The contact panel (the preview's pv-buy__flow). */
 .cral-steps {
   display: grid;
   gap: 16px;
@@ -130,18 +130,10 @@
   border-radius: var(--cr-r-lg);
   background: var(--cr-white, #fff);
 }
-.cral-steps__panel,
-.cral-steps__form {
-  display: grid;
-  gap: 14px;
-}
 .cral-steps__h {
   margin: 0;
   font: 600 18px/1.3 var(--cr-display);
   color: var(--cr-ink);
-}
-.cral-steps__h:focus {
-  outline: none;
 }
 .cral-steps__text {
   margin: 0;

@@ -268,7 +268,7 @@ export async function listReviewQueue(admin: AdminContextInput, query: QueueQuer
 
 const DOC_LABEL: Record<string, string> = {
   logbook: "Logbook",
-  comprehensive_insurance: "Comprehensive insurance",
+  comprehensive_insurance: "Insurance",
   tracker_certificate: "Tracker certificate",
   national_id: "Owner ID",
   kra_pin: "KRA PIN certificate",

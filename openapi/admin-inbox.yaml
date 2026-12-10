@@ -46,10 +46,6 @@ paths:
           `open` (the reports page's default view). Each report counts, so
           several reports on one listing count separately; one take-down
           closes them all. Oldest: reported. In `total` (O2e).
-        - sale_disputes: `admin_reviewer` + `sales`. Sale records in
-          `disputed` (the disputes page's default view, its
-          `counts.disputed`). Oldest: disputed (else created). In `total`
-          (O2e).
         - parts: `admin_reviewer` + `parts`. Submitted parts products in
           `pending` or `review`. Oldest: submitted.
         - parts_reports: `admin_reviewer` + `parts`. Parts reports in `open`
@@ -120,7 +116,6 @@ components:
             - outlets
             - sales
             - sale_reports
-            - sale_disputes
             - parts
             - parts_reports
             - renters

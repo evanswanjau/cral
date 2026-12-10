@@ -10,9 +10,10 @@ import { useSlow } from "../lib/use-slow.js";
 import "../components/vehicles/vehicles.css";
 
 /**
- * "Fees" under Cars for sale on v2 (Phase 7 M5a; CS3e, CS4). Sale fees,
- * listing fees and boosts, paid by M-Pesa. Always shillings, never a
- * percentage. Not from a canvas file: v2 tokens.
+ * "Fees" under Cars for sale on v2 (Phase 7 M5a; CS4). Listing fees and
+ * boosts, paid by M-Pesa, and any fee on a sold car raised before CRAL
+ * stopped charging one (2026-12-10). Always shillings, never a percentage.
+ * Not from a canvas file: v2 tokens.
  */
 export function SaleFees(): JSX.Element {
   usePageTitle("Fees");
@@ -29,9 +30,8 @@ export function SaleFees(): JSX.Element {
   }, [qc]);
   // Each sentence only once CRAL has set that fee.
   const lede = [
-    q.data?.fee_bands?.agreed ? "When a car you listed sells, CRAL charges a fixed fee by its asking price, paid by M-Pesa within 7 days." : null,
-    q.data?.boost_packages?.length ? "Boosts you buy show here too." : null,
-    q.data?.listing_fee && q.data.listing_fee.amount > 0 ? "So do listing fees." : null,
+    q.data?.boost_packages?.length ? "Boosts you buy show here." : null,
+    q.data?.listing_fee && q.data.listing_fee.amount > 0 ? "Listing fees show here." : null,
   ]
     .filter(Boolean)
     .join(" ");
@@ -54,7 +54,7 @@ export function SaleFees(): JSX.Element {
       body = <OfflineState onRetry={() => void q.refetch()} />;
     }
   } else if (q.data.data.length === 0) {
-    body = <EmptyState title="Nothing to pay">Anything you owe CRAL for cars you sell shows here.</EmptyState>;
+    body = <EmptyState title="Nothing to pay">Listing fees and boosts you buy show here.</EmptyState>;
   } else {
     body = (
       <ul className="m-vh__rows">
@@ -72,7 +72,7 @@ export function SaleFees(): JSX.Element {
       </Link>
       <header>
         <h1 className="cr-title m-vh__h">Fees</h1>
-        <p className="m-vh__muted">{lede || "What you owe CRAL for cars you sell, paid by M-Pesa."}</p>
+        <p className="m-vh__muted">{lede || "What you owe CRAL for listing and boosting cars, paid by M-Pesa."}</p>
       </header>
       {!online && q.data && (
         <p className="m-vh__offline" role="status">

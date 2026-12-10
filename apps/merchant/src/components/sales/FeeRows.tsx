@@ -90,9 +90,6 @@ export function FeeRow({ inv, phone, onPaid }: { inv: SaleFeeInvoice; phone: str
         )}
       </p>
       {isPayable(inv.status) && <PayBox inv={inv} defaultPhone={phone} onDone={onPaid} />}
-      {inv.status === "overdue" && (
-        <p className="m-vh__error">Until it's paid you can't list another car for sale, and your other cars for sale are hidden from buyers. Hire isn't affected.</p>
-      )}
     </li>
   );
 }

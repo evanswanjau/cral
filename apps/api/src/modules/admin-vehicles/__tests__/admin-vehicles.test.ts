@@ -192,6 +192,8 @@ describe("the two gates: approve the merchant, then approve the car", () => {
     ]);
     expect(detail.body.account_documents.map((d: { kind: string }) => d.kind).sort()).toEqual(["kra_pin", "national_id"]);
     expect(detail.body.checklist.items.length).toBeGreaterThan(0);
+    // Comprehensive or third party: the insurance check takes either.
+    expect(detail.body.checklist.items.find((i: { id: string }) => i.id === "ins_comp").label).toMatch(/comprehensive or third party/i);
     expect(detail.body.checklist.complete).toBe(false);
     expect(detail.body.can_decide).toBe(false);
     expect(detail.body.can_approve).toBe(false);
@@ -275,7 +277,7 @@ describe("request changes and reject", () => {
     expect(early.body.error.code).toBe("checklist_incomplete");
 
     // Work the rest, flagging insurance cover.
-    await workVehicleChecklist(admin.token, vehicleId, ["ins_comp"]);
+    await workVehicleChecklist(admin.token, vehicleId, ["ins_current"]);
     const worked = await request(app).get(`/admin/vehicles/${vehicleId}`).set(bearer(admin.token));
     expect(worked.body.can_decide).toBe(true);
     expect(worked.body.can_approve).toBe(false);
@@ -300,7 +302,7 @@ describe("request changes and reject", () => {
     expect(noNote.status).toBe(422);
     expect(noNote.body.error.code).toBe("reason_required");
 
-    const note = "Insurance certificate is third-party only. Upload comprehensive cover.";
+    const note = "The insurance certificate has expired. Upload the current one.";
     const sent = await request(app)
       .post(`/admin/vehicles/${vehicleId}/decision`)
       .set(bearer(admin.token))

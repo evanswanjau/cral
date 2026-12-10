@@ -73,7 +73,7 @@ const SEED: SeedVehicle[] = [
     daily_rate: 9000, minimum_hire_days: 1, chauffeured: true, status: "action", submitted_at: "2026-08-04T11:12:00Z",
     verification_badge: "none",
     reviewer_note:
-      "The certificate uploaded is third-party only. Kenyan law allows it, but a vehicle carrying paying passengers on CRAL must carry comprehensive cover with PSV endorsement. Upload the comprehensive certificate and we will finish the review the same day.",
+      "The insurance certificate uploaded has expired. Upload the current one, comprehensive or third party, and we will finish the review.",
     reviewer_note_meta: "J. Otieno · Compliance · 11 AUG 2026",
     reviewer_note_resolved: false,
     docs: [

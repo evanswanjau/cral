@@ -16,7 +16,7 @@ import "../onboarding.css";
  * Dropped as unbacked (recorded in merchant-portal.md): the monthly
  * earnings example (an owner item), "nothing is charged while you're not
  * working", "It's free", "About 10 minutes", "Free to list" and "CRAL
- * takes no cut of the sale" (there is a sale fee). Not from a canvas or
+ * takes no cut of the sale". Not from a canvas or
  * preview screen: v2 tokens.
  */
 
@@ -175,7 +175,7 @@ function SellingExample(): JSX.Element {
       </h2>
       <p className="m-ob__card-body">
         You list the car with photos and the logbook. CRAL checks the listing against the logbook before it goes up.
-        Buyers contact you through CRAL, and you and the buyer agree the price and pay each other directly.
+        Buyers see your name and number and call you, and you and the buyer agree the price and pay each other directly.
       </p>
     </section>
   );
@@ -202,7 +202,7 @@ function HaveReady({ offers }: { offers: Offer[] }): JSX.Element {
         />
       )}
       {(vehicleOffers.length > 0 || offers.length === 0) && (
-        <Group label={vehicleLabel} docs={["Logbook", "Comprehensive insurance", "Tracker certificate"]} />
+        <Group label={vehicleLabel} docs={["Logbook", "Insurance", "Tracker certificate"]} />
       )}
       {offers.includes("selling") && (
         <Group label="For each car for sale, after you submit" docs={["Logbook", "4 or more photos"]} />

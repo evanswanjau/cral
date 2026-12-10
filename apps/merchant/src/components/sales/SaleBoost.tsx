@@ -19,21 +19,20 @@ const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZon
 
 /**
  * A paid boost's end date. Buyers see the boost only while the car is for
- * sale and no fee is overdue (the API's basePublicSaleQuery leaves out every
- * car of a merchant with an overdue fee), so `live` is false in either case.
+ * sale, so a paused or sold car's note says so.
  */
 export function BoostedNote({ until, live }: { until: string; live: boolean }): JSX.Element {
   return (
     <div className="m-vh-card__head">
       <StatusBadge tone="boosted" label="Boosted" />
       <span className="m-vh__muted">
-        Until {day(until)}.{live ? "" : " Buyers see it only while the car is for sale and no fee is overdue."}
+        Until {day(until)}.{live ? "" : " Buyers see it only while the car is for sale."}
       </span>
     </div>
   );
 }
 
-export function SaleBoost({ l, overdue, flash }: { l: SaleListing; overdue: boolean; flash: (text: string, dot?: string) => void }): JSX.Element | null {
+export function SaleBoost({ l, flash }: { l: SaleListing; flash: (text: string, dot?: string) => void }): JSX.Element | null {
   const qc = useQueryClient();
   const fees = useSaleFees();
   const profile = useProfile();
@@ -86,7 +85,7 @@ export function SaleBoost({ l, overdue, flash }: { l: SaleListing; overdue: bool
   }, [waiting, l.id, qc, flash]);
 
   // A live car waits on CRAL's prices before the offer can be decided.
-  if (l.status === "live" && !overdue && !fees.data) {
+  if (l.status === "live" && !fees.data) {
     return (
       <section className="m-vh-card">
         <h2 className="m-vh-card__title">Boost this car</h2>
@@ -105,10 +104,10 @@ export function SaleBoost({ l, overdue, flash }: { l: SaleListing; overdue: bool
     );
   }
 
-  if (!canOfferBoost(l.status, packages, overdue) || !packages) {
+  if (!canOfferBoost(l.status, packages) || !packages) {
     return l.boosted_until ? (
       <section className="m-vh-card">
-        <BoostedNote until={l.boosted_until} live={l.status === "live" && !overdue} />
+        <BoostedNote until={l.boosted_until} live={l.status === "live"} />
       </section>
     ) : null;
   }

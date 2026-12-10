@@ -3,6 +3,7 @@ import { ApiError, type Money } from "@cral/types";
 import { db } from "../../db/client.js";
 import { encodeCursor, decodeCursor } from "../../lib/pagination.js";
 import { nairobiDayKey } from "../../lib/dates.js";
+import { driverFirstName } from "../../lib/booking-subject.js";
 import { driverRates, readDriverPhotoBytes } from "../drivers/service.js";
 import type { DriverRow, MerchantRow } from "../merchant/db-types.js";
 
@@ -39,11 +40,6 @@ const SELECT = [
   "m.is_sample",
 ];
 
-/** The name a renter sees - the driver's full name (owner's call, 2026-10-19). */
-export function driverPublicName(fullName: string): string {
-  return fullName.trim().replace(/\s+/g, " ") || "Driver";
-}
-
 export interface PublicDriver {
   id: string;
   display_name: string;
@@ -60,7 +56,7 @@ export interface PublicDriver {
 function serialize(row: PublicRow): PublicDriver {
   return {
     id: row.id,
-    display_name: driverPublicName(row.full_name),
+    display_name: driverFirstName(row.full_name),
     county: row.county,
     rates: driverRates(row),
     merchant_id: row.merchant_id,

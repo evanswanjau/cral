@@ -8,9 +8,6 @@ import { isUniqueViolation } from "../../lib/pg-errors.js";
 import { createStorageAdapter } from "../../adapters/storage/index.js";
 import { getOrCreateMerchant, type RequestContext } from "../merchant/service.js";
 import type { MerchantRow } from "../merchant/db-types.js";
-import { closeOpenViewingsForListing, enqueueClosedViewingEmails, waitingCounts } from "../sale-viewings/service.js";
-import { recordMarkedSold } from "../sale-records/service.js";
-import { assertNoOverdueFee } from "../sale-fees/service.js";
 import { assertListingFeePaid, boostEnds } from "../sale-fees/boosts.js";
 import {
   MAX_SALE_PHOTOS,
@@ -268,14 +265,11 @@ export async function listSaleListings(userId: string, query: ListSaleListingsQu
   const paged = toPaginatedResult(rows as SaleListingRow[], query.limit, "created_at");
   const files = await saleFiles(paged.data.map((l) => l.id));
   const boosts = await boostEnds(paged.data.map((l) => l.id));
-  // Viewing requests waiting for this seller's answer (CS3c): a badge per
-  // listing and the total for the nav.
-  const waiting = await waitingCounts(merchant.id);
   return {
-    data: paged.data.map((l) => ({ ...serializeSaleListing(l, files.get(l.id) ?? [], boosts.get(l.id) ?? null), viewings_waiting: waiting.get(l.id) ?? 0 })),
+    data: paged.data.map((l) => serializeSaleListing(l, files.get(l.id) ?? [], boosts.get(l.id) ?? null)),
     next_cursor: paged.next_cursor,
     has_more: paged.has_more,
-    counts: { ...counts, viewings_waiting: [...waiting.values()].reduce((a, b) => a + b, 0) },
+    counts,
   };
 }
 
@@ -300,8 +294,6 @@ function columnsFrom(input: UpdateSaleListingInput): Partial<SaleListingRow> {
 
 export async function createSaleListing(userId: string, input: CreateSaleListingInput, ctx: RequestContext) {
   const merchant = await getOrCreateMerchant(userId);
-  // CS3e: an overdue sale fee blocks a new car for sale until it's paid.
-  await assertNoOverdueFee(db, merchant.id);
   const listing = await db
     .transaction(async (trx) => {
       const [row] = await trx<SaleListingRow>("sale_listings")
@@ -489,7 +481,6 @@ export async function submitSaleListing(userId: string, listingId: string, ctx: 
   if (!SUBMITTABLE.includes(listing.status)) {
     conflict("sale_listing_not_submittable", "This listing is already with CRAL, approved or closed.");
   }
-  await assertNoOverdueFee(db, listing.merchant_id);
   if ((await countFiles(listing.id, "photo")) < MIN_SALE_PHOTOS) {
     invalid("photos_required", `Add at least ${MIN_SALE_PHOTOS} photos: front, back, both sides and the inside help buyers most.`);
   }
@@ -522,20 +513,11 @@ export async function setSaleStatus(userId: string, listingId: string, input: Se
   const now = new Date();
   const patch: Partial<SaleListingRow> = { status: input.to, updated_at: now };
   if (input.to === "sold") patch.sold_at = now;
-  let closedViewingEmails: string[] = [];
   const updated = await db.transaction(async (trx) => {
     const [row] = await trx<SaleListingRow>("sale_listings").where({ id: listing.id, status: from }).update(patch).returning("*");
     if (!row) conflict("sale_listing_changed", "This listing changed. Reload and try again.");
     await audit(trx, userId, `sale_listing.${input.to}`, listing.id, ctx, { status: from }, { status: input.to });
-    // Sold or withdrawn: its open viewing requests close and each buyer is told (CS3c).
-    if (input.to === "sold") {
-      // CS3d: who bought it. Writes the sale record and closes the other requests.
-      closedViewingEmails = await recordMarkedSold(trx, listing.id, from, input.buyer_viewing_id ?? null, userId, ctx);
-    } else if (input.to === "withdrawn") {
-      closedViewingEmails = await closeOpenViewingsForListing(trx, listing.id, input.to);
-    }
     return row;
   });
-  await enqueueClosedViewingEmails(closedViewingEmails);
   return serializeOne(updated);
 }

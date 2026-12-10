@@ -3,19 +3,16 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { formatKes } from "@cral/ui/v2";
-import saleViewingsService from "../../../../api/src/modules/sale-viewings/service.ts?raw";
 import casePage from "../../pages/sales/Case.tsx?raw";
 import reportsPage from "../../pages/sales/Reports.tsx?raw";
-import viewingsPage from "../../pages/sales/Viewings.tsx?raw";
 import salesItemsSrc from "../../components/console/review/SalesItems.tsx?raw";
 import salesApiSrc from "../sales-api.ts?raw";
 import reviewCasesSrc from "../review-cases.ts?raw";
-import type { AdminSaleViewing, SaleCase, SaleReport } from "../sales-api.js";
+import type { SaleCase, SaleReport } from "../sales-api.js";
 import { SALE_STATUS_VIEW } from "../queue-view.js";
 import { PHOTO_MINIMUM } from "../review-view.js";
-import { SaleReportItem, ViewingItem } from "../../components/console/review/SalesItems.js";
+import { SaleReportItem } from "../../components/console/review/SalesItems.js";
 import {
-  VIEWING_STATUS_VIEW,
   enumWords,
   reportArgs,
   saleApproveBlockers,
@@ -30,17 +27,13 @@ import {
   saleReportNoteRequired,
   saleStatusView,
   saleTitle,
-  viewingAskedWords,
-  viewingCountsLine,
-  viewingOutcome,
-  waitedWords,
 } from "../review-cases.js";
 
 /**
- * Phase 7 O2d: the car sales case, reports and viewings. Each rule is v1's,
+ * Phase 7 O2d: the car sales case and reports. Each rule is v1's,
  * moved into `review-cases.ts`; these pin it, the calls the pages send,
  * Approve asking first, money shown only from the API's own figures, and
- * the props-only report and viewing items. The sheets portal into
+ * the props-only report item. The sheets portal into
  * `document.body` (no DOM here), so the sheet rule is the pure `canConfirm`
  * (pinned in review-view.test.ts).
  */
@@ -150,7 +143,7 @@ describe("sale case rules", () => {
       "Changes sent - waiting on Wanjiru Motors.",
     );
     expect(saleDecidedWords("held", "2019 Toyota Fielder", "Wanjiru Motors")).toBe(
-      "2019 Toyota Fielder is held while its sale is disputed.",
+      "2019 Toyota Fielder is on hold.",
     );
     expect(saleDecidedWords("pending", "2019 Toyota Fielder", "Wanjiru Motors")).toBeNull();
   });
@@ -158,7 +151,6 @@ describe("sale case rules", () => {
   it("never uses the paid boosted tone", () => {
     for (const s of Object.keys(SALE_STATUS_VIEW) as Array<keyof typeof SALE_STATUS_VIEW>)
       expect(saleStatusView(s).tone).not.toBe("boosted");
-    for (const v of Object.values(VIEWING_STATUS_VIEW)) expect(v.tone).not.toBe("boosted");
   });
 });
 
@@ -185,7 +177,7 @@ describe("money only from the API's own figures", () => {
   });
 
   it("no O2d page or item computes or names a fee, commission or percentage", () => {
-    for (const src of [casePage, reportsPage, viewingsPage, salesItemsSrc]) {
+    for (const src of [casePage, reportsPage, salesItemsSrc]) {
       expect(src).not.toMatch(/commission|percent|\bfee\b|COMMISSION_RATE/i);
       // Shillings come from the API's amount through formatKes (in review-cases), never divided here.
       expect(src).not.toMatch(/amount\s*\/\s*100/);
@@ -212,7 +204,7 @@ describe("same calls as v1", () => {
   const calls = (src: string, name: string) => flat(src).includes(`${name}(`);
   const key = (src: string, parts: string[]) => flat(src).includes(`[${parts.join(",")}]`);
 
-  it("the case, reports and viewings keep v1's API functions and query keys", () => {
+  it("the case and reports keep v1's API functions and query keys", () => {
     for (const fn of ["fetchSaleCase", "setSaleCheck", "assignSale", "decideSale", "saleFileObjectUrl"])
       expect(calls(casePage, fn)).toBe(true);
     expect(key(casePage, ['"admin"', '"sales"', "listingId"])).toBe(true);
@@ -222,8 +214,6 @@ describe("same calls as v1", () => {
     expect(flat(reportsPage)).toContain("resolveSaleReport(v.id,v.action,v.note)");
     expect(key(reportsPage, ['"admin"', '"sales"', '"reports"', "filter"])).toBe(true);
     expect(key(reportsPage, ['"admin"', '"sales"'])).toBe(true);
-    expect(calls(viewingsPage, "fetchSaleViewings")).toBe(true);
-    expect(key(viewingsPage, ['"admin"', '"sales"', '"viewings"', "filter"])).toBe(true);
   });
 
   it("keeps the Idempotency-Key where v1 sent one", () => {
@@ -248,11 +238,10 @@ describe("same calls as v1", () => {
 });
 
 describe("one alert per page", () => {
-  it("the case uses the dock's alert, reports one region, viewings (read only) none", () => {
+  it("the case uses the dock's alert, reports one region", () => {
     expect(casePage).toMatch(/<ActionDock\b/);
     expect(casePage).not.toMatch(/role="alert"/);
     expect(reportsPage.match(/role="alert"/g) ?? []).toHaveLength(1);
-    expect(viewingsPage).not.toMatch(/role="alert"/);
     expect(salesItemsSrc).not.toContain('role="alert"');
   });
 });
@@ -335,76 +324,9 @@ describe("SaleReportItem", () => {
   });
 });
 
-const viewing = (over: Partial<AdminSaleViewing> = {}): AdminSaleViewing => ({
-  id: "svw_1",
-  status: "requested",
-  listing: { id: "sal_1", ref: "S-1001", title: "2019 Toyota Fielder", county: "Nairobi" },
-  preferred_day: "2026-12-12",
-  preferred_slot: "morning",
-  scheduled_at: null,
-  place: null,
-  decline_reason: null,
-  cancelled_by: null,
-  cancel_reason: null,
-  created_at: "2026-12-10T06:00:00Z",
-  responded_at: null,
-  seller: { name: "Wanjiru Motors", phone: null },
-  buyer: { name: "Otieno", phone: null },
-  ...over,
-});
-
-describe("viewing requests", () => {
-  const now = Date.parse("2026-12-11T09:00:00Z");
-
-  it("words a wait as v1 did", () => {
-    expect(waitedWords("2026-12-11T04:00:00Z", now)).toBe("5h");
-    expect(waitedWords("2026-12-10T06:00:00Z", now)).toBe("1d 3h");
-  });
-
-  it("says where each request stands, in v1's words", () => {
-    expect(viewingOutcome(viewing(), now)).toBe("Waiting 1d 3h for the seller");
-    expect(viewingOutcome(viewing({ status: "confirmed", scheduled_at: "2026-12-12T07:30:00Z", place: "Sarit" }), now)).toBe(
-      "Meeting 12 Dec, 10:30 at Sarit",
-    );
-    expect(viewingOutcome(viewing({ status: "declined", decline_reason: "Sold privately" }), now)).toBe(
-      "Declined: Sold privately",
-    );
-    expect(viewingOutcome(viewing({ status: "cancelled", cancelled_by: "buyer", cancel_reason: "changed_mind" }), now)).toBe(
-      "Cancelled by the buyer (changed mind)",
-    );
-    expect(
-      viewingOutcome(viewing({ status: "cancelled", cancelled_by: "system", cancel_reason: "listing_sold" }), now),
-    ).toBe("Closed automatically (listing sold)");
-    expect(
-      viewingOutcome(viewing({ status: "cancelled", cancelled_by: "system", cancel_reason: "listing_taken_down" }), now),
-    ).toBe("Closed automatically (listing taken down)");
-    expect(viewingOutcome(viewing({ status: "lapsed" }), now)).toBeNull();
-  });
-
-  it("shows names only, never a phone, and the API's own counts", () => {
-    expect(viewingAskedWords(viewing())).toBe(
-      "S-1001, seller Wanjiru Motors, buyer Otieno, asked 10 Dec, 09:00 for 12 Dec 2026, morning",
-    );
-    const out = html(createElement("ul", null, createElement(ViewingItem, { v: viewing(), now })));
-    expect(tagsWith(out, { href: "/sales/sal_1" })).toHaveLength(1);
-    expect(out).not.toContain("tel:");
-    expect(out.match(/<button\b/g) ?? []).toHaveLength(0);
-    expect(text(out)).toContain("Waiting");
-    expect(viewingCountsLine({ requested: 6, waiting_over_24h: 2, confirmed: 4 })).toBe(
-      "6 waiting, 2 over a day, 4 confirmed",
-    );
-  });
-
-  it("the lede's 7 days is the API's lapse", () => {
-    const api = Number(/export const LAPSE_DAYS = (\d+);/.exec(saleViewingsService)?.[1]);
-    expect(api).toBe(7);
-    expect(viewingsPage).toContain("closes after 7 days");
-  });
-});
-
 describe("copy", () => {
   it("uses no long dash, ellipsis, middle dot, minus sign or control byte in the O2d files", () => {
-    for (const src of [casePage, reportsPage, viewingsPage, salesItemsSrc, reviewCasesSrc]) {
+    for (const src of [casePage, reportsPage, salesItemsSrc, reviewCasesSrc]) {
       expect(src).not.toMatch(BANNED);
     }
   });

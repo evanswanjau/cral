@@ -219,7 +219,7 @@ export const SALE_STATUS_VIEW: Record<SaleStatus, StatusView> = {
   live: { tone: "verified", label: "Live" },
   sold: { tone: "neutral", label: "Sold" },
   withdrawn: { tone: "neutral", label: "Withdrawn" },
-  held: { tone: "pending", label: "Sale disputed" },
+  held: { tone: "pending", label: "On hold" },
 };
 export const RENTER_STATUS_VIEW: Record<RenterQueueStatus, StatusView> = {
   pending: { tone: "pending", label: "Pending" },

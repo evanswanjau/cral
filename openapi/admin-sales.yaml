@@ -181,89 +181,9 @@ paths:
         "409": { description: "`report_already_handled`, `sale_listing_not_open`" }
         "422": { description: "`reason_required`" }
 
-  /admin/sale-viewings:
-    get:
-      summary: Every viewing request, read-only (CS3c)
-      description: >
-        Ops watches and never acts on a viewing. `waiting_over_hours=24`
-        lists requests a seller hasn't answered in a day. `counts` gives
-        requested, waiting_over_24h and confirmed.
-      parameters:
-        - { name: status, in: query, schema: { type: string, enum: [requested, confirmed, declined, cancelled, lapsed, done] } }
-        - { name: waiting_over_hours, in: query, schema: { type: integer } }
-        - { name: limit, in: query, schema: { type: integer, default: 25 } }
-        - { name: cursor, in: query, schema: { type: string } }
-      responses:
-        "200":
-          description: Page, with both parties' names and no phone numbers
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data: { type: array, items: { $ref: "#/components/schemas/SaleViewing" } }
-                  next_cursor: { type: string, nullable: true }
-                  has_more: { type: boolean }
-                  counts: { type: object, properties: { requested: { type: integer }, waiting_over_24h: { type: integer }, confirmed: { type: integer } } }
-
-  /admin/sale-records:
-    get:
-      summary: Recorded sales and the disputes waiting for Ops (CS3d)
-      description: >
-        A sale is recorded by either side's yes or the seller's "Mark
-        sold". When the two disagree the record is `disputed` and the
-        listing `held`. Phones appear only on a disputed record, since
-        Ops calls both sides to decide.
-      parameters:
-        - { name: status, in: query, schema: { type: string, enum: [disputed, recorded, dismissed, all], default: disputed } }
-        - { name: limit, in: query, schema: { type: integer, default: 50 } }
-        - { name: cursor, in: query, schema: { type: string } }
-      responses:
-        "200":
-          description: Page, newest first
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data: { type: array, items: { $ref: "#/components/schemas/SaleRecord" } }
-                  next_cursor: { type: string, nullable: true }
-                  has_more: { type: boolean }
-                  counts: { type: object, properties: { disputed: { type: integer }, recorded: { type: integer } } }
-
-  /admin/sale-records/{recordId}/decide:
-    parameters:
-      - { name: recordId, in: path, required: true, schema: { type: string } }
-    post:
-      summary: Decide a disputed sale (CS3d)
-      description: >
-        `record`: the sale stands and the listing is sold. `dismiss`: no
-        sale; the listing goes back to the status it had. Both sides read
-        the note. 409 `sale_record_not_disputed` once decided. `record`
-        raises the sale fee and `dismiss` voids an open one, so it takes an
-        Idempotency-Key; a replay with the same key and body returns the
-        first response and raises nothing again.
-      parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [action, note]
-              properties:
-                action: { type: string, enum: [record, dismiss] }
-                note: { type: string, minLength: 2, maxLength: 500 }
-      responses:
-        "200": { description: The record, content: { application/json: { schema: { $ref: "#/components/schemas/SaleRecord" } } } }
-        "400": { description: "`idempotency_key_required`" }
-        "404": { description: "`sale_record_not_found`" }
-        "409": { description: "`sale_record_not_disputed`, `idempotency_conflict` (same key, another body) or `idempotency_in_progress`" }
-        "422": { description: "`invalid_request` - action or note missing or out of range" }
-
   /admin/sale-invoices:
     get:
-      summary: Sales money - fees raised, paid, overdue and waived (CS3e)
+      summary: Sales money - invoices raised, paid, overdue and waived
       parameters:
         - { name: status, in: query, schema: { type: string, enum: [open, overdue, paid, waived, all], default: all } }
         - { name: limit, in: query, schema: { type: integer, default: 50 } }
@@ -307,35 +227,6 @@ paths:
         "200": { description: The invoice, content: { application/json: { schema: { $ref: "#/components/schemas/SaleFeeInvoice" } } } }
         "404": { description: "`invoice_not_found`" }
         "409": { description: "`invoice_not_open`" }
-
-  /admin/settings/sale-fee-bands:
-    get:
-      summary: The car sale fee bands (Settings -> Invoicing)
-      responses:
-        "200": { description: The bands, content: { application/json: { schema: { $ref: "#/components/schemas/SaleFeeBands" } } } }
-    put:
-      summary: Replace the bands (owner only). Amounts in cents; whole shillings.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [agreed, bands]
-              properties:
-                agreed: { type: boolean, description: "Invoices are raised only once true." }
-                bands:
-                  type: array
-                  minItems: 1
-                  items:
-                    type: object
-                    required: [up_to_amount, fee_amount]
-                    properties:
-                      up_to_amount: { type: integer, nullable: true, description: "Inclusive cents; null on the last band only, ascending" }
-                      fee_amount: { type: integer, description: "Cents, whole shillings, > 0" }
-      responses:
-        "200": { description: The saved bands, content: { application/json: { schema: { $ref: "#/components/schemas/SaleFeeBands" } } } }
-        "422": { description: Bands out of order, a non-final open band, or a fee that isn't whole shillings }
 
   /admin/settings/sale-boost-packages:
     get:
@@ -401,11 +292,11 @@ components:
     SaleFeeInvoice:
       type: object
       description: >
-        CRAL's success fee on a car sale (CS3e). A fixed shilling amount
-        by the asking price band, frozen when raised; never a percentage.
-        `overdue` is an `open` invoice past `due_at`: until it's paid the
-        seller can't list another car for sale and their other cars for
-        sale are hidden from buyers (hire is untouched).
+        What a seller owes CRAL: a listing fee or a boost (CS4). A fixed
+        shilling amount, frozen when raised; never a percentage. `sale_fee`
+        is the success fee CRAL stopped charging on 2026-12-10: none is
+        raised any more, one raised before that stays payable, `overdue`
+        is one past its `due_at`, and nothing else follows from that.
       properties:
         id: { type: string, description: "inv_ prefixed ULID" }
         kind: { type: string, enum: [sale_fee, listing_fee, boost] }
@@ -420,82 +311,11 @@ components:
         waived_at: { type: string, format: date-time, nullable: true }
         waive_reason: { type: string, nullable: true }
         created_at: { type: string, format: date-time }
-    SaleFeeBands:
-      type: object
-      description: >
-        Fixed fees by asking price. `up_to` is inclusive; the last band's
-        is null. While `agreed` is false (the shipped placeholders), no
-        invoice is raised and no fee is shown to sellers.
-      properties:
-        agreed: { type: boolean }
-        bands:
-          type: array
-          items:
-            type: object
-            properties:
-              up_to: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
-              fee: { $ref: "#/components/schemas/Money" }
     MoneyCount:
       type: object
       properties:
         count: { type: integer }
         total: { $ref: "#/components/schemas/Money" }
-    SaleRecord:
-      type: object
-      properties:
-        id: { type: string, description: "sar_ prefixed ULID" }
-        status: { type: string, enum: [recorded, disputed, dismissed] }
-        source: { type: string, enum: [seller_marked, seller_answered, buyer_answered] }
-        disputed_by: { type: string, enum: [buyer, seller], nullable: true }
-        listing: { type: object, properties: { id: { type: string }, ref: { type: string }, title: { type: string }, status: { type: string }, county: { type: string } } }
-        asking_price: { $ref: "#/components/schemas/Money" }
-        seller: { type: object, properties: { name: { type: string }, phone: { type: string, nullable: true } } }
-        buyer: { type: object, nullable: true, properties: { name: { type: string }, phone: { type: string, nullable: true } } }
-        viewing:
-          type: object
-          nullable: true
-          properties:
-            id: { type: string }
-            scheduled_at: { type: string, format: date-time, nullable: true }
-            buyer_answer: { type: string, nullable: true }
-            seller_answer: { type: string, nullable: true }
-        created_at: { type: string, format: date-time }
-        disputed_at: { type: string, format: date-time, nullable: true }
-        decided_at: { type: string, format: date-time, nullable: true }
-        decision_note: { type: string, nullable: true }
-    SaleViewing:
-      type: object
-      description: >
-        A viewing request (CS3c). A phone number is present only while
-        `status` is `confirmed`: the seller's to the buyer, the buyer's to
-        the seller. Before that each side sees only a first name (or a
-        dealer's trading name).
-      properties:
-        id: { type: string, description: "svw_ prefixed ULID" }
-        status: { type: string, enum: [requested, confirmed, declined, cancelled, lapsed, done] }
-        listing:
-          type: object
-          properties:
-            id: { type: string }
-            ref: { type: string }
-            title: { type: string }
-            county: { type: string }
-        preferred_day: { type: string, format: date }
-        preferred_slot: { type: string, enum: [morning, afternoon, evening] }
-        message: { type: string, nullable: true }
-        scheduled_at: { type: string, format: date-time, nullable: true }
-        place: { type: string, nullable: true }
-        decline_reason: { type: string, nullable: true }
-        cancelled_by: { type: string, enum: [buyer, seller, system], nullable: true }
-        cancel_reason: { type: string, nullable: true }
-        lapses_at: { type: string, format: date-time, nullable: true, description: Set while requested }
-        created_at: { type: string, format: date-time }
-        responded_at: { type: string, format: date-time, nullable: true }
-        asked_at: { type: string, format: date-time, nullable: true, description: "CS3d: when CRAL asked both sides who bought it" }
-        buyer_answer: { type: string, enum: [bought, deciding, not_bought], nullable: true }
-        seller_answer: { type: string, enum: [sold, available], nullable: true }
-        seller: { type: object, description: Buyer and Ops views only, properties: { name: { type: string }, phone: { type: string, nullable: true } } }
-        buyer: { type: object, description: Seller and Ops views only, properties: { name: { type: string }, phone: { type: string, nullable: true } } }
     Money:
       type: object
       properties:

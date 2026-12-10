@@ -509,11 +509,6 @@
   border-radius: 0;
   overflow: visible;
 }
-/* A sale on hold (disputed): waiting on CRAL, not an error. */
-.m-vh-note.m-vh-note--held {
-  border-color: var(--cr-pending-tint);
-  background: var(--cr-pending-tint);
-}
 .m-vh-tel {
   display: inline-flex;
   align-items: center;

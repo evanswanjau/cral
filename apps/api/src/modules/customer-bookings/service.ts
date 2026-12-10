@@ -14,8 +14,8 @@ import {
 } from "../../lib/dates.js";
 import { enqueueNotificationDelivery } from "../../jobs/notification-delivery.js";
 import { baseCatalogQuery } from "../catalog/service.js";
-import { basePublicDriverQuery, driverPublicName, requirePublicDriver } from "../catalog/drivers.js";
-import { subjectOf } from "../../lib/booking-subject.js";
+import { basePublicDriverQuery, requirePublicDriver } from "../catalog/drivers.js";
+import { driverFirstName, subjectOf } from "../../lib/booking-subject.js";
 import { placeLine, routeAndLoadOf } from "../../lib/booking-route.js";
 import { OPEN_REQUEST_STATUSES, quoteOf } from "../../lib/booking-quote.js";
 import { needsQuote } from "../vehicles/hiring-units.js";
@@ -347,7 +347,7 @@ async function driverFactsFor(driverIds: (string | null)[]): Promise<Map<string,
       r.id,
       {
         id: r.id,
-        display_name: driverPublicName(r.full_name),
+        display_name: driverFirstName(r.full_name),
         merchant_name:
           r.owner_type === "company"
             ? r.trading_name || r.company_name || "(no name on file)"
