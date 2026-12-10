@@ -292,9 +292,21 @@ section).
   calls, arguments, query keys and `Idempotency-Key`s. Every failure shows
   the API's words only for an explained 4xx and re-reads; everything is
   off offline and while anything is pending. Both lists still read one
-  page of 100 (v1's call). Disputes and Money stay v1 until O2d2 (they
-  keep `S` / `SALE_STATUS` from `sales/Queue`); the sale-record decision
-  call is unchanged.
+  page of 100 (v1's call). The sale-record decision call is unchanged.
+- **Car sales disputes and money are on v2** (Phase 7 O2d2, 2026-12-10):
+  `pages/sales/{Disputes,Money}.tsx` with props-only items
+  (`SaleRecordItem`, `InvoiceItem` in `review/SalesItems.tsx`) and one
+  alert each; inline notes as in v1. Same calls, arguments, query keys,
+  invoices cursor and waive `Idempotency-Key`;
+  `POST /admin/sale-records/:id/decide` still has no key (queued API PR).
+  Waive is shown to the owner only (`canWaive`; the API enforces
+  `admin_super`) and only on an unpaid invoice. Every figure is the API's
+  (each amount, the summary's counts and totals), formatted, never summed
+  on the client. Money names each invoice's kind from the API and says
+  Open holds not-yet-due sale fees and every unpaid listing fee and boost
+  (words only; what Open counts is an owner item). Phones on a disputed
+  sale exactly as v1 (the API sends them only then). `SALE_STATUS` and
+  `S` are deleted from `sales/Queue`.
 - **Automatic checks are advisory and hidden**: `lib/vehicle-checks.ts`
   still runs and `checks` still ships, but the panel is gone.
   `CHECK_GLYPH` is kept, unused. "Logbook name match" is **not** a check -
@@ -555,7 +567,7 @@ Migration `20261119100000_assist_sessions`; `lib/assist.ts`,
 - Vehicle review: `POST /admin/vehicles/{id}/{assign,documents/{kind}/decision,decision}` and `.../checklist` (`setChecklistItem`); `decideListing`; `serializeCase` returns per-document `documents[].checklist` and `photos_checklist`. Queue rows show a `n/3` car-doc chip; `mine` / `decided_today` stay in the queue response for a future Dashboard. Screens `apps/admin/src/pages/vehicles/{Queue,Case}.tsx`, `pages/{Merchants,MerchantFile}.tsx` (cross-linked: case "Review the business" -> `/merchants/:id`, file -> `/vehicles/:id`; since O2b the queue row is one link to the case, the merchant name is text), `pages/payouts/{Queue,Run}.tsx`.
 - Review kit (v2, O2a): `apps/admin/src/components/console/review/*`, rules `apps/admin/src/lib/review-view.ts`, tests `apps/admin/src/lib/__tests__/review-{view,kit}.test.ts`.
 - Driver, outlet and renter files (v2, O2c): `apps/admin/src/components/console/review/CaseParts.tsx`, rules `apps/admin/src/lib/review-cases.ts`, tests `apps/admin/src/lib/__tests__/review-cases.test.ts`.
-- Car sales case, reports and viewings (v2, O2d): `apps/admin/src/pages/sales/{Case,Reports,Viewings}.tsx`, `apps/admin/src/components/console/review/SalesItems.tsx`, rules `apps/admin/src/lib/review-cases.ts`, tests `apps/admin/src/lib/__tests__/sales-review.test.ts`.
+- Car sales case, reports and viewings (v2, O2d): `apps/admin/src/pages/sales/{Case,Reports,Viewings}.tsx`, `apps/admin/src/components/console/review/SalesItems.tsx`, rules `apps/admin/src/lib/review-cases.ts`, tests `apps/admin/src/lib/__tests__/sales-review.test.ts`. Disputes and money (v2, O2d2): `apps/admin/src/pages/sales/{Disputes,Money}.tsx`, tests `apps/admin/src/lib/__tests__/sales-money.test.ts`.
 - Parts case, reports and reviews (v2, O2c2): `apps/admin/src/pages/parts/{Case,Reports,ReviewsAdmin}.tsx`, `apps/admin/src/components/console/review/PartsItems.tsx`, `NoteModal` in `review/modals.tsx`, rules `apps/admin/src/lib/review-cases.ts`, tests `apps/admin/src/lib/__tests__/parts-review.test.ts`.
 - Review lists (v2, O2b): `apps/admin/src/components/console/review/QueueList.tsx`, rules `apps/admin/src/lib/queue-view.ts`, tests `apps/admin/src/lib/__tests__/queue-view.test.ts`; pages `pages/{vehicles,drivers,outlets,parts,sales}/Queue.tsx`, `pages/Renters.tsx`.
 - Merchant file `GET /admin/merchants/{id}`; badges `new_merchant` / `verified` / `changes_requested`.

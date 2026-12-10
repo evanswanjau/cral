@@ -4,12 +4,14 @@ import type { OutletCase, OutletStatus, setOutletCheck } from "./outlets-api.js"
 import type { PartsCase, PartsReport, ProductStatus, setPartsCheck } from "./parts-api.js";
 import { PRODUCT_STATUS_VIEW, SALE_STATUS_VIEW, type StatusView } from "./queue-view.js";
 import type { RenterDocument } from "./renters-api.js";
-import type { AdminSaleViewing, SaleCase, SaleStatus, ViewingStatus, setSaleCheck } from "./sales-api.js";
-import { PHOTO_MINIMUM } from "./review-view.js";
+import type { AdminInvoice, InvoiceFilter, InvoiceStatus, MoneyCount } from "./sale-fees-api.js";
+import type { AdminSaleRecord, SaleRecordFilter, AdminSaleViewing, SaleCase, SaleStatus, ViewingStatus, setSaleCheck } from "./sales-api.js";
+import type { AdminRole } from "./auth-api.js";
+import { PHOTO_MINIMUM, canWaive } from "./review-view.js";
 
 /**
  * The driver, outlet, renter (Phase 7 O2c), parts (O2c2) and car sales
- * (O2d) review pages' rules, pure so
+ * (O2d, O2d2) review pages' rules, pure so
  * they are tested without a DOM. Each one is v1's rule moved here as it
  * was; the API still decides (a 422 explains anything the page missed).
  * No API call lives here.
@@ -583,4 +585,226 @@ export function viewingOutcome(
 /** The API's own counts over the list: "3 waiting, 1 over a day, 2 confirmed". */
 export function viewingCountsLine(c: { requested: number; waiting_over_24h: number; confirmed: number }): string {
   return `${c.requested} waiting, ${c.waiting_over_24h} over a day, ${c.confirmed} confirmed`;
+}
+
+// ---------------------------------------------------------------------
+// Sales and disputes (O2d2)
+// ---------------------------------------------------------------------
+
+const NAIROBI_DAY = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Nairobi", day: "numeric", month: "short" });
+const NAIROBI_DATE = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Nairobi", day: "numeric", month: "short", year: "numeric" });
+
+/** "5 Dec" in Nairobi (v1's `day` on Disputes). */
+export function nairobiDay(iso: string): string {
+  return NAIROBI_DAY.format(new Date(iso));
+}
+
+const NAIROBI_DATE_TIME = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Africa/Nairobi",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** "11 Dec 2026, 14:30" in Nairobi. */
+export function nairobiDateTime(iso: string): string {
+  return NAIROBI_DATE_TIME.format(new Date(iso));
+}
+
+/** "5 Dec 2026" in Nairobi (v1's `day` on Money). */
+export function nairobiDate(iso: string): string {
+  return NAIROBI_DATE.format(new Date(iso));
+}
+
+export type SaleRecordAction = "record" | "dismiss";
+
+/** v1's words for how the sale was recorded. */
+const SALE_RECORD_SOURCE: Record<AdminSaleRecord["source"], string> = {
+  seller_marked: "seller marked it sold",
+  seller_answered: "seller said sold to this buyer",
+  buyer_answered: "buyer said they bought it",
+};
+
+/** v1's words for each side's answer after a viewing. */
+const SALE_ANSWER: Record<string, string> = {
+  bought: "bought it",
+  deciding: "still deciding",
+  not_bought: "didn't buy it",
+  sold: "sold to them",
+  available: "still available",
+};
+
+/** Record and dismiss only while the sale is disputed (v1, and the API's 409 `sale_record_not_disputed`). */
+export function saleRecordCanDecide(status: AdminSaleRecord["status"]): boolean {
+  return status === "disputed";
+}
+
+/** The decision note: at least 2 characters (v1, the API's `DecideSaleSchema`). */
+export function saleRecordNoteOk(note: string): boolean {
+  return note.trim().length >= 2;
+}
+
+/**
+ * Who reads the decision note. The API tells the seller always, and the
+ * buyer only through the record's viewing (`decideSaleRecord`: `tellBuyer`
+ * runs only with a `sale_viewing_id`), so a sale with no viewing tells
+ * the seller alone.
+ */
+export function saleRecordReaders(viewing: AdminSaleRecord["viewing"]): string {
+  return viewing ? "The seller and the buyer from the viewing read your note" : "The seller reads your note";
+}
+
+/**
+ * What each decision does to money, as the API does it: recording raises
+ * the sale fee only while the fee bands are agreed (`feeFor` is null
+ * otherwise); dismissing voids an open sale-fee invoice (a paid one stays
+ * paid). Shown in the form; no amount here.
+ */
+export const SALE_RECORD_MONEY_WORDS: Record<SaleRecordAction, string> = {
+  record: "Recording raises the seller's sale fee when the fee bands are agreed.",
+  dismiss: "Dismissing voids an unpaid sale fee.",
+};
+
+/** The list's total: the API's own count for Disputed and Recorded, none for the others (it sends none). */
+export function saleRecordListTotal(filter: SaleRecordFilter, counts: { disputed: number; recorded: number }): number | null {
+  if (filter === "disputed") return counts.disputed;
+  if (filter === "recorded") return counts.recorded;
+  return null;
+}
+
+/**
+ * A row's open buttons: off while the page is locked, and off while a
+ * form is open on another row, so opening a second one can't wipe a
+ * typed note.
+ */
+export function rowActionsOff({ locked, openOn, id }: { locked: boolean; openOn: string | null; id: string }): boolean {
+  return locked || (openOn !== null && openOn !== id);
+}
+
+/** The decision's arguments, the note trimmed as v1 sent it. */
+export function saleRecordArgs(action: SaleRecordAction, note: string): { action: SaleRecordAction; note: string } {
+  return { action, note: note.trim() };
+}
+
+/** "S-1001, KES 850,000 asking, buyer said they bought it 5 Dec": the API's asking price, never recomputed. */
+export function saleRecordLine(r: Pick<AdminSaleRecord, "listing" | "asking_price" | "source" | "created_at">): string {
+  return `${r.listing.ref}, ${formatKes(r.asking_price.amount)} asking, ${SALE_RECORD_SOURCE[r.source]} ${nairobiDay(r.created_at)}`;
+}
+
+/**
+ * Who sold and who bought (v1's line, commas for its middle dots). The
+ * API sends phones only on a disputed sale, because Ops calls both; a
+ * recorded or dismissed sale shows names only.
+ */
+export function saleRecordPeople(r: Pick<AdminSaleRecord, "seller" | "buyer">): string {
+  const who = (label: string, p: { name: string; phone: string | null } | null) =>
+    p ? `${label} ${p.name}${p.phone ? ` (${p.phone})` : ""}` : `${label}: someone else`;
+  return `${who("Seller", r.seller)}, ${who("Buyer", r.buyer)}`;
+}
+
+/** Each side's answer after the viewing, or null when neither answered (v1). */
+export function saleRecordAnswers(viewing: AdminSaleRecord["viewing"]): string | null {
+  if (!viewing || (!viewing.buyer_answer && !viewing.seller_answer)) return null;
+  const said = (a: string | null) => (a ? (SALE_ANSWER[a] ?? a.replace(/_/g, " ")) : "no answer");
+  return `Buyer: ${said(viewing.buyer_answer)}. Seller: ${said(viewing.seller_answer)}.`;
+}
+
+/** How a decided sale ended, with its decision note (v1), or null. */
+export function saleRecordDecidedWords(r: Pick<AdminSaleRecord, "status" | "decided_at" | "decision_note">): string | null {
+  if (r.status === "disputed" || !r.decision_note) return null;
+  return `${r.status === "dismissed" ? "Dismissed" : "Recorded"}${r.decided_at ? ` ${nairobiDay(r.decided_at)}` : ""}: ${r.decision_note}`;
+}
+
+/** The API's own counts over the list: "2 disputed, 14 recorded". */
+export function saleRecordCountsLine(c: { disputed: number; recorded: number }): string {
+  return `${c.disputed} disputed, ${c.recorded} recorded`;
+}
+
+// ---------------------------------------------------------------------
+// Sales money (O2d2)
+// ---------------------------------------------------------------------
+
+/** An invoice's status in words with its tone. Never the paid `boosted` tone. */
+export const INVOICE_STATUS_VIEW: Record<InvoiceStatus, StatusView> = {
+  open: { tone: "pending", label: "Open" },
+  overdue: { tone: "rejected", label: "Overdue" },
+  paid: { tone: "verified", label: "Paid" },
+  waived: { tone: "neutral", label: "Waived" },
+};
+
+export const INVOICE_KIND: Record<AdminInvoice["kind"], string> = {
+  sale_fee: "Sale fee",
+  listing_fee: "Listing fee",
+  boost: "Boost",
+};
+
+/**
+ * What the invoice is for, from the API's own `kind`. The list holds sale
+ * fees, listing fees and boosts; v1 named none of them.
+ */
+export function invoiceKindWords(inv: Pick<AdminInvoice, "kind" | "boost_days">): string {
+  if (inv.kind === "boost" && inv.boost_days) return `Boost, ${inv.boost_days} ${inv.boost_days === 1 ? "day" : "days"}`;
+  return INVOICE_KIND[inv.kind];
+}
+
+/** "Sale fee, KES 25,000": the kind and the API's amount, never recomputed. */
+export function invoiceTitle(inv: Pick<AdminInvoice, "kind" | "boost_days" | "amount">): string {
+  return `${invoiceKindWords(inv)}, ${formatKes(inv.amount.amount)}`;
+}
+
+/**
+ * Where an invoice stands, in v1's words. Only a sale fee goes overdue
+ * (the API's rule); an unpaid listing fee or boost lapses at its due time
+ * instead, so it says so rather than "Due".
+ */
+export function invoiceWhenWords(
+  inv: Pick<AdminInvoice, "kind" | "status" | "due_at" | "paid_at" | "waived_at" | "waive_reason" | "created_at">,
+): string {
+  let when: string;
+  if (inv.status === "paid") when = inv.paid_at ? `Paid ${nairobiDate(inv.paid_at)}` : "Paid";
+  else if (inv.status === "waived")
+    when = `Waived${inv.waived_at ? ` ${nairobiDate(inv.waived_at)}` : ""}${inv.waive_reason ? `: ${inv.waive_reason}` : ""}`;
+  else if (inv.kind !== "sale_fee") when = `Lapses if unpaid by ${nairobiDateTime(inv.due_at)}`;
+  else when = `Due ${nairobiDate(inv.due_at)}`;
+  return `${when}, raised ${nairobiDate(inv.created_at)}`;
+}
+
+/** Open or overdue: still owed, so it can be waived (v1's `payable`, the API's `status = 'open'`). */
+export function invoicePayable(status: InvoiceStatus): boolean {
+  return status === "open" || status === "overdue";
+}
+
+/** Waive shows only to the owner, on an unpaid invoice. The API enforces `admin_super`; this only hides it. */
+export function invoiceCanWaive(role: AdminRole | null | undefined, status: InvoiceStatus): boolean {
+  return canWaive(role) && invoicePayable(status);
+}
+
+/** The reason the merchant reads: at least 3 characters (v1, the API's `WaiveInvoiceSchema`). */
+export function waiveReasonOk(reason: string): boolean {
+  return reason.trim().length >= 3;
+}
+
+/**
+ * The four tiles over the list, each the API's own `summary` count and
+ * total. "Open" says what the API counts in it: sale fees not yet due
+ * and every unpaid listing fee and boost (those never go overdue).
+ */
+export const MONEY_TILES: Array<{ key: InvoiceStatus; label: string; what: string }> = [
+  { key: "overdue", label: "Overdue", what: "Sale fees past due" },
+  { key: "open", label: "Open", what: "Sale fees not yet due, and unpaid listing fees and boosts" },
+  { key: "paid", label: "Paid", what: "Sale fees, listing fees and boosts paid" },
+  { key: "waived", label: "Waived", what: "Sale fees, listing fees and boosts waived" },
+];
+
+/** A tile's figures: the API's count and total, formatted, never summed here. */
+export function moneyTileFigures(m: MoneyCount): { total: string; count: string } {
+  return { total: formatKes(m.total.amount), count: `${m.count} ${m.count === 1 ? "invoice" : "invoices"}` };
+}
+
+/** The total behind a filter: the API's own count for one status, none for "All" (the tiles don't add up to it). */
+export function invoiceListTotal(filter: InvoiceFilter, summary: Record<InvoiceStatus, MoneyCount> | undefined): number | null {
+  if (!summary || filter === "all") return null;
+  return summary[filter].count;
 }

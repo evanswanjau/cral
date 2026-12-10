@@ -1723,6 +1723,40 @@ input::placeholder {
   min-height: 44px;
 }
 
+/* O2d2: sales money tiles (the API's summary, one tile per status) */
+.ops-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.ops-tile {
+  padding: 14px 16px;
+  border: 1px solid var(--cr-n200);
+  border-radius: var(--cr-r-lg);
+  background: #fff;
+}
+.ops-tile__label {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--cr-n700);
+}
+.ops-tile__value {
+  margin: 6px 0 0;
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ops-tile__what {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--cr-n600);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ops-bar__fill {
     transition: none;
