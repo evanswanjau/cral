@@ -1149,13 +1149,25 @@ async function main(): Promise<void> {
 
   // eslint-disable-next-line no-console
   console.log("Seeding ratings...");
-  const completedKeys = ["bk10", "bk11", "bk12", "bk13", "bk14", "bk15", "bk16"];
+  // What the owner said of each hirer. Dated inside the 14-day window, like a real rating.
+  const hirerRatings: Record<string, { stars: number; comment: string | null }> = {
+    bk10: { stars: 5, comment: "On time, tank full, no marks." },
+    bk11: { stars: 4, comment: "Good hirer. Came back a little dusty." },
+    bk12: { stars: 5, comment: null },
+    bk13: { stars: 3, comment: "Left a lot of sand in the back." },
+    bk14: { stars: 5, comment: "Easy to deal with. Would hire to them again." },
+    bk15: { stars: 4, comment: "No problems, a bit low on fuel." },
+    bk16: { stars: 5, comment: "Careful with the car." },
+  };
+  const completedKeys = Object.keys(hirerRatings);
   for (const key of completedKeys) {
     const booking = bookings[key];
     const spec = bookingSpecs.find((s) => s.key === key)!;
     if (!booking) continue;
     const renter = renters[spec.renterKey]!;
     const merchant = merchantByKey[vehicleOwner[spec.vehicleKey]!]!;
+    const hirerRating = hirerRatings[key]!;
+    const ratedAt = daysAgo((spec.returnedDaysAgo ?? 3) - 1);
     await db("ratings")
       .insert({
         id: generateId("review"),
@@ -1163,8 +1175,8 @@ async function main(): Promise<void> {
         rater_id: merchant.userId,
         ratee_id: renter.userId,
         ratee_type: "hirer",
-        stars: 5,
-        comment: "On time, tank full, no marks.",
+        ...hirerRating,
+        created_at: ratedAt,
       })
       .onConflict(["booking_id", "rater_id", "ratee_type"])
       .ignore();
@@ -1179,6 +1191,7 @@ async function main(): Promise<void> {
           ratee_type: "merchant",
           stars: key === "bk15" ? 4 : 5,
           comment: key === "bk15" ? "Good car, a bit late on pickup." : "Smooth handover, car was exactly as listed.",
+          created_at: ratedAt,
         })
         .onConflict(["booking_id", "rater_id", "ratee_type"])
         .ignore();
