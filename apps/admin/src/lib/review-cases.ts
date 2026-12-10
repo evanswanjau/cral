@@ -1,11 +1,14 @@
 import { formatKes } from "@cral/ui/v2";
 import type { DriverCase, DriverCaseDocument, DriverStatus } from "./drivers-api.js";
 import type { OutletCase, OutletStatus, setOutletCheck } from "./outlets-api.js";
+import type { PartsCase, PartsReport, ProductStatus, setPartsCheck } from "./parts-api.js";
+import { PRODUCT_STATUS_VIEW, type StatusView } from "./queue-view.js";
 import type { RenterDocument } from "./renters-api.js";
 import { PHOTO_MINIMUM } from "./review-view.js";
 
 /**
- * The driver, outlet and renter review pages' rules (Phase 7 O2c), pure so
+ * The driver, outlet, renter (Phase 7 O2c) and parts (O2c2) review pages'
+ * rules, pure so
  * they are tested without a DOM. Each one is v1's rule moved here as it
  * was; the API still decides (a 422 explains anything the page missed).
  * No API call lives here.
@@ -201,4 +204,184 @@ export function decidedWords(status: DriverStatus | OutletStatus, name: string, 
     default:
       return null;
   }
+}
+
+// ---------------------------------------------------------------------
+// Parts (O2c2)
+// ---------------------------------------------------------------------
+
+const PART_DECIDABLE: ProductStatus[] = ["pending", "review"];
+const PART_REMOVABLE: ProductStatus[] = ["pending", "review", "action", "rejected", "live", "paused"];
+
+/**
+ * A seller's first products are checked by a reviewer; after this many
+ * approvals their products go on sale at once. The API's own
+ * `PARTS_TRUST_THRESHOLD` (pinned by the parity test).
+ */
+export const PARTS_TRUST_THRESHOLD = 20;
+
+/** Decisions, checks and Assign only while the product is in review (v1's `DECIDABLE`, the API's too). */
+export function partDecisionsOpen(status: ProductStatus): boolean {
+  return PART_DECIDABLE.includes(status);
+}
+
+/** Take down is on offer until the product is taken down (v1's `REMOVABLE`, the API's too). */
+export function partCanTakeDown(status: ProductStatus): boolean {
+  return PART_REMOVABLE.includes(status);
+}
+
+/**
+ * What still stands between a product and Approve, in v1's order and
+ * words: checks to answer, flags, the account, the seller's pause, a
+ * photo. Empty means Approve is on offer. The API checks the same
+ * (`decidePartsCase`).
+ */
+export function partApproveBlockers(p: Pick<PartsCase, "checklist" | "merchant" | "photos">): string[] {
+  const cl = p.checklist;
+  return [
+    !cl.complete && `${cl.outstanding} ${cl.outstanding === 1 ? "check" : "checks"} to answer`,
+    cl.flagged > 0 && `${cl.flagged} flagged`,
+    !p.merchant.approved && "account not approved",
+    p.merchant.parts_paused && "seller's parts are paused",
+    p.photos.length < PHOTO_MINIMUM.part && "no photo",
+  ].filter((x): x is string => !!x);
+}
+
+/** Request changes and Reject need every check answered (v1, and the API's `checklist_incomplete`). */
+export function partCanSendBack(p: Pick<PartsCase, "checklist">): boolean {
+  return p.checklist.complete;
+}
+
+/** A checklist answer from the shared row, sent as v1 sent it (`note` or null). */
+export function partCheckBody(itemId: string, result: Parameters<typeof setPartsCheck>[1]["result"], note?: string): Parameters<typeof setPartsCheck>[1] {
+  return { item_id: itemId, result, note: note ?? null };
+}
+
+/** The product's status chip; "Paused by CRAL" only from the API's `ops_paused`. */
+export function partStatusView(p: Pick<PartsCase, "status" | "ops_paused">): StatusView {
+  const view = PRODUCT_STATUS_VIEW[p.status];
+  return p.ops_paused ? { ...view, label: `${view.label} by CRAL` } : view;
+}
+
+/** "Brakes / Brake pads", or "No category" (v1, with a plain slash). */
+export function partCategoryWords(category: PartsCase["category"]): string {
+  if (!category) return "No category";
+  return [category.parent_name, category.name].filter(Boolean).join(" / ");
+}
+
+/** What the seller says it fits: v1's words, one fitment per entry. */
+export function partFitments(p: Pick<PartsCase, "universal_fit" | "fitments">): string[] {
+  if (p.universal_fit) return ["Any car (universal)"];
+  return p.fitments.map((f) => `${f.make} ${f.model} ${f.year_from}-${f.year_to}${f.engine ? ` (${f.engine})` : ""}`);
+}
+
+/** "7 of 20 approved so far", from the API's count; "Past the first 20" once trusted. */
+export function partTrustWords(approved: number): string {
+  if (approved >= PARTS_TRUST_THRESHOLD) return `Past the first ${PARTS_TRUST_THRESHOLD}`;
+  return `${approved} of ${PARTS_TRUST_THRESHOLD} approved so far`;
+}
+
+/**
+ * The approve sheet's lines about the seller's first 20. Only a
+ * product's first approval counts (`first_approved_at`), and the case
+ * doesn't carry it: `live_at` isn't a stand-in, since a trusted seller's
+ * product goes live on submit without an approval. So the words stay
+ * neutral. At 19 the sheet says what the 20th changes: the API lists a
+ * seller's new products at once from 20 approvals
+ * (`parts-products/service.ts`, `parts_approved_products >= PARTS_TRUST_THRESHOLD`).
+ */
+export function partTrustPoints(seller: string, approved: number): string[] {
+  const out = [`${seller}: ${partTrustWords(approved)}. Only a product's first approval counts toward ${PARTS_TRUST_THRESHOLD}.`];
+  if (approved === PARTS_TRUST_THRESHOLD - 1) {
+    out.push(`If this is its first approval, it makes ${PARTS_TRUST_THRESHOLD}. At ${PARTS_TRUST_THRESHOLD}, this seller's new products go live without review.`);
+  }
+  return out;
+}
+
+/** The seller's pause in words, from the API's own record. */
+export function partPausedWords(paused: NonNullable<PartsCase["merchant"]["parts_paused"]>): string {
+  return `This seller's parts are paused${paused.by ? ` by ${paused.by}` : ""}${paused.note ? `: ${paused.note}` : "."}`;
+}
+
+/** The dock's words once a product is decided. */
+export function partDecidedWords(status: ProductStatus, title: string, seller: string): string | null {
+  switch (status) {
+    case "live":
+      return `${title} is on sale.`;
+    case "action":
+      return `Changes sent - waiting on ${seller}.`;
+    case "rejected":
+      return `${title} was rejected.`;
+    case "paused":
+      return `${title} is paused.`;
+    case "removed":
+      return `${title} was taken down.`;
+    default:
+      return null;
+  }
+}
+
+// Reports ---------------------------------------------------------------
+
+export type ReportAction = "dismiss" | "take_down";
+
+/** Take down on a report only while its product is still up (v1). */
+export function reportCanTakeDown(productStatus: ProductStatus): boolean {
+  return productStatus !== "removed";
+}
+
+/** The seller reads a take-down note, so it is required; a dismiss note is internal and optional (v1). */
+export function reportNoteRequired(action: ReportAction): boolean {
+  return action === "take_down";
+}
+
+/** The arguments v1 passed to `resolvePartsReport`: the note only when there are words. */
+export function reportArgs(action: ReportAction, note: string): { action: ReportAction; note?: string } {
+  const text = note.trim();
+  return text ? { action, note: text } : { action };
+}
+
+/** "Dismissed by Jane: duplicate" for a handled report (v1's words). */
+export function reportHandledWords(r: Pick<PartsReport, "status" | "handled_by_name" | "handled_note">): string {
+  return `${r.status === "dismissed" ? "Dismissed" : "Acted on"}${r.handled_by_name ? ` by ${r.handled_by_name}` : ""}${r.handled_note ? `: ${r.handled_note}` : ""}`;
+}
+
+// Reviews ---------------------------------------------------------------
+
+/** Remove needs a reason of three characters or more (v1, and the API's `reason_required`). */
+export function reviewCanRemove(note: string): boolean {
+  return note.trim().length >= 3;
+}
+
+// Reports and reviews lists -----------------------------------------------
+
+/**
+ * The line over a reports or reviews list. Both read one page of up to
+ * 100 (v1's call, unchanged; no "Show more" here), so past it the line
+ * says how many are shown: of the API's `total` where it sends one
+ * (reports), else "the first N" (reviews). v1 printed the total as if
+ * every row were on screen.
+ */
+export function firstPageLine({
+  shown,
+  total,
+  hasMore,
+  noun,
+  order,
+}: {
+  shown: number;
+  total: number | null;
+  hasMore: boolean;
+  noun: { one: string; many: string };
+  order: string;
+}): string {
+  const word = (n: number) => (n === 1 ? noun.one : noun.many);
+  if (!hasMore) return `${shown} ${word(shown)}, ${order}`;
+  if (total !== null && total > shown) return `Showing ${shown} of ${total} ${word(total)}, ${order}`;
+  return `Showing the first ${shown} ${word(shown)}, ${order}`;
+}
+
+/** "4 of 5" for a review's stars, in words. */
+export function ratingWords(rating: number): string {
+  return `${rating} of 5`;
 }
