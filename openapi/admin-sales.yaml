@@ -239,7 +239,11 @@ paths:
       description: >
         `record`: the sale stands and the listing is sold. `dismiss`: no
         sale; the listing goes back to the status it had. Both sides read
-        the note. 409 `sale_record_not_disputed` once decided.
+        the note. 409 `sale_record_not_disputed` once decided. `record`
+        raises the sale fee and `dismiss` voids an open one, so it takes an
+        Idempotency-Key; a replay with the same key and body returns the
+        first response and raises nothing again.
+      parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
       requestBody:
         required: true
         content:
@@ -252,8 +256,10 @@ paths:
                 note: { type: string, minLength: 2, maxLength: 500 }
       responses:
         "200": { description: The record, content: { application/json: { schema: { $ref: "#/components/schemas/SaleRecord" } } } }
+        "400": { description: "`idempotency_key_required`" }
         "404": { description: "`sale_record_not_found`" }
-        "409": { description: "`sale_record_not_disputed`" }
+        "409": { description: "`sale_record_not_disputed`, `idempotency_conflict` (same key, another body) or `idempotency_in_progress`" }
+        "422": { description: "`invalid_request` - action or note missing or out of range" }
 
   /admin/sale-invoices:
     get:

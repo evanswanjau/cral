@@ -281,6 +281,7 @@ Inbox queue (Ops reads, never acts): not built, owner to confirm.
   phones **only on a disputed record**, because Ops calls both; recorded
   and dismissed rows show names only (the CS3c "Ops never sees a phone"
   rule stays for viewings).
+- Ops' decide requires an `Idempotency-Key` (2026-12-10): `record` raises the sale fee and `dismiss` voids an open one; a replay returns the first response.
 - The record freezes the asking price (`asking_price_*`) for CS3e's
   fee band. CS3e invoices `recorded` rows; nothing here moves money.
 - Not seeded: `seed:sales` writes no sale records.

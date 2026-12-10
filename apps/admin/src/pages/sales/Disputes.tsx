@@ -38,8 +38,8 @@ import { useListFeedback } from "../../components/console/review/useListFeedback
  *
  * Phase 7 O2d2: on `@cral/ui/v2`, in the sale reports' idiom (O2d). Not
  * from a canvas or preview screen. Same call, arguments and query key as
- * v1; the decision call still sends no Idempotency-Key (a queued API PR
- * adds it), so only the page lock stops a double click. Every sale's
+ * v1; the decision call sends an Idempotency-Key (one per click, from
+ * `sales-api.ts`) and the page lock stops a double click. Every sale's
  * actions are off offline and while one is on its way; a failure shows
  * in the page's one alert (the API's words only for an explained 4xx),
  * keeps the note open with its words and re-reads.
