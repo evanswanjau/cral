@@ -249,7 +249,10 @@ section).
   names the driver or premises and the merchant; the approve body is
   still `{ action: "approve" }`. **Built for parts (O2c2)**: the sheet
   names the product, its price and the seller's count toward the first
-  20; the body is still `{ action: "approve" }`. Sale listings in O2d.
+  20; the body is still `{ action: "approve" }`. **Built for sale
+  listings (O2d)**: the sheet names the car and its `S-` ref, the photos
+  on file and the asking price (the API's figure); the body is still
+  `{ action: "approve" }`.
 - **Driver, outlet and renter files are on v2** (Phase 7 O2c,
   2026-12-10): `pages/drivers/Case.tsx`, `pages/outlets/Case.tsx`,
   `pages/RenterFile.tsx`, sharing `components/console/review/CaseParts.tsx`
@@ -279,6 +282,19 @@ section).
   or "Showing the first 100" (reviews) instead of v1's bare total.
   `PRODUCT_STATUS` is deleted from `parts/Queue` (no importer left); its
   `S` stays for `parts-orders/Queue` until the Orders PR.
+- **Car sales case, reports and viewings are on v2** (Phase 7 O2d,
+  2026-12-10): `pages/sales/{Case,Reports,Viewings}.tsx`, the case in the
+  parts case's idiom (`ActionDock` holds its one alert; the sale ref is a
+  `Plate`, the registration text; the logbook is shown for a person to
+  compare, nothing says it matched), the lists with props-only items
+  (`components/console/review/SalesItems.tsx`), one alert on Reports, none
+  on the read-only Viewings. Rules in `lib/review-cases.ts` (tested). Same
+  calls, arguments, query keys and `Idempotency-Key`s. Every failure shows
+  the API's words only for an explained 4xx and re-reads; everything is
+  off offline and while anything is pending. Both lists still read one
+  page of 100 (v1's call). Disputes and Money stay v1 until O2d2 (they
+  keep `S` / `SALE_STATUS` from `sales/Queue`); the sale-record decision
+  call is unchanged.
 - **Automatic checks are advisory and hidden**: `lib/vehicle-checks.ts`
   still runs and `checks` still ships, but the panel is gone.
   `CHECK_GLYPH` is kept, unused. "Logbook name match" is **not** a check -
@@ -539,6 +555,7 @@ Migration `20261119100000_assist_sessions`; `lib/assist.ts`,
 - Vehicle review: `POST /admin/vehicles/{id}/{assign,documents/{kind}/decision,decision}` and `.../checklist` (`setChecklistItem`); `decideListing`; `serializeCase` returns per-document `documents[].checklist` and `photos_checklist`. Queue rows show a `n/3` car-doc chip; `mine` / `decided_today` stay in the queue response for a future Dashboard. Screens `apps/admin/src/pages/vehicles/{Queue,Case}.tsx`, `pages/{Merchants,MerchantFile}.tsx` (cross-linked: case "Review the business" -> `/merchants/:id`, file -> `/vehicles/:id`; since O2b the queue row is one link to the case, the merchant name is text), `pages/payouts/{Queue,Run}.tsx`.
 - Review kit (v2, O2a): `apps/admin/src/components/console/review/*`, rules `apps/admin/src/lib/review-view.ts`, tests `apps/admin/src/lib/__tests__/review-{view,kit}.test.ts`.
 - Driver, outlet and renter files (v2, O2c): `apps/admin/src/components/console/review/CaseParts.tsx`, rules `apps/admin/src/lib/review-cases.ts`, tests `apps/admin/src/lib/__tests__/review-cases.test.ts`.
+- Car sales case, reports and viewings (v2, O2d): `apps/admin/src/pages/sales/{Case,Reports,Viewings}.tsx`, `apps/admin/src/components/console/review/SalesItems.tsx`, rules `apps/admin/src/lib/review-cases.ts`, tests `apps/admin/src/lib/__tests__/sales-review.test.ts`.
 - Parts case, reports and reviews (v2, O2c2): `apps/admin/src/pages/parts/{Case,Reports,ReviewsAdmin}.tsx`, `apps/admin/src/components/console/review/PartsItems.tsx`, `NoteModal` in `review/modals.tsx`, rules `apps/admin/src/lib/review-cases.ts`, tests `apps/admin/src/lib/__tests__/parts-review.test.ts`.
 - Review lists (v2, O2b): `apps/admin/src/components/console/review/QueueList.tsx`, rules `apps/admin/src/lib/queue-view.ts`, tests `apps/admin/src/lib/__tests__/queue-view.test.ts`; pages `pages/{vehicles,drivers,outlets,parts,sales}/Queue.tsx`, `pages/Renters.tsx`.
 - Merchant file `GET /admin/merchants/{id}`; badges `new_merchant` / `verified` / `changes_requested`.

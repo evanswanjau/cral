@@ -131,6 +131,8 @@ export function ReasonModal({
   templates,
   hint,
   busy,
+  initialNote,
+  onNoteChange,
   onConfirm,
   onClose,
 }: {
@@ -140,10 +142,18 @@ export function ReasonModal({
   templates?: [string, string][];
   hint: string;
   busy: boolean;
+  /** A note kept from a failed send (O2d review): the sheet reopens with it instead of the suggestion. */
+  initialNote?: string | undefined;
+  /** Every edit, so the page can keep the words if a failure closes the sheet. */
+  onNoteChange?: ((note: string) => void) | undefined;
   onConfirm: (note: string) => void;
   onClose: () => void;
 }): JSX.Element | null {
-  const [note, setNote] = useState(suggestedNote);
+  const [note, setNoteState] = useState(initialNote ?? suggestedNote);
+  const setNote = (v: string) => {
+    setNoteState(v);
+    onNoteChange?.(v);
+  };
   const online = useOnline();
   const noteId = useId();
   const reject = mode === "reject";
@@ -197,7 +207,7 @@ export function ReasonModal({
                   key={label}
                   variant="secondary"
                   size="sm"
-                  onClick={() => setNote((n) => (n.trim() ? `${n.trimEnd()}\n- ${body}` : body))}
+                  onClick={() => setNote(note.trim() ? `${note.trimEnd()}\n- ${body}` : body)}
                 >
                   + {label}
                 </Button>
@@ -221,6 +231,8 @@ export function NoteModal({
   label,
   cta,
   busy,
+  initialNote,
+  onNoteChange,
   onConfirm,
   onClose,
 }: {
@@ -230,10 +242,18 @@ export function NoteModal({
   label: string;
   cta: string;
   busy: boolean;
+  /** A note kept from a failed send (O2d review): the sheet reopens with it. */
+  initialNote?: string | undefined;
+  /** Every edit, so the page can keep the words if a failure closes the sheet. */
+  onNoteChange?: ((note: string) => void) | undefined;
   onConfirm: (note: string) => void;
   onClose: () => void;
 }): JSX.Element | null {
-  const [note, setNote] = useState("");
+  const [note, setNoteState] = useState(initialNote ?? "");
+  const setNote = (v: string) => {
+    setNoteState(v);
+    onNoteChange?.(v);
+  };
   const online = useOnline();
   const noteId = useId();
   const ok = canConfirm({ pending: busy, online, note, noteRequired: true });

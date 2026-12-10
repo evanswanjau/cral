@@ -95,10 +95,19 @@ export function Case(): JSX.Element {
   const [modal, setModal] = useState<Modal>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; dot: string } | null>(null);
+  // The words typed in a note sheet, kept here so a failure that closes
+  // the sheet loses nothing: it reopens with them. Cleared on success.
+  const [drafts, setDrafts] = useState<Partial<Record<"changes" | "reject" | "take_down" | "pause", string | undefined>>>({});
+  const keepDraft = (m: "changes" | "reject" | "take_down" | "pause") => (note: string) =>
+    setDrafts((d) => ({ ...d, [m]: note }));
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  // The dock's buttons are gone or changed after a decision: focus goes to the heading.
+  const focusHeading = () => window.setTimeout(() => headingRef.current?.focus(), 0);
 
   useEffect(() => {
     setModal(null);
     setActionError(null);
+    setDrafts({});
   }, [productId]);
 
   // One toast timer at a time, cleared on a new toast and on leaving.
@@ -152,6 +161,8 @@ export function Case(): JSX.Element {
     onSuccess: (u, v) => {
       onDone(u);
       setModal(null);
+      setDrafts({});
+      focusHeading();
       flash(
         v.action === "approve"
           ? `${u.title} is on sale. The seller has been told.`
@@ -169,6 +180,8 @@ export function Case(): JSX.Element {
     onSuccess: (u) => {
       onDone(u);
       setModal(null);
+      setDrafts((d) => ({ ...d, take_down: undefined }));
+      focusHeading();
       flash(`${u.title} is taken down. The seller has been told.`, AMBER);
     },
     onError: failed,
@@ -178,6 +191,7 @@ export function Case(): JSX.Element {
     onMutate: () => setActionError(null),
     onSuccess: () => {
       refresh();
+      setDrafts((d) => ({ ...d, pause: undefined }));
       flash("The seller's parts are paused.", AMBER);
     },
     onError: failed,
@@ -300,7 +314,9 @@ export function Case(): JSX.Element {
           <div className="ops-case-head__tags">
             <StatusChip view={partStatusView(p)} />
           </div>
-          <h1 className="cr-title ops-review__h">{p.title}</h1>
+          <h1 ref={headingRef} tabIndex={-1} className="cr-title ops-review__h">
+            {p.title}
+          </h1>
           <p className="cr-muted ops-case-head__facts">
             {partCategoryWords(p.category)}
             {p.brand ? `, ${p.brand}` : ""}
@@ -551,6 +567,8 @@ export function Case(): JSX.Element {
           suggestedNote={modal === "reject" ? cl.suggested_note.reject : cl.suggested_note.changes}
           hint="The seller reads this as written."
           busy={pending}
+          initialNote={drafts[modal]}
+          onNoteChange={keepDraft(modal)}
           onConfirm={(note) =>
             decideMut.mutate({ action: modal === "reject" ? "reject" : "request_changes", note })
           }
@@ -564,6 +582,8 @@ export function Case(): JSX.Element {
           label="What the seller reads"
           cta="Take down"
           busy={pending}
+          initialNote={drafts.take_down}
+          onNoteChange={keepDraft("take_down")}
           onConfirm={(note) => takeDownMut.mutate(note)}
           onClose={() => setModal(null)}
         />
@@ -575,6 +595,8 @@ export function Case(): JSX.Element {
           label="What the seller reads"
           cta="Pause parts"
           busy={pending}
+          initialNote={drafts.pause}
+          onNoteChange={keepDraft("pause")}
           onConfirm={(note) => pauseMut.mutate(note)}
           onClose={() => setModal(null)}
         />

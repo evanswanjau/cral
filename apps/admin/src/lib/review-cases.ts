@@ -2,13 +2,14 @@ import { formatKes } from "@cral/ui/v2";
 import type { DriverCase, DriverCaseDocument, DriverStatus } from "./drivers-api.js";
 import type { OutletCase, OutletStatus, setOutletCheck } from "./outlets-api.js";
 import type { PartsCase, PartsReport, ProductStatus, setPartsCheck } from "./parts-api.js";
-import { PRODUCT_STATUS_VIEW, type StatusView } from "./queue-view.js";
+import { PRODUCT_STATUS_VIEW, SALE_STATUS_VIEW, type StatusView } from "./queue-view.js";
 import type { RenterDocument } from "./renters-api.js";
+import type { AdminSaleViewing, SaleCase, SaleStatus, ViewingStatus, setSaleCheck } from "./sales-api.js";
 import { PHOTO_MINIMUM } from "./review-view.js";
 
 /**
- * The driver, outlet, renter (Phase 7 O2c) and parts (O2c2) review pages'
- * rules, pure so
+ * The driver, outlet, renter (Phase 7 O2c), parts (O2c2) and car sales
+ * (O2d) review pages' rules, pure so
  * they are tested without a DOM. Each one is v1's rule moved here as it
  * was; the API still decides (a 422 explains anything the page missed).
  * No API call lives here.
@@ -335,13 +336,16 @@ export function reportNoteRequired(action: ReportAction): boolean {
   return action === "take_down";
 }
 
-/** The arguments v1 passed to `resolvePartsReport`: the note only when there are words. */
-export function reportArgs(action: ReportAction, note: string): { action: ReportAction; note?: string } {
+/**
+ * The arguments v1 passed to `resolvePartsReport` and `resolveSaleReport`:
+ * the note only when there are words.
+ */
+export function reportArgs<A extends string>(action: A, note: string): { action: A; note?: string } {
   const text = note.trim();
   return text ? { action, note: text } : { action };
 }
 
-/** "Dismissed by Jane: duplicate" for a handled report (v1's words). */
+/** "Dismissed by Jane: duplicate" for a handled report, parts or sales (v1's words). */
 export function reportHandledWords(r: Pick<PartsReport, "status" | "handled_by_name" | "handled_note">): string {
   return `${r.status === "dismissed" ? "Dismissed" : "Acted on"}${r.handled_by_name ? ` by ${r.handled_by_name}` : ""}${r.handled_note ? `: ${r.handled_note}` : ""}`;
 }
@@ -384,4 +388,199 @@ export function firstPageLine({
 /** "4 of 5" for a review's stars, in words. */
 export function ratingWords(rating: number): string {
   return `${rating} of 5`;
+}
+
+// ---------------------------------------------------------------------
+// Car sales (O2d)
+// ---------------------------------------------------------------------
+
+const SALE_DECIDABLE: SaleStatus[] = ["pending", "review"];
+
+/** Decisions, checks and Assign only while the listing is in review (v1's `DECIDABLE`, the API's too). */
+export function saleDecisionsOpen(status: SaleStatus): boolean {
+  return SALE_DECIDABLE.includes(status);
+}
+
+/** "2019 Toyota Fielder" (v1's title). */
+export function saleTitle(l: Pick<SaleCase, "year" | "make" | "model">): string {
+  return `${l.year} ${l.make} ${l.model}`;
+}
+
+/** v1's `label()`: an API word with its underscores as spaces and a capital first. */
+export function enumWords(s: string): string {
+  return s.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+}
+
+/**
+ * What still stands between a listing and Approve, in v1's order and
+ * words: checks to answer, flags, the account, photos, the logbook. Empty
+ * means Approve is on offer. The API checks the same (`decideSale`).
+ */
+export function saleApproveBlockers(l: Pick<SaleCase, "checklist" | "merchant" | "photos" | "logbook">): string[] {
+  const cl = l.checklist;
+  const min = PHOTO_MINIMUM.sale;
+  return [
+    !cl.complete && `${cl.outstanding} ${cl.outstanding === 1 ? "check" : "checks"} to answer`,
+    cl.flagged > 0 && `${cl.flagged} flagged`,
+    !l.merchant.approved && "account not approved",
+    l.photos.length < min && `fewer than ${min} photos`,
+    !l.logbook && "no logbook",
+  ].filter((x): x is string => !!x);
+}
+
+/** Request changes and Reject need every check answered (v1, and the API's `checklist_incomplete`). */
+export function saleCanSendBack(l: Pick<SaleCase, "checklist">): boolean {
+  return l.checklist.complete;
+}
+
+/** A checklist answer from the shared row, sent as v1 sent it (`note` or null). */
+export function saleCheckBody(itemId: string, result: Parameters<typeof setSaleCheck>[1]["result"], note?: string): Parameters<typeof setSaleCheck>[1] {
+  return { item_id: itemId, result, note: note ?? null };
+}
+
+/** The asking price from the API's own amount, as v1 showed it: "KES 850,000 (negotiable)". */
+export function saleAskingWords(l: Pick<SaleCase, "asking_price" | "negotiable">): string {
+  return `${formatKes(l.asking_price.amount)}${l.negotiable ? " (negotiable)" : ""}`;
+}
+
+/** v1's words for the merchant's lender answer. */
+export function saleFinancedWords(encumbered: boolean): string {
+  return encumbered ? "Yes, a lender is on the logbook" : "No";
+}
+
+/**
+ * The approve sheet's lines. It renders only while Approve is on offer,
+ * so every blocker is already clear; the price is the API's own figure.
+ */
+export function saleApprovePoints(l: Pick<SaleCase, "asking_price" | "negotiable" | "photos" | "merchant">): string[] {
+  return [
+    `Every check passed, the logbook and ${l.photos.length} photos are on file, and the account is approved.`,
+    `Buyers see it at ${saleAskingWords(l)}.`,
+    `${l.merchant.name} is told it's live.`,
+  ];
+}
+
+/** The listing's status chip (the lists' words), never the paid `boosted` tone. */
+export function saleStatusView(status: SaleStatus): StatusView {
+  return SALE_STATUS_VIEW[status];
+}
+
+/** The dock's words once a listing is out of review. */
+export function saleDecidedWords(status: SaleStatus, title: string, merchant: string): string | null {
+  switch (status) {
+    case "live":
+      return `${title} is live.`;
+    case "action":
+      return `Changes sent - waiting on ${merchant}.`;
+    case "rejected":
+      return `${title} was rejected.`;
+    case "paused":
+      return `${title} is paused.`;
+    case "held":
+      return `${title} is held while its sale is disputed.`;
+    case "sold":
+      return `${title} is sold.`;
+    case "withdrawn":
+      return `${title} was withdrawn.`;
+    default:
+      return null;
+  }
+}
+
+// Sale reports ------------------------------------------------------------
+
+export type SaleReportAction = "dismiss" | "pause" | "take_down";
+
+/** Pause and take down only while the listing is live or paused (v1's `listingOpen`, the API's `OPEN`). */
+export function saleReportCanAct(listingStatus: SaleStatus): boolean {
+  return listingStatus === "live" || listingStatus === "paused";
+}
+
+/** The merchant reads a pause or take-down note, so it is required; a dismiss note is internal (v1, the API's `reason_required`). */
+export function saleReportNoteRequired(action: SaleReportAction): boolean {
+  return action !== "dismiss";
+}
+
+// Viewings ----------------------------------------------------------------
+
+/** A viewing request's status in words with its tone (v1's words). Never the paid `boosted` tone. */
+export const VIEWING_STATUS_VIEW: Record<ViewingStatus, StatusView> = {
+  requested: { tone: "pending", label: "Waiting" },
+  confirmed: { tone: "verified", label: "Confirmed" },
+  declined: { tone: "neutral", label: "Declined" },
+  cancelled: { tone: "neutral", label: "Cancelled" },
+  lapsed: { tone: "rejected", label: "Lapsed" },
+  done: { tone: "neutral", label: "Done" },
+};
+
+const NAIROBI_SHORT = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Africa/Nairobi",
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** "5 Dec, 14:30" in Nairobi. */
+export function nairobiShort(iso: string): string {
+  return NAIROBI_SHORT.format(new Date(iso));
+}
+
+/** How long a request has waited: "5h", or "2d 3h" past a day (v1's `age`). */
+export function waitedWords(iso: string, now: number = Date.now()): string {
+  const h = Math.max(0, Math.floor((now - Date.parse(iso)) / 3_600_000));
+  return h < 24 ? `${h}h` : `${Math.floor(h / 24)}d ${h % 24}h`;
+}
+
+const CANCELLED_BY: Record<"buyer" | "seller", string> = {
+  buyer: "the buyer",
+  seller: "the seller",
+};
+
+/**
+ * A request the system closed: the API's `listing_sold`, `listing_withdrawn`
+ * or `listing_taken_down` (`closeOpenViewingsForListing`). Nobody chose to
+ * cancel it, so it says it closed and why.
+ */
+const SYSTEM_CLOSED: Record<string, string> = {
+  listing_sold: "listing sold",
+  listing_withdrawn: "listing withdrawn",
+  listing_taken_down: "listing taken down",
+};
+
+function cancelledWords(by: AdminSaleViewing["cancelled_by"], reason: string | null): string {
+  if (by === "system") {
+    const why = reason ? (SYSTEM_CLOSED[reason] ?? reason.replace(/_/g, " ")) : null;
+    return `Closed automatically${why ? ` (${why})` : ""}`;
+  }
+  return `Cancelled by ${by ? CANCELLED_BY[by] : "someone"}${reason ? ` (${reason.replace(/_/g, " ")})` : ""}`;
+}
+
+/** Who asked, when, and for which day (v1's line, with commas for its middle dots). Names only. */
+export function viewingAskedWords(v: Pick<AdminSaleViewing, "listing" | "seller" | "buyer" | "created_at" | "preferred_day" | "preferred_slot">): string {
+  return `${v.listing.ref}, seller ${v.seller.name}, buyer ${v.buyer.name}, asked ${nairobiShort(v.created_at)} for ${dayWords(v.preferred_day)}, ${v.preferred_slot}`;
+}
+
+/** Where a request stands, in v1's words, or null where the status chip says it all. */
+export function viewingOutcome(
+  v: Pick<AdminSaleViewing, "status" | "scheduled_at" | "place" | "decline_reason" | "cancelled_by" | "cancel_reason" | "created_at">,
+  now: number = Date.now(),
+): string | null {
+  switch (v.status) {
+    case "confirmed":
+      return v.scheduled_at ? `Meeting ${nairobiShort(v.scheduled_at)}${v.place ? ` at ${v.place}` : ""}` : null;
+    case "declined":
+      return `Declined${v.decline_reason ? `: ${v.decline_reason}` : ""}`;
+    case "cancelled":
+      return cancelledWords(v.cancelled_by, v.cancel_reason);
+    case "requested":
+      return `Waiting ${waitedWords(v.created_at, now)} for the seller`;
+    default:
+      return null;
+  }
+}
+
+/** The API's own counts over the list: "3 waiting, 1 over a day, 2 confirmed". */
+export function viewingCountsLine(c: { requested: number; waiting_over_24h: number; confirmed: number }): string {
+  return `${c.requested} waiting, ${c.waiting_over_24h} over a day, ${c.confirmed} confirmed`;
 }
