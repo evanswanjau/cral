@@ -4,9 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import type { Session } from "../../../lib/auth-api.js";
 import type { HandoverStatus } from "../../../lib/bookings-api.js";
-import type { MySaleViewing } from "../../../lib/sales-api.js";
 import { SessionList } from "../SessionList.js";
-import { ViewingCardView, closedLine, needsAnswer } from "../ViewingCard.js";
 import { HandoverBlock } from "../../trip/TripBlocks.js";
 import { PAPER_STATE } from "../../hire/RenterPapers.js";
 
@@ -27,54 +25,6 @@ describe("SessionList", () => {
   });
   it("says This device in plain text, not a trust badge", () => {
     expect(html(createElement(SessionList, { sessions, revoking: null, onRevoke: () => {} }))).not.toContain("cr-status");
-  });
-});
-
-const viewing = (over: Partial<MySaleViewing> = {}): MySaleViewing => ({
-  id: "svw_1",
-  status: "requested",
-  listing: { id: "sal_1", ref: "S-261207-004", title: "Toyota Fielder 2016", county: "Nakuru" },
-  preferred_day: "2026-12-09",
-  preferred_slot: "morning",
-  message: null,
-  scheduled_at: null,
-  place: null,
-  decline_reason: null,
-  cancelled_by: null,
-  cancel_reason: null,
-  lapses_at: "2026-12-14T09:00:00.000Z",
-  created_at: "2026-12-07T09:00:00.000Z",
-  responded_at: null,
-  asked_at: null,
-  buyer_answer: null,
-  seller_answer: null,
-  seller: { name: "Jane", phone: null },
-  ...over,
-});
-
-describe("ViewingCardView", () => {
-  it("shows the seller's number only on a confirmed viewing", () => {
-    const confirmed = html(
-      createElement(ViewingCardView, {
-        v: viewing({ status: "confirmed", scheduled_at: "2026-12-09T07:00:00.000Z", place: "Milimani", seller: { name: "Jane", phone: "+254722000000" } }),
-      }),
-    );
-    expect(confirmed).toContain('href="tel:+254722000000"');
-    // Even if a phone came through on a waiting request, it isn't shown.
-    const waiting = html(createElement(ViewingCardView, { v: viewing({ seller: { name: "Jane", phone: "+254722000000" } }) }));
-    expect(waiting).not.toContain("+254722000000");
-    expect(waiting).toContain("Waiting for the seller");
-  });
-  it("asks Did you buy it? only once the day has passed and no final answer is in", () => {
-    expect(needsAnswer(viewing({ status: "done" }))).toBe(true);
-    expect(needsAnswer(viewing({ status: "done", buyer_answer: "bought" }))).toBe(false);
-    expect(needsAnswer(viewing({ status: "done", seller_answer: "sold", buyer_answer: "deciding" }))).toBe(true);
-    expect(needsAnswer(viewing({ status: "confirmed" }))).toBe(false);
-  });
-  it("says how a closed one ended", () => {
-    expect(closedLine(viewing({ status: "cancelled", cancel_reason: "listing_sold" }))).toBe("The car was sold.");
-    expect(closedLine(viewing({ status: "lapsed" }))).toMatch(/7 days/);
-    expect(closedLine(viewing({ status: "requested" }))).toBeNull();
   });
 });
 

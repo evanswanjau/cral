@@ -18,6 +18,33 @@ Phase 6 and "Car sales - updates". Background and options:
   `platform_settings.sales.listing_fee` (cents), seeded `0` = off. CS4
   built the gate that charges it once it's set (below); it stays 0.
 
+## CRAL doesn't come between buyer and seller (owner, 2026-12-10)
+
+"We as CRAL don't come between the buyer and seller of the car, all we do
+is approve the seller, meaning we review the owner and the car, same as how
+we do it with car hire." Viewing requests, sale records and disputes, and
+the success fee with its overdue lock are being removed. Ops review, the
+listing fee, boosts and listing reports stay. No table, column or row is
+dropped: old data stays, unused. Sections below marked **Removed** are
+history until their code is gone.
+
+### Contacting the seller
+
+- `POST /sale-listings/{id}/contact` (`modules/sale-listings/contact.ts`)
+  returns the seller's first name or trading name and their phone. Signed
+  in with a verified phone (`phone_required` /
+  `phone_verification_required`); a public, non-sample listing that isn't
+  the buyer's own. **The only public-side place a seller's phone leaves the
+  API.** 20 an hour and 60 a day per buyer; every one writes
+  `sale_listing.contact_shown` to `audit_log`; never cached. The number is
+  null until the seller has verified it.
+- `/buy/:id` shows "Contact the seller" (`components/buy/ContactSeller.tsx`):
+  one tap when signed in and verified, sign-in or the phone check first
+  otherwise. `/viewings` redirects to `/buy`.
+- The listing form tells the seller their number is shown.
+- The hourly sweep no longer asks who bought a car or reminds about a sale
+  fee.
+
 ## Listings (CS1, built 2026-11-19)
 
 Migration `20261124090000_sale_listings`; module

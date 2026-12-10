@@ -2,8 +2,6 @@ import { Queue, Worker } from "bullmq";
 import { redis } from "../lib/redis.js";
 import { sharedWorkerOptions } from "./queue.js";
 import { sweepSaleViewings } from "../modules/sale-viewings/service.js";
-import { askAfterViewings } from "../modules/sale-records/service.js";
-import { remindInvoices } from "../modules/sale-fees/service.js";
 import { lapseUnpaidPurchases } from "../modules/sale-fees/boosts.js";
 
 const QUEUE_NAME = "sale-viewing-sweep";
@@ -26,10 +24,9 @@ export function startSaleViewingSweepWorker(): Worker {
     QUEUE_NAME,
     async () => {
       await sweepSaleViewings();
-      // CS3d: the day after a viewing, ask both sides who bought it.
-      await askAfterViewings();
-      // CS3e: fee reminders on day 3 and on the due day.
-      await remindInvoices();
+      // The "who bought it" question and the sale-fee reminders stopped with
+      // the owner's call of 2026-12-10 (car-sales.md): CRAL doesn't come
+      // between the buyer and the seller.
       // CS4: boost and listing fee purchases left unpaid lapse after a day.
       await lapseUnpaidPurchases();
     },

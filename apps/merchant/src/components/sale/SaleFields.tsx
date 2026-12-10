@@ -152,7 +152,7 @@ export function SaleFields({
           value={value.viewing_area}
           onChange={set("viewing_area")}
           error={errors.viewing_area}
-          hint="An area, not your street address."
+          hint="An area, not your street address. Buyers who sign in and confirm their phone also see your phone number."
           placeholder="Westlands"
         />
       </div>

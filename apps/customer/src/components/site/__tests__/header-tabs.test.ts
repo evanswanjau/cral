@@ -36,7 +36,6 @@ describe("activeHeaderTab", () => {
     ["/machinery/veh_1/book", "", "machinery"],
     ["/drivers/drv_1", "", "drivers"],
     ["/buy/sal_1", "", "buy"],
-    ["/viewings", "", "buy"],
     ["/cart", "", "parts"],
     ["/garage/requests/gr_1", "", "garage"],
     ["/", "", null],

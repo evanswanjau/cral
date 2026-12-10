@@ -56,7 +56,7 @@ export function activeHeaderTab(pathname: string, search: string): string | null
     return type === "cars" || type === "trucks" || type === "machinery" ? type : null;
   }
   for (const t of ["cars", "trucks", "machinery", "drivers", "towing", "garage"]) if (under(pathname, `/${t}`)) return t;
-  if (under(pathname, "/buy") || under(pathname, "/viewings")) return "buy";
+  if (under(pathname, "/buy")) return "buy";
   if (["/parts", "/my-parts", "/cart", "/checkout", "/parts-orders"].some((p) => under(pathname, p))) return "parts";
   return null;
 }
