@@ -67,7 +67,10 @@ paths:
 
         The verification channel follows whatever contact was supplied: with
         a phone the code goes by SMS and `next` is "verify_phone", otherwise
-        it goes by email and `next` is "verify_email".
+        it goes by email and `next` is "verify_email". A customer who
+        supplies a phone is sent nothing and `next` is null: their phone is
+        confirmed once, at their first request
+        (`POST /auth/phone/verification/start`).
       requestBody:
         required: true
         content:
@@ -110,7 +113,7 @@ paths:
                 type: object
                 properties:
                   user: { $ref: "#/components/schemas/User" }
-                  next: { type: string, enum: [verify_email, verify_phone] }
+                  next: { type: string, nullable: true, enum: [verify_email, verify_phone, null] }
         "409":
           description: Phone or email already registered — no further detail (spec §4)
           content:
@@ -218,11 +221,12 @@ paths:
   /auth/phone/verification/start:
     post:
       tags: [registration]
-      summary: Text a one-time code to the payout phone on file
+      summary: Text a one-time code to the account's phone
       operationId: startPhoneVerification
       description: >
-        Sends a six-digit code by SMS to `users.phone` so the merchant can
-        prove they hold the payout number. Required before onboarding can
+        Sends a six-digit code by SMS to `users.phone`, so a customer can
+        prove it at their first request, or a merchant can prove they hold
+        the payout number. For a merchant, required before onboarding can
         be submitted (owner's call, 2026-08-31). 409 `phone_missing` if no
         number is on file; returns `already_verified: true` and sends
         nothing if it is already verified.

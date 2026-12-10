@@ -324,6 +324,13 @@ export async function register(input: RegisterInput, ctx: RequestContext) {
   // can't see. Log and continue instead; POST /auth/otp/request already
   // exists as the resend path once the underlying delivery problem (SMTP
   // down, SMS provider down, ...) is fixed.
+  //
+  // A customer who gave a phone is texted nothing here: no customer screen
+  // takes that code, and the one at their first request (`phone_verify`)
+  // would be a second code for the same number (owner's call, 2026-12-10).
+  if (phone && input.role === "customer") {
+    return { user: serializeUser(user), next: null };
+  }
   if (phone) {
     await sendOtp(phone, "phone", "signup").catch((err: unknown) => {
       console.error(`[auth] signup SMS to ${maskIdentifier(phone as string)} failed:`, err);

@@ -82,6 +82,18 @@ describe("onboarding phone verification", () => {
     expect(onboarding.body.phone_verified).toBe(true);
   });
 
+  it("texts nothing once the phone is verified", async () => {
+    const smsSpy = vi.spyOn(smsAdapter, "send");
+    const before = await db("otp_codes").where({ identifier: phone }).count("id as n").first();
+    const res = await request(app).post("/auth/phone/verification/start").set(bearer());
+    const after = await db("otp_codes").where({ identifier: phone }).count("id as n").first();
+    expect(res.status).toBe(200);
+    expect(res.body.already_verified).toBe(true);
+    expect(after).toEqual(before);
+    expect(smsSpy).not.toHaveBeenCalled();
+    smsSpy.mockRestore();
+  });
+
   it("is idempotent once verified", async () => {
     const res = await request(app).post("/auth/phone/verification/confirm").set(bearer()).send({ code: "123456" });
     expect(res.status).toBe(200);

@@ -78,6 +78,27 @@ Everything else goes by email.
   attributes, v2 field box) when Phase 7 M10d deleted the v1
   `primitives.tsx`.
 
+## A verified phone is never asked again (owner's call, 2026-12-10)
+
+Someone signed in whose `users.phone_verified` is true is not texted a
+code to book or buy anything. Only two customer actions read the flag, and
+only to refuse a phone that was **never** confirmed (422
+`phone_verification_required`): `POST /bookings` (a car, truck, machine or
+driver) and `POST /sale-listings/{id}/viewings`. Towing, garage and parts
+checkout ask for no code at all. Don't add a per-action code.
+
+- `POST /auth/phone/verification/start` on a verified phone texts nothing
+  and returns `already_verified: true`; the customer site's `PhoneVerify`
+  moves straight on (it used to claim "We've sent a code"). The booking
+  page only opens its code step from the account step.
+- **A customer is texted nothing at sign-up** (`register` returns
+  `next: null`). It used to text a `signup` code no customer screen takes,
+  so the first booking then texted a second one for the same number.
+- Changing the number clears the flag, so a new number is confirmed once.
+- Not codes of this kind, and unchanged: the M-Pesa prompt, the sign-in
+  second factor, and handover codes (the emailed code the hirer reads out,
+  the driver's 4-digit code), which prove who is at the car.
+
 ## Payout phone verification
 
 The payout phone must pass an SMS ownership check before onboarding can be

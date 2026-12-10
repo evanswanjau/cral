@@ -14,7 +14,9 @@ import "./phone-verify.css";
  *
  * It sends the first code itself when it mounts (once, even under
  * StrictMode's double effect), and calls `onVerified` once the code is
- * accepted. `startEditing` opens on "Use a different number", for an
+ * accepted. A phone that is already verified is never asked for a code:
+ * the API says `already_verified` and texts nothing, and this moves
+ * straight on. `startEditing` opens on "Use a different number", for an
  * account with no phone on it at all.
  *
  * On v2 since Phase 7 C6 (v2 `Field` and `Button`; v1 `CodeInput` stays,
@@ -54,6 +56,10 @@ export function PhoneVerify({
     setError(null);
     try {
       const res = await startPhoneVerification();
+      if (res.already_verified) {
+        onVerified();
+        return;
+      }
       setMaskedPhone(res.masked_destination);
     } catch (e) {
       failWith(e);
@@ -109,7 +115,7 @@ export function PhoneVerify({
           ? "Add the number we should text a code to."
           : maskedPhone
             ? `We've sent a code to ${maskedPhone}.`
-            : "We've sent you a code by SMS."}
+            : "We'll text a code to your phone."}
       </p>
 
       {editingPhone ? (

@@ -134,7 +134,8 @@ export function getMe() {
  * it, and the "your request was accepted" SMS needs a proven number).
  */
 export function startPhoneVerification() {
-  return apiPost<{ masked_destination: string; retry_after: number }>(
+  // `already_verified`: nothing was texted, there is nothing to confirm.
+  return apiPost<{ masked_destination: string; retry_after?: number; already_verified?: true }>(
     "/auth/phone/verification/start",
     {},
   );

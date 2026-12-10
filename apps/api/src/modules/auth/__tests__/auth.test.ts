@@ -149,7 +149,10 @@ describe("identity — golden path", () => {
       accepted_terms_version: "2026-08-24",
     });
     expect(registerRes.status).toBe(201);
-    expect(registerRes.body.next).toBe("verify_phone");
+    // A customer is texted nothing at sign-up: their phone is confirmed
+    // once, at their first request.
+    expect(registerRes.body.next).toBeNull();
+    expect(smsSpy).not.toHaveBeenCalled();
     expect(registerRes.body.user.phone).toBe(phone);
 
     // Duplicate registration is rejected, naming the field that collided -
@@ -178,7 +181,9 @@ describe("identity — golden path", () => {
     expect(phoneDupe.body.error.code).toBe("account_exists");
     expect(phoneDupe.body.error.field).toBe("phone");
 
-    const signupCode = extractCode(smsSpy.mock.calls[0]?.[0]?.body ?? "");
+    const otpRes = await request(app).post("/auth/otp/request").send({ identifier: phone, purpose: "signup" });
+    expect(otpRes.status).toBe(200);
+    const signupCode = extractCode(smsSpy.mock.calls.at(-1)?.[0]?.body ?? "");
 
     const verifyRes = await request(app).post("/auth/otp/verify").send({
       identifier: phone,

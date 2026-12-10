@@ -405,8 +405,10 @@ export function Booking(): JSX.Element {
           // offers /documents, and either can be added there.
         }
       }
-      // PhoneVerify sends the first code itself as it mounts.
-      setStage("verify");
+      // PhoneVerify sends the first code itself as it mounts. Only from the
+      // account step: a slow paper upload must not bring the code step back
+      // for someone who has already confirmed their phone meanwhile.
+      setStage((s) => (s === "account" ? "verify" : s));
     } catch (e) {
       failWith(e);
     } finally {
