@@ -1,4 +1,5 @@
 import { getAccessToken, getRefreshToken, setSession, updateTokens } from "./auth.js";
+import { noteSignedOut } from "./signed-out.js";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL ?? "http://localhost:4000";
 
@@ -44,6 +45,8 @@ async function tryRefresh(): Promise<boolean> {
       });
       if (!res.ok) {
         setSession(null);
+        // Words for the sign-in page. Not awaited: the session is gone already.
+        void noteSignedOut(res);
         return false;
       }
       updateTokens(await res.json());

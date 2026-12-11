@@ -284,12 +284,13 @@ function linkName(item: Omit<QueueItem, "name">, lead: string): string {
   return join([lead, item.sub, item.side, item.sideNote, ...item.flags.map((f) => f.words), item.meta, item.status.label]);
 }
 
-function finish(item: Omit<QueueItem, "name">, lead = item.title): QueueItem {
+/** A row with its link named in full. */
+export function finishItem(item: Omit<QueueItem, "name">, lead = item.title): QueueItem {
   return { ...item, name: linkName(item, lead) };
 }
 
 export function driverItem(r: DriverQueueRow, now: Date = new Date()): QueueItem {
-  return finish({
+  return finishItem({
     id: r.id,
     to: `/drivers/${r.id}`,
     title: r.full_name,
@@ -302,7 +303,7 @@ export function driverItem(r: DriverQueueRow, now: Date = new Date()): QueueItem
 }
 
 export function outletItem(r: OutletQueueRow, now: Date = new Date()): QueueItem {
-  return finish({
+  return finishItem({
     id: r.id,
     to: `/outlets/${r.id}`,
     title: r.name,
@@ -315,7 +316,7 @@ export function outletItem(r: OutletQueueRow, now: Date = new Date()): QueueItem
 }
 
 export function partItem(r: PartsQueueRow, now: Date = new Date()): QueueItem {
-  return finish({
+  return finishItem({
     id: r.id,
     to: `/parts/${r.id}`,
     title: r.title,
@@ -329,7 +330,7 @@ export function partItem(r: PartsQueueRow, now: Date = new Date()): QueueItem {
 }
 
 export function saleItem(r: SaleQueueRow, now: Date = new Date()): QueueItem {
-  return finish({
+  return finishItem({
     id: r.id,
     to: `/sales/${r.id}`,
     title: r.title,
@@ -342,7 +343,7 @@ export function saleItem(r: SaleQueueRow, now: Date = new Date()): QueueItem {
 }
 
 export function renterItem(r: RenterQueueRow, now: Date = new Date()): QueueItem {
-  return finish({
+  return finishItem({
     id: r.user_id,
     to: `/renters/${r.user_id}`,
     title: r.name,
@@ -362,7 +363,7 @@ export function vehicleItem(r: QueueRow, slaDays: number): QueueItem {
   const flags: QueueFlag[] = [];
   if (waiting?.state === "overdue") flags.push({ words: "Overdue", tone: "rejected" });
   if (r.docs_has_issue) flags.push({ words: "A document needs attention", tone: "rejected" });
-  return finish(
+  return finishItem(
     {
       id: r.id,
       to: `/vehicles/${r.id}`,

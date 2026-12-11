@@ -138,8 +138,6 @@ export async function partsPhotoObjectUrl(productId: string, photoId: string): P
   return URL.createObjectURL(await res.blob());
 }
 
-export const kes = (m: Money) => `KES ${(m.amount / 100).toLocaleString("en-KE", { maximumFractionDigits: 0 })}`;
-
 // ---------------------------------------------------------------------
 // Parts store orders (PT8): problems for Ops to settle
 // ---------------------------------------------------------------------
@@ -166,14 +164,18 @@ export interface AdminStoreOrder {
   waiting_for_shop: boolean;
   paid_at: string | null;
   ready_at: string | null;
+  completed_at: string | null;
   created_at: string;
   items: { id: string; title: string; condition: string; qty: number; line: Money; commission: Money; status: "ok" | "problem" | "refunded"; problem_reason: string | null; problem_note: string | null }[];
   shop: { id: string; name: string; county: string; merchant_id: string } | null;
   customer: { name: string | null; phone: string | null };
 }
 
-export const fetchStoreOrders = (status: string) =>
-  apiGet<{ data: AdminStoreOrder[]; next_cursor: string | null; has_more: boolean }>(`/admin/parts-orders?status=${status}&limit=100`);
+/** `cursor` (O3c "Show more"): the previous page's `next_cursor`. */
+export const fetchStoreOrders = (status: string, cursor?: string) =>
+  apiGet<{ data: AdminStoreOrder[]; next_cursor: string | null; has_more: boolean }>(
+    `/admin/parts-orders?status=${status}&limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+  );
 export const fetchStoreOrder = (id: string) => apiGet<AdminStoreOrder>(`/admin/parts-orders/${id}`);
 export const resolveStoreOrder = (id: string, refundItemIds: string[], note: string) =>
   apiPost<AdminStoreOrder>(`/admin/parts-orders/${id}/resolve`, { refund_item_ids: refundItemIds, note }, idem());

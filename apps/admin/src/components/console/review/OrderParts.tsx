@@ -16,6 +16,21 @@ import {
   type SettleOutcome,
 } from "../../../lib/garage-view.js";
 import type { FactRow } from "../../../lib/orders-view.js";
+import type { AdminStoreOrder } from "../../../lib/parts-api.js";
+import {
+  REFUND_CAP_WORDS,
+  STORE_NOTE_MAX,
+  STORE_NOTE_MIN,
+  canSettleStore,
+  itemMoney,
+  itemState,
+  itemTitle,
+  settleCta,
+  settleFeeWords,
+  settleOutcomeWords,
+  settlePlan,
+  type StoreItem,
+} from "../../../lib/parts-orders-view.js";
 import { OFFLINE_ACTION_WORDS } from "../../../lib/review-view.js";
 import { Shell } from "./modals.js";
 
@@ -23,7 +38,7 @@ import { Shell } from "./modals.js";
  * The Orders group's shared pieces (Phase 7 O3a), on `@cral/ui/v2` tokens
  * in the review cases' idiom. Not from a canvas or preview screen. Props
  * only, no data hooks, so each renders in a test. The garage pieces (O3b)
- * are below; the parts shop's join in O3c with its screen.
+ * and the parts shop's (O3c) are below.
  */
 
 /** One panel of facts: an h2 and a `dl`, each value as the rules wrote it. */
@@ -211,6 +226,193 @@ export function SettleSheet({
       }
     >
       <SettleFields order={order} outcome={outcome} note={note} busy={busy} onOutcome={onOutcome} onNote={onNote} />
+    </Shell>
+  );
+}
+
+/**
+ * A parts order's lines, each with its own amount. On an open problem the
+ * reported ones are checkboxes: ticked is refunded, the rest released.
+ */
+export function StoreItemsSection({
+  items,
+  picking,
+  picked,
+  busy,
+  onToggle,
+}: {
+  items: StoreItem[];
+  /** The order has an open problem. */
+  picking: boolean;
+  picked: string[];
+  busy: boolean;
+  onToggle: (id: string) => void;
+}): JSX.Element {
+  return (
+    <section className="ops-panel" aria-labelledby="items-h">
+      <div className="ops-panel__head">
+        <h2 id="items-h" className="ops-panel__title">
+          Parts
+        </h2>
+        {picking && <p className="ops-panel__sub">Tick the parts to refund. The other reported parts are released to the shop.</p>}
+      </div>
+      <ul className="ops-lines">
+        {items.map((i) => {
+          const state = itemState(i);
+          const money = itemMoney(i);
+          const body = (
+            <span className="ops-lines__text">
+              <span className="ops-lines__main">
+                <span>{itemTitle(i)}</span> <span className="ops-lines__sum">{money.line}</span>
+              </span>
+              {state && <span className={i.status === "problem" ? "ops-lines__sub is-red" : "ops-lines__sub"}>{state}</span>}{" "}
+              <span className="ops-lines__sub">{money.commission}</span>
+            </span>
+          );
+          return (
+            <li key={i.id}>
+              {picking && i.status === "problem" ? (
+                <label className="ops-lines__row ops-lines__row--pick">
+                  <input type="checkbox" checked={picked.includes(i.id)} disabled={busy} onChange={() => onToggle(i.id)} />
+                  <span className="cr-visually-hidden">Refund</span> {body}
+                </label>
+              ) : (
+                <div className="ops-lines__row">{body}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function SettleGroup({ title, items, none, focus = false }: { title: string; items: StoreItem[]; none: string; focus?: boolean }): JSX.Element {
+  return (
+    <div>
+      {/* The sheet opens on the first of these, not on the note, so the lists are read first. */}
+      <h3 className="ops-label" tabIndex={focus ? -1 : undefined} data-autofocus={focus ? true : undefined}>
+        {title}
+      </h3>
+      {items.length === 0 ? (
+        <p className="ops-hintline">{none}</p>
+      ) : (
+        <ul className="ops-lines ops-lines--box">
+          {items.map((i) => (
+            <li key={i.id} className="ops-lines__row">
+              <span className="ops-lines__main">
+                <span>{itemTitle(i)}</span> <span className="ops-lines__sum">{itemMoney(i).line}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+type StoreSettleOrder = Pick<AdminStoreOrder, "items" | "delivery_fee">;
+
+/** The parts settle sheet's body: which lines go which way, what that does, and the note. No total: the API decides it. */
+export function StoreSettleFields({
+  order,
+  picked,
+  note,
+  busy,
+  onNote,
+}: {
+  order: StoreSettleOrder;
+  picked: string[];
+  note: string;
+  busy: boolean;
+  onNote: (note: string) => void;
+}): JSX.Element {
+  const id = useId();
+  const plan = settlePlan(order.items, picked);
+  const fee = settleFeeWords(plan, order.delivery_fee);
+  return (
+    <div className="ops-sheet-body">
+      <SettleGroup title="Refund to the customer" items={plan.refund} none="None. No part is ticked." focus />
+      <SettleGroup title="Release to the shop" items={plan.release} none="None of the reported parts." />
+      {plan.already.length > 0 && <p className="ops-hintline">{`Already refunded, left as it is: ${plan.already.map(itemTitle).join(", ")}.`}</p>}
+      <div className={`ops-callout ops-callout--stack ops-tone--${plan.refund.length ? "rejected" : "pending"}`}>
+        <p>{settleOutcomeWords(plan)}</p>
+        {fee && <p>{fee}</p>}
+        {plan.refund.length > 0 && <p>{REFUND_CAP_WORDS}</p>}
+      </div>
+      <div>
+        <label className="ops-label" htmlFor={`${id}-note`}>
+          Your decision. The customer and the shop both read this.
+        </label>
+        <textarea
+          id={`${id}-note`}
+          className="ops-textarea"
+          value={note}
+          maxLength={STORE_NOTE_MAX}
+          disabled={busy}
+          aria-required
+          aria-describedby={`${id}-hint`}
+          onChange={(e) => onNote(e.target.value)}
+        />
+        <p id={`${id}-hint`} className="ops-hintline">
+          {`At least ${STORE_NOTE_MIN} characters.`}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Confirm settling a parts problem. The ticks and the note are the page's
+ * state, so a failure that closes the sheet loses neither.
+ */
+export function StoreSettleSheet({
+  order,
+  picked,
+  note,
+  busy,
+  checking,
+  onNote,
+  onConfirm,
+  onClose,
+}: {
+  order: StoreSettleOrder & Pick<AdminStoreOrder, "ref">;
+  picked: string[];
+  note: string;
+  busy: boolean;
+  /** The order is being read again: Confirm is off until it lands. */
+  checking: boolean;
+  onNote: (note: string) => void;
+  onConfirm: (input: { refundItemIds: string[]; note: string }) => void;
+  onClose: () => void;
+}): JSX.Element {
+  const online = useOnline();
+  return (
+    <Shell
+      title={`Settle ${order.ref}`}
+      sub="This can't be undone."
+      busy={busy}
+      onClose={onClose}
+      footer={
+        <div className="ops-sheet-foot">
+          {!online && <p className="ops-sheet-foot__offline">{OFFLINE_ACTION_WORDS}</p>}
+          <div className="ops-sheet-foot__acts">
+            <Button variant="ghost" disabled={busy} onClick={onClose}>
+              Cancel
+            </Button>
+            <Button
+              variant={picked.length ? "danger" : "primary"}
+              disabled={!canSettleStore({ busy: busy || checking, online, note })}
+              loading={busy || checking}
+              onClick={() => onConfirm({ refundItemIds: picked, note: note.trim() })}
+            >
+              {settleCta(picked.length)}
+            </Button>
+          </div>
+        </div>
+      }
+    >
+      <StoreSettleFields order={order} picked={picked} note={note} busy={busy} onNote={onNote} />
     </Shell>
   );
 }
