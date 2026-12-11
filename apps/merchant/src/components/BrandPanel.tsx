@@ -30,7 +30,7 @@ const COPY: Record<
     lede: "An email and a password is all it takes to begin. Then say what you offer: cars, trucks, machinery or driving. Your details and documents come next.",
     proof: [
       { icon: ShieldCheck, title: "Checked by a real person", body: "A CRAL reviewer reads every supplier's papers before they go live." },
-      { icon: Prohibit, title: "No sign-up fee", body: "Nothing is charged while you're not working. We only earn when you do." },
+      { icon: Prohibit, title: "Free to sign up", body: "Creating your account costs nothing." },
       { icon: Tag, title: "You set the rate", body: "Per day, trip, hour, km or tonne, depending on what you offer. You choose which requests to accept." },
     ],
   },
@@ -85,7 +85,7 @@ export function BrandPanel({ variant = "signin" }: { variant?: BrandPanelVariant
       </div>
 
       <div style={S.footer}>
-        <span style={S.footerLeft}>© 2026 CRAL · CRAL.CO.KE</span>
+        <span style={S.footerLeft}>© 2026 CRAL - CRAL.CO.KE</span>
       </div>
 
       <div style={S.glow} />

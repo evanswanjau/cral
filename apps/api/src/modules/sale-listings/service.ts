@@ -8,8 +8,7 @@ import { isUniqueViolation } from "../../lib/pg-errors.js";
 import { createStorageAdapter } from "../../adapters/storage/index.js";
 import { getOrCreateMerchant, type RequestContext } from "../merchant/service.js";
 import type { MerchantRow } from "../merchant/db-types.js";
-import { closeOpenViewingsForListing, enqueueClosedViewingEmails, waitingCounts } from "../sale-viewings/service.js";
-import { recordMarkedSold } from "../sale-records/service.js";
+import { assertListingFeePaid, boostEnds } from "../sale-fees/boosts.js";
 import {
   MAX_SALE_PHOTOS,
   MIN_SALE_PHOTOS,
@@ -145,7 +144,7 @@ const fileOut = (f: SaleListingFileRow) => ({
   created_at: f.created_at.toISOString(),
 });
 
-export function serializeSaleListing(l: SaleListingRow, files: SaleListingFileRow[]) {
+export function serializeSaleListing(l: SaleListingRow, files: SaleListingFileRow[], boostedUntil: Date | null = null) {
   const logbook = files.find((f) => f.kind === "logbook");
   return {
     id: l.id,
@@ -176,14 +175,16 @@ export function serializeSaleListing(l: SaleListingRow, files: SaleListingFileRo
     submitted_at: iso(l.submitted_at),
     live_at: iso(l.live_at),
     sold_at: iso(l.sold_at),
+    // CS4: when the car's paid boost ends, null when none is running.
+    boosted_until: boostedUntil ? boostedUntil.toISOString() : null,
     created_at: l.created_at.toISOString(),
   };
 }
 export type SerializedSaleListing = ReturnType<typeof serializeSaleListing>;
 
 async function serializeOne(l: SaleListingRow): Promise<SerializedSaleListing> {
-  const files = await saleFiles([l.id]);
-  return serializeSaleListing(l, files.get(l.id) ?? []);
+  const [files, boosts] = await Promise.all([saleFiles([l.id]), boostEnds([l.id])]);
+  return serializeSaleListing(l, files.get(l.id) ?? [], boosts.get(l.id) ?? null);
 }
 
 async function requireOwn(userId: string, listingId: string): Promise<{ merchant: MerchantRow; listing: SaleListingRow }> {
@@ -263,14 +264,12 @@ export async function listSaleListings(userId: string, query: ListSaleListingsQu
   });
   const paged = toPaginatedResult(rows as SaleListingRow[], query.limit, "created_at");
   const files = await saleFiles(paged.data.map((l) => l.id));
-  // Viewing requests waiting for this seller's answer (CS3c): a badge per
-  // listing and the total for the nav.
-  const waiting = await waitingCounts(merchant.id);
+  const boosts = await boostEnds(paged.data.map((l) => l.id));
   return {
-    data: paged.data.map((l) => ({ ...serializeSaleListing(l, files.get(l.id) ?? []), viewings_waiting: waiting.get(l.id) ?? 0 })),
+    data: paged.data.map((l) => serializeSaleListing(l, files.get(l.id) ?? [], boosts.get(l.id) ?? null)),
     next_cursor: paged.next_cursor,
     has_more: paged.has_more,
-    counts: { ...counts, viewings_waiting: [...waiting.values()].reduce((a, b) => a + b, 0) },
+    counts,
   };
 }
 
@@ -488,6 +487,8 @@ export async function submitSaleListing(userId: string, listingId: string, ctx: 
   if ((await countFiles(listing.id, "logbook")) === 0) {
     invalid("logbook_required", "Upload the logbook. CRAL checks it before the car goes live.");
   }
+  // CS4: with a listing fee set, it's paid before the listing goes to CRAL.
+  await assertListingFeePaid(listing);
 
   // A reviewer who already has it gets it straight back; otherwise it joins the queue.
   const next: SaleStatus = listing.status !== "draft" && listing.review_assignee ? "review" : "pending";
@@ -512,20 +513,11 @@ export async function setSaleStatus(userId: string, listingId: string, input: Se
   const now = new Date();
   const patch: Partial<SaleListingRow> = { status: input.to, updated_at: now };
   if (input.to === "sold") patch.sold_at = now;
-  let closedViewingEmails: string[] = [];
   const updated = await db.transaction(async (trx) => {
     const [row] = await trx<SaleListingRow>("sale_listings").where({ id: listing.id, status: from }).update(patch).returning("*");
     if (!row) conflict("sale_listing_changed", "This listing changed. Reload and try again.");
     await audit(trx, userId, `sale_listing.${input.to}`, listing.id, ctx, { status: from }, { status: input.to });
-    // Sold or withdrawn: its open viewing requests close and each buyer is told (CS3c).
-    if (input.to === "sold") {
-      // CS3d: who bought it. Writes the sale record and closes the other requests.
-      closedViewingEmails = await recordMarkedSold(trx, listing.id, from, input.buyer_viewing_id ?? null, userId, ctx);
-    } else if (input.to === "withdrawn") {
-      closedViewingEmails = await closeOpenViewingsForListing(trx, listing.id, input.to);
-    }
     return row;
   });
-  await enqueueClosedViewingEmails(closedViewingEmails);
   return serializeOne(updated);
 }

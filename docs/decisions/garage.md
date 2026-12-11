@@ -7,6 +7,11 @@ any garage request, quote or order. Queue and design notes:
 `openapi/admin-outlets.yaml`, `openapi/customer-garage.yaml`,
 `openapi/merchant-garage.yaml`, `openapi/admin-garage-orders.yaml`.
 
+**Launch switch (Phase 7 R2):** while `launch.services.garage` is off,
+only `POST /me/garage-requests` closes (404) and the customer site shows
+Coming soon on `/garage`; existing requests and orders, merchant and Ops
+routes carry on. See [`services.md`](./services.md#launch-switch-phase-7-r2-2026-12-06).
+
 ## Owner decisions (2026-11-19, "use your recommendation")
 
 - **Paid upfront, held by CRAL.** The customer pays when they accept the
@@ -85,6 +90,9 @@ and `modules/admin-outlets/` (Ops); merchant screens
 - Not from a canvas (none exists for outlets): merchant screens follow
   `DriverList`/`DriverDetail`, the console follows `drivers/` with the
   shared `ChecklistRow`.
+- **Merchant screens on v2 (Phase 7 M6a, 2026-12-09):** see
+  `merchant-portal.md` "Premises on v2". Photo remove is hidden where the
+  API refuses it; the visit is a line from the record, never a badge.
 
 ## My cars, requests and quotes (GS2, built 2026-11-19)
 
@@ -131,6 +139,9 @@ customer `pages/garage/{GarageHome,GarageRequestPage}.tsx`,
   under "Coming to CRAL" and `/garage` was reachable only directly.
   "My cars" is in the account menu. The merchant portal adds
   "Quote requests" (with the to-quote count) after Premises.
+- **Merchant quote requests on v2 (Phase 7 M6b, 2026-12-09):** see
+  `merchant-portal.md` "Garage quotes and jobs on v2". Take-home only on
+  a sent or accepted quote; saying no asks first. Jobs follow in M6c.
 
 ## Orders and money (GS3, built 2026-11-19)
 
@@ -186,6 +197,17 @@ to-start count).
   `admin_finance`, Idempotency-Key) with `release` (completes, payable) or
   `refund` (every successful payment refunded once, reason
   `order_refunded`, partial unique on `(payment_request_id, reason)`).
+  **A payment is never refunded more than it took, whatever the reasons
+  (owner-approved, 2026-12-10).** A duplicate (`order_duplicate`) or money
+  that landed too late (`order_closed`) has already gone back, but its
+  payment row stays `success`; `resolveProblem` skips it and lists it in
+  the resolve audit row's `skipped_payments`, with why. A problem may
+  still be raised while an extra's prompt is open: refusing it would block
+  a complaint and close nothing (an expired prompt can still be paid).
+  `why`: `already_refunded`; `refund_not_sent` (a refund was recorded and
+  never went out) and `earlier_refund_failed_after_send` need Ops. The
+  customer is told "your money is on its way back" only when at least one
+  refund was recorded. The limit itself is in [`payments.md`](./payments.md).
   The console screen arrived in GS4 (below).
 - **Payouts**: a `completed` order is payable. `payableOrders` +
   `cutPayoutRun` add it as a `payout_run_lines` row with `order_id`
@@ -204,6 +226,11 @@ to-start count).
 - **Not built:** unpaid orders don't expire on their own (the customer can
   cancel); the customer gets feed notifications only (no SMS), as with
   quotes; the service record on My cars is GS4.
+- **Merchant jobs on v2 (Phase 7 M6c, 2026-12-09):** see
+  `merchant-portal.md` "Garage jobs on v2". Money shows by status, never
+  by amount (an order's `total` and `take_home` are set at accept and kept
+  after a refund); an expired sent extra still blocks "ready" and offers
+  Withdraw only.
 
 ## Service record, live sub-site, Ops console (GS4, built 2026-11-19)
 
@@ -246,8 +273,45 @@ merchant `components/garage/YourWorkOnThisCar.tsx`,
   problem, job, money (commission included, Ops only), quotes and
   timeline, and settles a problem through GS3's resolve endpoint (release
   or refund, a note both sides read, a fresh `Idempotency-Key` per
-  submit). No new endpoint.
+  submit). No new endpoint. On v2 since Phase 7 O3b, the settle in a sheet
+  that names no refund amount ([`admin-ops.md`](./admin-ops.md)).
 - **Not built:** the logbook photo on My cars; picking one named garage
   (GS2's "garage listing pages" in the roadmap's PR detail table) needs
   public outlet pages and was left out: the owner's GS4 brief named the
   service record, the sub-site and the Ops screen.
+
+## Garage pages on v2 (Phase 7 C7a, 2026-12-07)
+
+Plan `docs/superpowers/plans/2026-12-07-c7-garage-parts-towing.md`.
+Client only; no API, money or fee change. Not from a canvas or preview
+screen (none exists for garage); v2 tokens with the C6 account and trip
+frames.
+
+- **Pages:** `/garage` (plain v2 head and the request form on top, no hero
+  photo; the sub-site sections below as before), `/garage/requests/:id`,
+  `/garage/orders/:id`, `/my-cars`, `/my-cars/:id` and `/my-parts`. The
+  request and order pages serve parts requests too (PT1), so `/my-parts`
+  moved here from C7b; they say dealer and part for those, never garage or
+  job (`PART_ORDER_LABELS`, tested).
+- **Rules in `lib/garage-status.ts`**, all tested: status words and tones,
+  what happens next, which extra-work answers show, cancel and report
+  windows, `garagePayView` and `garagePollMs`.
+- **Paying is the C3 money moment** (`PayStage`), driven by the order:
+  a reload mid-prompt reads "waiting", never a fresh Pay; a success on the
+  due quote before the order catches up reads "waiting" too. The order is
+  read every 4 s while a prompt is live and every 10 s for two minutes
+  after one ends without money, so a late M-Pesa callback lands. Pay uses
+  one Idempotency-Key per attempt (`lib/keyed-attempt.ts`; the key is now
+  a required argument of `payGarageOrder`). `PayStage`'s "paid" view is
+  never used here: the order's own status says paid.
+- **Lost answers:** the garage routes don't store a response for a key,
+  so a retry after a lost response is refused. After any failed accept,
+  confirm, cancel or extra-work answer the page reads the order again; if
+  it moved (`actionLanded`), it went through and no error shows.
+- **Quotes** sit on the v2 `PriceSlip` with the API's own `total`, never
+  the lines summed on the client. "Visited by CRAL on" shows only from a
+  real `visited_on`. Removing a car now asks first.
+- **Launch switch:** `/garage` stays behind it; the request, order, car
+  and `/my-parts` pages never are (R2). `lib/service-routes.ts` holds the
+  table, `routes.tsx` gates from it, and `service-routes.test.ts` checks
+  every garage, parts and towing route against it.

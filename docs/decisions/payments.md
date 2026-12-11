@@ -37,10 +37,11 @@ owner/Co-op blockers).
 - **A success only settles if the amount matches.** A callback is weakly
   authenticated at best; a mismatch is recorded `failed` with a
   `payment.amount_mismatch` audit row.
-- **Callbacks are HTTP Basic.** Daraja: credentials embedded in the URL
+- **Daraja's callback is HTTP Basic**: credentials embedded in the URL
   sent with each STK push (`DARAJA_CALLBACK_USER`/`_PASSWORD`); the API
-  refuses to boot in production without them. Co-op:
-  `COOPBANK_CALLBACK_USER`/`_PASSWORD` (503 in production until set).
+  refuses to boot in production without them. **Co-op's is not
+  authenticated** (Co-op sends no credentials) and so is trusted for
+  nothing - see the callback bullet below.
 - **Garage orders pay through the same path** (Phase 4 GS3,
   `garage.md`): `startStkPush` writes the row before the push for a
   booking or an order, and `applySettlement` hands an order's settled row
@@ -51,16 +52,48 @@ owner/Co-op blockers).
   `parts.md`): `payment_requests.checkout_id`, and `applySettlement` hands
   a checkout's settled row to `modules/parts-orders/settlement.ts`, which
   splits it into one part order per shop or refunds what can't be applied.
+- **The renter's pay screen** (Phase 7 C3, `apps/customer`
+  `components/booking/PayPanel.tsx`, `lib/keyed-attempt.ts`,
+  `lib/pay-state.ts`): one `Idempotency-Key` per attempt, shared by a double
+  tap and kept across a network failure, 5xx, 429 or
+  `idempotency_in_progress`; a new one for "Try again" after `expired`,
+  `failed` or `cancelled`. Polls 3 s while `pending`, then 10 s for two
+  minutes after a prompt ends so a late callback lands; a `pending` row past
+  `expires_at` reads as timed out at once. **Open (owner's call):**
+  `POST /bookings/{id}/pay` never calls `req.idempotency.complete()`, so a
+  finished pay key is not stored or replayed; the in-flight prompt rule is
+  what stops a second push. Storing the 202 would be a payment-route
+  change, not made in C3.
 - **There is no "mark paid" endpoint.** The dev settler was removed once
   the real flow worked end to end. If a sandbox callback misbehaves, fix
   the callback path; don't bring a settler back.
-- **Lost Co-op callbacks are recovered by Transaction Status**
+- **Lost Co-op callbacks are recovered by the STK Status Enquiry**
   (`modules/payments/status-sweep.ts`, BullMQ every 5 min): `coopbank`
   rows still `pending` 2 min to 24 h after creation are asked about and
   fed through `applySettlement` (actor `coopbank-status-query`).
-  `interpretStkStatus` settles success only on HTTP 200 + `MessageCode
-  "0"` + a receipt, failure only when a leg's `ResponseCode` says so;
-  404/207/unknown stay pending.
+  `interpretStkStatus` settles success only on HTTP 200 + the same
+  `MessageReference` + `MessageCode "0"` + a receipt, failure only when a
+  leg's `ResponseCode` says so; 404/207/`-13`/unknown stay pending.
+- **The real STK Status answer** (first live production push, KES 1,
+  2026-11-09, receipt `UK94J2GG2D`): `MessageCode "0"` "FULL SUCCESS" with
+  `TransactionMetadata.Items` (`Amount "1.0"`, `PhoneNumber`,
+  `Narration`) and the receipt **only** inside the narration as
+  `<narration>~<receipt>~<date>`; an unknown reference is `-13`. What a
+  cancelled push returns is not yet seen, so it stays pending until it
+  expires.
+- **Lost Daraja callbacks are recovered by STK Push Query** (2026-12-06,
+  same sweep, `reconcilePendingDarajaPayments`): `daraja` rows pending 2
+  min to 24 h are asked about by `CheckoutRequestID`.
+  `interpretDarajaStkQuery`: HTTP 200 + `ResultCode` "0" settles success
+  (no receipt or amount in a query answer; it's our own authenticated
+  call, so the amount check has nothing to refuse), any other `ResultCode`
+  is a failure in Safaricom's words, an HTTP 500 `errorCode` ("being
+  processed", "temporarily unavailable") waits. Why: a local ngrok
+  callback URL had rotated away, so local payments never settled.
+- **SMS out of credit blocks payment testing**: paying needs a verified
+  phone, which needs an SMS code. On 2026-12-06 TextSMS returned `402
+  Insufficient credits` on dev and production, and dev had never reached
+  a payment. Local `.env` uses `SMS_ADAPTER=console` until it's topped up.
 
 ## Daraja specifics
 
@@ -99,8 +132,14 @@ owner/Co-op blockers).
   (`openapi.co-opbank.co.ke`); `coop:check token` settles it.
 - **`POST /payments/coopbank/callback` is the one registered URL** (test
   `dev.api.cral.co.ke`, production `api.cral.co.ke`, IP `46.202.128.68`,
-  port 443), always parsed as Co-op's format whatever `PAYMENT_ADAPTER`
-  is. The B2B IPN route was the wrong integration and is gone.
+  port 443), read whatever `PAYMENT_ADAPTER` is. **It is a trigger, not
+  evidence** (2026-11-09; merged 2026-12-06): Co-op calls it without the
+  Basic credentials we set, so `modules/payments/coopbank-callback.ts`
+  reads only `MessageReference`, and only for a request of ours still open
+  asks Co-op itself (STK Status Enquiry, or Transaction Status for a
+  transfer) and settles from that answer. A forged callback can make us
+  ask a question, never mark anything paid. Always 200; undecided results
+  wait for the sweep. `COOPBANK_CALLBACK_USER`/`_PASSWORD` are gone. The B2B IPN route was the wrong integration and is gone.
 - **`adapters/coopbank/client.ts` is the one copy of Co-op's token +
   POST.** `coopPost` returns `{status, body}` for any JSON answer (Co-op's
   statuses carry meaning: 207 partial, 404 unknown reference) and throws
@@ -132,6 +171,105 @@ owner/Co-op blockers).
   `COOPBANK_SOURCE_ACCOUNT`.
 - **Refunds** go out by Send to M-Pesa via `executeRefund`
   (`lib/refunds.ts`). `PaymentAdapter` has no `refund`.
+- **A payment's refunds never total more than it took, whatever the
+  reasons** (owner, 2026-12-10; `lib/refund-room.ts`). Every place that
+  inserts a refund (bookings, garage and part orders, parts checkouts,
+  store items) goes through `limitRefund`, which locks the payment row,
+  subtracts its other refunds and gives what is left. Less than asked is
+  logged and audited as `refund.limited` (asked, room, given, why); it
+  never throws, so a settlement or decision is never rolled back by it.
+  `createRefundDisbursement` checks again at the send.
+  - Counted: `pending`, `success`, and a `failed` refund with any attempt
+    handed to the adapter (`sent_at` set), including one the rail refused.
+    Only a refund with no handed-over attempt frees its room.
+  - **A refund is sent at most once.** One whose own earlier attempt was
+    handed to the adapter (or is still open) is never re-sent, since the
+    money may have left: "An earlier attempt may have gone out. Check with
+    the bank before paying by hand." Only a never-sent refund can go out.
+    (A payout run still can be retried after a failure, as above.)
+  - One that would pass the payment stops at the send: "Not sent: it would
+    pass what the payment took. Check its other refunds before paying by
+    hand."
+  - No migration: a constraint can't sum rows, and a trigger would throw
+    inside a settlement.
+
+### Checking refunds (read-only SQL, owner runs)
+
+Payments already refunded more than they took, before this fix. `/100.0`
+is for reading only:
+
+```sql
+SELECT p.id, p.status, p.order_id, p.checkout_id, p.booking_id, p.phone,
+       p.amount_amount / 100.0 AS paid_kes,
+       sum(r.amount_amount) / 100.0 AS refunded_kes,
+       string_agg(r.id || ' ' || r.reason || ':' || r.status, ', ') AS refunds
+  FROM payment_requests p
+  JOIN refunds r ON r.payment_request_id = p.id
+ WHERE r.status <> 'failed'
+    OR EXISTS (SELECT 1 FROM disbursements d
+                WHERE d.refund_id = r.id AND (d.status <> 'failed' OR d.sent_at IS NOT NULL))
+ GROUP BY p.id
+HAVING sum(r.amount_amount) > p.amount_amount;
+```
+
+Refunds recorded but never sent (the API stopped between the commit and
+the send). Nothing picks these up, and they hold their payment's room:
+
+```sql
+SELECT r.id, r.created_at, r.reason, r.payment_request_id, r.order_id, r.checkout_id, r.booking_id, r.phone,
+       r.amount_amount / 100.0 AS amount_kes
+  FROM refunds r
+ WHERE r.status = 'pending'
+   AND NOT EXISTS (SELECT 1 FROM disbursements d WHERE d.refund_id = r.id)
+ ORDER BY r.created_at;
+```
+
+Refunds the limit cut or skipped since. `why`: `already_refunded` (nothing
+owed if the room was 0), `refund_not_sent` (see the query above),
+`earlier_refund_failed_after_send` (check with the bank, then pay by hand):
+
+```sql
+SELECT created_at, action, entity_type, entity_id, after
+  FROM audit_log
+ WHERE action = 'refund.limited'
+    OR (action = 'order.problem_refunded'
+        AND jsonb_array_length(coalesce(after::jsonb -> 'skipped_payments', '[]'::jsonb)) > 0)
+ ORDER BY created_at DESC;
+```
+
+### Open owner items (not built, 2026-12-10)
+
+- **A.** A `failed` refund Ops settles by hand is recorded nowhere, so a
+  later refund of the same payment could pay it again. Needs a "settled by
+  hand" mark.
+- **B.** A booking or a merchant invoice paid twice: the second payment is
+  never sent back.
+- **C.** Co-op's adapter reads any answer of 400 or above as refused, 5xx
+  included, though the money may have moved; and `settleDisbursement`
+  drops a success that arrives after a `failed`. Refunds now count such a
+  send as gone; payouts still treat it as free to retry.
+
+**Payouts, open owner item, not built: `DISBURSEMENT_ADAPTER=coopbank` is
+not set in production until these are settled** (found 2026-12-10 for Ops
+O4; none can happen while the rail is off, Pay answers 503):
+
+- **a. A failed payout can be paid twice.** As C above: the run reads
+  failed, the money may have gone, and Try again sends a second attempt
+  under a new reference. Ops O4 adds a warning and a "checked the
+  statement" tick; that is friction, not a fix.
+- **b. The account and the bank can differ.** The account number is frozen
+  when the run is cut; the bank is read from the merchant at Pay, and a
+  merchant can change both in between.
+- **c. Pay never re-checks the merchant.** A run cut earlier is still paid
+  after their approval is reopened, or their account is suspended or
+  closing; "cut now" doesn't check either. Whether earned money should
+  still go out is the owner's call.
+- **d. Pay should carry the last attempt it expects.** Two presses with
+  different keys are told apart only by the run's status, so one that
+  arrives late, after another has failed, sends a second payment. An API
+  change: the body names the last attempt the page showed, and the API
+  refuses when a newer one exists. Until then Ops only waits 60 s and
+  asks for the statement check, in the one browser that pressed.
 
 ## Code anchors
 

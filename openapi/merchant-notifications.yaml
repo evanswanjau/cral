@@ -239,7 +239,12 @@ components:
         subject_type:
           type: string
           nullable: true
-          enum: [booking, vehicle, payout_run, merchant, driver, outlet, garage_request, garage_order, sale_listing]
+          enum: [booking, vehicle, payout_run, merchant, driver, outlet, garage_request, garage_order, sale_listing, sale_viewing, parts_product, parts_order, document, invoice]
+          description: >
+            `document`: a rejected account document (ID, KRA PIN, business
+            papers); `subject_id` is its `doc_` id and the row links to
+            Settings -> Business to upload a new one. `invoice`: a car-sale
+            fee invoice (`inv_`); the row links to Sales -> Fees.
         subject_id:
           type: string
           nullable: true

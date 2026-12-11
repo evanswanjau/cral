@@ -19,6 +19,31 @@ Read before building or changing any screen in any of the three portals.
   is reachable in the session, say so and build from confirmed tokens,
   and flag the screen as "not from a canvas file" in its own comment so it
   can be swapped later.
+- **Redesign v2 (Phase 7), approved by the owner 2026-12-07 (approach B):**
+  the approved preview in `packages/ui` (`npm run dev -w packages/ui`,
+  port 5180; components in `packages/ui/src/v2/`) is the source of truth
+  for every redesigned screen in all three portals. It replaces the canvas
+  files for those screens. Confirmed with it: width axis wdth 110, control
+  heights 52/44/36, radii 4/8/12, text ink `#1A1F2B`, no skewed red
+  masthead rule on v2 screens (the only skew is paid placement). A screen
+  the preview does not show is built from v2 components and tokens and
+  flagged in its PR, not invented from memory. C1 moved the preview's
+  `RollText` into v2 and gave `ListingCard` a "Price by quote" state, a
+  `priceNote` line and a `badge` slot (a sample tag, never a trust mark).
+- **Home v3, approved by the owner on screen 2026-12-10:** the preview's
+  Home (`packages/ui/preview/screens/Home.tsx`) is now a general front
+  door, replacing R5's search-first Home. Design:
+  `docs/superpowers/specs/2026-12-10-home-general-design.md` (v3).
+  `apps/customer` follows it (`customer-portal.md`). Decided with it:
+  - Menu order is Buy and sell, Hire (Cars, Trucks, Machinery), Drivers,
+    each with its icon.
+  - Home copy names no payment method ("pay", "pay through CRAL"): more
+    options are coming.
+  - Home cards show a facts line, not the listing ref. `ListingCard`'s
+    `badge` slot also takes a plain "For hire" or "For sale" label.
+  - A photo that is missing or fails shows the listing kind's icon on a
+    neutral panel (`PhotoStrip` `fallbackIcon`), never the browser's
+    broken-image mark. It is not a trust or status mark.
 
 ## Fonts
 
@@ -30,6 +55,11 @@ identifiers and timestamps only.
   family names (see `apps/merchant/src/fonts.css`). Never the Google Fonts
   CDN `<link>`: it returned a 503 once, and a font that fails to load
   silently falls back to a system sans.
+- **Customer site preloads two fonts** (Phase 7 P1,
+  `apps/customer/vite.config.ts`, `firstPaintHints`): the latin Archivo
+  and Instrument Sans files. Don't add more preloads without measuring:
+  Plex Mono and the logo measured worse, as they take bandwidth from the
+  JS. Fonts stay `font-display: swap`.
 - **Archivo must be the wdth+wght variable cut**
   (`@fontsource-variable/archivo`, `archivo-*-wdth-normal.woff2`). Display
   type sets `font-variation-settings:'wdth' 110` (sub-heads 106); with a
@@ -90,10 +120,12 @@ const html = new TextDecoder().decode(Uint8Array.from(atob(j.content), c => c.ch
 ## Screens built without a canvas file
 
 Flagged in their own file comments, for a swap once a canvas exists: the
-customer marketing pages, trips/account/notifications (C8), the towing
-page, the truck route form and quote screens, the Ops login, the Ops
+customer marketing pages, trips/account/notifications (C8; on v2 tokens
+since Phase 7 C6, still no canvas or preview screen), the towing
+page, the truck route form and quote screens, the Ops login (v2 since O4b), the Ops
 payouts screens, and the review UI's checklist layout (a deliberate
-departure the owner asked for, in console tokens). The functionality is
+departure the owner asked for; on v2 tokens since Phase 7 O2a, still no
+canvas or preview screen). The functionality is
 real; only the visual fidelity is provisional.
 
 ## Canvas files named as authority

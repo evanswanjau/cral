@@ -1,133 +1,154 @@
-import { useEffect, useState } from "react";
-import { Trash } from "@phosphor-icons/react/dist/ssr/Trash";
-import { P } from "../portal/styles.js";
-import { O } from "../onboarding/styles.js";
-import { LINE_KINDS, LINE_LABELS, kesText, previewQuote, type LineKind, type QuoteLineInput } from "../../lib/garage-api.js";
-import type { Money } from "../../lib/vehicles-api.js";
+import { useEffect, useId, useRef, useState } from "react";
+import { Button, Field } from "@cral/ui/v2";
+import { ApiClientError } from "../../lib/api.js";
+import type { QuoteLineInput } from "../../lib/garage-api.js";
+import { MAX_NOTE, apiField, badLines, blankLine, previewLines, quoteBody, slipLines, type QuoteDraft, type QuoteField } from "../../lib/garage-view.js";
+import { useQuotePreview } from "./QuoteForm.js";
+import { QuoteLinesEditor } from "./QuoteLinesEditor.js";
+import { QuoteSlip } from "./QuoteSlip.js";
+import "../vehicles/vehicles.css";
+import "./garage.css";
 
 /**
- * The extra-work quote form on a garage job (Phase 4 GS3): the same
- * itemised lines as a first quote. What the garage keeps comes from the
- * quote-preview endpoint in shillings; the fee rate is never shown.
- *
- * Not from a canvas; built from tokens.ts and GarageRequestDetail's form.
+ * The extra-work quote form on a garage job, on v2 (Phase 7 M6c): the
+ * same lines editor and preview as a first quote, the same payload as
+ * before (`{ lines, days_needed, note }`, no part fields: the API's
+ * `ExtraQuoteSchema`). What the customer pays and the garage keeps come
+ * from the quote-preview endpoint in shillings; the fee rate is never
+ * shown. The parent sends it and passes the API's refusal back in.
+ * Not from a canvas file: v2 tokens.
  */
-
-type LineDraft = { kind: LineKind; description: string; shillings: string };
-const blank = (kind: LineKind = "part"): LineDraft => ({ kind, description: "", shillings: "" });
-
-function toLines(lines: LineDraft[]): QuoteLineInput[] {
-  return lines
-    .filter((l) => l.description.trim() && Number(l.shillings) > 0)
-    .map((l) => ({ kind: l.kind, description: l.description.trim(), amount: Math.round(Number(l.shillings) * 100) }));
-}
-
 export function ExtraQuoteForm({
+  online,
   busy,
+  refusal,
   onSend,
   onCancel,
 }: {
+  online: boolean;
   busy: boolean;
+  /** The API's refusal of the last send, if any. */
+  refusal: unknown;
   onSend: (input: { lines: QuoteLineInput[]; days_needed: number; note: string | null }) => void;
   onCancel: () => void;
 }): JSX.Element {
-  const [lines, setLines] = useState<LineDraft[]>([blank("part"), blank("labour")]);
-  const [days, setDays] = useState("1");
-  const [note, setNote] = useState("");
-  const [preview, setPreview] = useState<{ total: Money; take_home: Money } | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-
-  const valid = toLines(lines);
-  const key = JSON.stringify(valid);
+  const errorId = useId();
+  // Opened by "Quote extra work": focus its first field.
+  const formRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (!valid.length) return setPreview(null);
-    const t = setTimeout(() => {
-      previewQuote(valid).then(setPreview).catch(() => setPreview(null));
-    }, 350);
-    return () => clearTimeout(t);
-  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+    formRef.current?.querySelector<HTMLElement>("select, input, textarea")?.focus();
+  }, []);
+  const [d, setD] = useState<QuoteDraft>({ lines: [blankLine("part"), blankLine("labour")], days: "1", note: "", condition: "", fulfilment: "" });
+  const [problem, setProblem] = useState<{ error: string; field: QuoteField | null } | null>(null);
+  const priced = previewLines(d.lines);
+  const p = useQuotePreview(priced, "service", online);
+  const set = (patch: Partial<QuoteDraft>) => setD({ ...d, ...patch });
 
-  const setLine = (i: number, patch: Partial<LineDraft>) => setLines(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  // The API's refusal, on its field where it names one.
+  const shown =
+    problem ??
+    (refusal
+      ? {
+          error: refusal instanceof Error ? refusal.message : "Couldn't send the extra-work quote. Try again.",
+          field: refusal instanceof ApiClientError ? apiField(refusal.field) : null,
+        }
+      : null);
 
   function submit() {
-    setProblem(null);
-    if (!valid.length) return setProblem("Add at least one line with a description and an amount.");
-    if (valid.length !== lines.filter((l) => l.description.trim() || l.shillings).length) {
-      return setProblem("Each line needs a description and an amount, or remove it.");
+    const out = quoteBody(d, "service", "extra");
+    if ("error" in out) {
+      setProblem({ error: out.error, field: out.field });
+      return;
     }
-    const d = Number(days);
-    if (!Number.isInteger(d) || d < 1 || d > 60) return setProblem("Say how many more days the work takes, 1 to 60.");
-    onSend({ lines: valid, days_needed: d, note: note.trim() || null });
+    setProblem(null);
+    onSend({ lines: out.body.lines, days_needed: out.body.days_needed, note: out.body.note });
   }
 
-  return (
-    <div style={{ padding: 18, display: "grid", gap: 10 }}>
-      {lines.map((l, i) => (
-        <div key={i} style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <select style={{ ...O.select, width: 130, flex: "none" }} value={l.kind} onChange={(e) => setLine(i, { kind: e.target.value as LineKind })} aria-label="Line type">
-            {LINE_KINDS.map((k) => (
-              <option key={k} value={k}>{LINE_LABELS[k]}</option>
-            ))}
-          </select>
-          <input style={{ ...O.input, flex: "1 1 200px" }} value={l.description} onChange={(e) => setLine(i, { description: e.target.value })} placeholder="Brake disc" aria-label="Description" />
-          <input
-            style={{ ...O.input, width: 130, flex: "none" }}
-            inputMode="numeric"
-            value={l.shillings}
-            onChange={(e) => setLine(i, { shillings: e.target.value.replace(/\D/g, "") })}
-            placeholder="KES"
-            aria-label="Amount in shillings"
+  let money: JSX.Element;
+  if (!priced.length) {
+    money = <p className="m-vh__muted">Add a line with an amount to see what the customer pays and what you keep.</p>;
+  } else if (!online && !p.last) {
+    money = <p className="m-vh__muted">You're offline. What you keep shows when you're back.</p>;
+  } else {
+    money = (
+      <>
+        {p.last && (
+          <QuoteSlip
+            title="Extra work"
+            lines={slipLines(p.last.lines.map((l) => ({ ...l, amount: { amount: l.amount } })))}
+            totalLabel="Customer pays on top"
+            totalCents={p.last.total.amount}
+            keepCents={p.last.take_home.amount}
+            busy={p.stale}
           />
-          <button
-            type="button"
-            aria-label="Remove line"
-            onClick={() => setLines(lines.filter((_, j) => j !== i))}
-            style={{ width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", background: "#FFFFFF", border: "1px solid #CDD2DA", borderRadius: 8, cursor: "pointer" }}
-          >
-            <Trash size={18} color="#A50E22" />
-          </button>
-        </div>
-      ))}
-      <div>
-        <button type="button" style={{ ...P.actionBtn, minHeight: 44, color: "#0F23A8" }} onClick={() => setLines([...lines, blank("labour")])} disabled={lines.length >= 30}>
-          Add a line
-        </button>
+        )}
+        {!online && p.stale && <p className="m-vh__muted">You're offline. The price updates when you're back.</p>}
+        {!p.last && !p.failed && <p className="m-vh__muted">Working out what you keep.</p>}
+        {p.failed && (
+          <div className="m-vh__foot">
+            <p className="m-vh__muted">Couldn't work out what you keep.</p>
+            <Button variant="secondary" size="sm" disabled={!online} onClick={p.retry}>
+              Try again
+            </Button>
+          </div>
+        )}
+      </>
+    );
+  }
+
+  const general = shown && (shown.field === null || shown.field === "lines" || shown.field === "note") ? shown.error : null;
+
+  return (
+    <section ref={formRef} className="m-vh-card m-gq-form" aria-label="Quote extra work">
+      <div className="m-vh-card__head">
+        <h2 className="m-vh-card__title">Quote extra work</h2>
+        <span className="m-vh__muted">Valid 48 hours from sending</span>
       </div>
-      <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-        <label style={{ flex: "0 0 160px" }}>
-          <span style={O.label}>Extra days of work</span>
-          <input style={O.input} inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value.replace(/\D/g, "").slice(0, 2))} />
-        </label>
-        <label style={{ flex: "1 1 260px" }}>
-          <span style={O.label}>What you found (optional)</span>
-          <input style={O.input} value={note} onChange={(e) => setNote(e.target.value)} placeholder="The front disc is scored and needs replacing." />
-        </label>
+      <p className="m-vh__muted">Put each part and each piece of labour on its own line.</p>
+      <QuoteLinesEditor
+        lines={d.lines}
+        onChange={(lines) => set({ lines })}
+        invalid={shown?.field === "lines" ? badLines(d.lines) : undefined}
+        errorId={shown?.field === "lines" ? errorId : undefined}
+      />
+      <div className="m-gq-form__pair">
+        <Field
+          label="Extra days of work"
+          inputMode="numeric"
+          value={d.days}
+          error={shown?.field === "days" ? shown.error : undefined}
+          onChange={(e) => set({ days: e.target.value.replace(/\D/g, "").slice(0, 2) })}
+        />
       </div>
-      <div style={{ padding: "12px 14px", background: "#FAFBFC", borderRadius: 8 }}>
-        {preview ? (
-          <>
-            <div style={{ font: "700 16px/1.3 Archivo,sans-serif", color: "#0B0F1A" }}>Customer pays {kesText(preview.total)} more</div>
-            <div style={O.helper}>You keep {kesText(preview.take_home)} of it after CRAL&rsquo;s service fee.</div>
-          </>
-        ) : (
-          <div style={O.helper}>Add a line with an amount to see what you keep.</div>
+      <label className="m-gq-form__note">
+        What you found (optional)
+        <textarea
+          value={d.note}
+          maxLength={MAX_NOTE}
+          aria-invalid={shown?.field === "note" || undefined}
+          aria-describedby={shown?.field === "note" ? errorId : undefined}
+          placeholder="The front disc is scored and needs replacing."
+          onChange={(e) => set({ note: e.target.value })}
+        />
+      </label>
+      {money}
+      <p className="m-vh__muted">Don't do the extra work until the customer has said yes and paid it. You'll get a notification.</p>
+      <div role="alert">
+        {general && (
+          <p className="m-vh__error" id={errorId}>
+            {general}
+          </p>
         )}
       </div>
-      <div style={O.helper}>Don&rsquo;t do the extra work until the customer has said yes and paid it. You&rsquo;ll get a notification.</div>
-      {problem && <div style={O.fieldError}>{problem}</div>}
-      <div style={P.mastActions}>
-        <button
-          type="button"
-          style={{ ...P.actionBtn, minHeight: 44, background: "#0F23A8", color: "#FFFFFF", borderColor: "#0F23A8" }}
-          disabled={busy}
-          onClick={submit}
-        >
-          {busy ? "Sending…" : "Send extra-work quote"}
-        </button>
-        <button type="button" style={{ ...P.actionBtn, minHeight: 44 }} onClick={onCancel}>
+      {!online && <p className="m-vh__muted">You're offline. You can send when you're back.</p>}
+      <div className="m-vh-mast__acts">
+        <Button loading={busy} disabled={!online} onClick={submit}>
+          Send extra-work quote
+        </Button>
+        <Button variant="secondary" disabled={busy} onClick={onCancel}>
           Cancel
-        </button>
+        </Button>
       </div>
-    </div>
+    </section>
   );
 }

@@ -8,6 +8,7 @@ import { createTestAdmin, createVerifiedTestUser } from "../../../test/helpers.j
 import { handleCallback } from "../../payments/service.js";
 import { payableOrders } from "../../payouts/service.js";
 import { autoConfirmStoreOrders } from "../fulfilment.js";
+import { executeRefund } from "../../../lib/refunds.js";
 
 /**
  * Parts store orders after payment (Phase 5 PT8): sent and handed over,
@@ -249,5 +250,130 @@ describe("an order never sent", () => {
     const refund = await db("refunds").where({ order_id: o.orderId }).first();
     expect(refund).toMatchObject({ reason: "order_not_sent", amount_amount: order.gross_amount });
     expect((await db("parts_products").where({ id: o.p1 }).first()).stock_on_hand).toBe(stockBefore + 1);
+  });
+});
+
+/** A customer's checkout of one part from each shop, delivered by each. */
+async function checkoutFrom(shops: Array<{ outletId: string; productId: string }>) {
+  const u = await createVerifiedTestUser();
+  userIds.push(u.userId);
+  await db("users").where({ id: u.userId }).update({ phone: `+2547${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}` });
+  const c = await request(app)
+    .post("/me/checkouts")
+    .set(bearer(u.accessToken))
+    .set(idem())
+    .send({
+      lines: shops.map((s) => ({ product_id: s.productId, qty: 1 })),
+      shops: shops.map((s) => ({ outlet_id: s.outletId, fulfilment: "delivery" })),
+      delivery: { address: "Kilimani, Argwings Kodhek Road", county: "Nairobi" },
+    });
+  expect(c.status).toBe(201);
+  return { token: u.accessToken, checkoutId: c.body.id as string };
+}
+
+async function prompt(token: string, checkoutId: string) {
+  const res: request.Response = await request(app).post(`/me/checkouts/${checkoutId}/pay`).set(bearer(token)).set(idem()).send({ phone: "0712345678" });
+  expect(res.status).toBe(200);
+  return db("payment_requests").where({ id: res.body.payment_request_id }).first();
+}
+
+async function land(p: { provider_request_id: string; amount_amount: number }) {
+  await handleCallback({ reference: p.provider_request_id, succeeded: true, receipt: `R${ulid().slice(-8)}`, amountShillings: Math.round(p.amount_amount / 100) }, { ip: null, requestId: null });
+}
+
+/** Hands one order over, reports everything on it, and the shop refunds the lot. */
+async function refundWholeOrder(order: { id: string }, shopToken: string, token: string) {
+  const items = (await db("order_items").where({ order_id: order.id })) as { id: string }[];
+  const sent: request.Response = await request(app).post(`/merchant/parts-orders/${order.id}/sent`).set(bearer(shopToken));
+  expect(sent.status).toBe(200);
+  const handed: request.Response = await request(app).post(`/merchant/parts-orders/${order.id}/handed-over`).set(bearer(shopToken));
+  expect(handed.body.status).toBe("ready");
+  const problem: request.Response = await request(app)
+    .post(`/me/parts-orders/${order.id}/problem`)
+    .set(bearer(token))
+    .send({ items: items.map((i) => ({ item_id: i.id, reason: "damaged" })), note: "Glass cracked" });
+  expect(problem.body.status).toBe("problem");
+  const done: request.Response = await request(app)
+    .post(`/merchant/parts-orders/${order.id}/refund-items`)
+    .set(bearer(shopToken))
+    .set(idem())
+    .send({ item_ids: items.map((i) => i.id) });
+  expect(done.body.status).toBe("refunded");
+}
+
+describe("refunds never pass the payment", () => {
+  it("every partial across two shops' orders goes back in full, and no more", async () => {
+    const a = await shop();
+    const b = await shop();
+    const { token, checkoutId } = await checkoutFrom([
+      { outletId: a.outletId, productId: await product(a, 100_000) },
+      { outletId: b.outletId, productId: await product(b, 50_000) },
+    ]);
+    const paid = await prompt(token, checkoutId);
+    await land(paid);
+    for (const s of [a, b]) {
+      const order = await db("orders").where({ checkout_id: checkoutId, outlet_id: s.outletId }).first();
+      await refundWholeOrder(order, s.token, token);
+    }
+    const refunds = await db("refunds").where({ payment_request_id: paid.id }).orderBy("amount_amount");
+    expect(refunds.map((r) => [r.reason, r.amount_amount, r.status])).toEqual([
+      ["fee_refunded", 20_000, "success"],
+      ["fee_refunded", 20_000, "success"],
+      ["item_refunded", 50_000, "success"],
+      ["item_refunded", 100_000, "success"],
+    ]);
+    expect(paid.amount_amount).toBe(190_000);
+    const orderIds = (await db("orders").where({ checkout_id: checkoutId }).pluck("id")) as string[];
+    expect(await db("audit_log").whereIn("entity_id", orderIds).where({ action: "refund.limited" })).toHaveLength(0);
+  });
+
+  it("refunds items against the payment that bought them, not a duplicate already sent back", async () => {
+    const s = await shop();
+    const { token, checkoutId } = await checkoutFrom([{ outletId: s.outletId, productId: await product(s, 100_000) }]);
+    const first = await prompt(token, checkoutId);
+    await db("payment_requests").where({ id: first.id }).update({ expires_at: new Date(Date.now() - 1000) });
+    const second = await prompt(token, checkoutId);
+    expect(second.id).not.toBe(first.id);
+    await land(second); // pays the checkout
+    await land(first); // the older prompt lands late and goes back
+    const order = await db("orders").where({ checkout_id: checkoutId }).first();
+    await refundWholeOrder(order, s.token, token);
+
+    const late = await db("refunds").where({ payment_request_id: first.id });
+    expect(late.map((r) => [r.reason, r.amount_amount])).toEqual([["checkout_duplicate", first.amount_amount]]);
+    const real = await db("refunds").where({ payment_request_id: second.id }).orderBy("amount_amount");
+    expect(real.map((r) => [r.reason, r.amount_amount, r.status])).toEqual([
+      ["fee_refunded", 20_000, "success"],
+      ["item_refunded", 100_000, "success"],
+    ]);
+  });
+
+  it("blocks the send that would pass the payment, and says why", async () => {
+    const s = await shop();
+    const { token, checkoutId } = await checkoutFrom([{ outletId: s.outletId, productId: await product(s, 100_000) }]);
+    const paid = await prompt(token, checkoutId);
+    await land(paid);
+    const order = await db("orders").where({ checkout_id: checkoutId }).first();
+    const row = (id: string, scope: string) => ({
+      id,
+      order_id: order.id,
+      payment_request_id: paid.id,
+      amount_amount: 100_000,
+      amount_currency: "KES",
+      phone: paid.phone,
+      reason: "item_refunded",
+      scope_key: scope,
+      status: "pending",
+      provider: "console",
+    });
+    const [one, two] = [generateId("refund"), generateId("refund")];
+    await db("refunds").insert([row(one, "test:one"), row(two, "test:two")]);
+    await executeRefund(one, order.ref);
+    await executeRefund(two, order.ref);
+    expect((await db("refunds").where({ id: one }).first()).status).toBe("success");
+    const blocked = await db("refunds").where({ id: two }).first();
+    expect(blocked.status).toBe("failed");
+    expect(blocked.failure_reason).toMatch(/^Not sent: it would pass what the payment took/);
+    expect(await db("disbursements").where({ refund_id: two })).toHaveLength(0);
   });
 });

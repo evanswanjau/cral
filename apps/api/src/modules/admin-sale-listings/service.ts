@@ -2,9 +2,9 @@ import { ApiError } from "@cral/types";
 import { db } from "../../db/client.js";
 import { writeAuditEntry } from "../../lib/audit.js";
 import { applyCursor, toPaginatedResult } from "../../lib/pagination.js";
+import { countWaiting, type InboxCount } from "../../lib/inbox-count.js";
 import { notify } from "../../lib/notifications.js";
 import { enqueueNotificationDelivery } from "../../jobs/notification-delivery.js";
-import { closeOpenViewingsForListing, enqueueClosedViewingEmails } from "../sale-viewings/service.js";
 import { merchantDisplayName } from "../../lib/merchant-display.js";
 import {
   checklistSnapshot,
@@ -38,13 +38,33 @@ const FILTER_STATUSES: Record<string, SaleStatus[]> = {
   all: ["pending", "review", "action", "rejected", "live", "paused", "held", "sold", "withdrawn"],
   open: ["pending", "review"],
   changes_sent: ["action"],
-  // `held` (CS3d): a disputed sale, hidden from buyers until Ops decides.
+  // `held`: left by a sale dispute before CRAL dropped them; hidden from buyers.
   live: ["live", "paused", "held"],
   rejected: ["rejected"],
   closed: ["sold", "withdrawn"],
 };
 export const SALE_QUEUE_FILTERS = Object.keys(FILTER_STATUSES);
+
+/** Ops Inbox (O1): cars for sale waiting on a reviewer (the queue's `open` filter), and the longest wait. */
+export function countOpenSaleListings(): Promise<InboxCount> {
+  return countWaiting(db("sale_listings").whereIn("status", FILTER_STATUSES.open!).whereNotNull("submitted_at"), "submitted_at");
+}
 export const REPORT_FILTERS = ["open", "handled", "all"] as const;
+/** The statuses each reports filter reads; the list's rows, its total and the Inbox count all use this one map. */
+export const SALE_REPORT_STATUSES: Record<(typeof REPORT_FILTERS)[number], readonly string[]> = {
+  open: ["open"],
+  handled: ["dismissed", "actioned"],
+  all: ["open", "dismissed", "actioned"],
+};
+
+/**
+ * Ops Inbox (O2e): car sale reports waiting on a reviewer (the reports
+ * list's `open` filter), and the oldest report. Each report row counts,
+ * so several reports on one listing count separately.
+ */
+export function countOpenSaleReports(): Promise<InboxCount> {
+  return countWaiting(db("sale_listing_reports").whereIn("status", SALE_REPORT_STATUSES.open), "created_at");
+}
 
 function invalid(code: string, message: string, field?: string): never {
   throw new ApiError({ status: 422, type: "validation_error", code, message, ...(field ? { field } : {}) });
@@ -124,10 +144,13 @@ async function saleChecklist(listing: SaleListingRow, files: SaleListingFileRow[
 
 export async function listSaleQueue(query: { filter: string; cursor?: string | undefined; limit: number }) {
   const statuses = FILTER_STATUSES[query.filter] ?? FILTER_STATUSES.all!;
+  // Only submitted rows: a row with no submitted_at sorts nowhere under the
+  // cursor, so it would be counted in `total` but never reached by "Show
+  // more" (Phase 7 O2b). Every path out of draft sets it; same rule as parts.
   const total = Number(
-    (await db("sale_listings").whereIn("status", statuses).count<{ count: string }[]>("* as count"))[0]?.count ?? 0,
+    (await db("sale_listings").whereIn("status", statuses).whereNotNull("submitted_at").count<{ count: string }[]>("* as count"))[0]?.count ?? 0,
   );
-  const rows = (await applyCursor(db<SaleListingRow>("sale_listings").whereIn("status", statuses).select("*"), {
+  const rows = (await applyCursor(db<SaleListingRow>("sale_listings").whereIn("status", statuses).whereNotNull("submitted_at").select("*"), {
     sortColumn: "submitted_at",
     direction: "asc",
     limit: query.limit,
@@ -387,7 +410,7 @@ async function serializeReports(rows: SaleReportRow[]) {
 }
 
 export async function listSaleReports(query: { filter: (typeof REPORT_FILTERS)[number]; cursor?: string | undefined; limit: number }) {
-  const statuses = query.filter === "open" ? ["open"] : query.filter === "handled" ? ["dismissed", "actioned"] : ["open", "dismissed", "actioned"];
+  const statuses = SALE_REPORT_STATUSES[query.filter];
   const total = Number(
     (await db("sale_listing_reports").whereIn("status", statuses).count<{ count: string }[]>("* as count"))[0]?.count ?? 0,
   );
@@ -424,7 +447,6 @@ export async function resolveSaleReport(reportId: string, action: ReportAction, 
 
   const now = new Date();
   const notificationIds: string[] = [];
-  let closedViewingEmails: string[] = [];
   await db.transaction(async (trx) => {
     if (action === "dismiss") {
       const n = await trx("sale_listing_reports")
@@ -469,8 +491,6 @@ export async function resolveSaleReport(reportId: string, action: ReportAction, 
       requestId: admin.requestId,
       ip: admin.ip,
     });
-    // Paused by Ops or taken down: open viewing requests close (CS3c).
-    closedViewingEmails = await closeOpenViewingsForListing(trx, listing.id, "taken_down");
     const title = titleOf(row);
     notificationIds.push(
       await notify(trx, {
@@ -485,7 +505,6 @@ export async function resolveSaleReport(reportId: string, action: ReportAction, 
     );
   });
   if (notificationIds.length) await enqueueNotificationDelivery(listing.merchant_id, notificationIds);
-  await enqueueClosedViewingEmails(closedViewingEmails);
   const fresh = await db<SaleReportRow>("sale_listing_reports").where({ id: report.id }).first();
   return (await serializeReports([fresh!]))[0]!;
 }

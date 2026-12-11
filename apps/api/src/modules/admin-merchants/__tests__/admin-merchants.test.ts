@@ -3,7 +3,7 @@ import request from "supertest";
 import { ulid } from "ulid";
 import { createApp } from "../../../app.js";
 import { db } from "../../../db/client.js";
-import { createTestAdmin, createVerifiedTestUser } from "../../../test/helpers.js";
+import { createTestAdmin, createVerifiedTestUser, testJpeg } from "../../../test/helpers.js";
 import { generateId } from "../../../lib/ids.js";
 import { nextListingRef } from "../../../lib/vehicle-events.js";
 
@@ -40,7 +40,7 @@ function plate(): string {
 async function merchantWith(
   statuses: Array<{ status: string; county: string; hoursAgo: number }>,
   opts: { approved?: boolean; company?: boolean } = {},
-): Promise<{ merchantId: string; userId: string }> {
+): Promise<{ merchantId: string; userId: string; accessToken: string }> {
   const u = await createVerifiedTestUser();
   userIds.push(u.userId);
   await db("users").where({ id: u.userId }).update({ phone: `+2547${ulid().slice(-8).replace(/[A-Z]/g, "2")}` });
@@ -87,7 +87,7 @@ async function merchantWith(
       insurance_expiry: "2027-02-15",
     });
   }
-  return { merchantId: m.id, userId: u.userId };
+  return { merchantId: m.id, userId: u.userId, accessToken: u.accessToken };
 }
 
 /** Inserts the account/business document rows a merchant approval needs (fake bytes). */
@@ -312,5 +312,52 @@ describe("merchant approval - the business gate", () => {
     const line = res.body.business_documents.find((d: { kind: string }) => d.kind === "national_id");
     expect(line.state).toBe("rejected");
     expect(line.review_note).toBe("The scan is cut off.");
+  });
+});
+
+describe("re-uploading a rejected account document (approved merchant)", () => {
+  it("shows Ops's reason, takes a new upload despite the lock, links the notice, and puts it back in the Ops queue", async () => {
+    const admin = await newAdmin();
+    const { merchantId, accessToken } = await merchantWith([{ status: "live", county: "Nakuru", hoursAgo: 50 }], {
+      approved: true,
+    });
+    await seedBusinessDocs(merchantId, ["national_id", "kra_pin"]);
+    await db("documents").where({ merchant_id: merchantId }).update({ review_state: "ok" });
+
+    const rejected = await request(app)
+      .post(`/admin/merchants/${merchantId}/documents/national_id/decision`)
+      .set(bearer(admin.token))
+      .set(bearerIdem())
+      .send({ decision: "reject", note: "The back of the ID is missing." });
+    expect(rejected.status).toBe(200);
+
+    // The merchant sees the reason on the locked Business tab.
+    const profile = await request(app).get("/merchant/profile").set(bearer(accessToken));
+    expect(profile.status).toBe(200);
+    const row = profile.body.documents.find((d: { kind: string }) => d.kind === "national_id");
+    expect(row).toMatchObject({ review_state: "rejected", review_note: "The back of the ID is missing." });
+
+    // The notice links straight to the row.
+    const feed = await request(app).get("/merchant/notifications").set(bearer(accessToken));
+    const notice = feed.body.data.find((n: { subject_type: string }) => n.subject_type === "document");
+    expect(notice).toMatchObject({ cta: "Upload a new one", cta_href: "/settings?tab=business" });
+
+    // A new upload is accepted although onboarding is submitted and approved.
+    const upload = await request(app)
+      .post("/merchant/onboarding/documents")
+      .set(bearer(accessToken))
+      .field("kind", "national_id")
+      .attach("file", testJpeg(`id-again-${merchantId}`), { filename: "id.jpg", contentType: "image/jpeg" });
+    expect(upload.status).toBe(201);
+
+    const after = await request(app).get("/merchant/profile").set(bearer(accessToken));
+    const again = after.body.documents.find((d: { kind: string }) => d.kind === "national_id");
+    expect(again).toMatchObject({ review_state: "pending", review_note: null });
+
+    // Ops sees it waiting.
+    const list = await request(app).get("/admin/merchants?limit=100").set(bearer(admin.token));
+    expect(list.status).toBe(200);
+    const mine = list.body.data.find((m: { id: string }) => m.id === merchantId);
+    expect(mine).toMatchObject({ documents_waiting: 1, waiting: 1 });
   });
 });

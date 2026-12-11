@@ -1,8 +1,12 @@
 import { apiDelete, apiGet, apiPost } from "./api.js";
 
+/**
+ * What a sign-in returns to the web app since the one-login change: the
+ * session is an HttpOnly cookie the API sets, so no token comes back,
+ * only `signed_in: true` (absent on a 2FA challenge).
+ */
 export interface TokenPair {
-  access_token: string;
-  refresh_token: string;
+  signed_in?: boolean;
   expires_in: number;
 }
 
@@ -29,19 +33,21 @@ export function isTwoFactorRequired(result: LoginResult): result is TwoFactorReq
   return result.next === "2fa";
 }
 
-export function login(identifier: string, password: string, deviceId: string) {
+export function login(identifier: string, password: string, deviceId: string, remember = true) {
   return apiPost<LoginResult>(
     "/auth/login",
-    { identifier, password, device_id: deviceId },
+    // `remember` sets how long the API's sign-in cookie lasts (web-session.ts).
+    { identifier, password, device_id: deviceId, remember },
     { auth: false },
   );
 }
 
 /** Second half of a 2FA sign-in: the six-digit code (texted or emailed). */
-export function completeTwoFactorChallenge(challengeId: string, code: string) {
+export function completeTwoFactorChallenge(challengeId: string, code: string, remember = true) {
   return apiPost<SignedIn>(
     "/auth/2fa/challenge",
-    { challenge_id: challengeId, code },
+    // `remember` sets how long the API's sign-in cookie lasts (web-session.ts).
+    { challenge_id: challengeId, code, remember },
     { auth: false },
   );
 }

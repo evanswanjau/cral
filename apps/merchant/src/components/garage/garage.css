@@ -1,0 +1,108 @@
+/*
+ * Merchant quote requests and garage jobs on v2 (Phase 7 M6b, M6c). Not from a canvas file or
+ * a preview screen: v2 tokens, on the shared `m-vh-*` idiom
+ * (`components/vehicles/vehicles.css`). No skew.
+ */
+.m-gq__money {
+  font: 600 13px/1.3 var(--cr-sans);
+  color: var(--cr-n700);
+  white-space: nowrap;
+}
+.m-gq__clip {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.m-gq__desc {
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--cr-ink);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.m-gq-lines {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m-gq-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  gap: 8px;
+  align-items: end;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--cr-n100);
+}
+.m-gq-line__fields {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+@media (min-width: 640px) {
+  .m-gq-line__fields {
+    grid-template-columns: 140px minmax(0, 1fr) 140px;
+  }
+}
+.m-gq-form {
+  display: grid;
+  gap: 14px;
+}
+.m-gq-form__pair {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 640px) {
+  .m-gq-form__pair {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+.m-gq-form__note {
+  display: grid;
+  gap: 6px;
+  font: 600 14px/1.3 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.m-gq-form__note textarea {
+  min-height: 88px;
+  padding: 10px 12px;
+  border: 1px solid var(--cr-n300);
+  border-radius: 12px;
+  font: 400 15px/1.45 var(--cr-sans);
+  resize: vertical;
+}
+.m-gq-form__note textarea:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 1px;
+}
+.m-gq-slip {
+  max-width: 420px;
+}
+/* Garage jobs on v2 (Phase 7 M6c): "Your work on this car". */
+.m-gq-record {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m-gq-record > li {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--cr-n100);
+}
+.m-gq-record__ref {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font: 600 14px/1.3 var(--cr-sans);
+  color: var(--cr-blue);
+}
+.m-gq-inline {
+  display: contents;
+}

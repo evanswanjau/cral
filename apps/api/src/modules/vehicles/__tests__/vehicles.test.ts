@@ -565,7 +565,7 @@ describe("vehicles — document upload", () => {
     const created = await createVehicle(accessToken, "KJJ 900I");
     await db("vehicles").where({ id: created.body.id }).update({
       status: "action",
-      reviewer_note: "Upload comprehensive cover.",
+      reviewer_note: "Upload the current cover.",
       reviewer_note_resolved: false,
     });
 
@@ -580,7 +580,7 @@ describe("vehicles — document upload", () => {
     expect(res.body.status).toBe("review");
     expect(res.body.reviewer_note_resolved).toBe(true);
     expect(res.body.documents.comprehensive_insurance).toMatchObject({ review_state: "pending" });
-    expect(res.body.events[0]).toMatchObject({ label: "Comprehensive insurance re-uploaded" });
+    expect(res.body.events[0]).toMatchObject({ label: "Insurance re-uploaded" });
   });
 
   it("keeps a pending vehicle pending on a document re-upload — no reviewer has looked at it yet, so it can't be 'under review'", async () => {

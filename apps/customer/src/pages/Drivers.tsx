@@ -1,59 +1,45 @@
-import { useMemo } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useMemo, useState, type ReactNode } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ArrowsDownUp } from "@phosphor-icons/react/dist/ssr/ArrowsDownUp";
-import { Tag } from "@phosphor-icons/react/dist/ssr/Tag";
-import { color, font } from "@cral/ui";
+import { Button, Chip, ChipRow, EmptyState, ErrorState, Icon, OfflineState, Sheet, SlowBar, useOnline } from "@cral/ui/v2";
 import { useSeo } from "../lib/use-seo.js";
+import { useSlow } from "../lib/use-slow.js";
 import { earliestPickupDay } from "../lib/hire-dates.js";
-import {
-  getDriverCounties,
-  listDrivers,
-  type DriverSearchParams,
-  type DriverUnit,
-  type PublicDriver,
-} from "../lib/drivers-api.js";
-import { Dropdown, PIN_ICON, type DropdownOption } from "../components/site/Dropdown.js";
+import { getDriverCounties, listDrivers, type DriverSearchParams, type DriverUnit, type PublicDriver } from "../lib/drivers-api.js";
+import { driverWindow, isTimed, parseDriverParams, windowProblem, withSort, withUnit } from "../lib/driver-params.js";
+import { Dropdown, type DropdownOption } from "../components/site/Dropdown.js";
 import { DatePill } from "../components/site/DatePill.js";
-import { Skeleton } from "../components/site/Skeleton.js";
-import { EmptyFiltered, ListError } from "../components/hire/ListStates.js";
+import { CardSkeleton } from "../components/site/CardSkeleton.js";
 import { Section, bodyText } from "../components/subsite/Section.js";
 import { FaqList, type Faq } from "../components/subsite/FaqList.js";
 import { EarnBand } from "../components/subsite/EarnBand.js";
+import { COUNTY_CHIPS, countyChips, pickCounty, withCounty } from "../components/hire/hire-chips.js";
 import { DriverList } from "../components/drivers/DriverList.js";
 import { TimePill } from "../components/drivers/TimePill.js";
+import { leadUnit } from "../components/drivers/driver-card-props.js";
+import "../components/hire/hire.css";
 
 /**
- * `/drivers` - the driver search (DR1, docs/plans/drivers-that-work.md),
- * built from the `/hire` frame (`components/hire/HireListingLayout.tsx`):
- * a heading, one filter bar, the results straight away, "Show 24 more".
- * The reading parts the old landing page had (hero, four steps, prices,
- * five questions) are cut to a paragraph and three questions below the
- * results, as on `/hire`; "Drive for a living?" is the last thing on the
- * page.
+ * `/drivers` - the driver search (DR1), on v2 in Phase 7 C4 from the
+ * approved preview's HireSearch (there is no driver screen in it): county
+ * chips and rate chips over v2 one-photo cards, the date and time pills
+ * and Sort kept as `/hire` kept its filter pills, then the results, "Show
+ * 24 more". The reading parts (a paragraph, three questions, "Drive for a
+ * living?") stay below the results.
  *
  * Every filter is in the querystring (`county`, `unit`, `from`, `to`,
- * `start`, `end`, `sort`) and every one is the server's: the catalog
- * filters by county and rate, leaves out a driver already booked over the
- * window (the same overlap `POST /bookings` refuses with
- * `driver_unavailable`), sorts by the chosen rate and pages by cursor.
+ * `start`, `end`, `sort`) and every one is the server's: county and rate,
+ * drivers booked over the window left out (the overlap `POST /bookings`
+ * refuses as `driver_unavailable`), sort on the chosen rate, cursor pages.
+ * The window is `driverWindow`'s, the one the driver's page books with.
  *
- * The window is built the way the booking form (`DriverBook.tsx`) builds
- * it, so the list and the request agree on who is free: by the day, 09:00
- * on the first day to 17:00 on the last; by the hour or for a trip, one
- * day between the times picked. With no rate picked, the dates are read
- * as days.
- *
- * Not from a canvas; built from tokens.ts and the `/hire` page.
+ * States as `/hire`: card skeletons, a slow bar after 3 s, offline, error
+ * with Try again, empty said plainly with the next step, and a failed
+ * later page keeps the cards shown.
  */
 
-const NAIROBI = "+03:00";
-const at = (day: string, time: string) => new Date(`${day}T${time}:00${NAIROBI}`).toISOString();
-const TIME = /^\d{2}:\d{2}$/;
-const DEFAULT_START = "09:00";
-const DEFAULT_END = "13:00";
-
-const UNIT_OPTIONS: DropdownOption[] = [
+const RATE_CHIPS: Array<{ value: DriverUnit | ""; label: string }> = [
   { value: "", label: "Any rate" },
   { value: "day", label: "Per day" },
   { value: "hour", label: "Per hour" },
@@ -88,34 +74,29 @@ export function Drivers(): JSX.Element {
       "A checked driver for your own car, by the day, the hour or the trip. Pick a county and your dates to see who is free, and pay by M-Pesa once the owner accepts.",
     path: "/drivers",
   });
+  const navigate = useNavigate();
+  const online = useOnline();
   const [params, setParams] = useSearchParams();
-  const get = (k: string): string => params.get(k) ?? "";
-  const set = (patch: Record<string, string | undefined>): void => {
+  const [pickOpen, setPickOpen] = useState(false);
+  const replace = (next: URLSearchParams) => setParams(next, { replace: true });
+  const set = (patch: Record<string, string | undefined>) => {
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(patch)) {
       if (v) next.set(k, v);
       else next.delete(k);
     }
-    setParams(next, { replace: true });
+    replace(next);
   };
 
-  const county = get("county");
-  const rawUnit = get("unit");
-  const unit = (["day", "hour", "trip"].includes(rawUnit) ? rawUnit : "") as DriverUnit | "";
-  const timed = unit === "hour" || unit === "trip";
-  const from = get("from");
-  const to = get("to");
-  const start = TIME.test(get("start")) ? get("start") : DEFAULT_START;
-  const end = TIME.test(get("end")) ? get("end") : DEFAULT_END;
-  const rawSort = get("sort");
+  const minDay = earliestPickupDay();
+  const choice = parseDriverParams(params, minDay);
+  const { unit, from, to, start, end } = choice;
+  const timed = isTimed(unit);
+  const county = params.get("county") ?? "";
+  const rawSort = params.get("sort") ?? "";
   // A price sort orders on one rate, so it only counts once a rate is picked.
   const sort = unit && (rawSort === "price_asc" || rawSort === "price_desc") ? rawSort : "recommended";
-  const minDay = earliestPickupDay();
-
-  const hireWindow = useMemo(() => {
-    if (timed) return from && end > start ? { pickup_at: at(from, start), dropoff_at: at(from, end) } : null;
-    return from && to && to >= from ? { pickup_at: at(from, "09:00"), dropoff_at: at(to, "17:00") } : null;
-  }, [timed, from, to, start, end]);
+  const hireWindow = driverWindow(choice);
 
   const query = useMemo<DriverSearchParams>(() => {
     const q: DriverSearchParams = { limit: 24 };
@@ -124,13 +105,11 @@ export function Drivers(): JSX.Element {
     if (hireWindow) Object.assign(q, hireWindow);
     if (sort !== "recommended") q.sort = sort;
     return q;
-  }, [county, unit, hireWindow, sort]);
+  }, [county, unit, hireWindow?.pickup_at, hireWindow?.dropoff_at, sort]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const counties = useQuery({ queryKey: ["catalog", "driver-counties"], queryFn: getDriverCounties, staleTime: 60_000 });
-  const countyOptions: DropdownOption[] = [
-    { value: "", label: "Any county" },
-    ...(counties.data?.counties ?? []).map((c) => ({ value: c.county, label: c.county })),
-  ];
+  const allCounties = (counties.data?.counties ?? []).map((c) => c.county);
+  const chips = countyChips(allCounties, county);
 
   const list = useInfiniteQuery({
     queryKey: ["catalog", "drivers", query],
@@ -138,22 +117,22 @@ export function Drivers(): JSX.Element {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => (last.has_more ? (last.next_cursor ?? undefined) : undefined),
   });
-  const results = list.data?.pages.flatMap((p) => p.data) ?? [];
+  // A driver with no rate at all has nothing to show as a price: no card.
+  const results = (list.data?.pages.flatMap((p) => p.data) ?? []).filter((d) => leadUnit(d, unit) !== null);
   const total = list.data?.pages[0]?.total_count;
-  const { isLoading, isError, hasNextPage, isFetchingNextPage } = list;
+  const { isError, hasNextPage, isFetchingNextPage } = list;
+  // Pending, not isLoading: offline, TanStack pauses the first request.
+  const isLoading = list.isPending && list.fetchStatus === "fetching";
+  const paused = list.isPending && list.fetchStatus === "paused";
+  const slow = useSlow(isLoading);
+  const retry = () => void list.refetch();
   const anyFilter = !!(county || unit || hireWindow);
+  const anyKey = FILTER_KEYS.some((k) => params.get(k));
 
-  const note = timed
-    ? !from
-      ? "Pick a date to see who's free."
-      : end <= start
-        ? "The end time has to be after the start time."
-        : undefined
-    : !!from !== !!to
-      ? "Pick both dates to see who's free."
-      : undefined;
+  // Only a half-picked window is worth a word: an empty one is "any time".
+  const note = from || to || timed ? windowProblem(choice) : null;
 
-  // The driver's page opens on the same rate and dates.
+  // The driver's page opens on the same rate and dates; Back returns here.
   const hrefFor = (d: PublicDriver): string => {
     const carry = new URLSearchParams();
     if (unit && d.rates[unit]) carry.set("unit", unit);
@@ -166,187 +145,163 @@ export function Drivers(): JSX.Element {
     const s = carry.toString();
     return `/drivers/${d.id}${s ? `?${s}` : ""}`;
   };
+  const open = (d: PublicDriver) => navigate(hrefFor(d), { state: { driverSearch: params.toString() } });
 
-  const countLine =
-    // Nothing matched: the empty card below says so.
-    !total
-      ? null
-      : `${total} driver${total === 1 ? "" : "s"}${county ? ` in ${county}` : ""}${hireWindow ? (timed ? " free at that time" : " free on those dates") : ""}`;
+  const countLine = !total
+    ? null
+    : `${total} driver${total === 1 ? "" : "s"}${county ? ` in ${county}` : ""}${hireWindow ? (timed ? " free at that time" : " free on those dates") : ""}`;
+  const clearAll = () => replace(new URLSearchParams());
 
-  const clearAll = () => set(Object.fromEntries(FILTER_KEYS.map((k) => [k, undefined])));
+  let body: ReactNode;
+  if (results.length === 0 && (paused || (!online && list.isPending))) {
+    body = <OfflineState onRetry={retry} />;
+  } else if (isError && results.length === 0) {
+    body = online ? <ErrorState onRetry={retry} /> : <OfflineState onRetry={retry} />;
+  } else if (!list.isPending && results.length === 0) {
+    body = anyFilter ? (
+      <EmptyState
+        title="No drivers match"
+        action={
+          <Button variant="secondary" onClick={clearAll}>
+            Clear filters
+          </Button>
+        }
+      >
+        {hireWindow ? "Try other dates, another county or any rate." : "Try another county or any rate."}
+      </EmptyState>
+    ) : (
+      <EmptyState
+        title="No drivers yet"
+        action={
+          <Link to="/hire?type=cars" className="cr-btn cr-btn--secondary cr-btn--md">
+            <span className="cr-btn__face">
+              <span className="cr-btn__label">See cars with a driver</span>
+            </span>
+          </Link>
+        }
+      >
+        Check back soon.
+      </EmptyState>
+    );
+  } else {
+    body = (
+      <div className="cral-grid" aria-busy={isLoading || isFetchingNextPage || undefined}>
+        <DriverList drivers={results} hrefFor={hrefFor} unit={unit} onOpen={open} />
+        {(isLoading || isFetchingNextPage) && Array.from({ length: isLoading ? 6 : 3 }, (_, i) => <CardSkeleton key={`s${i}`} />)}
+      </div>
+    );
+  }
 
   return (
     <div>
-      <div className="cral-hire" style={{ padding: "clamp(16px,2.6vw,28px) 16px clamp(40px,6vw,72px)" }}>
-        <div style={{ maxWidth: 1240, margin: "0 auto", minWidth: 0 }}>
-          <div style={{ margin: "4px 0 16px" }}>
-            <h1
-              style={{
-                margin: "0 0 6px",
-                font: `700 clamp(24px,2.8vw,32px)/1.1 ${font.display}`,
-                fontVariationSettings: "'wdth' 108",
-                letterSpacing: "-.025em",
-                color: color.ink,
-              }}
-            >
-              Drivers for hire
-            </h1>
-            <p style={{ margin: 0, font: `400 14px/1.5 ${font.sans}`, color: color.neutral[600] }}>
-              A driver for your own car, by the day, the hour or the trip. Each one drives for an owner CRAL has checked.
-            </p>
-          </div>
+      <div className="cral-hire">
+        <div className="cral-hire__head">
+          <h1 className="cr-title cral-hire__h">Drivers for hire</h1>
+          <p className="cral-hire__lede">A driver for your own car, by the day, the hour or the trip.</p>
+        </div>
 
-          <div
-            className="cral-filterbar cral-hire-bar"
-            style={{
-              background: "#FFFFFF",
-              border: `1px solid ${color.neutral[200]}`,
-              borderRadius: 16,
-              padding: 8,
-              marginBottom: 16,
-              boxShadow: "0 8px 22px rgba(11,15,26,.05)",
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              flexWrap: "wrap",
-            }}
-          >
-            <Dropdown
-              variant="pill"
-              label="County"
-              icon={PIN_ICON}
-              value={county}
-              placeholder="Anywhere"
-              disabled={countyOptions.length <= 1}
-              options={countyOptions}
-              onChange={(v) => set({ county: v || undefined })}
-            />
-            <Dropdown
-              variant="pill"
-              label="Rate"
-              icon={<Tag size={16} aria-hidden="true" />}
-              value={unit}
-              placeholder="Any rate"
-              options={UNIT_OPTIONS}
-              onChange={(v) =>
-                // Day to hour or trip keeps the first day and drops the last; a
-                // price sort without a rate has nothing to order on.
-                set({
-                  unit: v || undefined,
-                  ...(v === "hour" || v === "trip" ? { to: undefined } : { start: undefined, end: undefined }),
-                  ...(!v ? { sort: undefined } : {}),
-                })
-              }
-            />
-            <DatePill
-              label={timed ? "Date" : "From"}
-              value={from}
-              min={minDay}
-              onChange={(v) => set({ from: v || undefined, ...(v && to && to < v ? { to: undefined } : {}) })}
-            />
-            {timed ? (
-              <>
-                <TimePill label={unit === "trip" ? "Start" : "From"} value={start} onChange={(v) => set({ start: v })} />
-                <TimePill label={unit === "trip" ? "Back by" : "Until"} value={end} onChange={(v) => set({ end: v })} />
-              </>
-            ) : (
-              <DatePill label="Until" value={to} min={from || minDay} onChange={(v) => set({ to: v || undefined })} />
-            )}
-            <div className="cral-hire-sort">
-              <Dropdown
-                variant="pill"
-                label="Sort"
-                icon={<ArrowsDownUp size={16} aria-hidden="true" />}
-                value={sort}
-                neutralValue="recommended"
-                placeholder="Recommended"
-                options={SORT_OPTIONS}
-                onChange={(v) =>
-                  // Price needs a rate to order on: with none picked, by the day.
-                  set({ sort: v === "recommended" ? undefined : v, ...(v !== "recommended" && !unit ? { unit: "day" } : {}) })
-                }
-              />
-            </div>
-          </div>
-
-          <div style={{ minHeight: 20, marginBottom: 12, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "baseline" }}>
-            {isLoading ? (
-              <Skeleton height={16} width={140} />
-            ) : (
-              countLine && <span style={{ font: `600 14px/1.4 ${font.sans}`, color: color.ink }}>{countLine}</span>
-            )}
-            {note && <span style={{ font: `400 13px/1.4 ${font.sans}`, color: color.neutral[600] }}>{note}</span>}
-            {FILTER_KEYS.some((k) => params.get(k)) && (
-              <button type="button" onClick={clearAll} className="cral-text-btn" style={{ color: color.cruzBlue, height: 20, padding: 0 }}>
-                Clear all
-              </button>
-            )}
-          </div>
-
-          {isError && results.length === 0 && <ListError onRetry={() => void list.refetch()} />}
-
-          {!isLoading &&
-            !isError &&
-            results.length === 0 &&
-            (anyFilter ? (
-              <EmptyFiltered
-                title="No drivers match."
-                hint={hireWindow ? "Try other dates, another county or any rate." : "Try another county or any rate."}
-                onClear={clearAll}
-              />
-            ) : (
-              <div style={{ background: "#FFFFFF", border: `1px dashed ${color.neutral[300]}`, borderRadius: 12, padding: "40px 20px", textAlign: "center" }}>
-                <p style={{ ...bodyText, margin: 0 }}>
-                  No drivers are taking bookings yet. Check back soon, or{" "}
-                  <Link to="/hire?type=cars" style={{ color: color.cruzBlue, fontWeight: 600 }}>
-                    hire a car that comes with a driver
-                  </Link>
-                  .
-                </p>
-              </div>
+        <div className="cral-hire__chips">
+          <ChipRow label="County">
+            {chips.map((c) => (
+              <Chip key={c} icon="pin" selected={county === c} onClick={() => replace(withCounty(params, c))}>
+                {c}
+              </Chip>
             ))}
-
-          {isLoading && (
-            <div className="cral-hire-grid">
-              {Array.from({ length: 6 }, (_, i) => (
-                <Skeleton key={i} height={262} />
-              ))}
-            </div>
-          )}
-          {results.length > 0 && <DriverList drivers={results} hrefFor={hrefFor} unit={unit} />}
-
-          {list.isFetchNextPageError && !isFetchingNextPage && (
-            <div style={{ paddingTop: 24 }}>
-              <ListError onRetry={() => void list.fetchNextPage()} />
-            </div>
-          )}
-
-          {hasNextPage && !list.isFetchNextPageError && (
-            <div style={{ display: "flex", justifyContent: "center", paddingTop: 24 }}>
-              <button
-                type="button"
-                disabled={isFetchingNextPage}
-                onClick={() => void list.fetchNextPage()}
-                style={{
-                  height: 44,
-                  padding: "0 22px",
-                  background: "#FFFFFF",
-                  color: color.ink,
-                  border: `1px solid ${color.neutral[200]}`,
-                  borderRadius: 8,
-                  font: `600 14px/1 ${font.sans}`,
-                  cursor: "pointer",
-                  opacity: isFetchingNextPage ? 0.6 : 1,
-                }}
-              >
-                {isFetchingNextPage ? "Loading…" : "Show 24 more"}
+            {allCounties.length > COUNTY_CHIPS && (
+              <button type="button" className="cr-chip" aria-haspopup="dialog" onClick={() => setPickOpen(true)}>
+                <Icon name="list" size={16} />
+                All counties
               </button>
-            </div>
+            )}
+          </ChipRow>
+          <ChipRow label="Rate">
+            {RATE_CHIPS.map((r) => (
+              <Chip key={r.value || "any"} selected={unit === r.value} onClick={() => replace(withUnit(params, r.value))}>
+                {r.label}
+              </Chip>
+            ))}
+          </ChipRow>
+        </div>
+
+        <div className="cral-hire__bar cral-hire-bar">
+          <DatePill
+            label={timed ? "Date" : "From"}
+            value={from}
+            min={minDay}
+            onChange={(v) => set({ from: v || undefined, ...(v && to && to < v ? { to: undefined } : {}) })}
+          />
+          {timed ? (
+            <>
+              <TimePill label={unit === "trip" ? "Start" : "From"} value={start} onChange={(v) => set({ start: v })} />
+              <TimePill label={unit === "trip" ? "Back by" : "Until"} value={end} onChange={(v) => set({ end: v })} />
+            </>
+          ) : (
+            <DatePill label="Until" value={to} min={from || minDay} onChange={(v) => set({ to: v || undefined })} />
+          )}
+          <div className="cral-hire-sort">
+            <Dropdown
+              variant="pill"
+              label="Sort"
+              icon={<ArrowsDownUp size={16} aria-hidden="true" />}
+              value={sort}
+              neutralValue="recommended"
+              placeholder="Recommended"
+              options={SORT_OPTIONS}
+              onChange={(v) => replace(withSort(params, v))}
+            />
+          </div>
+        </div>
+
+        <div className="cral-hire__count" aria-live="polite">
+          {!isLoading && countLine && <span className="cral-hire__matches">{countLine}</span>}
+          {note && <span className="cral-hire__note">{note}</span>}
+          {anyKey && (
+            <button type="button" onClick={clearAll} className="cral-text-btn cral-hire__clear">
+              Clear all
+            </button>
           )}
         </div>
+
+        {slow && <SlowBar />}
+        {body}
+
+        {list.isFetchNextPageError && !isFetchingNextPage && (
+          <div className="cral-hire__more">
+            {online ? <ErrorState onRetry={() => void list.fetchNextPage()} /> : <OfflineState onRetry={() => void list.fetchNextPage()} />}
+          </div>
+        )}
+        {hasNextPage && !isFetchingNextPage && !list.isFetchNextPageError && (
+          <div className="cral-hire__more">
+            <Button variant="secondary" onClick={() => void list.fetchNextPage()}>
+              Show 24 more
+            </Button>
+          </div>
+        )}
+        {!isLoading && !hasNextPage && results.length > 0 && (
+          <p className="cral-hire__end">{anyFilter ? "That's every one matching." : "That's every one listed."}</p>
+        )}
+
+        <Sheet open={pickOpen} onClose={() => setPickOpen(false)} title="Choose a county">
+          <ul className="cral-picklist">
+            {allCounties.map((c) => (
+              <li key={c}>
+                <button
+                  type="button"
+                  aria-pressed={county === c}
+                  onClick={() => {
+                    replace(pickCounty(params, c));
+                    setPickOpen(false);
+                  }}
+                >
+                  {c}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Sheet>
       </div>
 
-      <div style={{ borderTop: `1px solid ${color.neutral[200]}`, background: "#F8F9FB" }}>
+      <div style={{ borderTop: "1px solid var(--cr-n200)", background: "var(--cr-n50, #F8F9FB)" }}>
         <Section overline="ABOUT HIRING A DRIVER" heading="Hire a driver in Kenya" style={{ paddingBottom: 0 }}>
           <p style={{ ...bodyText, maxWidth: 720 }}>
             Pick a county and your dates to see the drivers who are free, by the day, the hour or for one trip. You see the

@@ -14,3 +14,12 @@ const MERCHANT_APP_URL = (import.meta.env.VITE_MERCHANT_APP_URL as string | unde
 export function merchantLandingUrl(): string {
   return MERCHANT_APP_URL;
 }
+
+/**
+ * The merchant portal's sign-up with "Cars for sale" already picked. Lives
+ * here, not in the buy pages, so the masthead's "Sell your car" tab doesn't
+ * pull the buy pages' code into every route (R6).
+ */
+export function sellYourCarHref(): string {
+  return `${merchantLandingUrl()}/create-account?offer=selling`;
+}

@@ -1,0 +1,151 @@
+/*
+ * A parts seller's Products on v2 (Phase 7 M7a). Not from a canvas file or
+ * a preview screen: v2 tokens, on the shared `m-vh-*` idiom
+ * (`components/vehicles/vehicles.css`). No skew.
+ */
+.m-pd__price {
+  font: 600 13px/1.3 var(--cr-sans);
+  color: var(--cr-n700);
+  white-space: nowrap;
+}
+.m-pd-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.m-pd-search > .cr-field {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.m-pd-overview {
+  display: grid;
+  gap: 8px;
+}
+.m-pd-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m-pd-tile {
+  display: grid;
+  gap: 4px;
+  min-height: 44px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--cr-n200);
+  background: #fff;
+  color: var(--cr-ink);
+  text-decoration: none;
+}
+a.m-pd-tile:hover {
+  background: var(--cr-n50);
+}
+a.m-pd-tile:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 2px;
+}
+.m-pd-tile__k {
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--cr-n600);
+}
+.m-pd-tile__v {
+  font: 600 20px/1.2 var(--cr-sans);
+}
+.m-pd-moves {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m-pd-moves > li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--cr-n100);
+}
+.m-pd-moves__what {
+  font: 600 14px/1.35 var(--cr-sans);
+  color: var(--cr-ink);
+  overflow-wrap: anywhere;
+}
+.m-pd-moves__when {
+  font-size: 12px;
+  color: var(--cr-n600);
+}
+.m-pd-moves__change {
+  font: 600 14px/1.35 var(--cr-sans);
+  color: var(--cr-n700);
+}
+.m-pd-moves__change.is-down {
+  color: var(--cr-rejected-text);
+}
+.m-pd-dir {
+  display: flex;
+  gap: 8px;
+}
+
+/* ------------------------------------------------ CSV import (Phase 7 M7a2) */
+.m-pd-import {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m-pd-import__row {
+  display: grid;
+  gap: 2px;
+  padding: 10px 0;
+  border-top: 1px solid var(--cr-n100);
+  min-width: 0;
+}
+.m-pd-import__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.m-pd-import__ref {
+  font-size: 12px;
+  color: var(--cr-n600);
+}
+.m-pd-import__label {
+  font: 600 14px/1.35 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.m-pd-import__name {
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--cr-ink);
+  overflow-wrap: anywhere;
+}
+.m-pd-import__body {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--cr-n700);
+}
+.m-pd-import__row.is-error .m-pd-import__label,
+.m-pd-import__row.is-error .m-pd-import__body {
+  color: var(--cr-rejected-text);
+}
+.m-pd-import-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.m-pd-import-file__name {
+  font-size: 14px;
+  color: var(--cr-n700);
+  overflow-wrap: anywhere;
+}
+.m-pd-import-lede code {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}

@@ -1,4 +1,5 @@
 import { getAccessToken, getRefreshToken, setSession, updateTokens } from "./auth.js";
+import { noteSignedOut } from "./signed-out.js";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL ?? "http://localhost:4000";
 
@@ -44,6 +45,8 @@ async function tryRefresh(): Promise<boolean> {
       });
       if (!res.ok) {
         setSession(null);
+        // Words for the sign-in page. Not awaited: the session is gone already.
+        void noteSignedOut(res);
         return false;
       }
       updateTokens(await res.json());
@@ -58,6 +61,9 @@ async function tryRefresh(): Promise<boolean> {
   return refreshInFlight;
 }
 
+const REQUEST_TIMEOUT_MS = 30_000;
+const UPLOAD_TIMEOUT_MS = 120_000;
+
 async function request<T>(path: string, options: RequestOptions, isRetry = false): Promise<T> {
   const { method = "GET", body, formData, auth = true, blob = false } = options;
   const headers: Record<string, string> = { ...options.headers };
@@ -70,6 +76,9 @@ async function request<T>(path: string, options: RequestOptions, isRetry = false
   const res = await fetch(`${API_BASE_URL}${path}`, {
     method,
     headers,
+    // A hung request used to hang its screen forever (review #20). Uploads
+    // get longer on a slow line; a timeout rejects like a network error.
+    signal: AbortSignal.timeout(formData !== undefined ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS),
     ...(formData !== undefined
       ? { body: formData }
       : body !== undefined
@@ -107,6 +116,9 @@ export const apiPost = <T>(path: string, body?: unknown, options: Omit<RequestOp
 
 export const apiPatch = <T>(path: string, body?: unknown, options: Omit<RequestOptions, "method" | "body"> = {}) =>
   request<T>(path, { ...options, method: "PATCH", body });
+
+export const apiPut = <T>(path: string, body?: unknown, options: Omit<RequestOptions, "method" | "body"> = {}) =>
+  request<T>(path, { ...options, method: "PUT", body });
 
 export const apiDelete = <T>(path: string, body?: unknown, options: Omit<RequestOptions, "method" | "body"> = {}) =>
   request<T>(path, { ...options, method: "DELETE", body });

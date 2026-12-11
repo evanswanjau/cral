@@ -12,6 +12,7 @@ import { executeRefund } from "../../lib/refunds.js";
 import { bookingPapers } from "../../lib/renter-papers.js";
 import { enqueueDriverJobSms, enqueueNotificationDelivery } from "../../jobs/notification-delivery.js";
 import { applyOrderPayment, orderRefFor } from "../garage/order-settlement.js";
+import { applyInvoicePayment } from "../sale-fees/service.js";
 import { applyCheckoutPayment } from "../parts-orders/settlement.js";
 
 export interface RequestContext {
@@ -28,7 +29,9 @@ export interface PaymentRequestRow {
   quote_id: string | null;
   /** A parts store checkout's one payment for every shop in it (Phase 5 PT7). */
   checkout_id: string | null;
-  purpose: "deposit" | "full" | "order" | "checkout";
+  /** A merchant paying CRAL an invoice - a boost or a listing fee on a car for sale (Phase 6 CS4). */
+  invoice_id: string | null;
+  purpose: "deposit" | "full" | "order" | "checkout" | "invoice";
   amount_amount: number;
   amount_currency: string;
   phone: string;
@@ -159,7 +162,7 @@ export async function initiatePayment(
  * rules are `applySettlement`'s.
  */
 export async function startStkPush(input: {
-  subject: { bookingId: string } | { orderId: string; quoteId: string } | { checkoutId: string };
+  subject: { bookingId: string } | { orderId: string; quoteId: string } | { checkoutId: string } | { invoiceId: string };
   purpose: PaymentRequestRow["purpose"];
   amountCents: number;
   /** Already normalised. */
@@ -172,10 +175,12 @@ export async function startStkPush(input: {
   const { purpose, amountCents, phone, userId, ctx } = input;
   const subject =
     "bookingId" in input.subject
-      ? { booking_id: input.subject.bookingId, order_id: null, quote_id: null, checkout_id: null }
+      ? { booking_id: input.subject.bookingId, order_id: null, quote_id: null, checkout_id: null, invoice_id: null }
       : "checkoutId" in input.subject
-        ? { booking_id: null, order_id: null, quote_id: null, checkout_id: input.subject.checkoutId }
-        : { booking_id: null, order_id: input.subject.orderId, quote_id: input.subject.quoteId, checkout_id: null };
+        ? { booking_id: null, order_id: null, quote_id: null, checkout_id: input.subject.checkoutId, invoice_id: null }
+        : "invoiceId" in input.subject
+          ? { booking_id: null, order_id: null, quote_id: null, checkout_id: null, invoice_id: input.subject.invoiceId }
+          : { booking_id: null, order_id: input.subject.orderId, quote_id: input.subject.quoteId, checkout_id: null, invoice_id: null };
   // Ours, generated before the call. A raw ulid() is 26 chars, inside
   // Co-op's 27-char `MessageReference` limit; a prefixed id (e.g.
   // "pay_...") would not fit.
@@ -219,8 +224,8 @@ export async function startStkPush(input: {
       actorType: "user",
       actorId: userId,
       action: "payment.initiated",
-      entityType: subject.order_id ? "order" : subject.checkout_id ? "checkout" : "booking",
-      entityId: (subject.order_id ?? subject.checkout_id ?? subject.booking_id)!,
+      entityType: subject.order_id ? "order" : subject.checkout_id ? "checkout" : subject.invoice_id ? "invoice" : "booking",
+      entityId: (subject.order_id ?? subject.checkout_id ?? subject.invoice_id ?? subject.booking_id)!,
       after: {
         payment_request_id: inserted.id,
         ...(subject.quote_id ? { quote_id: subject.quote_id } : {}),
@@ -402,6 +407,12 @@ export async function applySettlement(
     // A parts checkout's money (Phase 5 PT7): it splits into one part order
     // per shop in this same transaction, or what can't be applied is
     // recorded as a refund. The rules above are not repeated there.
+    // A merchant's invoice (Phase 6 CS3e): marked paid in this same
+    // transaction. The rules above are not repeated there.
+    if (succeeded && existing.invoice_id) {
+      const notice = await applyInvoicePayment(trx, existing);
+      if (notice) merchantNotices.push(notice);
+    }
     if (succeeded && existing.checkout_id) {
       const outcome = await applyCheckoutPayment(trx, existing, ctx);
       for (const r of outcome.refundIds) refundsToSend.push({ refundId: r, ref: `checkout:${existing.checkout_id}` });
@@ -416,8 +427,8 @@ export async function applySettlement(
         : succeeded
           ? "payment.succeeded"
           : "payment.failed",
-      entityType: existing.order_id ? "order" : existing.checkout_id ? "checkout" : "booking",
-      entityId: (existing.order_id ?? existing.checkout_id ?? existing.booking_id)!,
+      entityType: existing.order_id ? "order" : existing.checkout_id ? "checkout" : existing.invoice_id ? "invoice" : "booking",
+      entityId: (existing.order_id ?? existing.checkout_id ?? existing.invoice_id ?? existing.booking_id)!,
       after: {
         payment_request_id: existing.id,
         succeeded,

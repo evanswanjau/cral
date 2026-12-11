@@ -30,7 +30,7 @@ import { fixturePdf } from "./seed-fixture-pdf.js";
  * approved merchants across 11 counties, each with one real photo of its
  * own (no two listings share a photo; owner's call 2026-12-02, so a seeded
  * listing has fewer than the 3 a merchant must upload),
- * plus two renters whose ID and licence are already accepted. PR H2 of
+ * plus ten renters whose ID and licence are already accepted. PR H2 of
  * `docs/plans/hire-that-works.md`; the rules are its Part 3.
  *
  * Safety, enforced below before anything is read or written:

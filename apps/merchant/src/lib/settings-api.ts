@@ -5,6 +5,7 @@ import { apiDelete, apiGet, apiPatch, apiPost, apiPut, apiUpload } from "./api.j
  * Settings → Business (merchant profile) and the Statements list on
  * Settings → Payouts. See openapi/merchant-settings.yaml and the
  * `/merchant/payouts/statements` path in openapi/merchant-payouts.yaml.
+ * The words on those tabs live in `lib/settings-view.ts` (Phase 7 M9a).
  */
 
 export type OwnerType = "individual" | "company";
@@ -23,6 +24,8 @@ export interface ProfileDocument {
   review_state: "ok" | "pending" | "expiring" | "rejected";
   uploaded_at: string | null;
   document_id: string | null;
+  /** Ops's reason, only while `review_state` is `rejected`. */
+  review_note: string | null;
 }
 
 export interface ProfileChangeRequest {
@@ -83,8 +86,8 @@ export interface MerchantProfile {
   /** True once onboarding is submitted - edits then go through change-request review. */
   profile_locked: boolean;
   pending_change: ProfileChangeRequest | null;
-  /** The merchant's own aggregate score. `null` until a hirer rates them,
-   *  and nothing does yet (no customer portal) - so today this is null. */
+  /** The merchant's own aggregate score (`ratingSummary`): `null` until a
+   *  hirer rates them. Settings does not show it. */
   merchant_rating: { average: number; count: number } | null;
   payout: PayoutSettings;
   documents: ProfileDocument[];
@@ -189,6 +192,30 @@ export function useUpdatePayoutSettings() {
       void qc.invalidateQueries({ queryKey: ["merchant-profile"] });
     },
   });
+}
+
+// --- Phone verification (Settings -> My profile) ---------------------
+
+export interface PhoneCheckStart {
+  masked_destination: string;
+  already_verified?: true;
+  retry_after?: number;
+}
+
+/**
+ * Texts a code to the number already on the account (`users.phone`):
+ * `startPhoneVerification(userId)` takes no number. Settings only offers
+ * it with no unsaved phone edit, so the number is the saved one. Unlike
+ * onboarding's `startPhoneVerification(phone)`, it doesn't PATCH
+ * `/merchant/onboarding` first: on a locked profile that would write
+ * `users.phone` outside change review (Phase 7 M9a).
+ */
+export function startPhoneCheck() {
+  return apiPost<PhoneCheckStart>("/auth/phone/verification/start");
+}
+
+export function confirmPhoneCheck(code: string) {
+  return apiPost<{ phone_verified: true }>("/auth/phone/verification/confirm", { code });
 }
 
 // --- Statements (Settings → Payouts) --------------------------------

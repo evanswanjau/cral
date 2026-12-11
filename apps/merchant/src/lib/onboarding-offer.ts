@@ -101,8 +101,13 @@ export function rememberPickedOffers(offers: Offer[]): void {
   }
 }
 
-/** The choice to show when the wizard loads. */
-export function initialOffers(draft: OnboardingDraft): Offer[] {
+/**
+ * The choice to show when the wizard loads. `closed` holds offers whose
+ * service the launch switch has off (R2): a `?offer=` link can't
+ * pre-select one of those. A pick or the draft still can, so a merchant
+ * part-way through keeps what they chose.
+ */
+export function initialOffers(draft: OnboardingDraft, closed: ReadonlySet<Offer> = new Set()): Offer[] {
   const derived = derivedOffers(draft);
   const picked = readPicked();
   if (picked && picked.length > 0) {
@@ -115,7 +120,7 @@ export function initialOffers(draft: OnboardingDraft): Offer[] {
   }
   if (derived.length > 0) return derived;
   const fromLink = readRememberedOffer();
-  return fromLink ? [fromLink] : [];
+  return fromLink && !closed.has(fromLink) ? [fromLink] : [];
 }
 
 /** Driving and nothing else: no vehicle step, no vehicle documents. */
@@ -142,21 +147,9 @@ export function offersSelling(sellsOnly: boolean): boolean {
   return sellsOnly || (readPicked() ?? []).includes("selling");
 }
 
-/**
- * Whether this merchant said they offer garage services: the server's
- * `garage_only`, or a pick kept on this device. Drives the portal's
- * "Premises" nav item before any premises exist.
- */
-export function offersGarage(garageOnly: boolean): boolean {
-  return garageOnly || (readPicked() ?? []).some(isPremisesOffer);
-}
-
-/**
- * Whether this merchant said they sell parts (Phase 5 PT4): a pick kept on
- * this device. A merchant with a parts shop shows "Products" anyway.
- */
-export function offersParts(): boolean {
-  return (readPicked() ?? []).includes("parts");
+/** What was ticked on this device at sign-up (empty when nothing is kept). */
+export function pickedOffers(): Offer[] {
+  return readPicked() ?? [];
 }
 
 /** Offers that can't be unticked because a vehicle of that kind is already added. */

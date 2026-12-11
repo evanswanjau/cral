@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiDelete, apiGet, apiPatch, apiPost, apiUpload } from "./api.js";
 import { deleteDocument as deleteOnboardingDocument, uploadVehiclePhoto as uploadOnboardingVehiclePhoto } from "./onboarding-draft.js";
 
@@ -68,6 +68,8 @@ export interface VehicleDocInfo {
   original_name: string;
   review_state: "ok" | "pending" | "expiring" | "rejected";
   expires_at: string | null;
+  /** Ops's reason, only while `review_state` is `rejected`. */
+  review_note: string | null;
 }
 
 export interface VehicleEvent {
@@ -115,9 +117,12 @@ export interface VehicleListResult {
   counts: Record<VehicleFilter, number>;
 }
 
-export function listVehicles(filter: VehicleFilter) {
-  const q = filter === "all" ? "" : `?filter=${filter}`;
-  return apiGet<VehicleListResult>(`/merchant/vehicles${q}`);
+export function listVehicles(filter: VehicleFilter, cursor?: string) {
+  const q = new URLSearchParams();
+  if (filter !== "all") q.set("filter", filter);
+  if (cursor) q.set("cursor", cursor);
+  const qs = q.toString();
+  return apiGet<VehicleListResult>(`/merchant/vehicles${qs ? `?${qs}` : ""}`);
 }
 
 export function getVehicle(id: string) {
@@ -258,6 +263,16 @@ export function useVehicleList(filter: VehicleFilter) {
   return useQuery({ queryKey: ["vehicles", filter], queryFn: () => listVehicles(filter) });
 }
 
+/** Phase 7 M3a: every page of a filter, over the API's cursor ("Show more"); the first page alone stopped there. */
+export function useVehiclePages(filter: VehicleFilter) {
+  return useInfiniteQuery({
+    queryKey: ["vehicles", filter, "pages"],
+    queryFn: ({ pageParam }) => listVehicles(filter, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => (last.has_more && last.next_cursor ? last.next_cursor : undefined),
+  });
+}
+
 export function useVehicleDetail(id: string | undefined) {
   return useQuery({
     queryKey: ["vehicle", id],
@@ -339,7 +354,7 @@ export function useUploadVehicleDocument(id: string) {
 
 // Photos go through the onboarding documents endpoint (kind=vehicle_photo)
 // rather than the vehicles module's own document endpoint - it already
-// handles the 3-photo cap and works for any vehicle the caller owns,
+// handles the 8-photo cap and works for any vehicle the caller owns,
 // onboarding or not, so there's no reason to duplicate it here.
 export function useUploadVehiclePhoto(id: string) {
   const invalidate = useInvalidateVehicles();

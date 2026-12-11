@@ -11,7 +11,8 @@ import photo from "../../assets/keyhandoff.jpg";
 import logoWhite from "../../assets/cral-white-logo.png";
 import { getCatalogVehicle, formatMoney, photoSrc } from "../../lib/catalog-api.js";
 import { formatHireDate, hireDays } from "../../lib/hire-dates.js";
-import { HIRING_UNIT_LABEL, quoteTotal, unitRate } from "../../lib/hiring-units.js";
+import { HIRING_UNIT_LABEL, unitRate } from "../../lib/hiring-units.js";
+import { useHireQuote } from "../../lib/hire-quote.js";
 import { bookingFromNext } from "./next.js";
 
 export type BrandPanelVariant = "signin" | "register" | "recover";
@@ -144,13 +145,15 @@ function HoldingForYou({
     queryFn: () => getCatalogVehicle(booking.vehicleId),
     retry: false,
   });
+  // The total is the API's own quote (Phase 7 C3), never a sum made here.
+  const quote = useHireQuote(car, booking.from, booking.to, "");
   // A listing that has gone (or a mangled link) falls back to the pitch
   // rather than holding an empty card.
   if (isError) return <Pitch copy={fallback} />;
   if (!car) return <div style={{ height: 220 }} />;
 
   const days = hireDays(booking.from, booking.to);
-  const total = quoteTotal(car, days);
+  const total = quote.data && !quote.isPlaceholderData ? (quote.data.total?.amount ?? null) : null;
   const rate = unitRate(car);
   const name = `${car.make} ${car.model} ${car.year}`;
 

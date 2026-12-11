@@ -14,8 +14,9 @@ import { scheduleGarageOrderConfirmSweep, startGarageOrderConfirmWorker } from "
 import { schedulePartsCheckoutExpiry, startPartsCheckoutExpiryWorker } from "./jobs/parts-checkout-expiry.js";
 import { schedulePayoutCut, startPayoutCutWorker } from "./jobs/payout-cut.js";
 import { startNotificationDeliveryWorker } from "./jobs/notification-delivery.js";
-import { scheduleSaleViewingSweep, startSaleViewingSweepWorker } from "./jobs/sale-viewing-sweep.js";
+import { scheduleSalePurchaseSweep, startSalePurchaseSweepWorker } from "./jobs/sale-purchase-sweep.js";
 import { startCommsBulkSendWorker } from "./jobs/comms-bulk-send.js";
+import { startLaunchInterestSendWorker } from "./jobs/launch-interest-send.js";
 import { workersEnabled } from "./jobs/queue.js";
 
 const port = Number(process.env.PORT ?? 4000);
@@ -46,10 +47,11 @@ if (process.env.NODE_ENV !== "test" && workersEnabled()) {
   workers.push(startPartsCheckoutExpiryWorker());
   void schedulePayoutCut();
   workers.push(startPayoutCutWorker());
-  void scheduleSaleViewingSweep();
-  workers.push(startSaleViewingSweepWorker());
+  void scheduleSalePurchaseSweep();
+  workers.push(startSalePurchaseSweepWorker());
   workers.push(startNotificationDeliveryWorker());
   workers.push(startCommsBulkSendWorker());
+  workers.push(startLaunchInterestSendWorker());
 } else if (process.env.NODE_ENV !== "test") {
   // WORKERS_ENABLED=false. Say so at boot: a deployment silently not
   // running its reminder sweep or expiry job looks identical to one

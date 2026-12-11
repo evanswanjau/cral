@@ -14,8 +14,8 @@ import {
 } from "../../lib/dates.js";
 import { enqueueNotificationDelivery } from "../../jobs/notification-delivery.js";
 import { baseCatalogQuery } from "../catalog/service.js";
-import { basePublicDriverQuery, driverPublicName, requirePublicDriver } from "../catalog/drivers.js";
-import { subjectOf } from "../../lib/booking-subject.js";
+import { basePublicDriverQuery, requirePublicDriver } from "../catalog/drivers.js";
+import { driverFirstName, subjectOf } from "../../lib/booking-subject.js";
 import { placeLine, routeAndLoadOf } from "../../lib/booking-route.js";
 import { OPEN_REQUEST_STATUSES, quoteOf } from "../../lib/booking-quote.js";
 import { needsQuote } from "../vehicles/hiring-units.js";
@@ -347,7 +347,7 @@ async function driverFactsFor(driverIds: (string | null)[]): Promise<Map<string,
       r.id,
       {
         id: r.id,
-        display_name: driverPublicName(r.full_name),
+        display_name: driverFirstName(r.full_name),
         merchant_name:
           r.owner_type === "company"
             ? r.trading_name || r.company_name || "(no name on file)"
@@ -553,11 +553,13 @@ function truckLoadOf(vehicle: PublicVehicleForBooking | null, input: CreateBooki
   };
 }
 
-export async function createBooking(
-  userId: string,
-  input: CreateBookingInput,
-  ctx: RequestContext,
-) {
+/**
+ * Who and when a hire is for, checked: the dates, the listing, the driver
+ * and the owner-first driver rule. Moved out of `createBooking` unchanged
+ * (Phase 7 C3) so `quoteHire` runs the very same checks, in the same
+ * order, and can never price a hire the request would refuse.
+ */
+async function resolveHire(input: { vehicle_id?: string | undefined; driver_id?: string | undefined; pickup_at: string; dropoff_at: string }) {
   const pickupAt = new Date(input.pickup_at);
   const dropoffAt = new Date(input.dropoff_at);
 
@@ -630,19 +632,22 @@ export async function createBooking(
       });
     }
   }
-  const carDetails = input.hire_car_details?.trim() || null;
-  if (!vehicle && !carDetails) {
-    throw new ApiError({
-      status: 422,
-      type: "validation_error",
-      code: "hire_car_details_required",
-      message: "Tell the driver what car they'll be driving.",
-      field: "hire_car_details",
-    });
-  }
+  return { pickupAt, dropoffAt, vehicle, driver, otherOwnersDriver };
+}
 
-  const load = truckLoadOf(vehicle, input);
-
+/**
+ * The legs a hire is priced on: the car's (by its own unit) and the
+ * driver's. Moved out of `createBooking` unchanged (Phase 7 C3) so
+ * `quoteHire` prices with the same functions; nothing here is a second
+ * copy of a pricing rule.
+ */
+function priceHireLegs(
+  vehicle: PublicVehicleForBooking | null,
+  driver: Awaited<ReturnType<typeof requirePublicDriver>> | null,
+  driverUnit: string | undefined,
+  pickupAt: Date,
+  dropoffAt: Date,
+) {
   // A per-km / per-tonne truck, or a listing whose owner asked to quote
   // first (PR T3), isn't priced here: the request goes out as a quote
   // request and the owner names the figure once they've seen it. Its money
@@ -657,7 +662,30 @@ export async function createBooking(
   // nobody has a per-km driver rate, so a quoted truck's driver falls back
   // to their own first rate.
   const sharedUnit = carLeg && ["day", "hour", "trip"].includes(carLeg.unit) ? carLeg.unit : undefined;
-  const driverLeg = driver ? driverPricingBasis(driver, input.driver_unit ?? sharedUnit, pickupAt, dropoffAt) : null;
+  const driverLeg = driver ? driverPricingBasis(driver, driverUnit ?? sharedUnit, pickupAt, dropoffAt) : null;
+  return { quoted, carLeg, driverLeg };
+}
+
+export async function createBooking(
+  userId: string,
+  input: CreateBookingInput,
+  ctx: RequestContext,
+) {
+  const { pickupAt, dropoffAt, vehicle, driver, otherOwnersDriver } = await resolveHire(input);
+  const carDetails = input.hire_car_details?.trim() || null;
+  if (!vehicle && !carDetails) {
+    throw new ApiError({
+      status: 422,
+      type: "validation_error",
+      code: "hire_car_details_required",
+      message: "Tell the driver what car they'll be driving.",
+      field: "hire_car_details",
+    });
+  }
+
+  const load = truckLoadOf(vehicle, input);
+
+  const { quoted, carLeg, driverLeg } = priceHireLegs(vehicle, driver, input.driver_unit, pickupAt, dropoffAt);
 
   // What gets booked, one row per owner: normally one; two when the driver
   // is another owner's (see the owner-first rule above).
@@ -934,6 +962,110 @@ const FILTER_STATUSES: Record<Exclude<ListMyBookingsQuery["filter"], "all">, Boo
   completed: ["completed"],
   cancelled: ["cancelled", "declined", "expired"],
 };
+
+/** One priced leg of a hire, as the renter sees it: the gross only. */
+export interface HireQuoteLine {
+  id: "hire" | "driver";
+  unit: string;
+  quantity: number;
+  rate: Money;
+  amount: Money;
+  /** Another owner's driver: booked and paid as a second, linked booking. */
+  separate: boolean;
+}
+
+/**
+ * `GET /catalog/vehicles/{id}/quote` (Phase 7 C3): what a hire would cost,
+ * before the request. Same checks (`resolveHire`, `assertNotSample`) and
+ * the same pricing (`priceHireLegs`, `computeBookingPricing`) as
+ * `createBooking`, so the slip a renter reads is the figure the booking is
+ * written with. Only gross leaves this function - never commission - and
+ * `total` is the sum of what the booking(s) will carry as `total_due`
+ * (gross plus a deposit that is zero on every customer booking).
+ */
+export async function quoteHire(input: {
+  vehicle_id: string;
+  driver_id?: string | undefined;
+  pickup_at: string;
+  dropoff_at: string;
+}): Promise<{ quoted: boolean; lines: HireQuoteLine[]; total: Money | null }> {
+  const { pickupAt, dropoffAt, vehicle, driver, otherOwnersDriver } = await resolveHire(input);
+  // Priced before the sample check, in `createBooking`'s order. Date
+  // clashes are not checked here: the request itself may still 409
+  // `dates_unavailable`.
+  const { quoted, carLeg, driverLeg } = priceHireLegs(vehicle, driver, undefined, pickupAt, dropoffAt);
+  await assertNotSample([vehicle!.merchant_id, ...(driver ? [driver.merchant_id] : [])]);
+
+  const lines: HireQuoteLine[] = [];
+  if (carLeg && !quoted) {
+    lines.push({
+      id: "hire",
+      unit: carLeg.unit,
+      quantity: carLeg.quantity,
+      rate: kes(carLeg.rateAmountCents),
+      amount: computeBookingPricing(carLeg.rateAmountCents, carLeg.quantity).gross,
+      separate: false,
+    });
+  }
+  // As `createBooking`: the owner's own driver is part of what they quote
+  // for on a quoted listing; another owner's driver is always priced.
+  if (driverLeg && (!quoted || otherOwnersDriver)) {
+    lines.push({
+      id: "driver",
+      unit: driverLeg.unit,
+      quantity: driverLeg.quantity,
+      rate: kes(driverLeg.rateAmountCents),
+      amount: computeBookingPricing(driverLeg.rateAmountCents, driverLeg.quantity).gross,
+      separate: otherOwnersDriver,
+    });
+  }
+  return {
+    quoted,
+    lines,
+    total: quoted ? null : kes(lines.reduce((sum, l) => sum + l.amount.amount, 0)),
+  };
+}
+
+/**
+ * `GET /catalog/drivers/{id}/quote` (Phase 7 C4): what a driver for the
+ * renter's own car would cost, before the request. `quoteHire`'s twin for a
+ * booking with no car: `resolveHire` and `priceHireLegs` with the driver
+ * alone and the unit the renter picked, then `assertNotSample` - the order
+ * `createBooking` runs them in. Gross only, never commission; `total` is
+ * the `total_due` the booking is written with (its deposit is zero).
+ * Whether the driver is free is not checked here: the request may still be
+ * 409 `driver_unavailable`.
+ */
+export async function quoteDriver(input: {
+  driver_id: string;
+  unit?: "day" | "hour" | "trip" | undefined;
+  pickup_at: string;
+  dropoff_at: string;
+}): Promise<{ quoted: boolean; lines: HireQuoteLine[]; total: Money | null }> {
+  const { pickupAt, dropoffAt, driver } = await resolveHire({
+    driver_id: input.driver_id,
+    pickup_at: input.pickup_at,
+    dropoff_at: input.dropoff_at,
+  });
+  const { driverLeg } = priceHireLegs(null, driver, input.unit, pickupAt, dropoffAt);
+  await assertNotSample([driver!.merchant_id]);
+
+  const amount = computeBookingPricing(driverLeg!.rateAmountCents, driverLeg!.quantity).gross;
+  return {
+    quoted: false,
+    lines: [
+      {
+        id: "driver",
+        unit: driverLeg!.unit,
+        quantity: driverLeg!.quantity,
+        rate: kes(driverLeg!.rateAmountCents),
+        amount,
+        separate: false,
+      },
+    ],
+    total: kes(amount.amount),
+  };
+}
 
 export async function listMyBookings(userId: string, query: ListMyBookingsQuery) {
   const all = await db<BookingRow>("bookings").where({ hirer_id: userId }).select("status");

@@ -9,6 +9,14 @@ import type { DriverRow, VehicleRow } from "../modules/merchant/db-types.js";
  * emails, the payout lines and the dashboard all name it the same way.
  */
 
+/**
+ * The only driver name a customer may see: the first name (owner's call,
+ * 2026-12-10). On every customer page, API response, email and text.
+ */
+export function driverFirstName(fullName: string): string {
+  return fullName.trim().split(/\s+/)[0] || "Driver";
+}
+
 export interface BookingSubjectDriver {
   id: string;
   full_name: string;
@@ -18,10 +26,16 @@ export interface BookingSubjectDriver {
 export interface BookingSubject {
   vehicle: VehicleRow | null;
   driver: BookingSubjectDriver | null;
-  /** "KDL 442N", or the driver's name for a driver-only booking. */
+  /**
+   * `short` and `long` for the merchant, whose driver it is: the full
+   * name. Anything that reaches the customer uses `forRenter`.
+   * "KDL 442N", or the driver's name for a driver-only booking.
+   */
   short: string;
   /** "Toyota Axio · KDL 442N", "... with driver Peter Kamau", or "Driver Peter Kamau · your own car". */
   long: string;
+  /** The same two, naming the driver by first name only. */
+  forRenter: { short: string; long: string };
 }
 
 interface SubjectKeys {
@@ -30,22 +44,21 @@ interface SubjectKeys {
   hire_car_details?: string | null;
 }
 
-function describe(vehicle: VehicleRow | null, driver: BookingSubjectDriver | null, carDetails: string | null): BookingSubject {
+function words(vehicle: VehicleRow | null, driverName: string | null, carDetails: string | null): { short: string; long: string } {
   if (vehicle) {
     const car = `${vehicle.make} ${vehicle.model} · ${vehicle.registration}`;
-    return {
-      vehicle,
-      driver,
-      short: vehicle.registration,
-      long: driver ? `${car} with driver ${driver.full_name}` : car,
-    };
+    return { short: vehicle.registration, long: driverName ? `${car} with driver ${driverName}` : car };
   }
-  const name = driver?.full_name ?? "Driver";
+  const name = driverName ?? "Driver";
+  return { short: name, long: `Driver ${name} · ${carDetails ? `renter's car (${carDetails})` : "renter's own car"}` };
+}
+
+function describe(vehicle: VehicleRow | null, driver: BookingSubjectDriver | null, carDetails: string | null): BookingSubject {
   return {
-    vehicle: null,
+    vehicle,
     driver,
-    short: name,
-    long: `Driver ${name} · ${carDetails ? `renter's car (${carDetails})` : "renter's own car"}`,
+    ...words(vehicle, driver?.full_name ?? null, carDetails),
+    forRenter: words(vehicle, driver ? driverFirstName(driver.full_name) : null, carDetails),
   };
 }
 

@@ -14,7 +14,6 @@
 import type { VehicleFilter } from "../../lib/vehicles-api.js";
 import type { BookingFilter, BookingStatus } from "../../lib/bookings-api.js";
 import type { PayoutStatus } from "../../lib/payouts-api.js";
-import type { NotificationKind } from "../../lib/notifications-api.js";
 
 export type VehicleStatus = "draft" | "pending" | "review" | "action" | "rejected" | "live" | "paused";
 export type DocReviewState = "ok" | "pending" | "expiring" | "rejected" | "missing";
@@ -57,26 +56,6 @@ export const PAYOUT_STATUS: Record<PayoutStatus, { label: string; core: string; 
   failed: { label: "Failed", core: "#D81E32", tint: "#FDE7EA", border: "#F7BDC5", text: "#A50E22" },
 };
 
-/**
- * A fifth status vocabulary - the Notifications feed's four `KIND` groups.
- * Literal reads off "Cruz Merchant Notifications.dc.html"'s `KIND` const
- * (icon / tint / border / text / filter group). The API mirrors this table
- * in `apps/api/src/lib/notifications.ts#NOTIFICATION_KIND` - keep the two
- * in step.
- *
- * `kind` is a separate axis from the preference `category`: `booking` and
- * `return` both render as `hire`, `review` and `expiry` both as `doc`.
- */
-export const NOTIFICATION_KIND: Record<
-  NotificationKind,
-  { icon: string; tint: string; border: string; text: string; group: string }
-> = {
-  hire: { icon: "H", tint: "#EDEFFC", border: "#C3CBF5", text: "#0F23A8", group: "Bookings" },
-  money: { icon: "KES", tint: "#DDF3E9", border: "#A8DEC7", text: "#076945", group: "Money" },
-  doc: { icon: "D", tint: "#FDE7EA", border: "#F7BDC5", text: "#A50E22", group: "Documents" },
-  rate: { icon: "★", tint: "#FFF3DB", border: "#F5D9A3", text: "#8A5200", group: "Ratings" },
-};
-
 export const TONE: Record<EventTone, string> = {
   grey: "#CDD2DA",
   blue: "#0B7BC1",
@@ -88,7 +67,7 @@ export const TONE: Record<EventTone, string> = {
 export const DOC_LABELS: Record<"logbook" | "comprehensive_insurance" | "tracker_certificate", [string, string]> = {
   logbook: ["Logbook", "All pages showing owner and chassis number"],
   tracker_certificate: ["Car tracker certificate", "From your tracking provider, in this vehicle's plate"],
-  comprehensive_insurance: ["Comprehensive insurance", "Third-party cover is not accepted"],
+  comprehensive_insurance: ["Insurance", "Comprehensive or third party, still in date"],
 };
 export const DOC_ORDER: (keyof typeof DOC_LABELS)[] = ["logbook", "tracker_certificate", "comprehensive_insurance"];
 
@@ -175,7 +154,7 @@ export const SALE_STATUS: Record<SaleStatus, { label: string; core: string; tint
   live: { ...STATUS.live, label: "For sale" },
   sold: { label: "Sold", core: "#076945", tint: "#DDF3E9", border: "#A8DEC7", text: "#076945" },
   withdrawn: { label: "Withdrawn", core: "#838C9B", tint: "#F1F3F6", border: "#CDD2DA", text: "#5A6373" },
-  // CS3d: a disputed sale; hidden from buyers until CRAL decides.
+  // Left by a sale dispute before CRAL dropped them; hidden from buyers.
   held: { label: "On hold", core: "#C77400", tint: "#FFF3DB", border: "#F5D9A3", text: "#8A5200" },
 };
 

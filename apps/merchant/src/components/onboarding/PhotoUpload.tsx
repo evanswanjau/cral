@@ -1,109 +1,105 @@
 import { useRef, useState } from "react";
-import { ImageSquare } from "@phosphor-icons/react/dist/ssr/ImageSquare";
-import { O } from "./styles.js";
+import { Icon } from "@cral/ui/v2";
 import { formatFileSize } from "../../lib/format.js";
+import { docDeleteOutcome, NOT_THIS_SESSION, photoSlots, photoUploadError, stillOnDraft } from "../../lib/onboarding-view.js";
 import { revokePhotoPreview, setPhotoPreview } from "../../lib/photo-preview-cache.js";
 import { usePhotoPreview } from "../../lib/use-photo-preview.js";
-import { deleteDocument, uploadVehiclePhoto, type DraftPhoto } from "../../lib/onboarding-draft.js";
-import { ApiClientError } from "../../lib/api.js";
+import { deleteDocument, loadDraftFromServer, uploadVehiclePhoto, type DraftPhoto } from "../../lib/onboarding-draft.js";
+import { MAX_PHOTOS } from "../../lib/vehicle-view.js";
+import "./onboarding.css";
 
-/**
- * One filled photo slot. Split out so each tile can resolve its own preview
- * - after a reload the object URL is gone and the bytes have to come back
- * from the server, which is a per-photo async load.
- */
+/** One filled slot: the real thumbnail once its bytes are back (after a reload they come from the server), the file, Remove. */
 function PhotoTile({
   photo,
   index,
+  disabled,
   onRemove,
 }: {
   photo: DraftPhoto;
   index: number;
+  /** Offline, or its delete is in flight. */
+  disabled: boolean;
   onRemove: () => void;
 }): JSX.Element {
   const preview = usePhotoPreview(photo.documentId);
   return (
-    <div style={O.photoTileFilled}>
-      {preview ? (
-        <img src={preview} alt={photo.name} style={O.photoThumbImage} />
-      ) : (
-        <div style={O.photoThumbFallback}>
-          <ImageSquare size={22} weight="fill" color="#CDD2DA" />
-        </div>
-      )}
-      <div style={O.photoFileRow}>
-        <span style={O.photoFileName} title={photo.name}>
-          {photo.name} · {formatFileSize(photo.size)}
+    <li className="m-ob-photo">
+      <span className="m-ob-photo__img">
+        {preview ? <img src={preview} alt={photo.name} /> : <Icon name="camera" size={24} />}
+      </span>
+      <span className="m-ob-photo__file">
+        <span className="m-ob-photo__name" title={photo.name}>
+          {photo.name}
         </span>
-        <button
-          type="button"
-          style={O.photoRemove}
-          onClick={onRemove}
-          aria-label={`Remove photo ${index + 1}`}
-        >
-          ✕
-        </button>
-      </div>
-    </div>
+        <span>{formatFileSize(photo.size)}</span>
+      </span>
+      <button type="button" className="m-ob-photo__remove" aria-label={`Remove photo ${index + 1}`} disabled={disabled} onClick={onRemove}>
+        <Icon name="x" size={16} />
+      </button>
+    </li>
   );
 }
 
-/** At least 3 to save a vehicle, up to 8 (F28: "at least 3", not "exactly 3" - PR H6). Mirrors the API. */
-export const MIN_PHOTOS = 3;
-export const MAX_PHOTOS = 8;
 export const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const ACCEPTED_LABEL = "JPG, PNG or WEBP";
-const CAR_CAPTIONS = ["Front three-quarter", "Interior · dashboard", "Rear or side"];
-
-/** The file that failed, plus whatever uploaded before it - never a bare "try again". */
-function uploadErrorMessage(err: unknown, file: File, savedCount: number): string {
-  const saved =
-    savedCount > 0
-      ? ` The ${savedCount === 1 ? "photo" : `${savedCount} photos`} before it uploaded fine.`
-      : "";
-  // The server's own message is the useful one: "too_many_photos" tells the
-  // merchant to remove one, where "try again" sends them round a loop that
-  // cannot succeed.
-  if (err instanceof ApiClientError) return `${file.name}: ${err.message}${saved}`;
-  return `Couldn't upload ${file.name}. Check your connection and try again.${saved}`;
-}
+const CAR_CAPTIONS = ["Front three-quarter", "Interior and dashboard", "Rear or side"];
 
 /**
- * Real drag-and-drop / click-to-browse photo picker: `MIN_PHOTOS` slots to
- * fill, then one more "optional" slot at a time up to `MAX_PHOTOS`. Each accepted file uploads immediately via
- * POST /merchant/onboarding/documents (kind=vehicle_photo) - needs a real
- * server-side vehicle id, so this is disabled until the vehicle has been
- * created (see VehicleForm in steps/Vehicles.tsx).
+ * The vehicle form's photo picker on v2 (Phase 7 M10c1): the required
+ * slots still empty, then one optional slot at a time up to `MAX_PHOTOS`.
+ * Same calls as v1: each accepted file uploads at once through `POST
+ * /merchant/onboarding/documents` (kind `vehicle_photo`, on the assist
+ * allowlist), which needs the vehicle's server id, so the slots are off
+ * until the vehicle exists (the form creates it once its required fields
+ * are in). Remove is `DELETE /merchant/onboarding/documents/:id`; the
+ * tile goes once it succeeds (a 404 counts: already gone, except under an
+ * agent's assist, where the API also 404s a photo the agent didn't add:
+ * the draft is reloaded and the tile goes only if the photo is gone, M10c2),
+ * and stays with an error otherwise. Remove is off offline.
  *
- * Previews come from the page-level blob-URL cache (photo-preview-cache.ts)
- * while the file is still in hand, and are re-fetched from the server on
- * demand afterwards, so a photo survives a reload (see usePhotoPreview).
+ * Previews come from the page-level blob-URL cache while the file is in
+ * hand and are revoked on remove; after a reload they come back from the
+ * server (`usePhotoPreview`), so photos already uploaded are kept when a
+ * step is revisited. Offline the slots are off and say why. Not from a
+ * canvas or preview screen: v2 tokens.
  */
 export function PhotoUpload({
   photos,
   onChange,
   vehicleId,
+  online,
   captions = CAR_CAPTIONS,
+  describedBy,
+  assist = false,
 }: {
   photos: DraftPhoto[];
   onChange: (photos: DraftPhoto[]) => void;
   vehicleId: string | null;
+  online: boolean;
   /** What the first slots ask for; a truck or a machine is shot differently from a car. */
   captions?: readonly string[];
+  /** The photo card's hint (and its error), for the slot buttons. */
+  describedBy?: string;
+  /** An agent's assist session: a 404 on Remove is not "removed". */
+  assist?: boolean;
 }): JSX.Element {
   const [, forceUpdate] = useState(0);
   const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // How many files are in flight - they fill the first empty slots, so only those show "uploading".
+  // How many files are in flight: they fill the first empty slots, so only those say "Uploading".
   const [uploadingCount, setUploadingCount] = useState(0);
+  // The photo whose delete is in flight.
+  const [removingId, setRemovingId] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const off = !vehicleId || !online;
 
   async function addFiles(fileList: FileList | File[]) {
     if (!vehicleId) {
-      setError("Fill in the vehicle details above first.");
+      setError("Fill in the details above first.");
       return;
     }
+    if (!online) return;
     const files = Array.from(fileList);
     const room = MAX_PHOTOS - photos.length;
     if (room <= 0) {
@@ -113,7 +109,6 @@ export function PhotoUpload({
 
     const toUpload: File[] = [];
     let rejectionMessage: string | null = null;
-
     for (const file of files) {
       if (toUpload.length >= room) {
         rejectionMessage = `Up to ${MAX_PHOTOS} photos - the rest weren't added.`;
@@ -135,10 +130,8 @@ export function PhotoUpload({
 
     setUploadingCount(toUpload.length);
     // Accumulated outside the try: a file that uploaded before a later one
-    // failed is already stored server-side, and dropping it here is how the
-    // screen ends up showing fewer photos than the server will accept -
-    // leaving the merchant retrying into `too_many_photos` with an
-    // apparently empty grid.
+    // failed is already stored server-side; dropping it here would leave
+    // the merchant retrying into `too_many_photos` with fewer tiles shown.
     const uploaded: DraftPhoto[] = [];
     try {
       for (const file of toUpload) {
@@ -149,7 +142,7 @@ export function PhotoUpload({
           onChange([...photos, ...uploaded]);
           setUploadingCount((n) => Math.max(0, n - 1));
         } catch (err) {
-          setError(uploadErrorMessage(err, file, uploaded.length));
+          setError(photoUploadError(err, file.name, uploaded.length));
           break;
         }
       }
@@ -159,40 +152,62 @@ export function PhotoUpload({
     }
   }
 
+  /** The tile goes only once the server's delete succeeded (or says it's already gone, 404); otherwise it stays, with words. */
   async function removePhoto(photo: DraftPhoto) {
-    revokePhotoPreview(photo.id);
-    onChange(photos.filter((p) => p.id !== photo.id));
     setError(null);
+    setRemovingId(photo.id);
     try {
       await deleteDocument(photo.documentId);
-    } catch {
-      // The photo is already gone from the local list; a failed server
-      // delete just leaves an orphaned row, no user-visible consequence.
+    } catch (err) {
+      const out = docDeleteOutcome(err, assist, `Couldn't remove ${photo.name}. Check your connection and try again.`);
+      if (out.kind === "error") {
+        setError(out.error);
+        setRemovingId(null);
+        return;
+      }
+      if (out.kind === "recheck") {
+        // Under assist a 404 may be the owner's photo, still there: ask the server.
+        let still = true;
+        try {
+          still = stillOnDraft(await loadDraftFromServer(), photo.documentId);
+        } catch {
+          // Unknown: keep the tile.
+        }
+        if (still) {
+          setError(NOT_THIS_SESSION);
+          setRemovingId(null);
+          return;
+        }
+      }
     }
+    revokePhotoPreview(photo.id);
+    onChange(photos.filter((p) => p.id !== photo.id));
+    setRemovingId(null);
   }
 
+  const slots = photoSlots(photos.length, captions);
+
   return (
-    <div>
+    <div className="m-ob-photos">
       <input
         ref={inputRef}
         type="file"
         accept={ACCEPTED_TYPES.join(",")}
         multiple
-        style={{ display: "none" }}
+        hidden
         onChange={(e) => {
           if (e.target.files) void addFiles(e.target.files);
           e.target.value = "";
         }}
       />
 
-      {/* Drop is handled on the grid, not the empty tile: a disabled button
-          fires no drop event, so dropping a file before the vehicle exists
-          used to do nothing at all rather than explain itself. */}
-      <div
-        style={O.photoGrid}
+      {/* Drop is handled on the grid, not the slot: a disabled button gets no drop event. */}
+      <ul
+        className={`m-ob-photos__grid${dragOver && !off ? " is-drag" : ""}`}
         onDragOver={(e) => {
           e.preventDefault();
-          setDragOver(true);
+          // No drop outline while the slots are off: the drop would only explain why.
+          if (!off) setDragOver(true);
         }}
         onDragLeave={() => setDragOver(false)}
         onDrop={(e) => {
@@ -206,35 +221,37 @@ export function PhotoUpload({
             key={photo.id}
             photo={photo}
             index={i}
+            disabled={!online || removingId !== null}
             onRemove={() => void removePhoto(photo)}
           />
         ))}
-
-        {/* The required slots still empty, or one optional slot once they're
-            filled - never a wall of eight empty boxes. */}
-        {Array.from({
-          length: photos.length < MIN_PHOTOS ? MIN_PHOTOS - photos.length : photos.length < MAX_PHOTOS ? 1 : 0,
-        }).map((_, slot) => {
-          const captionIndex = photos.length + slot;
-          const slotUploading = slot < uploadingCount;
-          return (
+        {slots.map((caption, slot) => (
+          <li key={`empty-${slot}`}>
             <button
-              key={`empty-${slot}`}
               type="button"
-              disabled={uploadingCount > 0 || !vehicleId}
-              style={{ ...O.photoTileEmpty, ...(dragOver ? O.photoTileEmptyActive : {}) }}
+              className="m-ob-photo m-ob-photo--add"
+              disabled={uploadingCount > 0 || off}
+              aria-describedby={describedBy}
               onClick={() => inputRef.current?.click()}
             >
-              <span style={O.photoTileAddLabel}>{slotUploading ? "UPLOADING…" : "+ ADD PHOTO"}</span>
-              <span style={O.photoTileCaption}>
-                {captions[captionIndex] ?? (captionIndex >= MIN_PHOTOS ? "Optional · any angle" : "Any angle")}
-              </span>
+              <Icon name="camera" size={22} />
+              <span className="m-ob-photo__add">{slot < uploadingCount ? "Uploading" : "Add photo"}</span>
+              <span className="m-ob-photo__caption">{caption}</span>
             </button>
-          );
-        })}
-      </div>
+          </li>
+        ))}
+      </ul>
 
-      {error && <div style={O.fieldError}>{error}</div>}
+      {!online ? (
+        <p className="m-ob__hint m-ob__hint--flush">Adding photos needs a connection.</p>
+      ) : !vehicleId ? (
+        <p className="m-ob__hint m-ob__hint--flush">Photos can be added once the required details above are filled in.</p>
+      ) : null}
+      {error && (
+        <p className="m-ob__field-error" role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

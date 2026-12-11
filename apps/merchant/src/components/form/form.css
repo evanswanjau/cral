@@ -1,0 +1,272 @@
+/*
+ * Shared form fields on v2 (Phase 7 M10a), prefix m-form-. Built on the
+ * v2 `cr-field` classes and tokens; no preview screen shows a form, so
+ * this is from tokens, not from a canvas.
+ */
+
+.m-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 16px;
+  min-width: 0;
+}
+.m-form__full {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+/*
+ * Required: a visible mark the screen reader skips (the control says
+ * aria-required). Not scoped to .m-form: a field outside a form grid
+ * (onboarding's Your details rows) has it too.
+ */
+.cr-field:has(> .cr-field__box > [aria-required="true"]) > .cr-field__label:not(:has(.m-form__req))::after {
+  content: " *";
+  content: " *" / "";
+  color: var(--cr-rejected-text);
+}
+.m-form__req {
+  color: var(--cr-rejected-text);
+}
+
+/* Locked fields: CRAL holds them as sent. */
+.m-form .cr-field__input:disabled {
+  color: var(--cr-n600);
+  cursor: not-allowed;
+}
+.m-form .cr-field__box:has(> .cr-field__input:disabled) {
+  background: var(--cr-n50);
+}
+
+/* A text area in the field shell. */
+.m-form__area {
+  width: 100%;
+  min-height: 112px;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border: 1px solid var(--cr-n300);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--cr-ink);
+  /* 16 px: iOS zooms into anything smaller. */
+  font: 400 16px/1.45 var(--cr-sans);
+  resize: vertical;
+}
+.m-form__area:hover {
+  border-color: var(--cr-n400);
+}
+.m-form__area:focus-visible {
+  outline: none;
+  border-color: var(--cr-blue);
+  box-shadow: 0 0 0 3px rgba(15, 35, 168, 0.14);
+}
+.cr-field.is-invalid .m-form__area {
+  border-color: var(--cr-red);
+}
+
+/* A car row's (or a rate set's) fields named by its error (aria-invalid set by the form). */
+.m-form__fit .cr-field__box:has(> [aria-invalid="true"]),
+.m-form__set .cr-field__box:has(> [aria-invalid="true"]) {
+  border-color: var(--cr-red);
+}
+
+/* A group of toggle chips that wraps (a form, not a filter row). */
+.m-form__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cr-field.is-invalid .m-form__chips .cr-chip:not(.is-selected) {
+  border-color: var(--cr-red);
+}
+
+/* A checkbox row, 44 px tall. */
+.m-form__check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font: 400 14px/1.4 var(--cr-sans);
+  color: var(--cr-ink);
+  cursor: pointer;
+}
+.m-form__check input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--cr-blue);
+}
+.m-form__check input:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 2px;
+}
+
+/* A set of fields under one heading (the cars a part fits). */
+.m-form__set {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.m-form__set > legend {
+  padding: 0;
+  margin-bottom: 4px;
+}
+.m-form__fit {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--cr-n200);
+  border-radius: 12px;
+  min-width: 0;
+}
+.m-form__fitgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+  gap: 10px;
+}
+.m-form__fitfoot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+
+/* ---------------------------------------------------------------- M10a2 */
+
+/* Combobox: free text with a suggestion list under the box. */
+.m-form__combo {
+  position: relative;
+  min-width: 0;
+}
+.m-form__combo .cr-field__box:has(> [aria-invalid="true"]) {
+  border-color: var(--cr-red);
+}
+.m-form__combo-list {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 280px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--cr-n200);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(11, 15, 26, 0.12);
+}
+.m-form__combo-opt,
+.m-form__combo-empty {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font: 400 15px/1.3 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.m-form__combo-opt {
+  cursor: pointer;
+}
+.m-form__combo-opt.is-active {
+  background: var(--cr-blue-50);
+  color: var(--cr-blue);
+  font-weight: 600;
+}
+.m-form__combo-empty {
+  color: var(--cr-n600);
+  font-size: 14px;
+}
+
+/* A "KES" tag at the front of a money box. */
+.m-form__prefix {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  padding: 0 12px;
+  border-right: 1px solid var(--cr-n200);
+  background: var(--cr-n50);
+  font: 600 14px/1 var(--cr-sans);
+  color: var(--cr-n600);
+}
+
+/* The rate field: which number you type, the box, and the three amounts. */
+.m-form__rate {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--cr-n200);
+  border-radius: 12px;
+  min-width: 0;
+}
+.m-form__split:empty {
+  display: none;
+}
+.m-form__rate-box {
+  max-width: 320px;
+}
+.m-form__split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  margin: 0;
+  font: 400 14px/1.4 var(--cr-sans);
+  color: var(--cr-n600);
+}
+.m-form__split > div {
+  display: flex;
+  gap: 6px;
+}
+.m-form__split dd {
+  margin: 0;
+}
+.m-form__split strong {
+  color: var(--cr-ink);
+}
+
+/* A switch row: a title, a line under it, and a 44 px tall checkbox switch. */
+.m-form__switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 12px 14px;
+  border: 1px solid var(--cr-n200);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.m-form__switch > span {
+  display: grid;
+  gap: 2px;
+}
+.m-form__switch-title {
+  font: 600 15px/1.3 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.m-form__switch-sub {
+  font: 400 13px/1.4 var(--cr-sans);
+  color: var(--cr-n600);
+}
+.m-form__switch input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--cr-blue);
+}
+.m-form__switch:has(input:disabled) {
+  cursor: default;
+}
+.m-form__switch input:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 2px;
+}

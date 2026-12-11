@@ -1,4 +1,5 @@
 import { useSeo } from "../lib/use-seo.js";
+import { MARKETING_PAGES } from "../lib/seo-pages.js";
 import { PageHero, Section, SectionTitle, Body } from "../components/site/marketing.js";
 
 /**
@@ -12,8 +13,7 @@ import { PageHero, Section, SectionTitle, Body } from "../components/site/market
  */
 export function Legal(): JSX.Element {
   useSeo({
-    title: "Terms and privacy",
-    description: "How Cruz Ride Auto works as a marketplace, and what happens to your data.",
+    ...MARKETING_PAGES["/legal"],
     path: "/legal",
   });
 
@@ -26,6 +26,14 @@ export function Legal(): JSX.Element {
           Hire agreements are between the renter and the vehicle owner. CRAL reviews listing
           documents and renter identity, and keeps a record of each booking, but is not a party to
           the hire itself.
+        </Body>
+        <SectionTitle>Selling a car on CRAL</SectionTitle>
+        <Body>
+          Listing a car for sale is free. Buyer and seller agree the price and pay each other
+          directly; CRAL holds no money for the car. When a sale is recorded, CRAL charges the
+          seller a fixed fee in shillings, set by the car's asking price and shown on the listing
+          form before the car goes up. The buyer pays CRAL nothing. The fee is paid by M-Pesa
+          within 7 days; until it is paid the seller can't list another car for sale.
         </Body>
         <SectionTitle>What CRAL holds</SectionTitle>
         <Body>

@@ -1,0 +1,565 @@
+/*
+ * Merchant Vehicles on v2 (Phase 7 M3a). Not from a canvas file or a
+ * preview screen: v2 tokens, the list idiom of Bookings
+ * (`components/bookings/bookings.css`). No skew.
+ */
+.m-vh {
+  display: grid;
+  gap: 14px;
+  max-width: 880px;
+  min-width: 0;
+  padding-bottom: 24px;
+}
+.m-vh p {
+  margin: 0;
+}
+.m-vh__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+.m-vh__h {
+  margin: 0;
+  font-size: 32px;
+}
+.m-vh__muted {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--cr-n600);
+}
+.m-vh__offline {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--cr-pending-tint);
+  color: var(--cr-pending-text);
+  font: 500 14px/1.4 var(--cr-sans);
+}
+.m-vh__alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--cr-rejected-tint);
+  color: var(--cr-rejected-text);
+  font: 600 15px/1.35 var(--cr-sans);
+}
+.m-vh__rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid var(--cr-n200);
+  overflow: hidden;
+}
+.m-vh__rows > li + li {
+  border-top: 1px solid var(--cr-n100);
+}
+.m-vh__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  padding: 14px 16px;
+  min-height: 52px;
+  color: var(--cr-ink);
+  text-decoration: none;
+}
+.m-vh__row:hover {
+  background: var(--cr-n50);
+}
+.m-vh__row:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: -2px;
+}
+.m-vh__row-title {
+  font: 600 15px/1.35 var(--cr-sans);
+  overflow-wrap: anywhere;
+}
+.m-vh__row-status {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  justify-self: end;
+  align-self: start;
+  display: grid;
+  gap: 6px;
+  justify-items: end;
+}
+.m-vh__row-line {
+  grid-column: 1;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--cr-n600);
+  overflow-wrap: anywhere;
+}
+.m-vh__row-line--warn {
+  color: var(--cr-rejected-text);
+}
+.m-vh__more {
+  justify-self: center;
+}
+.m-vh__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  font: 500 14px/1 var(--cr-sans);
+  color: var(--cr-n600);
+  text-decoration: none;
+  justify-self: start;
+}
+.m-vh__back:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 2px;
+}
+.m-vh__error {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--cr-rejected-tint);
+  color: var(--cr-rejected-text);
+  font: 600 14px/1.4 var(--cr-sans);
+}
+.m-vh__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* ------------------------------------------------ the vehicle page (Phase 7 M3b) */
+.m-vh--detail {
+  max-width: 1040px;
+}
+.m-vh-mast {
+  display: grid;
+  gap: 8px;
+}
+.m-vh-mast__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.m-vh-mast__plate {
+  font: 700 15px/1.2 var(--cr-sans);
+  letter-spacing: 0.04em;
+  color: var(--cr-ink);
+}
+.m-vh-mast__plate.is-empty {
+  color: var(--cr-n600);
+}
+.m-vh-mast__ref {
+  margin-left: auto;
+  font: 600 13px/1.2 var(--cr-sans);
+  color: var(--cr-n600);
+}
+.m-vh-mast__acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.m-vh-mast__delete {
+  color: var(--cr-rejected-text);
+}
+.m-vh-body {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 900px) {
+  .m-vh-body {
+    grid-template-columns: minmax(0, 1fr) 320px;
+    align-items: start;
+  }
+}
+.m-vh-body__main,
+.m-vh-body__side {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.m-vh-card,
+.m-vh-note {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid var(--cr-n200);
+  min-width: 0;
+}
+.m-vh-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.m-vh-card__title {
+  margin: 0;
+  font: 600 17px/1.3 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.m-vh-card__label {
+  font: 600 13px/1.3 var(--cr-sans);
+  color: var(--cr-rejected-text);
+}
+.m-vh-card__strip {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--cr-n50);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--cr-n700);
+}
+.m-vh-card__strong {
+  font: 600 15px/1.35 var(--cr-sans);
+  color: var(--cr-ink);
+  overflow-wrap: anywhere;
+}
+.m-vh-note {
+  border-color: var(--cr-rejected-tint);
+  background: var(--cr-rejected-tint);
+  color: var(--cr-ink);
+}
+.m-vh-note.is-done {
+  background: var(--cr-n50);
+  border-color: var(--cr-n200);
+}
+.m-vh-note.is-done .m-vh-card__label {
+  color: var(--cr-n600);
+}
+.m-vh-photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+}
+.m-vh-photo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--cr-n100);
+  color: var(--cr-n600);
+}
+.m-vh-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.m-vh-photo--add {
+  gap: 4px;
+  align-content: center;
+  border: 1px dashed var(--cr-n300);
+  background: var(--cr-n50);
+  font: 500 13px/1.2 var(--cr-sans);
+  cursor: pointer;
+}
+.m-vh-photo--add:focus-visible,
+.m-vh-photo__remove:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 2px;
+}
+.m-vh-photo__remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--cr-ink);
+  cursor: pointer;
+}
+/* 32px to see, 44px to tap. */
+.m-vh-photo__remove::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+.m-vh-doc {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--cr-n100);
+}
+.m-vh-doc__main {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.m-vh-doc__title {
+  font: 600 15px/1.35 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.m-vh-doc__sub {
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--cr-n600);
+  overflow-wrap: anywhere;
+}
+.m-vh-doc .is-bad {
+  color: var(--cr-rejected-text);
+}
+.m-vh-doc .is-warn {
+  color: var(--cr-pending-text);
+}
+.m-vh-doc__expiry {
+  display: grid;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--cr-n700);
+}
+.m-vh-doc__expiry input {
+  max-width: 200px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--cr-n300);
+  border-radius: 10px;
+  font: 400 15px/1 var(--cr-sans);
+}
+.m-vh-doc__acts {
+  display: flex;
+  gap: 6px;
+  flex-basis: 100%;
+  justify-content: flex-end;
+}
+.m-vh-spec {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px 16px;
+  margin: 0;
+}
+.m-vh-spec dt {
+  font-size: 13px;
+  color: var(--cr-n600);
+}
+.m-vh-spec dd {
+  margin: 2px 0 0;
+  font: 500 15px/1.35 var(--cr-sans);
+  color: var(--cr-ink);
+  overflow-wrap: anywhere;
+}
+.m-vh-spec--rows {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.m-vh-spec--rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.m-vh-spec--rows dd {
+  margin: 0;
+  text-align: right;
+}
+.m-vh-events {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m-vh-events li {
+  display: grid;
+  gap: 2px;
+}
+.m-vh-events__label {
+  font: 600 14px/1.35 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.m-vh-events__when {
+  font-size: 12px;
+  color: var(--cr-n600);
+}
+
+/* the vehicle page's sheets */
+.m-vh-sheet {
+  display: grid;
+  gap: 14px;
+}
+.m-vh-sheet p {
+  margin: 0;
+}
+.m-vh-sheet__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.m-vh-sheet__pair {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+.m-vh-sheet__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--cr-n200);
+  cursor: pointer;
+}
+.m-vh-sheet__toggle > span {
+  display: grid;
+  gap: 2px;
+}
+.m-vh-sheet__toggle input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--cr-blue);
+}
+.m-vh-sheet__toggle-title {
+  font: 600 15px/1.3 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.m-vh-sheet__toggle-sub {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--cr-n600);
+}
+.m-vh-sheet__pay {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--cr-n50);
+}
+.m-vh-sheet__pay > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+  color: var(--cr-n700);
+}
+.m-vh-sheet__pay dd {
+  margin: 0;
+}
+.m-vh-sheet__keep {
+  font-weight: 600;
+  color: var(--cr-ink) !important;
+}
+.m-vh-sheet__note {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--cr-n700);
+}
+.m-vh-sheet__note--warn {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--cr-rejected-tint);
+  color: var(--cr-rejected-text);
+}
+.m-vh-sheet__text {
+  display: grid;
+  gap: 6px;
+  font: 500 14px/1.3 var(--cr-sans);
+  color: var(--cr-n700);
+}
+.m-vh-sheet__text textarea {
+  min-height: 120px;
+  padding: 10px 12px;
+  border: 1px solid var(--cr-n300);
+  border-radius: 12px;
+  font: 400 15px/1.45 var(--cr-sans);
+  resize: vertical;
+}
+
+/* ------------------------------------------------ Fees (Phase 7 M5a) */
+.m-fee {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+}
+.m-fee__pay {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 220px) auto;
+  align-items: end;
+  margin-top: 4px;
+}
+.m-fee__pay > [role="alert"] {
+  grid-column: 1 / -1;
+}
+.m-fee__ref {
+  color: var(--cr-blue);
+}
+
+/* ------------------------------------- Sale page sections (Phase 7 M5b) */
+.m-vh-card .m-vh__rows {
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+}
+.m-vh-tel {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.m-vh-card .m-fee {
+  padding: 12px 0;
+  border-top: 1px solid var(--cr-n100);
+}
+.m-vh-card details > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+fieldset.m-vh-sheet {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+fieldset.m-vh-sheet > legend {
+  margin-bottom: 8px;
+  padding: 0;
+}
+
+/* ------------------------------------------------ premises (Phase 7 M6a) */
+.m-pr-services {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m-pr-services > li {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--cr-n100);
+  color: var(--cr-ink);
+  font: 500 14px/1.3 var(--cr-sans);
+}
+
+/* Add a vehicle (Phase 7 M10a2): one column, the terms line under the rate field. */
+.m-vh--add {
+  max-width: 880px;
+}
+.m-vh-add__terms {
+  margin-top: 8px;
+}
+.m-vh-add__terms a {
+  color: var(--cr-blue);
+  font-weight: 600;
+}

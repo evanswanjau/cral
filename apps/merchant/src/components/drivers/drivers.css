@@ -1,0 +1,181 @@
+/*
+ * Merchant Drivers on v2 (Phase 7 M4). Not from a canvas file or a
+ * preview screen: v2 tokens, the Vehicles idiom
+ * (`components/vehicles/vehicles.css`). No skew.
+ */
+.m-dr {
+  display: grid;
+  gap: 14px;
+  max-width: 880px;
+  min-width: 0;
+  padding-bottom: 24px;
+}
+.m-dr p {
+  margin: 0;
+}
+.m-dr--detail {
+  max-width: 1040px;
+}
+.m-dr__rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid var(--cr-n200);
+  overflow: hidden;
+}
+.m-dr__rows > li + li {
+  border-top: 1px solid var(--cr-n100);
+}
+.m-dr__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  padding: 14px 16px;
+  color: var(--cr-ink);
+  text-decoration: none;
+}
+.m-dr__row:hover {
+  background: var(--cr-n50);
+}
+.m-dr__row:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: -2px;
+}
+.m-dr__row-main {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.m-dr__row-title {
+  font: 600 15px/1.35 var(--cr-sans);
+  overflow-wrap: anywhere;
+}
+.m-dr__row-line {
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--cr-n600);
+  overflow-wrap: anywhere;
+}
+.m-dr__row-line--warn {
+  color: var(--cr-rejected-text);
+}
+.m-dr-photo {
+  display: grid;
+  gap: 8px;
+}
+
+/* The driver's photo (components/driver/DriverPhoto.tsx), on v2 since Phase 7 M10a2. */
+.m-dr-ph__frame {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--cr-blue-50);
+  color: var(--cr-blue);
+  font-family: var(--cr-sans);
+  font-weight: 700;
+  line-height: 1;
+}
+.m-dr-ph__frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.m-dr-ph {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  max-width: 240px;
+}
+.m-dr-ph__main,
+.m-dr-ph__add {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.m-dr-ph__main {
+  background: var(--cr-n100);
+  color: var(--cr-n600);
+}
+.m-dr-ph__main img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 30%;
+  display: block;
+}
+.m-dr-ph__add {
+  align-content: center;
+  gap: 6px;
+  padding: 12px;
+  border: 1px dashed var(--cr-n300);
+  background: var(--cr-n50);
+  color: var(--cr-n600);
+  cursor: pointer;
+}
+.m-dr-ph__add:disabled {
+  cursor: progress;
+}
+.m-dr-ph__add-label {
+  font: 600 14px/1.3 var(--cr-sans);
+  color: var(--cr-blue);
+}
+.m-dr-ph__add-hint {
+  font: 400 13px/1.4 var(--cr-sans);
+  color: var(--cr-n600);
+  text-align: center;
+}
+.m-dr-ph__change {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: 600 14px/1 var(--cr-sans);
+  color: var(--cr-blue);
+  cursor: pointer;
+}
+.m-dr-ph__add:focus-visible,
+.m-dr-ph__change:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 2px;
+}
+.m-dr-ph__problem {
+  margin: 0;
+  font: 600 13px/1.4 var(--cr-sans);
+  color: var(--cr-rejected-text);
+}
+
+/* Add a driver: "This is me" above the fields, the photo below them. */
+.m-dr-add__me {
+  margin-bottom: 18px;
+}
+.m-dr-add__photo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 20px;
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--cr-n200);
+}
+.m-dr-add__photo-text {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 220px;
+  min-width: 0;
+  max-width: 380px;
+}
+.m-dr-add__photo-title {
+  margin: 0;
+  font: 600 14px/1.3 var(--cr-sans);
+  color: var(--cr-ink);
+}

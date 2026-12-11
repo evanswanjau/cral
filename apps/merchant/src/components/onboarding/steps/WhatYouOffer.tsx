@@ -1,38 +1,24 @@
-import { useState, type CSSProperties } from "react";
-import { netFromGross } from "@cral/types";
-import { CheckSquare } from "@phosphor-icons/react/dist/ssr/CheckSquare";
-import { Square } from "@phosphor-icons/react/dist/ssr/Square";
-import { Gear } from "@phosphor-icons/react/dist/ssr/Gear";
-import { Wrench } from "@phosphor-icons/react/dist/ssr/Wrench";
-import { Tag } from "@phosphor-icons/react/dist/ssr/Tag";
-import { O } from "../styles.js";
-import { PrimaryButton } from "../primitives.js";
+import { useState } from "react";
+import { Button, Icon } from "@cral/ui/v2";
 import { whatsappLink } from "../../../lib/support.js";
-import { COMING_SUPPLIERS, SUPPLIERS, type SupplierType } from "../../../lib/supplier-types.js";
-import { SUPPLIER_ICONS } from "../../landing/SupplierDoors.js";
-import { OFFER_ORDER, isNoFleetOffer, isPremisesOffer, type Offer } from "../../../lib/onboarding-offer.js";
+import { COMING_SUPPLIERS } from "../../../lib/supplier-types.js";
+import { isNoFleetOffer, isPremisesOffer, type Offer } from "../../../lib/onboarding-offer.js";
+import { offerCards } from "../../../lib/onboarding-view.js";
+import "../onboarding.css";
 
 /**
- * Onboarding step 1, "What do you offer?". Replaces the old Welcome step
- * and keeps its useful parts (free to list, about 10 minutes, ask us
- * first, an earnings example, what to have ready), now in the units of
- * what the merchant picks.
+ * Onboarding step 1, "What will you offer on CRAL?", on v2 (Phase 7
+ * M10b). Multi-select cards (toggle buttons, `aria-pressed`); an offer
+ * with a vehicle already added stays ticked, and one the launch switch
+ * has closed is hidden unless ticked (R2, `offerCards`). The aside says
+ * how garage jobs and car sales work, and what to have ready.
  *
- * Not from a canvas; built from tokens.ts and
- * docs/plans/ui-services-proposal.md sections 4.6 and 5.6.
+ * Dropped as unbacked (recorded in merchant-portal.md): the monthly
+ * earnings example (an owner item), "nothing is charged while you're not
+ * working", "It's free", "About 10 minutes", "Free to list" and "CRAL
+ * takes no cut of the sale". Not from a canvas or
+ * preview screen: v2 tokens.
  */
-
-const OPTION_COPY: Record<Offer, { title: string; body: string }> = {
-  cars: { title: "Cars and vans", body: "Self-drive or with your driver" },
-  trucks: { title: "Trucks", body: "By trip, day, km or tonne, or quote each job" },
-  machinery: { title: "Machinery", body: "Excavators, loaders, rollers and other plant" },
-  drivers: { title: "Driving", body: "You, or drivers who work for you" },
-  garage: { title: "Garage services", body: "Servicing and repairs at your own premises" },
-  parts: { title: "Spare parts", body: "List your stock; customers buy it from your shop" },
-  selling: { title: "Cars for sale", body: "List cars you are selling. Free to list" },
-};
-
-const OFFER_ICONS = { ...SUPPLIER_ICONS, garage: Wrench, parts: Gear, selling: Tag };
 
 /**
  * Not open to join yet (garages left this list in GS4, parts dealers in PT2).
@@ -43,11 +29,10 @@ const STILL_COMING: readonly string[] = COMING_SUPPLIERS.filter((c) => c !== "Ca
 
 const ASK_URL = whatsappLink("Hi CRAL, a question about joining");
 
-const fmt = (n: number): string => n.toLocaleString("en-KE");
-
 export function WhatYouOffer({
   offers,
   locked,
+  closed,
   resuming,
   onChange,
   onContinue,
@@ -55,6 +40,8 @@ export function WhatYouOffer({
   offers: Offer[];
   /** Offers with a vehicle already added; they stay ticked. */
   locked: Set<Offer>;
+  /** Switched off by the launch switch (R2): hidden unless already ticked, so it can be unticked. */
+  closed: ReadonlySet<Offer>;
   resuming: boolean;
   onChange: (offers: Offer[]) => void;
   onContinue: () => void;
@@ -76,162 +63,121 @@ export function WhatYouOffer({
   }
 
   return (
-    <div style={O.twoCol}>
+    <div className="m-ob__two">
       <div>
-        <div style={O.stepEyebrow}>STEP 1 OF 5 · WHAT YOU OFFER</div>
-        <h1 style={O.h1Step}>What will you offer on CRAL?</h1>
-        <p style={O.stepLede}>Pick all that apply. You can add more later.</p>
+        <p className="m-ob__eyebrow">Step 1 of 5 - What you offer</p>
+        <h1 className="m-ob__h1">What will you offer on CRAL?</h1>
+        <p className="m-ob__lede" id="m-ob-offer-lede">
+          Pick all that apply. You can add more later.
+        </p>
 
-        <div role="group" aria-label="What you offer" style={S.list}>
-          {OFFER_ORDER.map((t) => {
-            const on = offers.includes(t);
-            const isLocked = locked.has(t);
-            const Icon = OFFER_ICONS[t];
-            return (
-              <button
-                key={t}
-                type="button"
-                aria-pressed={on}
-                aria-disabled={isLocked || undefined}
-                onClick={() => toggle(t)}
-                style={{ ...S.option, ...(on ? S.optionOn : {}), cursor: isLocked ? "default" : "pointer" }}
-              >
-                <span style={S.mark}>
-                  {on ? <CheckSquare size={22} weight="fill" color="#0F23A8" /> : <Square size={22} color="#A7AEBB" />}
-                </span>
-                <span style={S.icon}>
-                  <Icon size={22} weight={on ? "fill" : "regular"} color={on ? "#0F23A8" : "#5A6373"} />
-                </span>
-                <span style={{ flex: "1 1 0%", minWidth: 0 }}>
-                  <span style={S.title}>{OPTION_COPY[t].title}</span>
-                  <span style={S.body}>{OPTION_COPY[t].body}</span>
-                  {isLocked && <span style={S.lockNote}>ADDED IN STEP 3</span>}
-                </span>
-              </button>
-            );
-          })}
+        <div
+          className="m-ob__offers"
+          role="group"
+          aria-label="What you offer"
+          aria-describedby={showError ? "m-ob-offer-lede m-ob-offer-error" : "m-ob-offer-lede"}
+        >
+          {offerCards(offers, closed, locked).map((c) => (
+            <button
+              key={c.offer}
+              type="button"
+              aria-pressed={c.on}
+              aria-disabled={c.locked || undefined}
+              className={["m-ob-offer", c.on && "is-on", c.locked && "is-locked"].filter(Boolean).join(" ")}
+              onClick={() => toggle(c.offer)}
+            >
+              <span className="m-ob-offer__box" aria-hidden="true">
+                {c.on && <Icon name="check" size={14} />}
+              </span>
+              <span className="m-ob-offer__icon" aria-hidden="true">
+                <Icon name={c.icon} size={22} />
+              </span>
+              <span className="m-ob-offer__text">
+                <span className="m-ob-offer__title">{c.title}</span>
+                <span className="m-ob-offer__body">{c.body}</span>
+                {c.locked && <span className="m-ob-offer__lock">Added in step 3</span>}
+              </span>
+            </button>
+          ))}
         </div>
 
         {STILL_COMING.length > 0 && (
-        <div style={S.coming}>
-          <div style={O.panelGroupLabel}>COMING TO CRAL</div>
-          <p style={S.comingBody}>
-            Not open to join yet. Each one appears here when it opens.
-          </p>
-          <div style={O.docPillRow}>
-            {STILL_COMING.map((c) => (
-              <span key={c} style={{ ...O.docPill, color: "#838C9B" }}>{c}</span>
-            ))}
+          <div className="m-ob__group" style={{ marginTop: 20 }}>
+            <p className="m-ob__group-label">Coming to CRAL</p>
+            <p className="m-ob__hint" style={{ margin: 0 }}>
+              Not open to join yet. Each one appears here when it opens.
+            </p>
+            <ul className="m-ob__docs m-ob__docs--quiet">
+              {STILL_COMING.map((c) => (
+                <li key={c}>{c}</li>
+              ))}
+            </ul>
           </div>
-        </div>
         )}
 
-        {showError && <div style={O.fieldError}>Pick at least one to continue.</div>}
+        {showError && (
+          <p className="m-ob__error" id="m-ob-offer-error" role="alert">
+            Pick at least one to continue.
+          </p>
+        )}
 
-        <div style={{ ...O.actionsRow, marginTop: 20 }}>
-          <PrimaryButton onClick={handleContinue}>
-            <span>{resuming ? "Continue where you left off" : "Continue"}</span>
-          </PrimaryButton>
-          <a href={ASK_URL} target="_blank" rel="noopener noreferrer" style={O.secondaryBtn}>
-            <span style={{ width: 8, height: 8, borderRadius: 999, background: "#0B8A5B" }} />
-            Ask us first
+        <div className="m-ob__actions m-ob__actions--start">
+          <Button size="lg" trailingIcon="arrow-right" onClick={handleContinue}>
+            {resuming ? "Continue where you left off" : "Continue"}
+          </Button>
+          <a href={ASK_URL} target="_blank" rel="noopener noreferrer" className="cr-btn cr-btn--secondary cr-btn--md">
+            <span className="cr-btn__face">
+              <Icon name="whatsapp" size={18} />
+              <span className="cr-btn__label">Ask us first</span>
+            </span>
           </a>
         </div>
 
-        <div style={{ ...O.pillRow, marginTop: 20 }}>
-          <span style={O.pill}>Free to join</span>
-          <span style={O.pill}>No monthly fee</span>
-          <span style={O.pill}>You set the rate</span>
-          <span style={O.pill}>About 10 minutes</span>
-        </div>
+        <ul className="m-ob__pills" aria-label="Joining">
+          <li>Free to join</li>
+          <li>No monthly fee</li>
+          <li>You set the rate</li>
+        </ul>
       </div>
 
-      <div style={O.rightCol}>
-        {(() => {
-          const first = offers.find((o): o is SupplierType => !isNoFleetOffer(o));
-          if (first || offers.length === 0) return <EarningsExample offer={first ?? "cars"} />;
-          return offers.some(isPremisesOffer) ? <GarageExample /> : <SellingExample />;
-        })()}
+      <div className="m-ob__aside">
+        {offers.some(isPremisesOffer) && <GarageExample />}
+        {offers.includes("selling") && <SellingExample />}
         <HaveReady offers={offers} />
       </div>
     </div>
   );
 }
 
-/** One worked example in the first picked offer's own unit, as take-home after CRAL's service fee. */
-function EarningsExample({ offer }: { offer: SupplierType }): JSX.Element {
-  const supplier = SUPPLIERS[offer];
-  const unit = supplier.units[0];
-  const gross = unit.exampleRate * unit.qtyDefault;
-  const net = netFromGross(gross);
-  const subject = offer === "drivers" ? "a driver" : `one ${supplier.estimatorSubject}`;
-  return (
-    <div style={O.darkCard}>
-      <div style={O.darkEyebrow}>
-        <span style={O.skewRuleDark} />
-        <span style={O.darkEyebrowText}>WHAT {subject.toUpperCase()} CAN EARN</span>
-      </div>
-      <div style={O.kesBig}>
-        <span style={O.kesPrefix}>KES</span>
-        <span style={O.kesValue}>{fmt(net)}</span>
-        <span style={O.kesSuffix}>a month, after CRAL&rsquo;s service fee</span>
-      </div>
-      <p style={O.darkBody}>
-        At KES {fmt(unit.exampleRate)} a {unit.unit}, {unit.qtyDefault} {unit.plural} a month. You set
-        the rate, and nothing is charged while you&rsquo;re not working. Our fees are set out in the
-        merchant terms you accept before you submit.
-      </p>
-      <div style={O.darkChipRow}>
-        <span style={O.darkChip}>M-PESA OR BANK PAYOUT</span>
-        <span style={O.darkChip}>{offer === "drivers" ? "TEAMS WELCOME" : "FLEETS WELCOME"}</span>
-      </div>
-    </div>
-  );
-}
-
-/**
- * Garage services alone: jobs are quoted one by one, so there is no honest
- * monthly figure to show. How it works instead.
- */
+/** Garage services or parts: jobs are quoted one by one, so there is no figure to show. How it works instead. */
 function GarageExample(): JSX.Element {
   return (
-    <div style={O.darkCard}>
-      <div style={O.darkEyebrow}>
-        <span style={O.skewRuleDark} />
-        <span style={O.darkEyebrowText}>HOW GARAGE JOBS AND PARTS ORDERS WORK</span>
-      </div>
-      <p style={O.darkBody}>
-        Customers describe what their car needs, or the part they want for it, and you send an itemised price. They
-        pay CRAL when they accept, so the money is there before you start or hand over the part. You&rsquo;re paid
-        after they confirm the job is done or that it&rsquo;s the right part, after CRAL&rsquo;s service fee. Someone
-        from CRAL visits your premises first.
+    <section className="m-ob__card" aria-labelledby="m-ob-garage-how">
+      <h2 className="m-ob__card-title" id="m-ob-garage-how">
+        How garage jobs and parts orders work
+      </h2>
+      <p className="m-ob__card-body">
+        Customers describe what their car needs, or the part they want for it, and you send an itemised price. They pay
+        CRAL when they accept, so the money is there before you start or hand over the part. You&rsquo;re paid after
+        they confirm the job is done or that it&rsquo;s the right part, after CRAL&rsquo;s service fee. Someone from
+        CRAL visits your premises first.
       </p>
-      <div style={O.darkChipRow}>
-        <span style={O.darkChip}>M-PESA OR BANK PAYOUT</span>
-        <span style={O.darkChip}>YOU SET THE PRICE</span>
-      </div>
-    </div>
+    </section>
   );
 }
 
-/** Selling cars alone: classifieds, so there is no earnings figure. How it works instead (Phase 6 CS1). */
+/** Selling cars: classifieds, so there is no earnings figure. How it works instead (Phase 6 CS1). */
 function SellingExample(): JSX.Element {
   return (
-    <div style={O.darkCard}>
-      <div style={O.darkEyebrow}>
-        <span style={O.skewRuleDark} />
-        <span style={O.darkEyebrowText}>HOW SELLING A CAR WORKS</span>
-      </div>
-      <p style={O.darkBody}>
+    <section className="m-ob__card" aria-labelledby="m-ob-selling-how">
+      <h2 className="m-ob__card-title" id="m-ob-selling-how">
+        How selling a car works
+      </h2>
+      <p className="m-ob__card-body">
         You list the car with photos and the logbook. CRAL checks the listing against the logbook before it goes up.
-        Buyers contact you through CRAL, and you and the buyer agree the price and pay each other directly. CRAL takes
-        no cut of the sale.
+        Buyers see your name and number and call you, and you and the buyer agree the price and pay each other directly.
       </p>
-      <div style={O.darkChipRow}>
-        <span style={O.darkChip}>FREE TO LIST</span>
-        <span style={O.darkChip}>YOU SET THE PRICE</span>
-      </div>
-    </div>
+    </section>
   );
 }
 
@@ -239,97 +185,45 @@ function HaveReady({ offers }: { offers: Offer[] }): JSX.Element {
   const vehicleOffers = offers.filter((o) => o !== "drivers" && !isNoFleetOffer(o));
   const vehicleLabel =
     vehicleOffers.length === 1 && vehicleOffers[0] === "trucks"
-      ? "FOR EACH TRUCK"
+      ? "For each truck"
       : vehicleOffers.length === 1 && vehicleOffers[0] === "machinery"
-        ? "FOR EACH MACHINE"
-        : "FOR EACH VEHICLE";
+        ? "For each machine"
+        : "For each vehicle";
   return (
-    <div style={O.panel}>
-      <div style={O.panelHead}>Have these ready</div>
-      <div style={O.panelBody}>
-        <div>
-          <div style={O.panelGroupLabel}>FROM YOU · ONCE</div>
-          <div style={O.docPillRow}>
-            <span style={O.docPill}>National ID</span>
-            <span style={O.docPill}>KRA PIN certificate</span>
-          </div>
-        </div>
-        {offers.some(isPremisesOffer) && (
-          <div>
-            <div style={O.panelGroupLabel}>
-              {offers.includes("garage") ? "FOR EACH GARAGE" : "FOR EACH PARTS SHOP"} · AFTER YOU SUBMIT
-            </div>
-            <div style={O.docPillRow}>
-              <span style={O.docPill}>Address</span>
-              <span style={O.docPill}>Opening hours</span>
-              <span style={O.docPill}>2 or more photos</span>
-            </div>
-          </div>
-        )}
-        {(vehicleOffers.length > 0 || offers.length === 0) && (
-          <div>
-            <div style={O.panelGroupLabel}>{vehicleLabel}</div>
-            <div style={O.docPillRow}>
-              <span style={O.docPill}>Logbook</span>
-              <span style={O.docPill}>Comprehensive insurance</span>
-              <span style={O.docPill}>Tracker certificate</span>
-            </div>
-          </div>
-        )}
-        {offers.includes("selling") && (
-          <div>
-            <div style={O.panelGroupLabel}>FOR EACH CAR FOR SALE · AFTER YOU SUBMIT</div>
-            <div style={O.docPillRow}>
-              <span style={O.docPill}>Logbook</span>
-              <span style={O.docPill}>4 or more photos</span>
-            </div>
-          </div>
-        )}
-        {offers.includes("drivers") && (
-          <div>
-            <div style={O.panelGroupLabel}>FOR EACH DRIVER · AFTER YOU SUBMIT</div>
-            <div style={O.docPillRow}>
-              <span style={O.docPill}>Driving licence</span>
-              <span style={O.docPill}>National ID</span>
-              <span style={O.docPill}>KRA PIN</span>
-            </div>
-          </div>
-        )}
-        <div style={O.panelNote}>
-          We review every document before you go live. It&rsquo;s free, and it&rsquo;s why hirers
-          trust what they book here.
-        </div>
-      </div>
-    </div>
+    <section className="m-ob__card" aria-labelledby="m-ob-ready">
+      <h2 className="m-ob__card-title" id="m-ob-ready">
+        Have these ready
+      </h2>
+      <Group label="From you, once" docs={["National ID", "KRA PIN certificate"]} />
+      {offers.some(isPremisesOffer) && (
+        <Group
+          label={`${offers.includes("garage") ? "For each garage" : "For each parts shop"}, after you submit`}
+          docs={["Address", "Opening hours", "2 or more photos"]}
+        />
+      )}
+      {(vehicleOffers.length > 0 || offers.length === 0) && (
+        <Group label={vehicleLabel} docs={["Logbook", "Insurance", "Tracker certificate"]} />
+      )}
+      {offers.includes("selling") && (
+        <Group label="For each car for sale, after you submit" docs={["Logbook", "4 or more photos"]} />
+      )}
+      {offers.includes("drivers") && (
+        <Group label="For each driver, after you submit" docs={["Driving licence", "National ID", "KRA PIN"]} />
+      )}
+      <p className="m-ob__note">We review every document before you go live.</p>
+    </section>
   );
 }
 
-const S: Record<string, CSSProperties> = {
-  list: { display: "grid", gap: 10, marginTop: 20 },
-  option: {
-    display: "flex",
-    alignItems: "flex-start",
-    gap: 12,
-    width: "100%",
-    minHeight: 56,
-    padding: "14px 16px",
-    borderRadius: 10,
-    border: "1.5px solid #CDD2DA",
-    background: "#FFFFFF",
-    textAlign: "left",
-  },
-  optionOn: { border: "1.5px solid #0F23A8", background: "#EDEFFC" },
-  mark: { display: "flex", flex: "none", marginTop: 1 },
-  icon: { display: "flex", flex: "none", marginTop: 1 },
-  title: { display: "block", font: "600 15px/1.3 'Instrument Sans',sans-serif", color: "#0B0F1A" },
-  body: { display: "block", font: "400 13px/1.4 'Instrument Sans',sans-serif", color: "#5A6373", marginTop: 2 },
-  lockNote: {
-    display: "block",
-    marginTop: 6,
-    font: "500 11px/1 'IBM Plex Mono',monospace",
-    letterSpacing: ".07em",
-    color: "#838C9B",
-  },
-  coming: { marginTop: 20, paddingTop: 16, borderTop: "1px solid #E4E7EC" },
-  comingBody: { margin: "6px 0 10px", font: "400 13px/1.5 'Instrument Sans',sans-serif", color: "#5A6373" },
-};
+function Group({ label, docs }: { label: string; docs: string[] }): JSX.Element {
+  return (
+    <div className="m-ob__group">
+      <p className="m-ob__group-label">{label}</p>
+      <ul className="m-ob__docs">
+        {docs.map((d) => (
+          <li key={d}>{d}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}

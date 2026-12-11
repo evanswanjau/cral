@@ -84,9 +84,19 @@ all-zero**, until someone rates. Merchants rate hirers
 (`BookingSummary.hirer_rating`, `HirerHistory.average_rating` +
 `rating_count`); `GET /merchant/profile` carries `merchant_rating`. The
 renter-side flow that writes `ratee_type = "merchant"` isn't built yet
-(only `seed-demo.ts` writes those). Shared
+(only `seed:demo` and `seed:ratings` write those). Shared
 `components/portal/RatingBadge.tsx` (glyph + number, never colour alone).
 The customer car page shows real per-car ratings.
+
+`seed:ratings` (owner's call, 2026-12-10) puts ratings on the `seed:hire`
+and `seed:parts` data, local and dev only: completed hires rated in either
+direction and completed parts orders with reviews, some left unrated. It
+has no production mode, because invented stars there would be a fabricated
+trust signal. Its hires keep `deposit_released` false, so they are never
+payable and stay under "clearing" on the seed merchants' payouts; its parts
+orders show as owed but cannot be cut, because a seed merchant has no
+verified phone - never give one a phone. Run order: `seed:hire`,
+`seed:parts`, `seed:ratings`; clear in the reverse order.
 
 ### Hirer trust
 
@@ -123,10 +133,18 @@ a unit to a category. Trucks add `km` and `tonne` (`trucks.md`).
   quantity 1 whatever the dates.
 - `bookings.rate_unit` / `rate_quantity` are a **display-only snapshot**
   ("8 hours"). `BookingSummary.days` stays the calendar-day span.
-- Pre-submit totals are shown only where honest
-  (`apps/customer/src/lib/hiring-units.ts#quoteTotal`): day = rate ×
-  inclusive days, trip = the flat rate. The unit label (`KES X / trip`)
-  follows the listing everywhere.
+- **Pre-submit totals are the API's own quote** (Phase 7 C3,
+  `GET /catalog/vehicles/{id}/quote`, `customer-bookings/service.ts#quoteHire`).
+  It runs `createBooking`'s own checks and pricing (`resolveHire`,
+  `priceHireLegs`, `computeBookingPricing`, extracted, not copied), returns
+  gross per leg and a total equal to the `total_due` the booking(s) get,
+  and never commission. It does not check availability: the request may
+  still 409 `dates_unavailable`. The client formats cents only; the old
+  `hiring-units.ts#quoteTotal` is gone. A driver alone is priced the same
+  way by `GET /catalog/drivers/{id}/quote` (`quoteDriver`, Phase 7 C4: the
+  unit the renter picked, `driver_unavailable` left to the request);
+  `drivers-api.ts#driverQuote` is gone. The unit label
+  (`KES X / trip`) follows the listing everywhere.
 - The public catalog's price sort/filter uses `daily_rate_amount` across
   units: an approximate signal, not a price claim.
 

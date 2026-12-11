@@ -1,0 +1,215 @@
+/*
+ * The account area on v2 (Phase 7 C6): bookings, documents,
+ * notifications and the account page. Not from a canvas file: the
+ * approved preview has no account screen, so this is v2 tokens and the
+ * `/hire` frame's measures (`components/hire/hire.css`). No skew: the only
+ * skewed thing in v2 is paid placement.
+ */
+
+.cral-acct {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 20px 16px clamp(40px, 6vw, 72px);
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.cral-acct__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+.cral-acct__h {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.1;
+  color: var(--cr-ink);
+}
+.cral-acct__lede {
+  margin: 4px 0 0;
+  font: 400 14px/1.5 var(--cr-sans);
+  color: var(--cr-n600);
+}
+.cral-acct__sub {
+  margin: 8px 0 0;
+  font: 600 15px/1.3 var(--cr-sans);
+  color: var(--cr-n600);
+}
+/* A titled group inside a page. */
+.cral-acct__section {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.cral-acct__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+.cral-acct__more {
+  display: flex;
+  justify-content: center;
+  padding-top: 8px;
+}
+.cral-acct__note {
+  margin: 0;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: var(--cr-r-md, 8px);
+  background: var(--cr-blue-50);
+  font: 400 14px/1.5 var(--cr-sans);
+  color: var(--cr-blue-900);
+}
+.cral-acct__error {
+  margin: 0;
+  font: 500 14px/1.5 var(--cr-sans);
+  color: var(--cr-rejected-text);
+}
+
+/* A row card: a title and its facts on the left, a badge or action on the right. */
+.cral-row {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border-radius: var(--cr-r-lg, 12px);
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--cr-n200);
+  min-width: 0;
+}
+.cral-row--link {
+  position: relative;
+  transition: box-shadow var(--cr-t-fast, 120ms) ease;
+}
+.cral-row--link:hover {
+  box-shadow: 0 0 0 1px var(--cr-n300), var(--cr-shadow-1);
+}
+.cral-row--unread {
+  background: var(--cr-blue-50);
+}
+.cral-row__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.cral-row__main {
+  min-width: 0;
+  flex: 1 1 220px;
+}
+.cral-row__title {
+  margin: 0;
+  font: 600 16px/1.3 var(--cr-sans);
+  color: var(--cr-ink);
+}
+/* The title link stretches over the whole card. */
+.cral-row__title a {
+  color: inherit;
+  text-decoration: none;
+}
+.cral-row--link .cral-row__title a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+/* A link row shows its ring on the whole card (the title link is its only focusable child). */
+.cral-row--link .cral-row__title a:focus-visible {
+  outline: none;
+}
+.cral-row--link:focus-within,
+a.cral-row--link:focus-visible,
+button.cral-row--link:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--cr-blue);
+}
+/* In a row that isn't one link, the title reads as a link. */
+.cral-row:not(.cral-row--link) .cral-row__title a {
+  color: var(--cr-blue);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cral-row__new {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 8px;
+  font: 600 12px/1 var(--cr-sans);
+  color: var(--cr-blue);
+}
+.cral-row__new::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: currentColor;
+}
+.cral-row__meta {
+  margin: 2px 0 0;
+  font: 400 13px/1.45 var(--cr-sans);
+  color: var(--cr-n600);
+}
+.cral-row__ref {
+  font-family: var(--cr-mono);
+  font-size: 12.5px;
+  letter-spacing: 0.02em;
+}
+.cral-row__text {
+  margin: 0;
+  font: 400 14px/1.55 var(--cr-sans);
+  color: var(--cr-n700);
+}
+.cral-row__strong {
+  margin: 0;
+  font: 600 14px/1.5 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.cral-row__amount {
+  font: 600 15px/1.4 var(--cr-sans);
+  color: var(--cr-ink);
+  font-variant-numeric: tabular-nums;
+}
+.cral-row__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.cral-row__ask {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border-radius: var(--cr-r-md, 8px);
+  background: var(--cr-n50);
+}
+/* A quiet text action (cancel, sign out) with a 44px target. */
+.cral-textbtn {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  font: 500 14px/1 var(--cr-sans);
+  color: var(--cr-n600);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.cral-textbtn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.cral-row__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font: 600 14px/1.3 var(--cr-sans);
+  color: var(--cr-blue);
+}

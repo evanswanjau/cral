@@ -1,8 +1,9 @@
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import { ulid } from "ulid";
 import { createApp } from "../../../app.js";
 import { db } from "../../../db/client.js";
+import { emailAdapter } from "../../../lib/adapters.js";
 import { generateId } from "../../../lib/ids.js";
 import { createTestDriver, createVerifiedTestUser } from "../../../test/helpers.js";
 import { computeBookingPricing } from "../../../lib/booking-pricing.js";
@@ -118,7 +119,7 @@ describe("hiring a driver", () => {
     const drv = computeBookingPricing(300_000, 2);
     expect(res.body.gross.amount).toBe(car.gross.amount + drv.gross.amount);
     expect(res.body.driver_amount.amount).toBe(drv.gross.amount);
-    expect(res.body.driver.display_name).toBe("Test Driver");
+    expect(res.body.driver.display_name).toBe("Test");
     expect(res.body.vehicle.id).toBe(vehicleId);
 
     const row = await db("bookings").where({ id: res.body.id }).first();
@@ -215,11 +216,12 @@ describe("hiring a driver", () => {
     expect(car.linked_booking_id).toBe(drv.id);
     expect(drv.linked_booking_id).toBe(car.id);
 
-    // Both owners were asked, and the renter sees the driver's full name.
+    // Both owners were asked, and the renter sees only the driver's first name.
     expect(await db("notifications").where({ subject_id: car.id, merchant_id: a.merchantId }).first()).toBeTruthy();
     expect(await db("notifications").where({ subject_id: drv.id, merchant_id: b.merchantId }).first()).toBeTruthy();
     const mine = await request(app).get(`/bookings/${drv.id}`).set(bearer(hirer.accessToken));
-    expect(mine.body.driver.display_name).toBe("Joseph Otieno Ouma");
+    expect(mine.body.driver.display_name).toBe("Joseph");
+    expect(JSON.stringify([res.body, mine.body])).not.toMatch(/Otieno|Ouma/);
     expect(mine.body.linked_booking.id).toBe(car.id);
   });
 
@@ -284,5 +286,41 @@ describe("hiring a driver", () => {
 
     const list = await request(app).get("/merchant/bookings").set(bearer(ownerToken));
     expect(list.body.data[0].subject_label).toMatch(/^Driver Test Driver/);
+  });
+
+  it("never gives the renter the driver's surname, in the catalog, a notification or an email", async () => {
+    const hirer = await renter();
+    const { merchantId, vehicleId, ownerToken } = await merchant();
+    const driverId = await createTestDriver(merchantId, { full_name: "Joseph Wafulasurname" });
+    const surname = /Wafulasurname/;
+
+    const shown = await request(app).get(`/catalog/drivers/${driverId}`);
+    expect(shown.body.display_name).toBe("Joseph");
+    const list = await request(app).get("/catalog/drivers?limit=100");
+    const forCar = await request(app).get(`/catalog/vehicles/${vehicleId}/drivers`);
+    expect(JSON.stringify([shown.body, list.body, forCar.body])).not.toMatch(surname);
+
+    const book = (body: object) =>
+      request(app).post("/bookings").set(bearer(hirer.accessToken)).set(idem()).send({ driver_id: driverId, ...body });
+    const alone = await book({ hire_car_details: "Silver Probox", pickup_at: at(3, 9), dropoff_at: at(3, 17) });
+    const withCar = await book({ vehicle_id: vehicleId, pickup_at: at(8, 9), dropoff_at: at(9, 17) });
+    const turnedDown = await book({ hire_car_details: "Silver Probox", pickup_at: at(15, 9), dropoff_at: at(15, 17) });
+    expect([alone.status, withCar.status, turnedDown.status]).toEqual([201, 201, 201]);
+
+    const sent = vi.spyOn(emailAdapter, "send");
+    const own = (id: string, what: string) =>
+      request(app).post(`/merchant/bookings/${id}/${what}`).set(bearer(ownerToken)).set(idem());
+    expect((await own(alone.body.id, "confirm").send({})).status).toBe(200);
+    expect((await own(withCar.body.id, "confirm").send({})).status).toBe(200);
+    expect((await own(turnedDown.body.id, "decline").send({ reason_code: "not_free" })).status).toBe(200);
+    const toRenter = sent.mock.calls.map((c) => c[0]).filter((m) => m.to === hirer.email);
+    sent.mockRestore();
+    expect(toRenter).toHaveLength(3);
+    expect(JSON.stringify(toRenter)).not.toMatch(surname);
+    expect(JSON.stringify(toRenter)).toMatch(/Joseph/);
+
+    const feed = await db("notifications").where({ user_id: hirer.userId });
+    expect(feed.length).toBeGreaterThan(0);
+    expect(JSON.stringify(feed)).not.toMatch(surname);
   });
 });

@@ -7,6 +7,7 @@ import { hashPassword } from "../../lib/password.js";
 import { normalizePhone } from "../../lib/identifier.js";
 import { writeAuditEntry } from "../../lib/audit.js";
 import { decodeCursor, encodeCursor } from "../../lib/pagination.js";
+import { countWaiting, type InboxCount } from "../../lib/inbox-count.js";
 import { isUniqueViolation } from "../../lib/pg-errors.js";
 import { maskIdentifier } from "../../lib/mask.js";
 import { emailAdapter } from "../../lib/adapters.js";
@@ -112,13 +113,26 @@ const COLUMNS = [
 ];
 
 /** `onboarded_by = me` for an agent; every agent-brought merchant for `admin_super`. */
-function scoped(ctx: AgentCtx): Knex.QueryBuilder {
+function scoped(ctx: Pick<AgentCtx, "adminId" | "role">): Knex.QueryBuilder {
   const q = db("merchants as m")
     .join("users as u", "u.id", "m.user_id")
     .leftJoin("admin_users as a", "a.id", "m.onboarded_by");
   if (ctx.role === "admin_super") q.whereNotNull("m.onboarded_by");
   else q.where("m.onboarded_by", ctx.adminId);
   return q;
+}
+
+/**
+ * Ops Inbox (O1): the merchants in `scoped()` that `statusOf` calls
+ * `invited`, `onboarding` or `changes_requested` (not approved, and either
+ * sent back or not yet submitted). No oldest time. Parity with the list's
+ * statuses is tested.
+ */
+export function countStillOnboarding(ctx: Pick<AgentCtx, "adminId" | "role">): Promise<InboxCount> {
+  const q = scoped(ctx)
+    .whereNull("m.approved_at")
+    .where((w) => w.whereNotNull("m.review_changes_requested_at").orWhere("m.onboarding_submitted", false));
+  return countWaiting(q, null);
 }
 
 function escapeLike(value: string): string {

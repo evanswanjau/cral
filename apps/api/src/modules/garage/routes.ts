@@ -24,6 +24,7 @@ import {
   PreviewSchema,
   QuoteSchema,
 } from "./schemas.js";
+import { requireLaunched } from "../../middleware/require-launched.js";
 
 /**
  * Garage quotes (Phase 4 GS2) and orders (GS3): openapi/customer-garage.yaml,
@@ -86,6 +87,7 @@ garageRouter.get(
 
 garageRouter.post(
   "/me/garage-requests",
+  requireLaunched("garage"),
   authenticate(),
   rateLimit({ bucket: "garage_request", limit: 5, windowSeconds: 3600, keyFn: (req) => req.auth?.sub ?? req.ip ?? "unknown" }),
   asyncHandler(async (req, res) => {
@@ -98,6 +100,7 @@ garageRouter.post(
 // garage routes, which serve both kinds by id.
 garageRouter.post(
   "/me/parts-requests",
+  requireLaunched("parts"),
   authenticate(),
   rateLimit({ bucket: "garage_request", limit: 5, windowSeconds: 3600, keyFn: (req) => req.auth?.sub ?? req.ip ?? "unknown" }),
   asyncHandler(async (req, res) => {

@@ -1,14 +1,11 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { P } from "../components/portal/styles.js";
-import { SERVICE_LABELS, kesText } from "../lib/garage-api.js";
-import { orderStatus, useGarageOrders, type OrderFilter } from "../lib/garage-orders-api.js";
+import { useRef, useState } from "react";
+import { Button, Chip, ChipRow, EmptyState, ErrorState, OfflineState, Skeleton, SlowBar, useOnline } from "@cral/ui/v2";
+import { OrderRows } from "../components/garage/OrderRows.js";
+import { useGarageOrderPages, type OrderFilter } from "../lib/garage-orders-api.js";
+import { orderPageCounts } from "../lib/garage-jobs-view.js";
 import { usePageTitle } from "../lib/use-page-title.js";
-
-/**
- * "Garage jobs" (Phase 4 GS3): accepted quotes, from payment to payout.
- * Not from a canvas; built from tokens.ts and GarageRequestList.
- */
+import { useSlow } from "../lib/use-slow.js";
+import "../components/vehicles/vehicles.css";
 
 const FILTERS: Array<{ key: OrderFilter; label: string }> = [
   { key: "active", label: "Active" },
@@ -16,87 +13,93 @@ const FILTERS: Array<{ key: OrderFilter; label: string }> = [
   { key: "all", label: "All" },
 ];
 
-function fmtDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "short" }).toUpperCase();
-}
+const EMPTY: Record<OrderFilter, { title: string; body: string }> = {
+  active: { title: "Nothing active", body: "One appears here when a customer accepts one of your quotes." },
+  done: { title: "Nothing done yet", body: "Confirmed, cancelled and refunded ones show here." },
+  all: { title: "None yet", body: "One appears here when a customer accepts one of your quotes." },
+};
 
+/**
+ * "Jobs and orders" on v2 (Phase 7 M6c): garage jobs and parts orders
+ * from accepted quotes, filter chips with the API's whole-set to-start
+ * count, every page through the cursor (the old list stopped at 100).
+ * Not from a canvas file: v2 tokens.
+ */
 export function GarageOrderList(): JSX.Element {
   usePageTitle("Jobs and orders");
-  const navigate = useNavigate();
+  const online = useOnline();
   const [filter, setFilter] = useState<OrderFilter>("active");
-  const { data, isPending } = useGarageOrders(filter);
+  const q = useGarageOrderPages(filter);
+  const loading = !q.data && q.fetchStatus === "fetching";
+  const slow = useSlow(loading);
+
+  // Keep the last whole-set count while a new filter's first page loads, so the chip doesn't blank.
+  const lastCounts = useRef(orderPageCounts(q.data?.pages));
+  const fresh = orderPageCounts(q.data?.pages);
+  if (fresh) lastCounts.current = fresh;
+  const counts = lastCounts.current;
+  const rows = q.data?.pages.flatMap((p) => p.data) ?? [];
+
+  let body: JSX.Element;
+  if (!q.data) {
+    if (loading && online) {
+      body = (
+        <>
+          {slow && <SlowBar />}
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} h={88} r={12} />
+          ))}
+        </>
+      );
+    } else if (online && !q.isPending) {
+      body = <ErrorState onRetry={() => void q.refetch()} />;
+    } else {
+      body = <OfflineState onRetry={() => void q.refetch()} />;
+    }
+  } else if (rows.length === 0) {
+    body = <EmptyState title={EMPTY[filter].title}>{EMPTY[filter].body}</EmptyState>;
+  } else {
+    body = (
+      <>
+        <OrderRows rows={rows} />
+        {q.isFetchNextPageError && (
+          <p className="m-vh__error" role="alert">
+            Couldn't load more. Try again.
+          </p>
+        )}
+        {q.hasNextPage && (
+          <Button variant="secondary" className="m-vh__more" loading={q.isFetchingNextPage} disabled={!online} onClick={() => void q.fetchNextPage()}>
+            Show more
+          </Button>
+        )}
+      </>
+    );
+  }
 
   return (
-    <div>
-      <div style={P.listHead}>
+    <div className="m-vh" aria-busy={loading || undefined}>
+      <header className="m-vh__head">
         <div>
-          <h1 style={P.h1}>Jobs and orders</h1>
-          <p style={P.lede}>
-            Quotes customers accepted. Start once the customer has paid CRAL. You are paid in your next payout after they confirm the work.
+          <h1 className="cr-title m-vh__h">Jobs and orders</h1>
+          <p className="m-vh__muted">
+            Quotes customers accepted. Nothing is handed over or started until the customer has paid CRAL. What you keep is paid in a payout run after they confirm.
           </p>
         </div>
-      </div>
-
-      <div style={{ display: "flex", gap: 8, marginBottom: 14, flexWrap: "wrap" }}>
+      </header>
+      {!online && q.data && (
+        <p className="m-vh__offline" role="status">
+          You're offline. This is what we last saw.
+        </p>
+      )}
+      <ChipRow label="Filter jobs and orders">
         {FILTERS.map((f) => (
-          <button
-            key={f.key}
-            type="button"
-            onClick={() => setFilter(f.key)}
-            style={{
-              ...P.actionBtn,
-              minHeight: 44,
-              background: filter === f.key ? "#0B0F1A" : "#FFFFFF",
-              color: filter === f.key ? "#FFFFFF" : "#1A1F2B",
-              borderColor: filter === f.key ? "#0B0F1A" : "#CDD2DA",
-            }}
-          >
+          <Chip key={f.key} selected={filter === f.key} onClick={() => setFilter(f.key)}>
             {f.label}
-            {f.key === "active" && data?.counts.to_start ? ` (${data.counts.to_start} to start)` : ""}
-          </button>
+            {f.key === "active" && counts?.to_start ? ` (${counts.to_start} paid, waiting on you)` : ""}
+          </Chip>
         ))}
-      </div>
-
-      <div style={P.table}>
-        {isPending || !data ? (
-          <div style={{ ...P.emptyWrap, color: "#838C9B" }}>Loading…</div>
-        ) : data.data.length === 0 ? (
-          <div style={P.emptyWrap}>
-            <div style={P.emptyTitle}>No jobs here</div>
-            <p style={P.emptyBody}>A job appears when a customer accepts one of your quotes.</p>
-          </div>
-        ) : (
-          data.data.map((o) => {
-            const s = orderStatus(o);
-            return (
-              <div
-                key={o.id}
-                className="m-trow"
-                style={{ ...P.row, gridTemplateColumns: "minmax(0,2fr) 130px 170px 70px 20px" }}
-                onClick={() => navigate(`/garage/orders/${o.id}`)}
-                onMouseEnter={(e) => (e.currentTarget.style.background = "#FAFBFC")}
-                onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
-              >
-                <div style={P.rowTitleWrap}>
-                  <div style={P.rowTitleLine}>
-                    <span style={P.rowTitle}>{o.car ? `${o.car.year} ${o.car.make} ${o.car.model}` : "A car"}</span>
-                  </div>
-                  <div style={P.rowMeta}>
-                    <span style={{ fontFamily: "'IBM Plex Mono',monospace" }}>{o.ref}</span>
-                    {o.service_type ? ` · ${SERVICE_LABELS[o.service_type] ?? o.service_type}` : ""}
-                    {o.part_name ? ` · ${o.part_name}` : ""}
-                    {o.outlet ? ` · ${o.outlet.name}` : ""}
-                  </div>
-                </div>
-                <span style={{ ...P.rowMeta, marginTop: 0 }}>You keep {kesText(o.take_home)}</span>
-                <span style={{ font: "600 13px/1.3 'Instrument Sans',sans-serif", color: s.color }}>{s.label}</span>
-                <span style={P.dateLabel}>{fmtDate(o.created_at)}</span>
-                <span style={P.chevron}>›</span>
-              </div>
-            );
-          })
-        )}
-      </div>
+      </ChipRow>
+      {body}
     </div>
   );
 }

@@ -1,16 +1,18 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { BackButton, PrimaryButton } from "../components/onboarding/primitives.js";
-import { P } from "../components/portal/styles.js";
+import { Link, useNavigate } from "react-router-dom";
+import { Button, Icon } from "@cral/ui/v2";
 import { useToast } from "../components/portal/Toast.js";
 import { EMPTY_SALE, SaleFields, saleFormErrors, toInput, type SaleFormValue } from "../components/sale/SaleFields.js";
+import { ApiClientError } from "../lib/api.js";
 import { createSaleListing, MIN_SALE_PHOTOS } from "../lib/sales-api.js";
 import { usePageTitle } from "../lib/use-page-title.js";
+import "../components/vehicles/vehicles.css";
 
 /**
  * List a car for sale (Phase 6 CS1). Saves a draft; photos, the logbook
- * and "Send to CRAL" happen on the listing screen next. Not from a canvas;
- * built from tokens.ts and the portal's form primitives (AddPremises).
+ * and "Send to CRAL" happen on the listing screen next. The frame is on v2
+ * (Phase 7 M5a); the shared `SaleFields` moved to v2 in M10a. Not from a
+ * canvas file.
  */
 export function AddSaleListing(): JSX.Element {
   usePageTitle("List a car for sale");
@@ -34,42 +36,44 @@ export function AddSaleListing(): JSX.Element {
       flash(`Saved. Add at least ${MIN_SALE_PHOTOS} photos and the logbook next.`, "#6FC8F0");
       navigate(`/sales/${created.id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't save this listing. Try again.");
+      setError(err instanceof ApiClientError ? err.message : "Couldn't save this listing. Try again.");
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <div>
-      <BackButton onClick={() => navigate("/sales")}>← Cars for sale</BackButton>
-      <h1 style={P.h1}>List a car for sale</h1>
-      <p style={{ ...P.lede, marginBottom: 20 }}>
-        The car as buyers will see it. After you save, add photos and the logbook and send it to CRAL. We check the
-        listing against the logbook before it goes up.
-      </p>
+    <div className="m-vh">
+      <Link to="/sales" className="m-vh__back">
+        <Icon name="chevron-left" size={18} /> Cars for sale
+      </Link>
+      <header>
+        <h1 className="cr-title m-vh__h">List a car for sale</h1>
+        <p className="m-vh__muted">
+          The car as buyers will see it. After you save, add photos and the logbook and send it to CRAL. We check the listing against the logbook before it goes up.
+        </p>
+      </header>
+      <div role="alert">{error && <p className="m-vh__error">{error}</p>}</div>
 
-      {error && (
-        <div style={{ marginBottom: 16, padding: "12px 14px", background: "#FDE7EA", border: "1px solid #F7BDC5", borderRadius: 8, color: "#A50E22", font: "600 13px/1.4 'Instrument Sans',sans-serif" }}>
-          {error}
-        </div>
-      )}
-
-      <div style={{ ...P.card, padding: 20, maxWidth: 820 }}>
+      <section className="m-vh-card">
         <SaleFields value={value} onChange={setValue} showErrors={showErrors} />
-      </div>
+      </section>
 
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginTop: 16, maxWidth: 820 }}>
-        <BackButton onClick={() => navigate("/sales")}>Cancel</BackButton>
-        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-          {showErrors && invalid && (
-            <span style={{ font: "600 13px/1 'Instrument Sans',sans-serif", color: "#D81E32" }}>Check the highlighted fields.</span>
-          )}
-          <PrimaryButton onClick={() => void save()} disabled={saving}>
-            {saving ? "Saving…" : "Save listing"}
-          </PrimaryButton>
-        </div>
+      <div className="m-vh__foot">
+        <Link to="/sales" className="cr-btn cr-btn--ghost cr-btn--md">
+          <span className="cr-btn__face">
+            <span className="cr-btn__label">Cancel</span>
+          </span>
+        </Link>
+        <Button loading={saving} onClick={() => void save()}>
+          Save listing
+        </Button>
       </div>
+      {showErrors && invalid && (
+        <p className="m-vh__error" role="status">
+          Check the highlighted fields.
+        </p>
+      )}
     </div>
   );
 }

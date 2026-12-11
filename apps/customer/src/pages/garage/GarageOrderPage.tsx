@@ -1,8 +1,10 @@
-import { useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button, Icon, Plate, StatusBadge, formatKes, useOnline } from "@cral/ui/v2";
 import { ApiClientError } from "../../lib/api.js";
 import { usePageTitle } from "../../lib/use-page-title.js";
+import { detailState } from "../../lib/listing-detail.js";
 import {
   CONDITION_LABELS,
   FULFILMENT_LABELS,
@@ -13,254 +15,349 @@ import {
   confirmGarageOrder,
   declineExtraQuote,
   getGarageOrder,
-  kesText,
   orderStatusLabel,
   raiseGarageProblem,
-  type GarageOrder,
 } from "../../lib/garage-api.js";
-import { P, PayPanel, QuoteLines, fmtDateTime } from "../../components/garage/OrderParts.js";
-import { bodyText } from "../../components/subsite/Section.js";
+import {
+  actionLanded,
+  canCancelOrder,
+  canReport,
+  extraAsk,
+  extraCanUndo,
+  garagePayView,
+  garagePollMs,
+  orderNext,
+  orderTone,
+  promptEndedAt,
+  promptLive,
+  type OrderAction,
+} from "../../lib/garage-status.js";
+import { OrderPay } from "../../components/garage/OrderPay.js";
+import { OrderQuoteCard } from "../../components/garage/QuoteCard.js";
+import { PageState } from "../../components/garage/PageState.js";
+import { TextArea } from "../../components/garage/TextArea.js";
+import "../../components/trip/trip.css";
+import "../../components/account/account.css";
 
 /**
- * `/garage/orders/:id`: one garage job (Phase 4 GS3). Pay CRAL by M-Pesa,
- * answer an extra-work quote, then confirm the job or raise a problem. A
- * ready job confirms itself 72 h after "ready" unless a problem is raised.
- * A part order (PT1, docs/decisions/parts.md) reads the same: the dealer
- * marks it delivered or fitted, the customer confirms it's the right part
- * or reports a wrong part, which goes to CRAL support.
+ * `/garage/orders/:id`: one garage job or part order (Phase 4 GS3, PT1),
+ * on v2 in Phase 7 C7a. Pay CRAL by M-Pesa (the C3 money moment), answer
+ * extra work, then confirm or raise a problem; a ready one confirms
+ * itself 72 h after ready unless a problem is raised. Never behind the
+ * launch switch: it's the customer's own (R2).
  *
- * Not from a canvas; built from tokens.ts and GarageRequestPage.
+ * The order is read every 4 s while a prompt is live and every 10 s for
+ * two minutes after one ends without money, so a late callback lands.
+ * Actions are keyed per call and the API doesn't replay a key, so after
+ * any failed action the order is read again: if it moved, it went
+ * through and no error shows. Every amount is the API's. Not from a
+ * canvas file.
  */
 
-function whatNextPart(o: GarageOrder): string {
-  const fitted = o.fulfilment === "fitted";
-  switch (o.status) {
-    case "awaiting_payment":
-      return "Pay CRAL to order the part. The dealer sends or fits it once your payment lands.";
-    case "paid":
-    case "in_progress":
-      return fitted
-        ? "Your payment is with CRAL. The dealer will fit the part at their premises."
-        : "Your payment is with CRAL. The dealer will deliver the part to your address.";
-    case "ready":
-      return o.auto_confirm_at
-        ? `Check it's the right part for your car and confirm. If you say nothing, it confirms itself on ${fmtDateTime(o.auto_confirm_at)}.`
-        : "Check it's the right part for your car and confirm.";
-    case "completed":
-      return o.confirmed_by === "auto"
-        ? "Confirmed automatically 72 hours after the part was handed over. The dealer is being paid."
-        : "Confirmed. The dealer is being paid.";
-    case "problem":
-      return "CRAL support is looking into the wrong part you reported and will contact you. The money stays with CRAL until it's settled.";
-    case "refunded":
-      return "Your payment is being sent back to the M-Pesa number it came from.";
-    case "cancelled":
-      return "You cancelled this order before paying. Nothing was charged.";
-  }
-}
-
-function whatNext(o: GarageOrder): string {
-  if (o.kind === "part") return whatNextPart(o);
-  switch (o.status) {
-    case "awaiting_payment":
-      return "Pay CRAL to book the job. The garage starts once your payment lands.";
-    case "paid":
-      return "Your payment is with CRAL. The garage will start on your car.";
-    case "in_progress":
-      return "The garage is working on your car. If it finds more to do, you'll get a second quote here first.";
-    case "ready":
-      return o.auto_confirm_at
-        ? `Collect your car and confirm the job. If you say nothing, it confirms itself on ${fmtDateTime(o.auto_confirm_at)}.`
-        : "Collect your car and confirm the job.";
-    case "completed":
-      return o.confirmed_by === "auto"
-        ? "Confirmed automatically 72 hours after the car was ready. The garage is being paid."
-        : "Confirmed. The garage is being paid.";
-    case "problem":
-      return "CRAL support is looking into the problem you raised and will contact you. The money stays with CRAL until it's settled.";
-    case "refunded":
-      return "Your payment is being sent back to the M-Pesa number it came from.";
-    case "cancelled":
-      return "You cancelled this job before paying. Nothing was charged.";
-  }
-}
+const KEYS: Record<OrderAction["kind"], string> = { confirm: "confirm", cancel: "cancel", "extra-yes": "yes", "extra-no": "no" };
 
 export function GarageOrderPage(): JSX.Element {
   const { id } = useParams<{ id: string }>();
+  const online = useOnline();
   const queryClient = useQueryClient();
-  const { data: o, isLoading, error } = useQuery({
+  const endedAt = useRef<number | null>(null);
+  const q = useQuery({
     queryKey: ["garage-orders", id],
     queryFn: () => getGarageOrder(id!),
     enabled: !!id,
-    // Poll while an M-Pesa prompt is open so the page moves when it lands.
-    refetchInterval: (q) => (q.state.data?.payment?.status === "pending" ? 4000 : false),
+    refetchInterval: (query) => {
+      const now = Date.now();
+      endedAt.current = promptEndedAt(query.state.data, endedAt.current, now);
+      return garagePollMs(query.state.data, { endedAt: endedAt.current, now });
+    },
   });
-  usePageTitle(o ? `${o.kind === "part" ? "Part order" : "Garage job"} ${o.ref}` : "Garage job");
+  const o = q.data;
+  usePageTitle(o ? `${o.kind === "part" ? "Order" : "Job"} ${o.ref}` : "Your order");
+
+  const [sentAt, setSentAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [note, setNote] = useState("");
   const [reporting, setReporting] = useState(false);
+  const [note, setNote] = useState("");
+  const [noteError, setNoteError] = useState<string | null>(null);
+  const [payBusy, setPayBusy] = useState(false);
+  const inFlight = useRef(false);
 
-  if (isLoading) return <div style={S.wrap}><p style={bodyText}>Loading…</p></div>;
-  if (error || !o) {
+  const view = o ? garagePayView(o, { sentAt, now }) : null;
+  // A pay request in flight counts as live, before the read lands.
+  const live = promptLive(view) || payBusy;
+
+  // "Sent" turns into "still waiting" without waiting on a poll.
+  useEffect(() => {
+    if (!live) return;
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [live]);
+
+  const screen = detailState({ hasData: !!o, isPending: q.isPending, fetchStatus: q.fetchStatus, error: q.error, online });
+  if (screen !== "ready" || !o) {
     return (
-      <div style={S.wrap}>
-        <p style={bodyText}>That job or order isn't on your account.</p>
-        <Link to="/garage" style={S.link}>Back to garage service</Link>
-      </div>
+      <PageState
+        state={screen === "ready" ? "loading" : screen}
+        onRetry={() => void q.refetch()}
+        notFound="That order isn't on your account"
+        back={
+          <span style={{ display: "flex", flexWrap: "wrap", gap: 16 }}>
+            <Link to="/my-cars" className="cral-trip__back">
+              <Icon name="chevron-left" size={18} /> My cars
+            </Link>
+            <Link to="/my-parts" className="cral-trip__back">
+              My parts
+            </Link>
+          </span>
+        }
+      />
     );
   }
 
-  async function act(key: string, fn: () => Promise<unknown>) {
+  const isPart = o.kind === "part";
+  const refresh = async () => {
+    await queryClient.invalidateQueries({ queryKey: ["garage-orders"] });
+    await queryClient.invalidateQueries({ queryKey: ["garage-requests"] });
+  };
+
+  async function act(action: OrderAction, fn: () => Promise<unknown>): Promise<boolean> {
+    if (inFlight.current || payBusy) return false;
+    inFlight.current = true;
     setProblem(null);
-    setBusy(key);
+    setBusy(KEYS[action.kind]);
     try {
       await fn();
-      await queryClient.invalidateQueries({ queryKey: ["garage-orders"] });
-      await queryClient.invalidateQueries({ queryKey: ["garage-requests"] });
-      setReporting(false);
+      await refresh();
+      return true;
     } catch (err) {
+      // It may have gone through before the answer was lost.
+      const read = await q.refetch().catch(() => null);
+      if (read?.data && actionLanded(action, read.data)) {
+        void refresh();
+        return true;
+      }
       setProblem(err instanceof ApiClientError ? err.message : "That didn't go through. Try again.");
+      return false;
     } finally {
+      inFlight.current = false;
       setBusy(null);
     }
   }
 
-  const original = o.quotes.find((q) => q.kind === "original");
-  const extras = o.quotes.filter((q) => q.kind === "extra");
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: ["garage-orders", id] });
-  const isPart = o.kind === "part";
+  async function report(e: FormEvent) {
+    e.preventDefault();
+    if (inFlight.current) return;
+    setNoteError(null);
+    if (note.trim().length < 10) {
+      setNoteError(isPart ? "Say what's wrong with the part." : "Say what's wrong, in a line or two.");
+      return;
+    }
+    inFlight.current = true;
+    setProblem(null);
+    setBusy("problem");
+    try {
+      await raiseGarageProblem(o!.id, note.trim());
+      await refresh();
+      setReporting(false);
+    } catch (err) {
+      const read = await q.refetch().catch(() => null);
+      if (read?.data?.status === "problem") setReporting(false);
+      else setProblem(err instanceof ApiClientError ? err.message : "That didn't go through. Try again.");
+    } finally {
+      inFlight.current = false;
+      setBusy(null);
+    }
+  }
+
+  const original = o.quotes.find((x) => x.kind === "original");
+  const extras = o.quotes.filter((x) => x.kind === "extra");
+  const what = o.service_type ? SERVICE_LABELS[o.service_type] : (o.part_name ?? (isPart ? "A part" : "Garage work"));
+  const offlineNote = !online && <p className="cral-row__meta">You're offline. This works once you're back.</p>;
 
   return (
-    <div style={S.wrap}>
-      <Link to={`/garage/requests/${o.request_id}`} style={S.link}>← Your request</Link>
-      <div style={{ ...P.mono, marginTop: 18 }}>
-        {isPart ? "ORDER" : "JOB"} {o.ref}
-        {o.service_type ? ` · ${SERVICE_LABELS[o.service_type].toUpperCase()}` : ""}
-        {o.part_name ? ` · ${o.part_name.toUpperCase()}` : ""}
-      </div>
-      <h1 style={S.h1}>{o.car ? `${carName(o.car)} · ${o.car.plate}` : "Your car"}</h1>
-      <p style={{ ...bodyText, fontWeight: 600, color: "#0B0F1A" }}>{orderStatusLabel(o)}</p>
-      <p style={{ ...bodyText, maxWidth: 640, marginTop: 4 }}>{whatNext(o)}</p>
-      {isPart && o.part_condition && o.fulfilment && (
-        <p style={{ ...bodyText, fontSize: 13, marginTop: 8 }}>
-          {CONDITION_LABELS[o.part_condition]} part · {FULFILMENT_LABELS[o.fulfilment]}
-          {o.fulfilment === "delivered" && o.delivery_address ? ` · ${o.delivery_address}` : ""}
-        </p>
-      )}
-      {o.outlet && (
-        <p style={{ ...bodyText, fontSize: 13, marginTop: 8 }}>
-          {o.outlet.name}, {o.outlet.address}, {o.outlet.county}
-        </p>
-      )}
+    <div className="cral-trip">
+      <Link to={`/garage/requests/${o.request_id}`} className="cral-trip__back">
+        <Icon name="chevron-left" size={18} /> Your request
+      </Link>
+      <header className="cral-trip__head">
+        <p className="cral-trip__ref">{what}</p>
+        <h1 className="cr-title cral-trip__h">{o.car ? carName(o.car) : "Your car"}</h1>
+        {o.car && <p className="cral-car__plate">{o.car.plate}</p>}
+        <div style={{ marginTop: 10 }}>
+          <Plate value={o.ref} kind={isPart ? "Order" : "Job"} />
+        </div>
+      </header>
 
-      <div style={{ display: "grid", gap: 14, marginTop: 20 }}>
-        <PayPanel order={o} onSent={refresh} />
-
-        {original && <QuoteLines q={original} title="THE QUOTE YOU ACCEPTED" />}
-
-        {extras.map((q) => (
-          <QuoteLines key={q.id} q={q} title="EXTRA WORK THE GARAGE FOUND">
-            {q.status === "sent" && !q.expired && o.status === "in_progress" && (
-              <div style={S.row}>
-                <p style={{ ...bodyText, fontSize: 13, flexBasis: "100%" }}>
-                  Nothing is added to your bill unless you say yes and pay it. Say no and the garage finishes the original job.
-                </p>
-                <button type="button" style={P.primary} disabled={!!busy} onClick={() => void act("yes", () => acceptExtraQuote(o.id, q.id))}>
-                  {busy === "yes" ? "Saving…" : `Yes, add ${kesText(q.total)}`}
-                </button>
-                <button type="button" style={P.secondary} disabled={!!busy} onClick={() => void act("no", () => declineExtraQuote(o.id, q.id))}>
-                  {busy === "no" ? "Saving…" : "No, thanks"}
-                </button>
+      <div className="cral-trip__grid">
+        <div className="cral-trip__main">
+          <section className="cral-trip__card" aria-labelledby="order-status">
+            <div>
+              <StatusBadge tone={orderTone(o)} label={orderStatusLabel(o)} />
+            </div>
+            <h2 id="order-status" className="cral-trip__card-h">
+              What happens next
+            </h2>
+            <p className="cral-trip__text" role="status">
+              {orderNext(o)}
+            </p>
+            {o.status === "problem" && o.problem_note && <p className="cral-trip__text">You said: &ldquo;{o.problem_note}&rdquo;</p>}
+            {o.resolution_note && (o.status === "completed" || o.status === "refunded") && (
+              <p className="cral-trip__text">CRAL support: &ldquo;{o.resolution_note}&rdquo;</p>
+            )}
+            {o.status === "ready" && (
+              <div className="cral-trip__actions">
+                <Button
+                  size="lg"
+                  icon="check"
+                  loading={busy === "confirm"}
+                  disabled={!!busy || !online}
+                  onClick={() => void act({ kind: "confirm" }, () => confirmGarageOrder(o.id))}
+                >
+                  {isPart ? "It's the right part" : "Confirm the job is done"}
+                </Button>
               </div>
             )}
-            {q.status === "accepted" && !q.paid_at && o.payment?.status !== "pending" && (
-              <div style={S.row}>
-                <button type="button" style={P.danger} disabled={!!busy} onClick={() => void act("no", () => declineExtraQuote(o.id, q.id))}>
-                  {busy === "no" ? "Saving…" : "I've changed my mind"}
-                </button>
-              </div>
-            )}
-          </QuoteLines>
-        ))}
+            {o.status === "ready" && offlineNote}
+          </section>
 
-        <div style={{ ...P.card, display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-          <span style={{ ...bodyText, fontWeight: 600, color: "#0B0F1A" }}>Paid to CRAL for this {isPart ? "order" : "job"}</span>
-          <span style={P.total}>{kesText(o.total)}</span>
-        </div>
-        {o.payment?.receipt && (
-          <p style={{ ...bodyText, fontSize: 13 }}>
-            Last M-Pesa receipt <span style={{ fontFamily: "'IBM Plex Mono',monospace" }}>{o.payment.receipt}</span>
-          </p>
-        )}
-      </div>
-
-      {o.status === "ready" && (
-        <div style={{ ...S.row, marginTop: 20 }}>
-          <button type="button" style={P.primary} disabled={!!busy} onClick={() => void act("confirm", () => confirmGarageOrder(o.id))}>
-            {busy === "confirm" ? "Confirming…" : isPart ? "It's the right part" : "Confirm the job is done"}
-          </button>
-        </div>
-      )}
-
-      {(o.status === "in_progress" || o.status === "ready") && (
-        <div style={{ marginTop: 16 }}>
-          {!reporting ? (
-            <button type="button" style={P.danger} onClick={() => setReporting(true)}>
-              {isPart ? "Wrong part" : "Something's wrong"}
-            </button>
-          ) : (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void act("problem", () => raiseGarageProblem(o.id, note));
+          {view && (
+            <OrderPay
+              order={o}
+              view={view}
+              online={online}
+              onSent={() => {
+                const t = Date.now();
+                setSentAt(t);
+                setNow(t);
+                return q.refetch();
               }}
-              style={{ ...P.card, maxWidth: 640 }}
-            >
-              <label>
-                <span style={P.label}>{isPart ? "What's wrong with the part?" : "What's wrong?"}</span>
-                <textarea required minLength={10} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} style={P.textarea} />
-              </label>
-              <p style={{ ...bodyText, fontSize: 12, marginTop: 6 }}>
-                CRAL holds your payment while support looks into it. The {isPart ? "order" : "job"} won't confirm itself in the meantime.
-              </p>
-              <div style={S.row}>
-                <button type="submit" style={P.primary} disabled={!!busy}>
-                  {busy === "problem" ? "Sending…" : "Send to CRAL support"}
-                </button>
-                <button type="button" style={P.secondary} onClick={() => setReporting(false)}>
-                  Back
+              onRefresh={() => void q.refetch()}
+              blocked={!!busy}
+              onBusy={setPayBusy}
+            />
+          )}
+
+          {original && <OrderQuoteCard q={original} title="The quote you accepted" />}
+
+          {extras.map((x) => (
+            <OrderQuoteCard key={x.id} q={x} title={isPart ? "Extra the dealer found" : "Extra work the garage found"}>
+              {extraAsk(o, x) && (
+                <div className="cral-row__ask">
+                  <p className="cral-row__text">
+                    Nothing is added unless you say yes and pay it. Say no and the {isPart ? "dealer" : "garage"} finishes what you agreed.
+                  </p>
+                  <div className="cral-row__actions">
+                    <Button
+                      loading={busy === "yes"}
+                      disabled={!!busy || !online}
+                      onClick={() => void act({ kind: "extra-yes", quoteId: x.id }, () => acceptExtraQuote(o.id, x.id))}
+                    >
+                      {`Yes, add ${formatKes(x.total.amount)}`}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      loading={busy === "no"}
+                      disabled={!!busy || !online}
+                      onClick={() => void act({ kind: "extra-no", quoteId: x.id }, () => declineExtraQuote(o.id, x.id))}
+                    >
+                      No, thanks
+                    </Button>
+                  </div>
+                  {offlineNote}
+                </div>
+              )}
+              {extraCanUndo(o, x, live) && (
+                <div>
+                  <button
+                    type="button"
+                    className="cral-textbtn"
+                    disabled={!!busy || !online}
+                    onClick={() => void act({ kind: "extra-no", quoteId: x.id }, () => declineExtraQuote(o.id, x.id))}
+                  >
+                    I've changed my mind
+                  </button>
+                </div>
+              )}
+            </OrderQuoteCard>
+          ))}
+
+          {canReport(o) &&
+            (reporting ? (
+              <form className="cral-trip__card" onSubmit={(e) => void report(e)} noValidate aria-labelledby="order-report">
+                <h2 id="order-report" className="cral-trip__card-h">
+                  {isPart ? "Report a wrong part" : "Something's wrong"}
+                </h2>
+                <TextArea
+                  label={isPart ? "What's wrong with the part?" : "What's wrong?"}
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  maxLength={2000}
+                  rows={4}
+                  error={noteError ?? undefined}
+                  hint={`CRAL holds your payment while support looks into it. The ${isPart ? "order" : "job"} won't confirm itself meanwhile.`}
+                />
+                <div className="cral-trip__actions">
+                  <Button type="submit" variant="danger" loading={busy === "problem"} disabled={!!busy || !online}>
+                    Send to CRAL support
+                  </Button>
+                  <Button variant="ghost" disabled={busy === "problem"} onClick={() => setReporting(false)}>
+                    Back
+                  </Button>
+                </div>
+                {offlineNote}
+              </form>
+            ) : (
+              <div>
+                <button type="button" className="cral-textbtn" onClick={() => setReporting(true)}>
+                  {isPart ? "Wrong part?" : "Something's wrong?"}
                 </button>
               </div>
-            </form>
+            ))}
+
+          {canCancelOrder(o, live) && (
+            <div>
+              <button type="button" className="cral-textbtn" disabled={!!busy || !online} onClick={() => void act({ kind: "cancel" }, () => cancelGarageOrder(o.id))}>
+                {busy === "cancel" ? "Cancelling…" : isPart ? "Cancel this order" : "Cancel this job"}
+              </button>
+              <p className="cral-row__meta">Nothing has been charged yet.</p>
+            </div>
+          )}
+
+          {problem && (
+            <p className="cral-trip__error" role="alert">
+              {problem}
+            </p>
           )}
         </div>
-      )}
 
-      {o.status === "problem" && o.problem_note && (
-        <p style={{ ...bodyText, marginTop: 16 }}>You said: &ldquo;{o.problem_note}&rdquo;</p>
-      )}
-      {o.resolution_note && (o.status === "completed" || o.status === "refunded") && (
-        <p style={{ ...bodyText, marginTop: 16 }}>CRAL support: &ldquo;{o.resolution_note}&rdquo;</p>
-      )}
-
-      {o.status === "awaiting_payment" && o.payment?.status !== "pending" && (
-        <div style={{ marginTop: 24 }}>
-          <button type="button" style={P.danger} disabled={!!busy} onClick={() => void act("cancel", () => cancelGarageOrder(o.id))}>
-            {busy === "cancel" ? "Cancelling…" : isPart ? "Cancel this order" : "Cancel this job"}
-          </button>
-          <p style={{ ...bodyText, fontSize: 12, marginTop: 6 }}>Nothing has been charged yet.</p>
-        </div>
-      )}
-
-      {problem && <p role="alert" style={{ ...bodyText, color: "#A50E22", marginTop: 12 }}>{problem}</p>}
+        <aside className="cral-trip__aside" aria-label={isPart ? "The dealer" : "The garage"}>
+          {o.outlet && (
+            <div className="cral-trip__card">
+              <p className="cral-trip__label">{isPart ? "Dealer" : "Garage"}</p>
+              <p className="cral-trip__name">{o.outlet.name}</p>
+              <p className="cral-trip__sub">
+                {o.outlet.address}, {o.outlet.county}
+              </p>
+            </div>
+          )}
+          {isPart && o.part_condition && o.fulfilment && (
+            <div className="cral-trip__card">
+              <p className="cral-trip__label">The part</p>
+              <p className="cral-trip__sub">
+                {CONDITION_LABELS[o.part_condition]} · {FULFILMENT_LABELS[o.fulfilment]}
+                {o.fulfilment === "delivered" && o.delivery_address ? ` · ${o.delivery_address}` : ""}
+              </p>
+            </div>
+          )}
+          <div className="cral-trip__card">
+            <p className="cral-trip__label">Agreed total</p>
+            <p className="cral-trip__amount">{formatKes(o.total.amount)}</p>
+            {o.payment?.receipt && <p className="cral-trip__sub">Last M-Pesa receipt {o.payment.receipt}</p>}
+          </div>
+        </aside>
+      </div>
     </div>
   );
 }
-
-const S = {
-  wrap: { maxWidth: 880, margin: "0 auto", padding: "clamp(24px,4vw,48px) clamp(16px,4vw,40px)" },
-  link: { display: "inline-flex", alignItems: "center", minHeight: 44, font: "600 13px/1 'Instrument Sans',sans-serif", color: "#0F23A8", textDecoration: "none" },
-  h1: { margin: "6px 0 10px", font: "700 clamp(24px,3.4vw,34px)/1.1 Archivo,sans-serif", fontVariationSettings: "'wdth' 108", letterSpacing: "-.02em", color: "#0B0F1A" },
-  row: { display: "flex", gap: 10, flexWrap: "wrap", marginTop: 12 },
-} satisfies Record<string, CSSProperties>;

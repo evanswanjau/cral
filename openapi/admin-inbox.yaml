@@ -1,0 +1,150 @@
+openapi: 3.0.3
+info:
+  title: Cruz Ride Auto - Admin Inbox API
+  version: "1.0.0"
+  description: >
+    The Ops console's Inbox (Phase 7 O1, spec 5.3): how much is waiting in
+    each queue the signed-in admin can open, and since when. Counts and one
+    timestamp per queue only: no names, phones, refs or amounts. Read-only,
+    no audit row (same as every admin list). Scoped on the server: a queue
+    the admin's role and queues can't open is never counted and never
+    returned. The access table is `packages/types/src/ops-access.ts`
+    (`INBOX_QUEUES`); labels and console paths are mapped from it on the
+    client, not sent here.
+  license:
+    name: Proprietary - Cruz Ride Auto Limited
+servers:
+  - url: https://api.cral.co.ke
+    description: Production
+  - url: https://api.staging.cral.co.ke
+    description: Staging
+
+tags:
+  - name: admin-inbox
+    description: What is waiting on the signed-in admin
+
+paths:
+  /admin/inbox:
+    get:
+      tags: [admin-inbox]
+      summary: Waiting counts per queue for the signed-in admin
+      operationId: adminInbox
+      description: >
+        Any admin role may call it; what comes back is scoped per queue
+        (`admin_super` sees every queue). Each queue, who sees it, and what
+        counts as waiting (each rule is the queue page's own "open" view):
+
+        - vehicles: `admin_reviewer` + `vehicles` queue. Vehicles in
+          `pending` or `review`. Oldest: submitted (else created).
+        - drivers: `admin_reviewer` + `drivers`. Drivers in `pending` or
+          `review`. Oldest: submitted.
+        - outlets: `admin_reviewer` + `outlets`. Outlets in `pending` or
+          `review`. Oldest: submitted.
+        - sales: `admin_reviewer` + `sales`. Sale listings in `pending` or
+          `review`. Oldest: submitted.
+        - sale_reports: `admin_reviewer` + `sales`. Car sale reports in
+          `open` (the reports page's default view). Each report counts, so
+          several reports on one listing count separately; one take-down
+          closes them all. Oldest: reported. In `total` (O2e).
+        - parts: `admin_reviewer` + `parts`. Submitted parts products in
+          `pending` or `review`. Oldest: submitted.
+        - parts_reports: `admin_reviewer` + `parts`. Parts reports in `open`
+          (the reports page's default view). Each report counts. Oldest:
+          reported. In `total` (O2e).
+        - renters: `admin_reviewer` + `renters`. Renters whose identity
+          papers are waiting to be read, or whose national ID is missing
+          (the Renters queue's `pending`). Oldest: the oldest waiting paper
+          (else the first upload).
+        - services: `admin_support` or `admin_reviewer` + `services`.
+          Service requests `requested`, `quoted` or `accepted`. Oldest:
+          created.
+        - garage_orders: `admin_support` or `admin_finance`. Garage jobs
+          in `problem`. Oldest: problem raised.
+        - parts_orders: `admin_support` or `admin_finance`. Parts store
+          orders in `problem`. Oldest: problem raised.
+        - payouts: `admin_finance`. Payout runs `scheduled` or `failed`.
+          Oldest: created.
+        - merchants: `admin_reviewer` + `merchants`. Merchants with a
+          vehicle, driver or re-uploaded account paper waiting. No oldest
+          (null). Not in `total`: its work is the same vehicles and drivers
+          counted above.
+        - my_merchants: `admin_sales`. Merchants the agent brought in that
+          are invited, onboarding or sent back for changes. For
+          `admin_super`, every agent-brought merchant, and not in `total`
+          (the agents' work, not the owner's). No oldest (null).
+
+        A queue the admin can open is returned even when its count is 0.
+        An admin who can open none (a reviewer with no queues) gets an
+        empty `data` and `total` 0.
+      responses:
+        "200":
+          description: The queues this admin can open, in menu order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, total]
+                properties:
+                  data:
+                    type: array
+                    maxItems: 15
+                    items: { $ref: "#/components/schemas/InboxQueue" }
+                  total:
+                    type: integer
+                    minimum: 0
+                    description: >
+                      The sum of `count` over the returned queues only (this
+                      admin's own), leaving out `merchants` always and
+                      `my_merchants` for `admin_super`.
+        "401":
+          description: No admin token, the session ended, or the account is not active.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+
+components:
+  schemas:
+    InboxQueue:
+      type: object
+      required: [key, count, oldest_at]
+      properties:
+        key:
+          type: string
+          enum:
+            - vehicles
+            - drivers
+            - outlets
+            - sales
+            - sale_reports
+            - parts
+            - parts_reports
+            - renters
+            - services
+            - garage_orders
+            - parts_orders
+            - payouts
+            - merchants
+            - my_merchants
+        count:
+          type: integer
+          minimum: 0
+        oldest_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the longest-waiting item started waiting (UTC). Null when nothing waits or the queue has no such time.
+
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [type, code, message, request_id]
+          properties:
+            type: { type: string }
+            code: { type: string }
+            message: { type: string }
+            field: { type: string }
+            doc_url: { type: string }
+            request_id: { type: string }

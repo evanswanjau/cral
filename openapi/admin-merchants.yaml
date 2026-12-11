@@ -282,7 +282,13 @@ components:
         fleet: { type: integer, description: Whole-set submitted-vehicle count }
         drivers: { type: integer, description: Whole-set submitted-driver count. A merchant with drivers and no car is listed too. }
         live: { type: integer }
-        waiting: { type: integer, description: "`pending` + `review`" }
+        waiting: { type: integer, description: "`pending` + `review` vehicles and drivers, plus `documents_waiting`" }
+        documents_waiting:
+          type: integer
+          description: >
+            Account documents (ID, KRA PIN, business papers) an approved
+            merchant has uploaded again and Ops has not read yet - usually
+            the new copy after a rejection.
         agent:
           type: object
           nullable: true

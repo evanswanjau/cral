@@ -831,7 +831,7 @@ describe("what CRAL checked, and the owner's rating", () => {
     const before = await request(app).get(`/catalog/vehicles/${id}`);
     expect(before.body.documents_cleared).toEqual([
       { kind: "logbook", label: "Logbook", cleared: false },
-      { kind: "comprehensive_insurance", label: "Comprehensive insurance", cleared: false },
+      { kind: "comprehensive_insurance", label: "Insurance", cleared: false },
       { kind: "tracker_certificate", label: "Tracker certificate", cleared: false },
     ]);
 
@@ -851,6 +851,34 @@ describe("what CRAL checked, and the owner's rating", () => {
     expect(after.body.documents_cleared.find((d: { kind: string }) => d.kind === "logbook").cleared).toBe(
       true,
     );
+  });
+
+  it("an accepted paper past its expiry date is not reported as cleared (C2)", async () => {
+    const m = await makeMerchant({ approved: true });
+    const id = await addVehicle(m.merchantId);
+    const paper = (kind: string, expires_at: string | null) => ({
+      id: generateId("document"),
+      merchant_id: m.merchantId,
+      vehicle_id: id,
+      kind,
+      storage_key: `test/${kind}`,
+      original_name: `${kind}.pdf`,
+      size_bytes: 10,
+      content_type: "application/pdf",
+      review_state: "ok",
+      expires_at,
+    });
+    await db("documents").insert([
+      paper("comprehensive_insurance", "2020-01-01"),
+      paper("logbook", null),
+      paper("tracker_certificate", "2099-01-01"),
+    ]);
+
+    const res = await request(app).get(`/catalog/vehicles/${id}`);
+    const cleared = Object.fromEntries(
+      (res.body.documents_cleared as Array<{ kind: string; cleared: boolean }>).map((d) => [d.kind, d.cleared]),
+    );
+    expect(cleared).toEqual({ logbook: true, comprehensive_insurance: false, tracker_certificate: true });
   });
 
   it("returns null owner_rating honestly - nothing writes a hirer's rating of a merchant yet", async () => {

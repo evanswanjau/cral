@@ -10,6 +10,14 @@ says otherwise. Contracts so far: `openapi/customer-garage.yaml`,
 `openapi/merchant-outlets.yaml` (each has a PT1 paragraph). The store PRs
 (PT3-PT10) add their own, contract first.
 
+**Launch switch (Phase 7 R2):** while `launch.services.parts` is off, the
+store's browse routes (`GET /parts/products`, a product, its reviews),
+`POST /me/parts-requests` and checkout create/preview answer 404, and the
+customer site shows Coming soon on `/parts*` and `/cart`. Paying an
+existing checkout, part orders, reviews of a bought item, product photos
+and reports, merchant and Ops routes carry on. See
+[`services.md`](./services.md#launch-switch-phase-7-r2-2026-12-06).
+
 Parts has two ways in:
 
 1. **The store** (decided 2026-12-01, not built yet): a multi-seller
@@ -448,6 +456,8 @@ contract `openapi/merchant-parts.yaml`; merchant `pages/{ProductList,AddProduct,
   premises screen of a parts shop has a Delivery card.
 - Not from a canvas (none exists for parts products): built from
   `tokens.ts` and the sale-listing screens.
+- Moved to v2 in Phase 7 M7a, with the `with_cral` filter and the
+  changed-fields-only edit: "Merchant products on v2" below.
 
 ## Built in PT5 (2026-12-01)
 
@@ -474,7 +484,8 @@ Team tab).
 - **Reports:** `POST /parts/products/:id/reports` (signed in, live products
   only, one open per customer per product, 5 an hour). Ops dismisses or
   takes the product down from `/parts/reports`. The seller never sees who
-  reported.
+  reported. Open reports are the `parts_reports` Inbox queue (O2e,
+  2026-12-10; each report counts, oldest by `created_at`).
 - **Pausing a seller's parts** (`POST /admin/merchants/:id/parts-pause`,
   note required; `.../parts-resume`): every live product goes `paused` with
   `ops_paused`; while `merchants.parts_paused_at` is set the seller gets
@@ -643,6 +654,12 @@ merchant `PartsOrders.tsx` actions; console `pages/parts-orders/{Queue,Case}.tsx
   `order:<order>`), unique per payment, reason and scope; the garage index
   now applies only to rows without a scope. Reasons `item_refunded`,
   `fee_refunded`, `order_not_sent`. Sent by `executeRefund` after commit.
+  All of a checkout's partials together never pass its payment
+  ([`payments.md`](./payments.md)). They are taken from the payment that
+  bought the order: `paymentOf` skips one that went back whole
+  (`checkout_duplicate`, `checkout_closed`), where it used to take the
+  oldest (fixed 2026-12-10). If the limit ever skips an item's refund, the
+  item still reads `refunded`; `refund.limited` in the audit names it.
 - **72 h sweep:** `autoConfirmStoreOrders` runs in the garage confirm job
   (every 15 minutes).
 - **Payouts:** a completed store order is payable through the shared
@@ -702,7 +719,9 @@ console `pages/parts/ReviewsAdmin.tsx` (`/parts/reviews`); merchant
   there are none; nothing is seeded or faked.
 - **Ops** `GET /admin/parts/reviews`, `POST /admin/parts/reviews/:id/remove`
   (a note; `admin_reviewer` with the `parts` queue; audited) for abuse.
-  Sellers can't hide or answer reviews (later, if wanted).
+  Sellers can't hide or answer reviews (later, if wanted). Reviews are
+  not an Inbox queue: they go live on submit, so nothing waits on Ops
+  (O2e: not built, owner to confirm).
 - **Copy:** `/join/parts` now leads with listing stock (search by part
   number or car, pay CRAL, deliver or pickup, the first 20 products
   checked, new-only safety categories, CSV import) and keeps quote
@@ -730,6 +749,83 @@ and flagged "not from a canvas".
   landing, to the existing request form.
 - The customer never sees the commission. The merchant never sees the
   rate or the customer's phone.
+
+## Cart, checkout and store orders on v2 (Phase 7 C7b1, 2026-12-07)
+
+Client only; no API, money or fee change. Not from a canvas file.
+
+- `/cart`, `/checkout`, `/parts-orders`, `/parts-orders/:id` on v2. Rules
+  in `lib/parts-checkout.ts`, tested.
+- Checkout is two steps, so one checkout can never become two payments:
+  the form only creates the checkout ("Continue to pay", one keyed
+  attempt; the API replays it) and moves to `?checkout=<id>`; every
+  M-Pesa prompt is sent from that screen, for that checkout, through the
+  shared `MpesaPay` panel (the C3 money moment). A reload mid-prompt
+  reads "waiting" on the same checkout. A late callback still lands (10 s
+  reads for two minutes after a prompt ends or the hold runs out), and a
+  closed checkout says what happened to the money, never "nothing was
+  charged" when money came.
+- Every total, fee and the M-Pesa limit are the API's (`PriceSlip` with
+  the API total). The cart's own sum is labelled "Parts" and delivery is
+  added at checkout, as before.
+- Cancelling a store order after 3 days now asks first; confirm, problem
+  and cancel re-read the order after a failed call.
+- `/checkout` and the order pages stay outside the launch switch (R2);
+  `/cart` stays behind it.
+
+## Parts shop and product pages on v2 (Phase 7 C7b2, 2026-12-07)
+
+Client only; no API, money or fee change. Not from a canvas file.
+
+- `/parts`, `/parts/c/:slug` on the `/hire` and `/buy` search frame:
+  search box, category chips (a second row for a category's own parts),
+  "Fits my car", Filters, county and sort pills, removable tags, v2
+  `ListingCard`s, "Show 24 more", every state (loading, slow, offline,
+  error, empty, filtered-empty). "Can't find the part?" links to
+  `/my-parts`.
+- A card's facts are brand, the seller's condition and fit, and a rating
+  only with its real count; stock shows only when low ("Only N left") or
+  gone. Words in `lib/parts-shop.ts`, tested.
+- `/parts/p/:id`: `detailState` screens, the seller's claims labelled as
+  such, stock from the live count, "Premises visited by CRAL on <date>"
+  only from `visited_on`, delivery fees as the shop set them, add to cart
+  with the same cap as the cart, report, reviews.
+- Reviews and "Rate what you bought" on v2; stars are a drawn icon. A
+  failed review re-reads what the account has.
+- `/parts`, `/parts/c/:slug`, `/parts/p/:id` stay behind the launch switch
+  (R2).
+
+## Merchant products on v2 (Phase 7 M7a, 2026-12-09)
+
+One small API change, contract first; no money or fee change. Screens
+in `docs/decisions/merchant-portal.md` ("Products on v2").
+
+- **`status=with_cral`** on `GET /merchant/parts/products` lists
+  `pending` and `review` together, matching the `with_cral` count (the
+  merchant's "With CRAL" chip sent `pending` and missed products a
+  reviewer had claimed).
+- **`stock=low|out` leave out `removed` products**, as the
+  `low_stock`/`out_of_stock` counts and the overview already did. A
+  removed product still lists under All and `status=removed`.
+- The merchant's edit now sends only changed fields: the API treats any
+  `fitments` list as a reviewed change (`updateProduct`), so v1's
+  always-sent list took a live product of a new seller off sale on a
+  price edit. No API change for it.
+
+## Merchant parts orders and delivery fees on v2 (Phase 7 M7b, 2026-12-09)
+
+No API or money change. Screens in `docs/decisions/merchant-portal.md`
+("Parts orders and delivery on v2").
+
+- The shop's refund (`POST /merchant/parts-orders/:id/refund-items`) now
+  asks first, and its Idempotency-Key is one per attempt bound to the
+  sorted item ids, reused on a retry (v1 minted a new key per tap).
+- Money on the shop's order follows PT8's columns by status: none on a
+  refunded order (it keeps its numbers on the wire), no keep figure on
+  an open problem, "Customer paid, after refunds" on a settled order
+  with a refunded item.
+- Delivery fees: a blank fee is refused (v1 saved it as free), a saved
+  free zone loads as Free, cents are kept.
 
 ## Found in review, 2026-12-01
 

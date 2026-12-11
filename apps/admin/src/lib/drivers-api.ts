@@ -56,9 +56,10 @@ export interface DriverCase {
   documents: DriverCaseDocument[];
 }
 
-export function fetchDriverQueue(filter: DriverQueueFilter) {
+/** `cursor` (O2b "Show more"): the previous page's `next_cursor`. */
+export function fetchDriverQueue(filter: DriverQueueFilter, cursor?: string) {
   return apiGet<{ data: DriverQueueRow[]; total: number; has_more: boolean; next_cursor: string | null }>(
-    `/admin/drivers?filter=${filter}&limit=100`,
+    `/admin/drivers?filter=${filter}&limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
   );
 }
 
@@ -96,15 +97,4 @@ export async function driverPhotoObjectUrl(driverId: string): Promise<string> {
   });
   if (!res.ok) throw new Error(`photo ${res.status}`);
   return URL.createObjectURL(await res.blob());
-}
-
-export function rateLine(rates: DriverCase["rates"]): string {
-  const fmt = (m: Money) => `KES ${(m.amount / 100).toLocaleString("en-KE")}`;
-  return [
-    rates.day && `${fmt(rates.day)} / day`,
-    rates.hour && `${fmt(rates.hour)} / hour`,
-    rates.trip && `${fmt(rates.trip)} / trip`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
 }

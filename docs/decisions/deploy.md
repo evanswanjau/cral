@@ -10,7 +10,7 @@ the Vercel project. Why it works this way:
 |-------------|--------|------|---------|
 | Production | `cral.co.ke`, `merchant.`, `admin.`, `api.cral.co.ke` | VPS `cral@46.202.128.68`, `/srv/cral`, `origin/main`, API on 4100 (`cral-api`) | `~/redeploy.sh`, started by the `release` agent when the owner says so |
 | Dev API | `dev.api.cral.co.ke` | same VPS, `/srv/cral-dev`, `origin/develop`, port 4200 (`cral-api-dev`), database `cral_dev`, Redis db 1, sandbox Daraja | automatically, within ~2 minutes of a merge to `develop` |
-| Customer demo | `app-cral.vercel.app` | Vercel, tracks `develop`, talks to the dev API | Vercel builds on every push to `develop` |
+| Customer demo | `dev-app.cral.co.ke` (planned, replaces `app-cral.vercel.app`) | same VPS, static build of `apps/customer` from `develop`, talks to `dev.api.cral.co.ke` | to be added to `~/redeploy-dev.sh` |
 
 - One box, shared with other apps: nginx vhosts, the API as a native
   systemd unit, Postgres and Redis in the project's own Docker containers.
@@ -20,14 +20,26 @@ the Vercel project. Why it works this way:
 - `DEPLOY.md` predates the VPS and is flagged stale at its top; this file
   and the scripts on the box are the truth.
 
+## Who plans, reviews and builds (2026-12-06)
+
+- **Fable** (`claude-fable-5-2`) reviews design docs, phase plans and each
+  PR's plan before it is built, and the finished diff before hand-off.
+- **Opus 5.5** (`claude-opus-5-5`) writes the plans and builds every PR,
+  one per fresh session, and may use sub-agents.
+- **`shipper`** (Haiku) still runs the gate, commits, pushes and merges.
+
 ## Branches
 
 - **Feature PRs branch off `develop` and merge into `develop`.** `develop`
-  is the staging branch: it deploys the dev API and the Vercel demo.
+  is the staging branch: it deploys the dev API and the customer demo.
 - **`main` is production.** It only moves by a `develop -> main` release
   PR, which the `release` agent opens when the owner says "ship phase N".
 - New env keys go into `/srv/cral/.env` (and `/srv/cral-dev/.env`) before
   the release that needs them.
+- `LAUNCH_SERVICES_DEFAULT` (Phase 7 R2): `on` in `/srv/cral-dev/.env`
+  (dev runs `NODE_ENV=production`, so it would otherwise start with
+  garage, parts and towing closed); unset in `/srv/cral/.env`, so
+  production starts closed until the owner flips each in Ops.
 
 ## How a PR ships
 
@@ -61,7 +73,9 @@ not a failure. **The local gate is the only safety net.**
 - `npm run gate` (`tools/gate.mjs`, plain Node) runs, stopping at the
   first failure: `node tools/check-links.mjs --strict` (every in-app link
   against its app's router, UI7), `npm run typecheck`, `npm run lint`,
-  `npm run test -w apps/api`, `npm run build`. Output is captured. A pass
+  `npm run test` for apps/api, apps/merchant, apps/admin and apps/customer
+  (admin and customer since R6: their shell rules are pure and tested),
+  `npm run build`. Output is captured. A pass
   prints one line per step and `gate passed`; a failure prints the step
   and only the useful lines (tsc `error TS`, eslint problems, vitest `FAIL`
   and assertion lines, at most 40), saves the full log to
@@ -118,7 +132,112 @@ check. Every deploy migrates, so it backs up first, under `set -e`: a
 failed backup stops the deploy before the schema changes. A nightly
 backup also runs from cron (01:00 UTC).
 
-## Vercel (customer demo)
+## Share previews (Phase 7 R4)
+
+A shared listing link shows a title, a description and a photo, and the
+marketing pages carry their own head tags, without running the app
+(`openapi/share.yaml`, `docs/plans/redesign.md` R4).
+
+- **Listing links.** `GET /share/{kind}/{id}` on the API returns the
+  customer app's built `index.html` with its `<!-- cral:head -->` block
+  filled from the listing (`apps/api/src/routes/share.ts`). Every value is
+  HTML-escaped. Anything that is not a live public listing (unknown,
+  paused, hidden, deleted, sample, fee-overdue seller, wrong sub-site)
+  gets the file unchanged with `200`.
+- **How the API finds the built file, per deploy.** It reads
+  `CUSTOMER_INDEX_HTML`, else `<repo>/apps/customer/dist/index.html`
+  found from its own location, so on the box it is
+  `/srv/cral/apps/customer/dist/index.html`, the file `~/redeploy.sh`
+  just built. It re-reads the file whenever its mtime or size changes, so
+  the hashed asset names are always the current build's. The path is
+  logged once ("share: reading the customer shell"). If it can't read the
+  file it answers `503`, and nginx serves the static shell instead.
+- **Dev:** `/srv/cral-dev` builds no customer app, so the dev API answers
+  `503` there until `dev-app.cral.co.ke` exists.
+- **Marketing pages.** `npm run build -w apps/customer` writes Home's tags
+  into `dist/index.html` (no canonical: it is every route's fallback) and a
+  copy per page, `dist/how-it-works.html`, `dist/about.html` and so on
+  (`vite.config.ts`, copy in `apps/customer/src/lib/seo-pages.ts`).
+- **Vercel gets no previews.** `apps/customer/vercel.json` sends every
+  path to `/index.html`, so `app-cral.vercel.app` keeps the plain shell.
+  It is being retired (below); no work goes into it.
+- **Photos:** `og:image` is the listing's first photo at its original
+  size (`PUBLIC_API_URL` + the photo path). WhatsApp may skip very large
+  images; a resized preview image is not built (open item).
+
+**Owner step (production, not done by any session):** in the
+`cral.co.ke` server block, before the existing `location /`. Check the
+`root` matches where the build is served, and set
+`CUSTOMER_INDEX_HTML` in `/srv/cral/.env` if nginx serves a copy
+somewhere else. Then `sudo nginx -t && sudo systemctl reload nginx`.
+
+The listing locations match exact id patterns only, so `/cars/search`,
+`/cars/:id/book` and `/trucks/:id/request` stay on the static app:
+
+```nginx
+location ~ "^/(?<share_kind>cars|trucks|machinery)/(?<share_id>veh_[0-9A-HJKMNP-TV-Z]{26})$" {
+    include /etc/nginx/snippets/cral-share.conf;
+}
+location ~ "^/(?<share_kind>drivers)/(?<share_id>drv_[0-9A-HJKMNP-TV-Z]{26})$" {
+    include /etc/nginx/snippets/cral-share.conf;
+}
+location ~ "^/(?<share_kind>buy)/(?<share_id>sal_[0-9A-HJKMNP-TV-Z]{26})$" {
+    include /etc/nginx/snippets/cral-share.conf;
+}
+location @cral_shell {
+    try_files /index.html =404;
+}
+# Marketing pages: their own static HTML, then the app's fallback.
+location / {
+    try_files $uri $uri.html /index.html;
+    # Page HTML (index.html, about.html, ...) names hashed assets that
+    # change every deploy. Hashed files under /assets/ may keep a long
+    # cache in their own location block.
+    add_header Cache-Control "no-cache";
+}
+```
+
+`/etc/nginx/snippets/cral-share.conf`:
+
+```nginx
+# With variables, proxy_pass drops the query string: the route reads none.
+proxy_pass http://127.0.0.1:4100/share/$share_kind/$share_id;
+proxy_set_header Host $host;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+proxy_set_header X-Forwarded-Proto $scheme;
+proxy_connect_timeout 1s;
+proxy_read_timeout 3s;
+# API down, slow or without a build: the plain static shell, as a 200.
+proxy_intercept_errors on;
+error_page 500 502 503 504 =200 @cral_shell;
+```
+
+While `~/redeploy.sh` rebuilds the customer app, Vite empties `dist`
+first, so for those seconds listing links (like every static route
+today) can 404. Building to a temp dir and swapping would close that; not
+done here.
+
+Merge the `location /` into the existing one (keep its other
+settings; change `try_files` and add the `Cache-Control` line). Check after reload:
+`curl -s https://cral.co.ke/cars/<a live veh_ id> | grep og:title`, and
+`curl -s -o /dev/null -w '%{http_code}' https://cral.co.ke/cars/search`
+is `200` from the static app.
+
+## Vercel (customer demo) - being retired
+
+**Retired by the one-login change (2026-12-05, `identity-auth.md`).** The
+session is now a cookie on the API's host; `app-cral.vercel.app` is a
+different site from `dev.api.cral.co.ke`, so the browser won't send it and
+nobody can stay signed in there. The replacement is `dev-app.cral.co.ke`
+on the VPS (same site as the dev API). Owner steps: DNS for `dev-app`,
+an nginx vhost serving the `develop` build of `apps/customer` built with
+`VITE_API_URL=https://dev.api.cral.co.ke`, then set the dev API's
+`CORS_ORIGINS` to `https://dev-app.cral.co.ke` and delete the Vercel
+project. Production's `CORS_ORIGINS` must list `https://cral.co.ke`,
+`https://merchant.cral.co.ke` and `https://admin.cral.co.ke` exactly
+(cookie writes are refused from any other origin). Until then, the notes
+below describe the old setup.
+
 
 - A real, git-triggered, source-based build: Root Directory
   `apps/customer`, **"Include files outside the Root Directory" on**

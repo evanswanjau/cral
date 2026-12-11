@@ -172,7 +172,34 @@ describe("merchant premises", () => {
   });
 });
 
+
+/** Every id the list returns for a filter, following the cursor to the end. */
+async function allListed(token: string, filter: string): Promise<string[]> {
+  const ids: string[] = [];
+  let cursor: string | null = null;
+  do {
+    const res: request.Response = await request(app)
+      .get(`/admin/outlets?filter=${filter}&limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`)
+      .set(bearer(token));
+    expect(res.status).toBe(200);
+    ids.push(...res.body.data.map((r: { id: string }) => r.id));
+    cursor = res.body.has_more ? res.body.next_cursor : null;
+  } while (cursor);
+  return ids;
+}
+
 describe("Ops outlet review", () => {
+  it("lists and counts only submitted outlets, so the cursor reaches every counted row (O2b)", async () => {
+    const admin = await newAdmin();
+    const { token } = await newMerchant();
+    const kept = await submitted(token);
+    const unsent = await submitted(token);
+    await db("outlets").where({ id: unsent }).update({ submitted_at: null });
+    const ids = await allListed(admin.token, "all");
+    expect(ids).toContain(kept);
+    expect(ids).not.toContain(unsent);
+  });
+
   it("is on the outlets queue", async () => {
     const vehiclesOnly = await newAdmin("admin_reviewer", ["vehicles"]);
     expect((await request(app).get("/admin/outlets").set(bearer(vehiclesOnly.token))).status).toBe(403);

@@ -1,4 +1,4 @@
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import type { DropdownOption } from "../site/Dropdown.js";
 import type { CatalogSearchParams } from "../../lib/catalog-api.js";
 import type { HireGroup } from "../../lib/vehicle-categories.js";
@@ -35,11 +35,6 @@ export const HIRE_TYPES: Array<{
     noun: "machinery",
   },
 ];
-
-export const TYPE_OPTIONS: DropdownOption[] = HIRE_TYPES.map((t) => ({
-  value: t.value,
-  label: t.label,
-}));
 
 export function parseHireType(raw: string | null): HireType {
   return HIRE_TYPES.some((t) => t.value === raw) ? (raw as HireType) : "all";
@@ -86,7 +81,6 @@ export interface ActiveTag {
 }
 
 export function useHireParams() {
-  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const get = (k: string): string => params.get(k) ?? "";
   const type = parseHireType(params.get("type"));
@@ -110,15 +104,7 @@ export function useHireParams() {
   const clear = (keys: readonly string[]): void =>
     set(Object.fromEntries(keys.map((k) => [k, undefined])));
 
-  /**
-   * A new type is a new list, so it gets its own history entry. County and
-   * dates stay; every filter only one type has (seats, load, machine) goes.
-   */
-  const changeType = (to: HireType): void => {
-    navigate(typeChangeHref(to, params));
-  };
-
-  return { params, get, set, clear, sort, type, changeType };
+  return { params, get, set, clear, sort, type };
 }
 
 export function typeChangeHref(to: HireType, params: URLSearchParams): string {

@@ -1,0 +1,84 @@
+/*
+ * Drivers on v2 (Phase 7 C4). No canvas has a driver screen: these follow
+ * the approved preview's HireSearch and CarDetail, with v2 tokens only.
+ */
+
+/* A face sits in the top half of a portrait: keep it in the card's frame. */
+.cral-drv-card .cr-strip img {
+  object-position: center 30%;
+}
+/* No photo: the first letter of the name, as the DR2 card showed. */
+.cral-drv-card[data-initial] .cr-strip::after {
+  content: attr(data-initial);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 700 56px/1 var(--cr-display);
+  color: var(--cr-n600);
+}
+
+/* The driver's page: a portrait beside the name (a face crops badly in a car's wide panel). */
+.cral-drv-intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px 24px;
+  margin-bottom: 8px;
+}
+.cral-drv-portrait {
+  position: relative;
+  flex: none;
+  width: clamp(132px, 34vw, 200px);
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border-radius: var(--cr-r-lg);
+  background: var(--cr-n100);
+}
+.cral-drv-intro__text {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.cral-drv-how {
+  margin: 20px 0 0;
+  padding: 16px 18px;
+  border: 1px solid var(--cr-n200);
+  border-radius: var(--cr-r-lg);
+}
+.cral-drv-how h2 {
+  margin: 0 0 6px;
+  font: 600 17px/1.3 var(--cr-display);
+  color: var(--cr-ink);
+}
+.cral-drv-how p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--cr-n600);
+}
+
+/* The request panel. */
+.cral-drv-units {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cral-drv-times {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+  gap: 12px;
+}
+.cral-drv-foot {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--cr-n600);
+}
+.cral-drv-fields {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}

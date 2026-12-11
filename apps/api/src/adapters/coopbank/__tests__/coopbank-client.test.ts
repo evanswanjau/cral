@@ -158,6 +158,38 @@ describe("interpretStkStatus", () => {
     expect(parsed).toMatchObject({ succeeded: false, failureReason: "Request cancelled by user" });
   });
 
+  it("reads production's STK Status answer: amount from metadata, receipt from the narration", () => {
+    const parsed = interpretStkStatus(
+      "R1",
+      ok({
+        MessageReference: "R1",
+        MessageCode: "0",
+        MessageDescription: "FULL SUCCESS",
+        TransactionMetadata: {
+          Items: [
+            { Name: "Amount", Value: "1.0" },
+            { Name: "PhoneNumber", Value: "254707837313" },
+            { Name: "Narration", Value: "CRAL test KES 1~UK94J2GG2D~2026-11-09" },
+          ],
+        },
+      }),
+    );
+    expect(parsed).toEqual({ reference: "R1", succeeded: true, receipt: "UK94J2GG2D", failureReason: null, amountShillings: 1 });
+  });
+
+  it("won't settle without a receipt-shaped narration segment, or for another reference", () => {
+    const meta = (narration: string) => ({ Items: [{ Name: "Amount", Value: "1.0" }, { Name: "Narration", Value: narration }] });
+    expect(interpretStkStatus("R1", ok({ MessageCode: "0", TransactionMetadata: meta("CRAL test KES 1") }))).toBeNull();
+    expect(interpretStkStatus("R1", ok({ MessageCode: "0", TransactionMetadata: meta("a~not a receipt~b") }))).toBeNull();
+    expect(
+      interpretStkStatus("R1", ok({ MessageReference: "R2", MessageCode: "0", TransactionMetadata: meta("x~UK94J2GG2D~y") })),
+    ).toBeNull();
+  });
+
+  it("leaves an unknown reference (-13) undecided", () => {
+    expect(interpretStkStatus("R1", ok({ MessageReference: "R1", MessageCode: "-13" }))).toBeNull();
+  });
+
   it("leaves 404, partial success and unknown codes undecided", () => {
     expect(interpretStkStatus("R1", ok({ MessageCode: "-1" }, 404))).toBeNull();
     expect(interpretStkStatus("R1", ok({ MessageCode: "1", MessageDescription: "PARTIAL SUCCESS" }, 207))).toBeNull();

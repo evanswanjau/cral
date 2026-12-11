@@ -1,11 +1,11 @@
-import { apiGet, apiPost } from "./api.js";
+import { ApiClientError, apiGet, apiPost } from "./api.js";
 import type { Money } from "./catalog-api.js";
 
 /**
  * Cars for sale, the buyer's side (Phase 6 CS3b,
  * `openapi/customer-sales.yaml`). The reads are anonymous (`auth: false`)
  * and only ever return live listings, with no plate, logbook, surname or
- * phone. Reporting needs a sign-in.
+ * phone. Reporting, and seeing the seller's number, need a sign-in.
  */
 
 export type SaleBodyType = "sedan" | "suv" | "van" | "pickup" | "hatchback" | "wagon" | "truck" | "other";
@@ -36,6 +36,8 @@ export interface SaleListingSummary {
   /** A demo seller's car (`lib/sample-listings.ts`): tagged, never for sale. */
   is_sample: boolean;
   live_at: string;
+  /** CS4: the seller paid for a boost that's running now. Only a settled payment sets it. */
+  boosted: boolean;
 }
 
 export interface SaleListingDetail extends SaleListingSummary {
@@ -52,6 +54,8 @@ export interface SaleListingDetail extends SaleListingSummary {
 
 export interface SalePage {
   data: SaleListingSummary[];
+  /** CS4: first page only, up to 4 boosted cars matching the same filters. */
+  boosted: SaleListingSummary[];
   next_cursor: string | null;
   has_more: boolean;
 }
@@ -140,61 +144,29 @@ export const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
 
 export const km = (n: number): string => `${n.toLocaleString("en-KE")} km`;
 
-// --- Viewings (CS3c) ------------------------------------------------------
+// --- Contacting the seller ----------------------------------------------
 
-export type ViewingSlot = "morning" | "afternoon" | "evening";
-export type ViewingStatus = "requested" | "confirmed" | "declined" | "cancelled" | "lapsed" | "done";
-
-/** A viewing request as the buyer sees it. `seller.phone` is set only while confirmed. */
-export interface MySaleViewing {
-  id: string;
-  status: ViewingStatus;
-  listing: { id: string; ref: string; title: string; county: string };
-  preferred_day: string;
-  preferred_slot: ViewingSlot;
-  message: string | null;
-  scheduled_at: string | null;
-  place: string | null;
-  decline_reason: string | null;
-  cancelled_by: "buyer" | "seller" | "system" | null;
-  cancel_reason: string | null;
-  lapses_at: string | null;
-  created_at: string;
-  responded_at: string | null;
-  // CS3d: the after-viewing answers.
-  asked_at: string | null;
-  buyer_answer: BuyerAnswer | null;
-  seller_answer: "sold" | "available" | null;
-  seller: { name: string; phone: string | null };
+export interface SellerContact {
+  seller_name: string;
+  /** Null when the seller hasn't confirmed a number. */
+  phone: string | null;
 }
 
-export type BuyerAnswer = "bought" | "deciding" | "not_bought";
-
-/** "Did you buy it?" once the viewing day has passed (CS3d). */
-export function answerMySaleViewing(id: string, answer: BuyerAnswer) {
-  return apiPost<MySaleViewing>(`/me/sale-viewings/${encodeURIComponent(id)}/answer`, { answer });
+/** Needs a sign-in and a verified phone; rate-limited, so call it on a tap. */
+export function showSellerContact(id: string): Promise<SellerContact> {
+  return apiPost<SellerContact>(`/sale-listings/${encodeURIComponent(id)}/contact`, {});
 }
 
-export interface MySaleViewingPage {
-  data: MySaleViewing[];
-  next_cursor: string | null;
-  has_more: boolean;
-}
-
-export const SLOT_LABELS: Record<ViewingSlot, string> = {
-  morning: "Morning (8am to 12pm)",
-  afternoon: "Afternoon (12pm to 4pm)",
-  evening: "Evening (4pm to 7pm)",
-};
-
-export function requestSaleViewing(listingId: string, body: { preferred_day: string; preferred_slot: ViewingSlot; message?: string | null }) {
-  return apiPost<MySaleViewing>(`/sale-listings/${encodeURIComponent(listingId)}/viewings`, body);
-}
-
-export function listMySaleViewings(cursor?: string): Promise<MySaleViewingPage> {
-  return apiGet<MySaleViewingPage>(`/me/sale-viewings${qs({ limit: 50, cursor })}`);
-}
-
-export function cancelMySaleViewing(id: string, reason?: string | null) {
-  return apiPost<MySaleViewing>(`/me/sale-viewings/${encodeURIComponent(id)}/cancel`, { reason: reason ?? null });
+/** What the page says when the number can't be shown; the server's own words otherwise. */
+export function contactError(e: unknown): { code: string; message: string } {
+  if (!(e instanceof ApiClientError)) return { code: "network", message: "Couldn't get the number. Check your connection and try again." };
+  switch (e.code) {
+    case "sale_listing_not_found":
+      return { code: e.code, message: "This car isn't for sale any more." };
+    case "own_listing":
+      return { code: e.code, message: "This is your own car." };
+  }
+  if (e.status === 429) return { code: "rate_limited", message: "You've looked up a lot of numbers. Try again later." };
+  if (e.status >= 500) return { code: "server", message: "Couldn't get the number. Try again." };
+  return { code: e.code, message: e.message };
 }

@@ -1,0 +1,128 @@
+openapi: 3.0.3
+info:
+  title: Cruz Ride Auto - Launch API
+  version: "1.0.0"
+  description: >
+    The launch switch (Phase 7 R2, docs/decisions/services.md). Garage,
+    parts and towing each have an on/off flag, kept in `platform_settings`
+    as `launch.services`. Ops flips it (openapi/admin-settings.yaml).
+
+    **Off closes only the public browse and create routes** for that
+    service. Each answers the same 404 an unknown route gets
+    (`not_found` / `route_not_found`):
+
+    - garage: `POST /me/garage-requests`
+    - parts: `GET /parts/products`, `GET /parts/products/{productId}`,
+      `GET /parts/products/{productId}/reviews`, `POST /me/parts-requests`,
+      `POST /me/checkouts/preview`, `POST /me/checkouts`
+    - towing: `POST /services/towing`
+
+    Everything else stays open while a service is off: existing requests,
+    orders and checkouts (read, pay, accept, confirm, cancel, problem,
+    review), product photos, `POST /parts/products/{productId}/reports` (a buyer
+    may report a part they already bought), `/catalog/*`, `/me/cars`, every `/merchant/*`
+    and `/admin/*` route, and both payment callbacks.
+
+    A missing setting falls back to the server's default:
+    `LAUNCH_SERVICES_DEFAULT=on|off`, else off in production and on
+    everywhere else. Each API process caches the value for about 30
+    seconds; a change made in Ops clears that process's cache at once, and
+    reaches every visitor within about a minute.
+  license:
+    name: Proprietary - Cruz Ride Auto Limited
+servers:
+  - url: https://api.cral.co.ke/v1
+    description: Production
+  - url: https://api.staging.cral.co.ke/v1
+    description: Staging
+
+tags:
+  - name: launch
+    description: Which coming services are open
+
+paths:
+  /launch:
+    get:
+      tags: [launch]
+      summary: Which of garage, parts and towing are open
+      operationId: getLaunch
+      description: Public, no auth. `Cache-Control: no-store`.
+      security: []
+      responses:
+        "200":
+          description: The switch.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [services]
+                properties:
+                  services: { $ref: "#/components/schemas/LaunchServices" }
+
+  /launch/interest:
+    post:
+      tags: [launch]
+      summary: Leave a phone number or email to hear when a service launches ("Notify me", R3)
+      operationId: createLaunchInterest
+      description: >
+        Public, no auth. Rate-limited per IP (429 `rate_limited`). The
+        answer is the same `202 {}` for a new contact and for one already
+        on the list for that service (compared as E.164 or lowercased
+        email), so it never tells anyone who has signed up. The visitor
+        saw the consent line "We'll message you once when it launches";
+        its version is stored with the row. No count is ever returned.
+        Once the service is live nothing is stored (still `202 {}`).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [service, contact]
+              properties:
+                service: { type: string, enum: [garage, parts, towing] }
+                contact:
+                  type: string
+                  maxLength: 254
+                  description: A Kenyan mobile number or an email address.
+      responses:
+        "202": { description: Noted (or already noted)., content: { application/json: { schema: { type: object, additionalProperties: false } } } }
+        "422": { description: "`invalid_contact`, or a bad `service`" }
+        "429": { description: "`rate_limited`" }
+
+  /launch/interest/opt-out:
+    post:
+      tags: [launch]
+      summary: Stop launch messages for one sign-up (the link in every message)
+      operationId: optOutLaunchInterest
+      description: >
+        Public, no auth, rate-limited per IP. Always 204, whether or not
+        the token matched, so it can't be used to test tokens. Stops
+        launch messages to that contact for every service.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token]
+              properties:
+                token: { type: string, maxLength: 64 }
+      responses:
+        "204": { description: Done. }
+        "429": { description: "`rate_limited`" }
+
+components:
+  schemas:
+    LaunchServices:
+      type: object
+      additionalProperties: false
+      required: [garage, parts, towing]
+      properties:
+        garage: { type: boolean, description: "Garage services open to the public" }
+        parts: { type: boolean, description: "The parts store and parts requests open to the public" }
+        towing: { type: boolean, description: "New towing requests open" }

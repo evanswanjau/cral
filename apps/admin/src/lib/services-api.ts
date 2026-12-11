@@ -36,11 +36,22 @@ export interface ServiceRequestsResponse {
   has_more: boolean;
 }
 
-export function fetchServiceRequests(params: { status?: string } = {}) {
+/**
+ * The list's path, exactly v1's plus the API's cursor (Phase 7 O3a2).
+ * "open" sends no `status`: the API has no `open` value (it would 400) and
+ * its default is the open set (requested, quoted, accepted). "all" is sent
+ * as `status=all`, as v1.
+ */
+export function serviceRequestsPath(params: { status?: string; cursor?: string } = {}): string {
   const q = new URLSearchParams();
   if (params.status && params.status !== "open") q.set("status", params.status);
+  if (params.cursor) q.set("cursor", params.cursor);
   const qs = q.toString();
-  return apiGet<ServiceRequestsResponse>(`/admin/service-requests${qs ? `?${qs}` : ""}`);
+  return `/admin/service-requests${qs ? `?${qs}` : ""}`;
+}
+
+export function fetchServiceRequests(params: { status?: string; cursor?: string } = {}) {
+  return apiGet<ServiceRequestsResponse>(serviceRequestsPath(params));
 }
 
 export function fetchServiceRequestCase(id: string) {

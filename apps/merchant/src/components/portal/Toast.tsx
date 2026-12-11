@@ -23,7 +23,7 @@ export function ToastProvider({ children }: { children: ReactNode }): JSX.Elemen
     <ToastContext.Provider value={flash}>
       {children}
       {toast && (
-        <div style={P.toast}>
+        <div style={P.toast} className="m-toast">
           <span style={{ ...P.toastDot, background: toast.dot }} />
           <span style={P.toastText}>{toast.message}</span>
         </div>

@@ -1,6 +1,7 @@
 import { ApiError } from "@cral/types";
 import { db } from "../../db/client.js";
 import { applyCursor, toPaginatedResult } from "../../lib/pagination.js";
+import { countWaiting, type InboxCount } from "../../lib/inbox-count.js";
 import { getOrCreateMerchant } from "../merchant/service.js";
 import type { OrderRow } from "../garage/orders.js";
 import type { OutletRow } from "../outlets/service.js";
@@ -263,6 +264,11 @@ async function adminView(o: StoreOrderRow) {
     shop: shop ? { id: shop.id, name: shop.name, county: shop.county, merchant_id: o.merchant_id } : null,
     customer: { name: (people as { full_name: string | null } | undefined)?.full_name ?? null, phone: (people as { phone: string | null } | undefined)?.phone ?? null },
   };
+}
+
+/** Ops Inbox (O1): parts store orders with a problem raised (the queue's default view), and the oldest raise. */
+export function countProblemStoreOrders(): Promise<InboxCount> {
+  return countWaiting(db("orders").whereNotNull("checkout_id").where({ status: "problem" }), "problem_raised_at");
 }
 
 export async function listAdminStoreOrders(query: { status: string; cursor?: string | undefined; limit: number }) {

@@ -1,3 +1,4 @@
+import { webSession } from "./middleware/web-session.js";
 import express, { type Express } from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -7,6 +8,10 @@ import { requestId } from "./middleware/request-id.js";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
 import { healthRouter } from "./routes/health.js";
 import { sitemapRouter } from "./routes/sitemap.js";
+import { launchRouter } from "./routes/launch.js";
+import { launchInterestRouter } from "./modules/launch-interest/routes.js";
+import { shareRouter } from "./routes/share.js";
+import { adminSettingsRouter } from "./modules/admin-settings/routes.js";
 import { authRouter } from "./modules/auth/routes.js";
 import { adminAuthRouter } from "./modules/admin-auth/routes.js";
 import { adminVehiclesRouter } from "./modules/admin-vehicles/routes.js";
@@ -21,13 +26,14 @@ import { adminPayoutsRouter } from "./modules/admin-payouts/routes.js";
 import { adminAgentsRouter } from "./modules/admin-agents/routes.js";
 import { adminOutletsRouter } from "./modules/admin-outlets/routes.js";
 import { adminSaleListingsRouter } from "./modules/admin-sale-listings/routes.js";
+import { adminSearchRouter } from "./modules/admin-search/routes.js";
+import { adminInboxRouter } from "./modules/admin-inbox/routes.js";
 import { merchantRouter } from "./modules/merchant/routes.js";
 import { vehiclesRouter } from "./modules/vehicles/routes.js";
 import { driversRouter } from "./modules/drivers/routes.js";
 import { outletsRouter } from "./modules/outlets/routes.js";
 import { saleListingsRouter } from "./modules/sale-listings/routes.js";
-import { saleViewingsRouter } from "./modules/sale-viewings/routes.js";
-import { saleRecordsRouter } from "./modules/sale-records/routes.js";
+import { saleFeesRouter } from "./modules/sale-fees/routes.js";
 import { garageRouter } from "./modules/garage/routes.js";
 import { partsCatalogRouter } from "./modules/parts-catalog/routes.js";
 import { partsProductsRouter } from "./modules/parts-products/routes.js";
@@ -94,10 +100,11 @@ export function createApp(): Express {
   app.use(
     cors({
       origin: corsOrigins(),
-      // Bearer tokens travel in the Authorization header, not cookies —
-      // no need for credentialed CORS.
-      credentials: false,
-      allowedHeaders: ["Content-Type", "Authorization", "Idempotency-Key"],
+      // The customer and merchant apps sign in with an HttpOnly cookie
+      // (middleware/web-session.ts), so CORS carries credentials - only
+      // ever for the listed origins, never a wildcard. Bearer still works.
+      credentials: true,
+      allowedHeaders: ["Content-Type", "Authorization", "Idempotency-Key", "X-CRAL-Client"],
     }),
   );
   app.use(
@@ -121,9 +128,15 @@ export function createApp(): Express {
     }),
   );
   app.use(express.json({ limit: "5mb" }));
+  // One sign-in for both web apps: session cookies, plus the Origin check
+  // on cookie-authenticated writes.
+  app.use(webSession(corsOrigins));
 
   app.use(healthRouter);
   app.use(sitemapRouter);
+  app.use(launchRouter);
+  app.use(launchInterestRouter);
+  app.use(shareRouter);
   app.use(authRouter);
   app.use(adminAuthRouter);
   app.use(adminVehiclesRouter);
@@ -138,13 +151,15 @@ export function createApp(): Express {
   app.use(adminAgentsRouter);
   app.use(adminOutletsRouter);
   app.use(adminSaleListingsRouter);
+  app.use(adminSearchRouter);
+  app.use(adminInboxRouter);
+  app.use(adminSettingsRouter);
   app.use(merchantRouter);
   app.use(vehiclesRouter);
   app.use(driversRouter);
   app.use(outletsRouter);
   app.use(saleListingsRouter);
-  app.use(saleViewingsRouter);
-  app.use(saleRecordsRouter);
+  app.use(saleFeesRouter);
   app.use(garageRouter);
   app.use(partsCatalogRouter);
   app.use(partsProductsRouter);

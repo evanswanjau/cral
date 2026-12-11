@@ -324,6 +324,13 @@ export async function register(input: RegisterInput, ctx: RequestContext) {
   // can't see. Log and continue instead; POST /auth/otp/request already
   // exists as the resend path once the underlying delivery problem (SMTP
   // down, SMS provider down, ...) is fixed.
+  //
+  // A customer who gave a phone is texted nothing here: no customer screen
+  // takes that code, and the one at their first request (`phone_verify`)
+  // would be a second code for the same number (owner's call, 2026-12-10).
+  if (phone && input.role === "customer") {
+    return { user: serializeUser(user), next: null };
+  }
   if (phone) {
     await sendOtp(phone, "phone", "signup").catch((err: unknown) => {
       console.error(`[auth] signup SMS to ${maskIdentifier(phone as string)} failed:`, err);
@@ -921,7 +928,10 @@ export async function requestAccountDeletion(
       bodyHtml: [
         emailHeading("Account scheduled for deletion"),
         emailParagraph(
-          `Your account and listings will be permanently deleted on ${when}. Bookings already running still finish and still pay out.`,
+          // Says what the sweep does and no more (Phase 7 M9b): it scrubs the
+          // user row and keeps the merchant, listings and bookings; payout
+          // runs are cut for active users only (`cutDuePayoutRuns`).
+          `Other devices are signed out. On ${when} your sign-in, email and phone number are removed. No new payout runs are scheduled while your account is closing.`,
         ),
         emailParagraph(
           'Changed your mind? Sign in any time before then and choose "Keep my account".',
@@ -1841,7 +1851,10 @@ export async function getMe(userId: string) {
   }
   return {
     ...serializeUser(user),
-    active_merchant_id: null, // merchants land in Phase 2
+    // One login, two portals: set once this user has a merchant account,
+    // so the customer site offers "Go to your merchant account" instead of
+    // "Start selling". Read-only: nothing is created here.
+    active_merchant_id: ((await db("merchants").where({ user_id: userId }).first("id")) as { id: string } | undefined)?.id ?? null,
     unread_notification_count: 0, // notifications land later
     // Renter ID + driving-licence verification (customer-portal slice).
     // `verified` gates `POST /bookings`; the customer app's "finish setting

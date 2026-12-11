@@ -1,8 +1,12 @@
 import { apiDelete, apiGet, apiPatch, apiPost } from "./api.js";
 
+/**
+ * What a sign-in returns to the web app since the one-login change: the
+ * session is an HttpOnly cookie the API sets, so no token comes back,
+ * only `signed_in: true` (absent on a 2FA challenge).
+ */
 export interface TokenPair {
-  access_token: string;
-  refresh_token: string;
+  signed_in?: boolean;
   expires_in: number;
 }
 
@@ -130,7 +134,8 @@ export function getMe() {
  * it, and the "your request was accepted" SMS needs a proven number).
  */
 export function startPhoneVerification() {
-  return apiPost<{ masked_destination: string; retry_after: number }>(
+  // `already_verified`: nothing was texted, there is nothing to confirm.
+  return apiPost<{ masked_destination: string; retry_after?: number; already_verified?: true }>(
     "/auth/phone/verification/start",
     {},
   );

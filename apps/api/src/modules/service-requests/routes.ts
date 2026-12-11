@@ -4,6 +4,7 @@ import { rateLimit } from "../../middleware/rate-limit.js";
 import { asyncHandler } from "../../lib/async-handler.js";
 import * as service from "./service.js";
 import type { RequestContext } from "./service.js";
+import { requireLaunched } from "../../middleware/require-launched.js";
 import {
   CancelServiceRequestSchema,
   CreateServiceRequestSchema,
@@ -24,6 +25,7 @@ function ctxOf(req: Request): RequestContext {
  */
 serviceRequestsRouter.post(
   "/services/towing",
+  requireLaunched("towing"),
   authenticate(),
   rateLimit({ bucket: "service_request", limit: 5, windowSeconds: 3600, keyFn: (req) => req.auth?.sub ?? req.ip ?? "unknown" }),
   asyncHandler(async (req, res) => {

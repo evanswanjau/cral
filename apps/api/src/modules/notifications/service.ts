@@ -75,8 +75,8 @@ function ctaFor(row: NotificationRow): { cta: string; cta_href: string } | null 
     case "sale_listing":
       return row.subject_id ? { cta: "Open listing", cta_href: `/sales/${row.subject_id}` } : null;
     case "sale_viewing":
-      // A buyer's viewing request (CS3c): their list on the customer site.
-      return { cta: "Open my viewings", cta_href: "/viewings" };
+      // No longer raised (owner, 2026-12-10); a buyer's old row opens cars for sale.
+      return { cta: "See cars for sale", cta_href: "/buy" };
     case "parts_product":
       return row.subject_id ? { cta: "Open product", cta_href: `/products/${row.subject_id}` } : null;
     case "parts_order":
@@ -86,6 +86,11 @@ function ctaFor(row: NotificationRow): { cta: string; cta_href: string } | null 
       return row.subject_id ? { cta: "Open payout", cta_href: `/payouts/${row.subject_id}` } : null;
     case "merchant":
       return { cta: "Open settings", cta_href: "/settings/notifications" };
+    case "document":
+      // A rejected account document: straight to the row to replace it.
+      return { cta: "Upload a new one", cta_href: "/settings?tab=business" };
+    case "invoice":
+      return { cta: "Pay the fee", cta_href: "/sales/fees" };
     default:
       return null;
   }

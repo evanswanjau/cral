@@ -254,7 +254,7 @@ paths:
         Validates completeness server-side (a verified sign-in email first,
         then owner details, payout, at least
         one vehicle with at least 3 photos, all three vehicle documents and a non-expired
-        insurance-expiry date if comprehensive insurance is attached, a
+        insurance-expiry date if insurance is attached, a
         truck type and capacity for every truck, a machine type for every
         machine, both owner documents, and merchant terms accepted) — the same rules the
         wizard already enforces client-side, re-checked here as the honest

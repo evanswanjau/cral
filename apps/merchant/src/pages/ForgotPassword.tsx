@@ -1,34 +1,43 @@
 import { useState } from "react";
-import { AuthShell } from "../components/auth/AuthShell.jsx";
-import { Field, InfoBanner, PrimaryButton, TextInput } from "../components/auth/primitives.jsx";
-import { S } from "../components/auth/styles.js";
+import { useOnline } from "@cral/ui/v2";
+import { ForgotForm, ForgotSent } from "../components/auth/PasswordViews.js";
 import { forgotPassword } from "../lib/auth-api.js";
+import { FORGOT_RETRY_WORDS, forgotOutcome } from "../lib/auth-view.js";
 import { usePageTitle } from "../lib/use-page-title.js";
 
 /**
- * Forgot password. No canvas file exists for this screen (the design's auth
- * template covers sign-in, register and their code steps only), so it is
- * composed entirely from the shared auth primitives - same shell, fields,
- * banner and button - rather than invented styling.
+ * Forgot password, on v2 since Phase 7 M10d
+ * (`components/auth/PasswordViews.tsx`). No canvas file exists for this
+ * screen.
  *
  * Email only, matching sign-in and sign-up: the account's identity is its
  * email address, so the way back in is always an emailed link.
  *
  * The response is deliberately identical whether or not the account exists
  * (spec §6: always 202, never reveal enumeration), so the confirmation copy
- * is conditional-free and the request error is swallowed.
+ * is conditional-free and any API answer, a 4xx included, shows it
+ * (`forgotOutcome`). Only a request that never reached CRAL stays on the
+ * form with a retry line.
  */
 export function ForgotPassword(): JSX.Element {
   usePageTitle("Reset your password");
+  const online = useOnline();
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [returned, setReturned] = useState(false);
 
   async function submit() {
+    if (busy) return;
     setBusy(true);
+    setError(null);
     try {
-      await forgotPassword(email.trim()).catch(() => null);
+      await forgotPassword(email.trim());
       setSent(true);
+    } catch (err) {
+      if (forgotOutcome(err) === "sent") setSent(true);
+      else setError(FORGOT_RETRY_WORDS);
     } finally {
       setBusy(false);
     }
@@ -36,59 +45,25 @@ export function ForgotPassword(): JSX.Element {
 
   if (sent) {
     return (
-      <AuthShell
-        heading="Check your email"
-        subheading="If that account exists, we've sent it a way back in."
-        footer={{ text: "Remembered it?", linkLabel: "Back to sign in", to: "/sign-in" }}
-      >
-        <div style={S.formStack}>
-          <InfoBanner text={`Instructions sent to ${email.trim()}`} />
-          <p style={{ ...S.subheading, margin: 0 }}>
-            Open the link in that email to choose a new password. It expires in thirty minutes.
-          </p>
-          <div style={S.splitRow}>
-            <span style={S.resendLine}>Nothing arrived?</span>
-            <button
-              type="button"
-              onClick={() => setSent(false)}
-              style={{ ...S.smallLink, cursor: "pointer" }}
-            >
-              Try another email
-            </button>
-          </div>
-        </div>
-      </AuthShell>
+      <ForgotSent
+        email={email.trim()}
+        onAnother={() => {
+          setSent(false);
+          setReturned(true);
+        }}
+      />
     );
   }
 
   return (
-    <AuthShell
-      heading="Forgot your password?"
-      subheading="Give us the email on your merchant account and we'll send you a way back in."
-      footer={{ text: "Remembered it?", linkLabel: "Back to sign in", to: "/sign-in" }}
-    >
-      <form
-        style={S.formStack}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
-      >
-        <Field id="email" label="EMAIL ADDRESS" helper="We'll email you a link.">
-          <TextInput
-            id="email"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@company.co.ke"
-            autoComplete="email"
-            autoFocus
-          />
-        </Field>
-        <PrimaryButton type="submit" disabled={busy}>
-          {busy ? "Sending…" : "Send me a way back in"}
-        </PrimaryButton>
-      </form>
-    </AuthShell>
+    <ForgotForm
+      email={email}
+      busy={busy}
+      online={online}
+      error={error}
+      returned={returned}
+      onEmail={setEmail}
+      onSubmit={() => void submit()}
+    />
   );
 }

@@ -26,6 +26,7 @@ export function backLabel(next: string): string | null {
     return `Back to the ${noun}`;
   }
   if (/^\/book\//.test(next)) return "Back to the car";
+  if (/^\/buy\/[^/?#]+/.test(next)) return "Back to the car";
   if (/^\/towing(?:[/?#]|$)/.test(next)) return "Back to your tow request";
   return null;
 }

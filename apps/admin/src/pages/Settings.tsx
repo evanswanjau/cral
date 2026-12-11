@@ -4,6 +4,8 @@ import { usePageTitle } from "../lib/use-page-title.js";
 import { Placeholder } from "./Placeholder.js";
 import { TeamTab } from "./settings/TeamTab.js";
 import { PartsCatalogTab } from "./settings/PartsCatalogTab.js";
+import { InvoicingTab } from "./settings/InvoicingTab.js";
+import { ServicesTab } from "./settings/ServicesTab.js";
 
 /**
  * Settings — one tabbed screen, per "Cruz Admin Settings.dc.html"'s own
@@ -20,6 +22,8 @@ import { PartsCatalogTab } from "./settings/PartsCatalogTab.js";
  * screen uses (`Placeholder`), same footing as Dashboard/Payouts/etc.
  * "Parts catalogue" (Phase 5 PT3) is not one of the canvas's six: it
  * holds CRAL's part categories and make/model list, `admin_super` only.
+ * "Services" (Phase 7 R2) is the launch switch for garage, parts and
+ * towing: every role sees it, only `admin_super` flips it.
  * `platform_settings` already backs a real "Review rules" tab (SLA,
  * auto-checks, required documents) — it just has no UI yet.
  */
@@ -28,6 +32,7 @@ const TABS = [
   { key: "money", label: "Money" },
   { key: "communication", label: "Communication" },
   { key: "invoicing", label: "Invoicing" },
+  { key: "services", label: "Services" },
   { key: "team", label: "Team" },
   { key: "parts-catalogue", label: "Parts catalogue" },
   { key: "audit-log", label: "Audit log" },
@@ -47,8 +52,8 @@ export function Settings(): JSX.Element {
     <div>
       <h1 style={S.h1}>Settings</h1>
       <p style={S.lede}>
-        Review rules, money, how CRAL reaches merchants, invoicing, the Ops team, the parts
-        catalogue, and the audit trail.
+        Review rules, money, how CRAL reaches merchants, invoicing, which services are live, the
+        Ops team, the parts catalogue, and the audit trail.
       </p>
 
       <div style={S.tabStrip} role="tablist" aria-label="Settings sections">
@@ -77,7 +82,8 @@ export function Settings(): JSX.Element {
       {tab === "review-rules" && <Placeholder title="Review rules" />}
       {tab === "money" && <Placeholder title="Money" />}
       {tab === "communication" && <Placeholder title="Communication" />}
-      {tab === "invoicing" && <Placeholder title="Invoicing" />}
+      {tab === "invoicing" && <InvoicingTab />}
+      {tab === "services" && <ServicesTab />}
       {tab === "team" && <TeamTab />}
       {tab === "parts-catalogue" && <PartsCatalogTab />}
       {tab === "audit-log" && <Placeholder title="Audit log" />}

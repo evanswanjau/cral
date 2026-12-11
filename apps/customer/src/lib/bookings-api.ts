@@ -190,9 +190,12 @@ export function createBooking(input: {
   pickup_at: string;
   dropoff_at: string;
   note_from_hirer?: string;
-} & Partial<TruckRequestFields>) {
+} & Partial<TruckRequestFields>, key: string = idempotencyKey()) {
+  // The caller may hold the key (C3, lib/keyed-attempt.ts): the API stores
+  // this 201 and replays it, so a retry after a lost response is the same
+  // booking, never a second one.
   return apiPost<BookingDetail>("/bookings", input, {
-    headers: { "Idempotency-Key": idempotencyKey() },
+    headers: { "Idempotency-Key": key },
   });
 }
 

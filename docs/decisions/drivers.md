@@ -31,8 +31,14 @@ What shipped: [`docs/plans/drivers.md`](../plans/drivers.md). Contracts
   each accepted, paid and paid out on its own, so **a booking always has
   exactly one payee**. Don't "simplify" this into one booking with two
   payees.
-- **Renters see the driver's full name** - never the ID, KRA PIN, licence
-  number or phone.
+- **Renters see the driver's first name only** (owner's call, 2026-12-10;
+  it was the full name) - never the surname, ID, KRA PIN, licence number
+  or phone. The API cuts it, not the screen: `driverFirstName`
+  (`lib/booking-subject.ts`) makes every public and customer
+  `display_name`, and customer emails and notifications use
+  `BookingSubject.forRenter`. `subject.short` / `long` carry the full name
+  and are for the merchant; Ops is unchanged. Notifications stored before
+  this keep the words they were sent with.
 - **Money goes through CRAL**; the merchant is paid out at the usual
   commission, never the driver directly. Day, hour and trip rates; hourly
   is live for drivers (the driver booking page has time pickers).
@@ -195,3 +201,37 @@ Plan: [`docs/plans/drivers-that-work.md`](../plans/drivers-that-work.md)
   local database only, never production). The walk forces
   `WORKERS_ENABLED=true` on its own API, since the driver's SMS goes out
   from the notification-delivery worker.
+
+## C4 on v2 (Phase 7, 2026-12-07)
+
+Plan: `docs/superpowers/plans/2026-12-07-c4-drivers.md` (with Fable's plan
+review). No canvas has a driver screen: built from the approved preview's
+HireSearch and Car detail and `tokens.ts`.
+
+- **One window everywhere** (`lib/driver-params.ts`): by the day 09:00 on
+  the first day to **17:00** on the last (not a car's 18:00), by the hour or
+  trip one day between the times; Nairobi. The list's filter, the driver's
+  quote and the request body are built from it.
+- **The price is the API's** (`GET /catalog/drivers/{id}/quote`,
+  `quoteDriver`): `createBooking`'s own `resolveHire` / `priceHireLegs`
+  with the picked unit; one gross `driver` line, never commission or
+  deposit; availability left to the request (`driver_unavailable`).
+- **`/drivers`**: county and rate chips over v2 cards; the date and time
+  pills and Sort kept (as `/hire` kept its pills). The rate rules are
+  pure (`withUnit`, `withSort`). A driver with no rate gets no card; no
+  photo shows the first letter. No badge but a sample's tag.
+- **`/drivers/:id`**: portrait, name, county, owner, offered rates and "How
+  it works" (claims only the gates: licence, ID and KRA PIN read by CRAL;
+  nothing about the photo). The rate and times live in the address, the
+  car and note ride through sign-in in a session draft, and `next` keeps
+  the address. An empty car is refused before sign-in. "Send request" is
+  one keyed attempt; then the trip page pays (C3). A dead link is the
+  plain "isn't available" page.
+- Open: no phone bar on the driver's page (the panel is close below the
+  intro); `TimePill`, `DatePill` and Sort not restyled. A card photo that
+  fails to load shows the browser's broken image (v2 `ListingCard` has no
+  fallback slot yet), and a card with no photo is an empty carousel with
+  the initial drawn by CSS. The page opens on the earliest day at 09:00,
+  which may already be past; the server checks only the Nairobi day (as
+  before C4). `total_count` still counts a driver with no rate, who gets
+  no card.

@@ -1,12 +1,11 @@
 import { useMemo } from "react";
-import { useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import { getGroupCounties, type CatalogSearchParams } from "../../lib/catalog-api.js";
+import type { CatalogSearchParams } from "../../lib/catalog-api.js";
 import { earliestPickupDay } from "../../lib/hire-dates.js";
 import { MACHINE_TYPES } from "../../lib/vehicle-categories.js";
-import { Dropdown, PIN_ICON, type DropdownOption } from "../site/Dropdown.js";
+import { Dropdown, type DropdownOption } from "../site/Dropdown.js";
 import { DatePill } from "../site/DatePill.js";
 import { HireListingLayout } from "./HireListingLayout.js";
+import { windowQuery } from "./hire-chips.js";
 import { useHireParams } from "./hire-params.js";
 
 /**
@@ -33,8 +32,7 @@ const TYPE_OPTIONS: DropdownOption[] = [
 const ALL_KEYS = ["county", "from", "to", "machine_type"] as const;
 
 export function MachineryResults(): JSX.Element {
-  const navigate = useNavigate();
-  const { params, get, set, clear, sort, type, changeType } = useHireParams();
+  const { get, set, clear, sort, type } = useHireParams();
   const county = get("county");
   const from = get("from");
   const to = get("to");
@@ -43,24 +41,8 @@ export function MachineryResults(): JSX.Element {
     : "";
   const minDay = earliestPickupDay();
 
-  // Counties with a live machine in them.
-  const { data: countyData } = useQuery({
-    queryKey: ["catalog", "counties", "machinery"],
-    queryFn: () => getGroupCounties("machinery"),
-  });
-  const countyOptions: DropdownOption[] = [
-    { value: "", label: "Any county" },
-    ...(countyData?.counties ?? []).map((c) => ({ value: c.county, label: c.county })),
-  ];
-
   const query = useMemo<CatalogSearchParams>(() => {
-    const q: CatalogSearchParams = { group: "machinery", sort, limit: 24 };
-    if (county) q.county = county;
-    // The catalog takes a window or nothing: `from` alone is a 422.
-    if (from && to) {
-      q.from = from;
-      q.to = to;
-    }
+    const q: CatalogSearchParams = { group: "machinery", sort, limit: 24, ...windowQuery(new URLSearchParams({ county, from, to })) };
     if (machineType) q.machine_type = machineType;
     return q;
   }, [county, from, to, machineType, sort]);
@@ -70,12 +52,7 @@ export function MachineryResults(): JSX.Element {
   return (
     <HireListingLayout
       type={type}
-      onType={changeType}
-      lede={
-        from && to
-          ? "Showing machinery that is free on your dates. Open one to send the owner a request."
-          : "Every machine is checked by a person before it is listed. Pick your dates to see what is free."
-      }
+      lede={from && to ? "Free on your dates." : "Pick your dates to see what's free."}
       emptyHint="Try any machine, another county or other dates."
       query={query}
       sort={sort}
@@ -83,21 +60,9 @@ export function MachineryResults(): JSX.Element {
       tags={[]}
       onClearAll={() => clear(ALL_KEYS)}
       note={!!from !== !!to ? "Pick both dates to see what's free." : undefined}
-      onOpen={(m) =>
-        navigate(`/machinery/${m.id}${carry}`, { state: { hireSearch: params.toString() } })
-      }
+      hrefFor={(m) => `/machinery/${m.id}${carry}`}
       bar={
         <>
-          <Dropdown
-            variant="pill"
-            label="County"
-            icon={PIN_ICON}
-            value={county}
-            placeholder="Anywhere"
-            disabled={countyOptions.length <= 1}
-            options={countyOptions}
-            onChange={(v) => set({ county: v || undefined })}
-          />
           <DatePill
             label="From"
             value={from}

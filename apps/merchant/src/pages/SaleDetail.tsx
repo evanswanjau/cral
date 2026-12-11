@@ -1,112 +1,24 @@
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { P } from "../components/portal/styles.js";
-import { O } from "../components/onboarding/styles.js";
-import { SALE_STATUS } from "../components/portal/status.js";
-import { Modal } from "../components/portal/Modal.js";
+import { useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { Button, EmptyState, ErrorState, Icon, OfflineState, Skeleton, SlowBar, StatusBadge, useOnline } from "@cral/ui/v2";
 import { useToast } from "../components/portal/Toast.js";
-import { SaleFields, fromListing, saleFormErrors, toInput, type SaleFormValue } from "../components/sale/SaleFields.js";
-import { SaleFiles } from "../components/sale/SaleFiles.js";
-import { SaleViewings } from "../components/sale/SaleViewings.js";
-import { MarkSoldPicker, SOMEONE_ELSE } from "../components/sale/MarkSoldPicker.js";
-import {
-  ACCIDENT_LABELS,
-  BODY_LABELS,
-  FULLY_EDITABLE,
-  IMPORT_LABELS,
-  OPEN_EDITABLE,
-  fmtKes,
-  useDeleteSaleListing,
-  useSaleListing,
-  useSetSaleStatus,
-  useSubmitSaleListing,
-  useUpdateSaleListing,
-} from "../lib/sales-api.js";
+import { SaleBoost } from "../components/sales/SaleBoost.js";
+import { SaleFiles } from "../components/sales/SaleFiles.js";
+import { DeleteDraftSheet, EditSaleSheet, MoveSheet } from "../components/sales/SaleSheets.js";
+import { ApiClientError } from "../lib/api.js";
+import { priceWords, saleActions, saleSendBlockers, saleStatus } from "../lib/sale-view.js";
+import { ACCIDENT_LABELS, BODY_LABELS, FULLY_EDITABLE, IMPORT_LABELS, useSaleListing, useSetSaleStatus, useSubmitSaleListing, type SaleListing } from "../lib/sales-api.js";
 import { usePageTitle } from "../lib/use-page-title.js";
+import { useSlow } from "../lib/use-slow.js";
+import "../components/vehicles/vehicles.css";
 
-/**
- * One car for sale (Phase 6 CS1, docs/decisions/car-sales.md). Not from a
- * canvas; built from tokens.ts and the portal's detail idiom
- * (PremisesDetail). The Ops review that moves it to live is CS2; viewing
- * requests (CS3c) show under the photos once it has been live.
- */
+type SheetKind = null | "edit" | "sold" | "withdrawn" | "delete";
+const RED = "#FF8A8A";
+const errText = (err: unknown) => (err instanceof ApiClientError ? err.message : "Something went wrong. Try again.");
 
-type Confirm = null | "edit" | "delete" | "sold" | "withdrawn";
-
-export function SaleDetail(): JSX.Element {
-  const { listingId } = useParams();
-  const navigate = useNavigate();
-  const flash = useToast();
-  const { data: l, isPending, error } = useSaleListing(listingId);
-  usePageTitle(l ? `${l.make} ${l.model}` : "Car for sale");
-
-  const update = useUpdateSaleListing(listingId ?? "");
-  const submit = useSubmitSaleListing(listingId ?? "");
-  const setStatus = useSetSaleStatus(listingId ?? "");
-  const remove = useDeleteSaleListing(listingId ?? "");
-
-  const [modal, setModal] = useState<Confirm>(null);
-  const [form, setForm] = useState<SaleFormValue | null>(null);
-  const [showErrors, setShowErrors] = useState(false);
-  const [soldTo, setSoldTo] = useState("");
-
-  if (isPending) return <div style={{ color: "#838C9B" }}>Loading…</div>;
-  if (error || !l) {
-    return (
-      <div>
-        <button type="button" style={P.backLink} onClick={() => navigate("/sales")}>← Cars for sale</button>
-        <p style={P.lede}>That listing isn't on your account.</p>
-      </div>
-    );
-  }
-
-  const meta = SALE_STATUS[l.status];
-  const fullyEditable = FULLY_EDITABLE.includes(l.status);
-  const openEditable = OPEN_EDITABLE.includes(l.status);
-  const final = l.status === "sold" || l.status === "withdrawn";
-  const fail = (err: unknown) => flash(err instanceof Error ? err.message : "Something went wrong. Try again.", "#FF8A8A");
-
-  function openEdit() {
-    setForm(fromListing(l!));
-    setShowErrors(false);
-    setModal("edit");
-  }
-
-  function saveEdit() {
-    if (!form) return;
-    if (Object.keys(saleFormErrors(form)).length > 0) {
-      setShowErrors(true);
-      return;
-    }
-    const input = toInput(form);
-    // Live or paused: only what CRAL didn't check goes up.
-    const body = fullyEditable
-      ? input
-      : { asking_price: input.asking_price, negotiable: input.negotiable, viewing_area: input.viewing_area, description: input.description };
-    update.mutate(body, {
-      onSuccess: () => {
-        setModal(null);
-        flash("Listing saved.", "#57D69E");
-      },
-      onError: fail,
-    });
-  }
-
-  function move(to: "paused" | "live" | "sold" | "withdrawn", done: string) {
-    const body = to === "sold" ? { to: "sold" as const, buyer_viewing_id: soldTo === SOMEONE_ELSE ? null : soldTo } : to;
-    setStatus.mutate(body, {
-      onSuccess: () => {
-        setModal(null);
-        flash(done, "#8C97A8");
-      },
-      onError: (err) => {
-        setModal(null);
-        fail(err);
-      },
-    });
-  }
-
-  const facts: [string, string][] = [
+function facts(l: SaleListing): [string, string][] {
+  return [
     ["Body", BODY_LABELS[l.body_type]],
     ["Mileage", `${l.mileage_km.toLocaleString("en-KE")} km`],
     ["Gearbox", l.transmission === "automatic" ? "Automatic" : "Manual"],
@@ -117,178 +29,178 @@ export function SaleDetail(): JSX.Element {
     ["Accidents", ACCIDENT_LABELS[l.accident_history]],
     ["Logbook", l.encumbered ? "A bank or lender is joint owner" : "Clear"],
     ["Known faults", l.known_faults],
-    ["Viewing", `${l.viewing_area}, ${l.county}`],
+    ["Can be seen in", `${l.viewing_area}, ${l.county}`],
   ];
+}
+
+/**
+ * One car for sale on v2 (Phase 7 M5a, M5b): the frame, the facts, the
+ * reviewer's note, the sheets, the photos and logbook, and the boost. Same calls and rules as before. Not from a canvas
+ * file: v2 tokens.
+ */
+export function SaleDetail(): JSX.Element {
+  const { listingId } = useParams();
+  const navigate = useNavigate();
+  const flash = useToast();
+  const online = useOnline();
+  const q = useSaleListing(listingId);
+  const l = q.data;
+  const loading = !l && q.fetchStatus === "fetching";
+  const slow = useSlow(loading);
+  usePageTitle(l ? `${l.make} ${l.model}` : "Car for sale");
+
+  const submit = useSubmitSaleListing(listingId ?? "");
+  const qc = useQueryClient();
+  const setStatus = useSetSaleStatus(listingId ?? "");
+  const [sheet, setSheet] = useState<SheetKind>(null);
+
+  const back = (
+    <Link to="/sales" className="m-vh__back">
+      <Icon name="chevron-left" size={18} /> Cars for sale
+    </Link>
+  );
+
+  if (!l) {
+    let state: JSX.Element;
+    if (loading && online) {
+      state = (
+        <>
+          {slow && <SlowBar />}
+          <Skeleton h={28} w={160} />
+          <Skeleton h={40} w={260} />
+          <Skeleton h={200} r={16} />
+        </>
+      );
+    } else if (!listingId || (q.error instanceof ApiClientError && q.error.status === 404)) {
+      state = <EmptyState title="Listing not found">It may have been deleted, or the link is wrong.</EmptyState>;
+    } else if (online && !q.isPending) {
+      state = <ErrorState onRetry={() => void q.refetch()} />;
+    } else {
+      state = <OfflineState onRetry={() => void q.refetch()} />;
+    }
+    return (
+      <div className="m-vh" aria-busy={loading || undefined}>
+        {back}
+        {state}
+      </div>
+    );
+  }
+
+  const s = saleStatus(l.status);
+  const a = saleActions(l.status);
+  const fullyEditable = FULLY_EDITABLE.includes(l.status);
+  const fail = (err: unknown) => flash(errText(err), RED);
+  const blockers = a.send ? saleSendBlockers(l) : [];
 
   return (
-    <div>
-      <button type="button" style={P.backLink} onClick={() => navigate("/sales")}>← Cars for sale</button>
-
-      <div style={P.mastCard}>
-        <div style={P.mastTop}>
-          <div>
-            <div style={P.mastTagRow}>
-              <span style={{ ...P.mastStatus, background: meta.tint, border: `1px solid ${meta.border}`, color: meta.text }}>
-                <span style={{ ...P.mastStatusDot, background: meta.core }} />
-                {meta.label}
-              </span>
-            </div>
-            <h1 style={P.mastH1}>{l.year} {l.make} {l.model}</h1>
-            <div style={P.mastSub}>
-              {fmtKes(l.asking_price)} · {l.negotiable ? "Open to offers" : "Fixed price"}
-            </div>
-            <div style={P.mastSub}>{l.registration}</div>
-          </div>
-          <div style={{ textAlign: "right" }}>
-            <div style={P.mastRefLabel}>LISTING</div>
-            <div style={P.mastRef}>{l.ref}</div>
-          </div>
-        </div>
-        <div style={P.mastActions}>
-          {fullyEditable && (
-            <button
-              type="button"
-              style={{ ...P.actionBtn, minHeight: 44, background: "#0F23A8", color: "#FFFFFF", borderColor: "#0F23A8" }}
-              disabled={submit.isPending}
-              onClick={() => submit.mutate(undefined, { onSuccess: () => flash("Sent. CRAL checks it before it goes up.", "#57D69E"), onError: fail })}
-            >
-              {submit.isPending ? "Sending…" : l.status === "draft" ? "Send to CRAL" : "Send again"}
-            </button>
-          )}
-          {(fullyEditable || openEditable) && (
-            <button type="button" style={{ ...P.actionBtn, minHeight: 44 }} onClick={openEdit}>
-              {fullyEditable ? "Edit details" : "Edit price and description"}
-            </button>
-          )}
-          {openEditable && (
-            <>
-              <button
-                type="button"
-                style={{ ...P.actionBtn, minHeight: 44 }}
-                disabled={setStatus.isPending}
-                onClick={() =>
-                  l.status === "live" ? move("paused", "Paused. Buyers can't see it.") : move("live", "For sale again.")
-                }
-              >
-                {l.status === "live" ? "Pause listing" : "Put back on sale"}
-              </button>
-              <button type="button" style={{ ...P.actionBtn, minHeight: 44 }} onClick={() => { setSoldTo(""); setModal("sold"); }}>Mark sold</button>
-            </>
-          )}
-          {l.status === "draft" && (
-            <button type="button" style={{ ...P.deleteBtn, minHeight: 44 }} onClick={() => setModal("delete")}>Delete draft</button>
-          )}
-          {l.status !== "draft" && l.status !== "held" && !final && (
-            <button type="button" style={{ ...P.deleteBtn, minHeight: 44 }} onClick={() => setModal("withdrawn")}>Withdraw</button>
-          )}
-        </div>
-      </div>
-
-      {l.reviewer_note && (l.status === "action" || l.status === "rejected" || l.status === "withdrawn") && (
-        <div style={{ ...P.noteCard, marginTop: 16 }}>
-          <div style={{ ...P.noteBar, background: meta.core }} />
-          <div style={P.noteBody}>
-            <div style={P.noteKickerRow}>
-              <span style={{ ...P.noteRule, background: "#D81E32" }} />
-              <span style={P.noteKicker}>NOTE FROM THE REVIEWER</span>
-            </div>
-            <p style={P.noteText}>{l.reviewer_note}</p>
-          </div>
-        </div>
+    <div className="m-vh m-vh--detail">
+      {back}
+      {!online && (
+        <p className="m-vh__offline" role="status">
+          You're offline. This is what we last saw.
+        </p>
       )}
 
-      <div style={{ ...P.card, marginTop: 16, maxWidth: 820 }}>
-        <div style={P.cardHead}>
-          <span style={P.cardTitle}>The car</span>
+      <header className="m-vh-mast">
+        <div className="m-vh-mast__top">
+          <span className="m-vh-mast__plate">{l.registration}</span>
+          <StatusBadge tone={s.tone} label={s.label} />
+          <span className="m-vh-mast__ref">{l.ref}</span>
         </div>
-        <dl style={{ margin: 0, padding: 18, display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(220px,1fr))", gap: "12px 20px" }}>
-          {facts.map(([k, v]) => (
+        <h1 className="cr-title m-vh__h">
+          {l.year} {l.make} {l.model}
+        </h1>
+        <p className="m-vh__muted">{priceWords(l)}</p>
+        <div className="m-vh-mast__acts">
+          {a.send && (
+            <Button
+              loading={submit.isPending}
+              disabled={blockers.length > 0}
+              onClick={() =>
+                submit.mutate(undefined, {
+                  onSuccess: () => flash("Sent. CRAL checks it before it goes up.", "#57D69E"),
+                  onError: (err) => {
+                    // A listing fee due raises its invoice on the way: show it under Fees.
+                    void qc.invalidateQueries({ queryKey: ["sale-fees"] });
+                    fail(err);
+                  },
+                })
+              }
+            >
+              {a.send}
+            </Button>
+          )}
+          {a.edit && (
+            <Button variant="secondary" size="sm" onClick={() => setSheet("edit")}>
+              {a.edit}
+            </Button>
+          )}
+          {a.pause && (
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={setStatus.isPending}
+              onClick={() =>
+                setStatus.mutate(l.status === "live" ? "paused" : "live", {
+                  onSuccess: () => flash(l.status === "live" ? "Paused. Buyers can't see it." : "For sale again.", "#8C97A8"),
+                  onError: fail,
+                })
+              }
+            >
+              {a.pause}
+            </Button>
+          )}
+          {a.sold && (
+            <Button variant="secondary" size="sm" onClick={() => setSheet("sold")}>
+              Mark sold
+            </Button>
+          )}
+          {a.deleteDraft && (
+            <Button variant="ghost" size="sm" className="m-vh-mast__delete" onClick={() => setSheet("delete")}>
+              Delete draft
+            </Button>
+          )}
+          {a.withdraw && (
+            <Button variant="ghost" size="sm" className="m-vh-mast__delete" onClick={() => setSheet("withdrawn")}>
+              Withdraw
+            </Button>
+          )}
+        </div>
+        {blockers.length > 0 && (
+          <p className="m-vh__muted" role="status">
+            To send it, add {blockers.join(" and ")}.
+          </p>
+        )}
+        {l.status === "held" && <p className="m-vh__muted">On hold. Buyers can't see it. Contact CRAL about this listing.</p>}
+      </header>
+
+      {l.reviewer_note && (l.status === "action" || l.status === "rejected" || l.status === "withdrawn") && (
+        <section className="m-vh-note" role={l.status === "withdrawn" ? undefined : "alert"}>
+          <span className="m-vh-card__label">Note from the reviewer</span>
+          <p>{l.reviewer_note}</p>
+        </section>
+      )}
+
+      <section className="m-vh-card">
+        <h2 className="m-vh-card__title">The car</h2>
+        <dl className="m-vh-spec">
+          {facts(l).map(([k, v]) => (
             <div key={k}>
-              <dt style={O.panelGroupLabel}>{k.toUpperCase()}</dt>
-              <dd style={{ margin: "4px 0 0", font: "400 14px/1.4 'Instrument Sans',sans-serif", color: "#0B0F1A" }}>{v}</dd>
+              <dt>{k}</dt>
+              <dd>{v}</dd>
             </div>
           ))}
         </dl>
-        {l.description && <div style={P.cardFoot}>{l.description}</div>}
-      </div>
+        {l.description && <p className="m-vh__muted">{l.description}</p>}
+      </section>
 
       <SaleFiles l={l} editable={fullyEditable} flash={flash} />
+      {/* Paid boosts (CS4): live cars buyers can see, once CRAL has agreed its prices. */}
+      <SaleBoost l={l} flash={flash} />
 
-      {/* Viewing requests (CS3c): once a listing has been live it can have them. */}
-      {l.live_at && <SaleViewings listingId={l.id} viewingArea={l.viewing_area} canAnswer={l.status === "live"} sellable={["live", "paused", "withdrawn"].includes(l.status)} flash={flash} />}
-
-      {modal === "edit" && form && (
-        <Modal
-          title={fullyEditable ? "Listing details" : "Price and description"}
-          {...(!fullyEditable ? { sub: "CRAL checked the rest against the logbook, so it stays as approved." } : {})}
-          width={720}
-          onClose={() => setModal(null)}
-          onConfirm={saveEdit}
-          ctaLabel={update.isPending ? "Saving…" : "Save"}
-          ctaDisabled={update.isPending}
-        >
-          <SaleFields value={form} onChange={setForm} showErrors={showErrors} checkedLocked={!fullyEditable} />
-          {showErrors && <div style={{ ...O.fieldError, marginTop: 10 }}>Check the highlighted fields.</div>}
-        </Modal>
-      )}
-
-      {modal === "sold" && (
-        <Modal
-          title="Mark this car sold?"
-          sub="It comes off CRAL for good. This can't be undone."
-          onClose={() => setModal(null)}
-          onConfirm={() => move("sold", "Marked sold. Congratulations.")}
-          ctaLabel={setStatus.isPending ? "Saving…" : "Mark sold"}
-          ctaDisabled={setStatus.isPending || !soldTo}
-        >
-          <p style={{ ...P.lede, margin: 0 }}>
-            Only do this once the buyer has paid you and the logbook transfer has started. Open viewing requests close and
-            each buyer is told.
-          </p>
-          <MarkSoldPicker listingId={l.id} value={soldTo} onChange={setSoldTo} />
-        </Modal>
-      )}
-
-      {modal === "withdrawn" && (
-        <Modal
-          title="Withdraw this listing?"
-          sub="It comes off CRAL for good. To sell the car later, list it again."
-          onClose={() => setModal(null)}
-          onConfirm={() => move("withdrawn", "Listing withdrawn.")}
-          ctaLabel={setStatus.isPending ? "Withdrawing…" : "Withdraw"}
-          ctaBg="#D81E32"
-          ctaDisabled={setStatus.isPending}
-        >
-          <p style={{ ...P.lede, margin: 0 }}>
-            {openEditable ? "To stop buyers seeing it for a while instead, pause it." : "CRAL stops checking it."}
-          </p>
-        </Modal>
-      )}
-
-      {modal === "delete" && (
-        <Modal
-          title="Delete this draft?"
-          sub="Its photos and logbook are deleted too."
-          onClose={() => setModal(null)}
-          onConfirm={() =>
-            remove.mutate(undefined, {
-              onSuccess: () => {
-                flash("Draft deleted.", "#8C97A8");
-                navigate("/sales");
-              },
-              onError: (err) => {
-                setModal(null);
-                fail(err);
-              },
-            })
-          }
-          ctaLabel={remove.isPending ? "Deleting…" : "Delete draft"}
-          ctaBg="#D81E32"
-          ctaDisabled={remove.isPending}
-        >
-          <p style={{ ...P.lede, margin: 0 }}>This can't be undone.</p>
-        </Modal>
-      )}
+      {sheet === "edit" && <EditSaleSheet l={l} onClose={() => setSheet(null)} />}
+      {(sheet === "sold" || sheet === "withdrawn") && <MoveSheet l={l} to={sheet} onClose={() => setSheet(null)} />}
+      {sheet === "delete" && <DeleteDraftSheet l={l} onClose={() => setSheet(null)} onDeleted={() => navigate("/sales")} />}
     </div>
   );
 }

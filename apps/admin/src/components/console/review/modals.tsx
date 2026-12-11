@@ -1,41 +1,50 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
+import { Button, Icon, IconButton, Sheet, useDialog, useOnline } from "@cral/ui/v2";
+import { canConfirm, closeUnlessBusy, OFFLINE_ACTION_WORDS } from "../../../lib/review-view.js";
 import { ChecklistRow, type SetCheck } from "./ChecklistRow.js";
-import { SECTION_META, needsDecision, sectionStatus, type SectionModel } from "./model.js";
-import { RS } from "./styles.js";
+import { SECTION_VIEW, needsDecision, sectionStatus, type SectionModel } from "./model.js";
 
+/**
+ * The review kit's confirm sheets and scan viewer (Phase 7 O2a). The
+ * sheets are the v2 `Sheet` (focus trapped and returned, Esc and the scrim
+ * close); the scan viewer keeps its own full-size dialog on `useDialog`.
+ * Not from a canvas or preview screen. Each sheet
+ * reads the browser's online flag itself: its main button is off offline.
+ */
+
+/**
+ * The v1 modal frame, now a v2 Sheet. `width` is kept for callers and
+ * ignored: the Sheet sizes itself. While `busy`, Esc, the scrim and the x
+ * do nothing, so the sheet stays until the action ends.
+ */
 export function Shell({
   title,
   sub,
-  width,
+  busy = false,
   children,
   footer,
   onClose,
 }: {
   title: string;
   sub?: string | undefined;
-  width: number;
+  width?: number;
+  busy?: boolean;
   children: ReactNode;
   footer?: ReactNode;
   onClose: () => void;
-}): JSX.Element {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+}): JSX.Element | null {
   return (
-    <div style={RS.overlay} onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={title} style={{ ...RS.modal, maxWidth: width }} onClick={(e) => e.stopPropagation()}>
-        <div style={RS.modalHead}>
-          <div>
-            <div style={{ font: "600 17px/1.25 Archivo,sans-serif", fontVariationSettings: "'wdth' 106", color: "#1A1F2B" }}>{title}</div>
-            {sub && <div style={{ font: "400 13px/1.5 'Instrument Sans',sans-serif", color: "#5A6373", marginTop: 4, maxWidth: "60ch" }}>{sub}</div>}
-          </div>
-          <button type="button" onClick={onClose} style={RS.modalX} aria-label="Close">×</button>
-        </div>
-        <div style={{ padding: 20 }}>{children}</div>
-        {footer && <div style={RS.modalFoot}>{footer}</div>}
-      </div>
+    <Sheet open onClose={closeUnlessBusy(busy, onClose)} title={title} description={sub} footer={footer}>
+      {children}
+    </Sheet>
+  );
+}
+
+function Footer({ offline, children }: { offline: boolean; children: ReactNode }): JSX.Element {
+  return (
+    <div className="ops-sheet-foot">
+      {offline && <p className="ops-sheet-foot__offline">{OFFLINE_ACTION_WORDS}</p>}
+      <div className="ops-sheet-foot__acts">{children}</div>
     </div>
   );
 }
@@ -47,49 +56,67 @@ export function ApproveModal({
   points,
   cta,
   withNote,
+  warn = false,
   busy,
   onConfirm,
   onClose,
 }: {
   title: string;
-  sub: string;
+  /** Left out where there is nothing to add (the tow quote sheet with no figure). */
+  sub?: string | undefined;
   points: string[];
   cta: string;
   withNote?: boolean;
+  /** The points are consequences to weigh, not checks passed (Reopen review). */
+  warn?: boolean;
   busy: boolean;
   onConfirm: (note?: string) => void;
   onClose: () => void;
-}): JSX.Element {
+}): JSX.Element | null {
   const [note, setNote] = useState("");
+  const online = useOnline();
+  const noteId = useId();
+  const ok = canConfirm({ pending: busy, online, note, noteRequired: false });
   return (
     <Shell
       title={title}
       sub={sub}
       width={540}
+      busy={busy}
       onClose={onClose}
       footer={
-        <>
-          <button type="button" style={RS.cancelBtn} onClick={onClose}>Cancel</button>
-          <button type="button" disabled={busy} style={{ ...RS.ctaBtn, background: "#0B8A5B" }} onClick={() => onConfirm(note.trim() || undefined)}>
+        <Footer offline={!online}>
+          <Button variant="ghost" disabled={busy} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            variant={warn ? "danger" : "primary"}
+            disabled={!ok}
+            loading={busy}
+            data-autofocus={withNote ? undefined : true}
+            onClick={() => onConfirm(note.trim() || undefined)}
+          >
             {cta}
-          </button>
-        </>
+          </Button>
+        </Footer>
       }
     >
-      <div style={{ display: "grid", gap: 15 }}>
-        <div style={{ display: "grid", gap: 9 }}>
+      <div className="ops-sheet-body">
+        <ul className="ops-points">
           {points.map((t) => (
-            <div key={t} style={{ display: "flex", gap: 11, alignItems: "flex-start" }}>
-              <span style={{ color: "#0B8A5B", font: "600 13px/1.55 'Instrument Sans',sans-serif", flex: "none" }}>✓</span>
-              <div style={{ font: "400 13px/1.55 'Instrument Sans',sans-serif", color: "#333B4A" }}>{t}</div>
-            </div>
+            <li key={t}>
+              <Icon name={warn ? "alert" : "check"} size={16} />
+              <span>{t}</span>
+            </li>
           ))}
-        </div>
+        </ul>
         {withNote && (
-          <label style={{ display: "block" }}>
-            <span style={RS.fieldLabel}>Note for the merchant · optional</span>
-            <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything they should know." style={RS.textarea} />
-          </label>
+          <div>
+            <label className="ops-label" htmlFor={noteId}>
+              Note for the merchant (optional)
+            </label>
+            <textarea id={noteId} data-autofocus value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything they should know." className="ops-textarea" />
+          </div>
         )}
       </div>
     </Shell>
@@ -107,6 +134,8 @@ export function ReasonModal({
   templates,
   hint,
   busy,
+  initialNote,
+  onNoteChange,
   onConfirm,
   onClose,
 }: {
@@ -116,74 +145,147 @@ export function ReasonModal({
   templates?: [string, string][];
   hint: string;
   busy: boolean;
+  /** A note kept from a failed send (O2d review): the sheet reopens with it instead of the suggestion. */
+  initialNote?: string | undefined;
+  /** Every edit, so the page can keep the words if a failure closes the sheet. */
+  onNoteChange?: ((note: string) => void) | undefined;
   onConfirm: (note: string) => void;
   onClose: () => void;
-}): JSX.Element {
-  const [note, setNote] = useState(suggestedNote);
+}): JSX.Element | null {
+  const [note, setNoteState] = useState(initialNote ?? suggestedNote);
+  const setNote = (v: string) => {
+    setNoteState(v);
+    onNoteChange?.(v);
+  };
+  const online = useOnline();
+  const noteId = useId();
   const reject = mode === "reject";
+  const ok = canConfirm({ pending: busy, online, note, noteRequired: true });
   return (
     <Shell
-      title={reject ? `Reject ${subject}` : `Request changes · ${subject}`}
+      title={reject ? `Reject ${subject}` : `Request changes: ${subject}`}
       sub={
         reject
           ? "A rejection closes the case. The merchant must start a fresh submission."
           : "Nothing is published. The merchant fixes what you list and comes back to you."
       }
       width={580}
+      busy={busy}
       onClose={onClose}
       footer={
-        <>
-          <button type="button" style={RS.cancelBtn} onClick={onClose}>Cancel</button>
-          <button
-            type="button"
-            disabled={busy || !note.trim()}
-            style={{ ...RS.ctaBtn, background: reject ? "#D81E32" : "#C77400", opacity: note.trim() ? 1 : 0.5 }}
-            onClick={() => onConfirm(note.trim())}
-          >
+        <Footer offline={!online}>
+          <Button variant="ghost" disabled={busy} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant={reject ? "danger" : "primary"} disabled={!ok} loading={busy} onClick={() => onConfirm(note.trim())}>
             {reject ? "Reject and close" : "Send to merchant"}
-          </button>
-        </>
+          </Button>
+        </Footer>
       }
     >
-      <div style={{ display: "grid", gap: 15 }}>
-        <label style={{ display: "block" }}>
-          <span style={RS.fieldLabel}>What the merchant reads</span>
+      <div className="ops-sheet-body">
+        <div>
+          <label className="ops-label" htmlFor={noteId}>
+            What the merchant reads
+          </label>
           <textarea
+            id={noteId}
+            data-autofocus
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder={suggestedNote ? undefined : "Say what needs to change, plainly."}
-            style={{ ...RS.textarea, minHeight: 150 }}
+            className="ops-textarea ops-textarea--tall"
+            aria-describedby={`${noteId}-hint`}
           />
-          <span style={{ display: "block", marginTop: 6, font: "400 12px/1.45 'Instrument Sans',sans-serif", color: "#838C9B" }}>
+          <p id={`${noteId}-hint`} className="ops-hintline">
             {suggestedNote ? "Written from the checks you flagged. Edit freely." : "Nothing was flagged - write the reason yourself, or add one below."}
-          </span>
-        </label>
+          </p>
+        </div>
         {templates && templates.length > 0 && (
           <div>
-            <span style={RS.fieldLabel}>Add a common reason</span>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <p className="ops-label">Add a common reason</p>
+            <div className="ops-quickadds">
               {templates.map(([label, body]) => (
-                <button
+                <Button
                   key={label}
-                  type="button"
-                  onClick={() => setNote((n) => (n.trim() ? `${n.trimEnd()}\n- ${body}` : body))}
-                  style={{ ...RS.smallBtn, color: "#333B4A" }}
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setNote(note.trim() ? `${note.trimEnd()}\n- ${body}` : body)}
                 >
                   + {label}
-                </button>
+                </Button>
               ))}
             </div>
           </div>
         )}
-        <div
-          style={{
-            ...RS.hint,
-            background: reject ? "#FDE7EA" : "#FFF3DB",
-            border: `1px solid ${reject ? "#F7BDC5" : "#F5D9A3"}`,
-            color: reject ? "#A50E22" : "#8A5200",
-          }}
-        >
-          {hint}
+        <p className={reject ? "ops-callout ops-tone--rejected" : "ops-callout ops-tone--pending"}>{hint}</p>
+      </div>
+    </Shell>
+  );
+}
+
+/**
+ * A one-note confirm sheet (O2c2: parts take down and the seller pause).
+ * The note is required and the reader gets it as written.
+ */
+export function NoteModal({
+  title,
+  sub,
+  label,
+  cta,
+  busy,
+  initialNote,
+  onNoteChange,
+  maxLength,
+  onConfirm,
+  onClose,
+}: {
+  title: string;
+  sub: string;
+  /** "What the seller reads" */
+  label: string;
+  cta: string;
+  busy: boolean;
+  /** The API's own cap on the note, when it has one (tow decline: 1000). */
+  maxLength?: number | undefined;
+  /** A note kept from a failed send (O2d review): the sheet reopens with it. */
+  initialNote?: string | undefined;
+  /** Every edit, so the page can keep the words if a failure closes the sheet. */
+  onNoteChange?: ((note: string) => void) | undefined;
+  onConfirm: (note: string) => void;
+  onClose: () => void;
+}): JSX.Element | null {
+  const [note, setNoteState] = useState(initialNote ?? "");
+  const setNote = (v: string) => {
+    setNoteState(v);
+    onNoteChange?.(v);
+  };
+  const online = useOnline();
+  const noteId = useId();
+  const ok = canConfirm({ pending: busy, online, note, noteRequired: true });
+  return (
+    <Shell
+      title={title}
+      sub={sub}
+      busy={busy}
+      onClose={onClose}
+      footer={
+        <Footer offline={!online}>
+          <Button variant="ghost" disabled={busy} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="danger" disabled={!ok} loading={busy} onClick={() => onConfirm(note.trim())}>
+            {cta}
+          </Button>
+        </Footer>
+      }
+    >
+      <div className="ops-sheet-body">
+        <div>
+          <label className="ops-label" htmlFor={noteId}>
+            {label}
+          </label>
+          <textarea id={noteId} data-autofocus value={note} onChange={(e) => setNote(e.target.value)} maxLength={maxLength} className="ops-textarea" />
         </div>
       </div>
     </Shell>
@@ -195,47 +297,78 @@ export function UploadRequestModal({
   docLabel,
   flaggedNote,
   busy,
+  initialNote,
+  onNoteChange,
   onConfirm,
   onClose,
 }: {
   docLabel: string;
   flaggedNote: string;
   busy: boolean;
+  /** A note kept from a failed send, as in `ReasonModal`. */
+  initialNote?: string | undefined;
+  onNoteChange?: ((note: string) => void) | undefined;
   onConfirm: (note: string) => void;
   onClose: () => void;
-}): JSX.Element {
-  const [note, setNote] = useState(flaggedNote);
+}): JSX.Element | null {
+  const [note, setNoteState] = useState(initialNote ?? flaggedNote);
+  const setNote = (v: string) => {
+    setNoteState(v);
+    onNoteChange?.(v);
+  };
+  const online = useOnline();
+  const noteId = useId();
+  const ok = canConfirm({ pending: busy, online, note, noteRequired: true });
   return (
     <Shell
       title={`Ask for a new ${docLabel.toLowerCase()}`}
       sub="The merchant is told straight away and uploads a replacement. Its checks are skipped until the new file arrives."
       width={520}
+      busy={busy}
       onClose={onClose}
       footer={
-        <>
-          <button type="button" style={RS.cancelBtn} onClick={onClose}>Cancel</button>
-          <button type="button" disabled={busy || !note.trim()} style={{ ...RS.ctaBtn, background: "#D81E32", opacity: note.trim() ? 1 : 0.5 }} onClick={() => onConfirm(note.trim())}>
+        <Footer offline={!online}>
+          <Button variant="ghost" disabled={busy} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="danger" disabled={!ok} loading={busy} onClick={() => onConfirm(note.trim())}>
             Send request
-          </button>
-        </>
+          </Button>
+        </Footer>
       }
     >
-      <label style={{ display: "block" }}>
-        <span style={RS.fieldLabel}>What the merchant reads</span>
-        <textarea autoFocus value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. The scan is cut off at the top - photograph the whole page." style={RS.textarea} />
-      </label>
+      <div className="ops-sheet-body">
+        <div>
+          <label className="ops-label" htmlFor={noteId}>
+            What the merchant reads
+          </label>
+          <textarea
+            id={noteId}
+            data-autofocus
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="e.g. The scan is cut off at the top - photograph the whole page."
+            className="ops-textarea"
+          />
+        </div>
+      </div>
     </Shell>
   );
 }
 
 /**
  * The scan beside its checklist, so the reviewer ticks lines while looking
- * at the document instead of flipping between a modal and the page.
+ * at the document instead of flipping between a modal and the page. Its
+ * own full-size dialog (a Sheet is too narrow for a scan), with focus
+ * trapped and returned by `useDialog`. `locked` turns the answers and
+ * Accept off; looking and moving on stay open.
  */
 export function ScanViewer({
   section,
   loadUrl,
   savingItemId,
+  locked = false,
+  answersLocked,
   onSetCheck,
   onNext,
   nextLabel,
@@ -247,6 +380,9 @@ export function ScanViewer({
   /** For a document with no checks of its own - accept it from the viewer. */
   onAccept?: (() => void) | undefined;
   savingItemId: string | null;
+  locked?: boolean;
+  /** Locks the answers only; defaults to `locked`. */
+  answersLocked?: boolean;
   onSetCheck: SetCheck;
   onNext?: (() => void) | undefined;
   nextLabel?: string | undefined;
@@ -255,6 +391,8 @@ export function ScanViewer({
   const [url, setUrl] = useState<string | null>(null);
   const [isImage, setIsImage] = useState(false);
   const [failed, setFailed] = useState(false);
+  const panel = useDialog<HTMLDivElement>(true, onClose);
+  const titleId = useId();
   const docId = section.doc?.document_id;
   useEffect(() => {
     let made: string | null = null;
@@ -283,69 +421,79 @@ export function ScanViewer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docId]);
 
-  const status = sectionStatus(section);
-  const meta = SECTION_META[status];
+  const view = SECTION_VIEW[sectionStatus(section)];
   const cl = section.checklist;
+  const sub = [section.doc?.original_name, section.doc?.expires_at ? `expires ${section.doc.expires_at}` : null].filter(Boolean).join(", ");
   return (
-    <Shell
-      title={section.label}
-      sub={[section.doc?.original_name, section.doc?.expires_at ? `expires ${section.doc.expires_at}` : null].filter(Boolean).join(" · ") || undefined}
-      width={1180}
-      onClose={onClose}
-    >
-      <div style={{ display: "flex", gap: 18, flexWrap: "wrap", alignItems: "stretch" }}>
-        <div style={{ flex: "1.4 1 420px", height: "min(68vh, 760px)", minHeight: 360, borderRadius: "var(--r)", border: "1px solid #E4E7EC", background: "#F1F3F6", display: "grid", placeItems: "center", overflow: "hidden" }}>
-          {failed ? (
-            <span style={{ ...RS.mono, color: "#A50E22" }}>FILE NO LONGER STORED</span>
-          ) : url ? (
-            isImage ? (
-              <a href={url} target="_blank" rel="noreferrer" title="Open full size" style={{ width: "100%", height: "100%", display: "block" }}>
-                <img src={url} alt={section.label} style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} />
-              </a>
-            ) : (
-              <iframe title={section.label} src={url} style={{ width: "100%", height: "100%", border: "none" }} />
-            )
-          ) : (
-            <span style={{ ...RS.mono, color: "#838C9B" }}>LOADING…</span>
-          )}
+    <div className="ops-scan-root">
+      <div className="ops-scan-scrim" onClick={onClose} aria-hidden="true" />
+      <div ref={panel} className="ops-scan" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
+        <div className="ops-scan__head">
+          <div>
+            <h2 id={titleId} className="ops-scan__title">
+              {section.label}
+            </h2>
+            {sub && <p className="ops-panel__sub">{sub}</p>}
+          </div>
+          <IconButton icon="x" label="Close" onClick={onClose} />
         </div>
-        <div style={{ flex: "1 1 320px", minWidth: 0, display: "flex", flexDirection: "column", border: "1px solid #E4E7EC", borderRadius: "var(--r)", overflow: "hidden" }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "12px 18px", background: "#FAFBFC" }}>
-            <span style={{ ...RS.chip, background: meta.bg, color: meta.fg, borderColor: meta.border }}>
-              {meta.glyph} {meta.label}
-            </span>
-            <span style={{ ...RS.mono, color: "#5A6373" }}>
-              {cl.checked}/{cl.total}
-            </span>
-          </div>
-          <div style={{ flex: 1, overflowY: "auto" }}>
-            {needsDecision(section) && (
-              <div style={{ padding: "16px 18px", display: "grid", gap: 12, font: "400 13px/1.5 'Instrument Sans',sans-serif", color: "#5A6373" }}>
-                No checks apply to this document here. Look the scan over and accept it - or close this and ask for a new upload.
-                {onAccept && (
-                  <button type="button" onClick={onAccept} style={{ ...RS.actBtn, background: "#0B8A5B", color: "#FFFFFF", justifySelf: "start" }}>
-                    ✓ Accept
-                  </button>
-                )}
-              </div>
-            )}
-            {cl.items.map((it, i) => (
-              <ChecklistRow key={it.id} item={it} index={i} saving={savingItemId === it.id} onSet={onSetCheck} />
-            ))}
-          </div>
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, padding: "12px 18px", borderTop: "1px solid #F1F3F6" }}>
-            {onNext ? (
-              <button type="button" onClick={onNext} disabled={!cl.complete} style={{ ...RS.actBtn, background: cl.complete ? "#0F23A8" : "#F1F3F6", color: cl.complete ? "#FFFFFF" : "#9AA2B0", cursor: cl.complete ? "pointer" : "not-allowed" }}>
-                {nextLabel ?? "Next"} →
-              </button>
+        <div className="ops-scan__body">
+          <div className="ops-scan__file">
+            {failed ? (
+              <p className="ops-scan__msg is-red">This file is no longer stored.</p>
+            ) : url ? (
+              isImage ? (
+                <a href={url} target="_blank" rel="noreferrer" title="Open full size" className="ops-scan__imglink">
+                  <img src={url} alt={`${section.label} scan`} className="ops-scan__img" />
+                </a>
+              ) : (
+                <iframe title={`${section.label} scan`} src={url} className="ops-scan__frame" />
+              )
             ) : (
-              <button type="button" onClick={onClose} style={{ ...RS.actBtn, background: "#0F23A8", color: "#FFFFFF" }}>
-                Done
-              </button>
+              <p className="ops-scan__msg" role="status">
+                Loading the file
+              </p>
             )}
+          </div>
+          <div className="ops-scan__side">
+            <div className="ops-scan__sidehead">
+              <span className={`ops-chip ops-tone--${view.tone}`}>
+                <Icon name={view.icon} size={14} />
+                {view.label}
+              </span>
+              <span className="ops-mono cr-muted">
+                {cl.checked}/{cl.total}
+              </span>
+            </div>
+            <div className="ops-scan__checks">
+              {needsDecision(section) && (
+                <div className="ops-scan__hand">
+                  <p>No checks apply to this document here. Look the scan over and accept it - or close this and ask for a new upload.</p>
+                  {onAccept && (
+                    <Button variant="primary" icon="check" disabled={locked} onClick={onAccept}>
+                      Accept
+                    </Button>
+                  )}
+                </div>
+              )}
+              {cl.items.map((it, i) => (
+                <ChecklistRow key={it.id} item={it} index={i} saving={savingItemId === it.id} locked={answersLocked ?? locked} onSet={onSetCheck} />
+              ))}
+            </div>
+            <div className="ops-scan__foot">
+              {onNext ? (
+                <Button variant="primary" trailingIcon="arrow-right" onClick={onNext} disabled={!cl.complete}>
+                  {nextLabel ?? "Next"}
+                </Button>
+              ) : (
+                <Button variant="primary" onClick={onClose}>
+                  Done
+                </Button>
+              )}
+            </div>
           </div>
         </div>
       </div>
-    </Shell>
+    </div>
   );
 }

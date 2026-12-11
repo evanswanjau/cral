@@ -30,6 +30,7 @@ each one look and feel like its own place.
 | 4 | Garage services: quote first, pay through CRAL | Built, in `develop`. Production pending | 4 |
 | 5 | Spare parts: a multi-seller parts store (cart, one M-Pesa payment), with dealer quotes as the fallback | Built, in `develop` (PT1-PT10, store 2026-12-01 to 12-02). Production pending | 10 (done) |
 | 6 | Buy and sell cars: verified listings + enquiries | Not started | 4 |
+| 7 | Redesign of all three portals: fun, fast customer site; merchant and Ops apps. Plan: [`redesign.md`](./redesign.md) | Approved 2026-12-06, not started. R2 (launch switch) ships to production early | 6 foundations + ~7 customer + merchant + Ops |
 
 **Why this order.** Phase 0 cuts the cost of every phase after it. Phase 2
 comes before the new services so that garage, parts and car sales each land
@@ -303,8 +304,8 @@ buyer and seller pay each other directly.
 |----|------|-------|
 | CS1 | Sale listings, merchant side (`sal_`, `S-YYMMDD-NNN` ref), "Cars for sale" in onboarding and the portal. **Built**, in `develop` ([`car-sales.md`](../decisions/car-sales.md)) | Opus |
 | CS2 | Ops sale-listing review + report-a-listing (API, contracts, Ops screens; the buyer's button ships with CS3). **Built**, in `develop` ([`car-sales.md`](../decisions/car-sales.md)) | Opus |
-| CS3 | Buy sub-site + viewing requests, split CS3a-CS3e in [`buy-and-sell-cars.md`](./buy-and-sell-cars.md). **CS3a built** (`seed:sales`: 100 live sale listings + 10 in other states, local and dev; `--sample` seeds the 100 live ones on production, tagged); **CS3b built** (`/buy`, `/buy/:id`, home section, menu, sitemap); **CS3c built** (viewing requests, all three portals); **CS3d built** (who bought it, disputes); CS3e to build | Opus |
-| CS4 | Listing fees and paid boosts by M-Pesa | Opus |
+| CS3 | Buy sub-site + viewing requests, split CS3a-CS3e in [`buy-and-sell-cars.md`](./buy-and-sell-cars.md). **CS3a built** (`seed:sales`: 100 live sale listings + 10 in other states, local and dev; `--sample` seeds the 100 live ones on production, tagged); **CS3b built** (`/buy`, `/buy/:id`, home section, menu, sitemap); **CS3c built** (viewing requests, all three portals); **CS3d built** (who bought it, disputes); **CS3e built** (success fee: bands, invoices, M-Pesa, reminders, unpaid lock, Ops money view) | Opus |
+| CS4 | Listing fees and paid boosts by M-Pesa. **Built** (boosts with placeholder prices off until agreed; listing fee gate, fee still 0) | Opus |
 
 Free listings or a fee was answered 2026-11-19 (decision 9 below).
 

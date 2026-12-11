@@ -9,6 +9,7 @@ import * as checkout from "./checkout.js";
 import * as orders from "./orders.js";
 import * as fulfilment from "./fulfilment.js";
 import { requireAdmin } from "../../middleware/require-admin.js";
+import { requireLaunched } from "../../middleware/require-launched.js";
 
 /**
  * Parts checkout and orders (Phase 5 PT7) - openapi/customer-parts.yaml,
@@ -40,6 +41,7 @@ const ShopOrdersQuerySchema = PaginationQuerySchema.extend({ filter: z.enum(["to
 
 partsOrdersRouter.post(
   "/me/checkouts/preview",
+  requireLaunched("parts"),
   authenticate(),
   asyncHandler(async (req, res) => {
     res.status(200).json(await checkout.previewCheckout(checkout.CheckoutInputSchema.parse(req.body)));
@@ -48,6 +50,7 @@ partsOrdersRouter.post(
 
 partsOrdersRouter.post(
   "/me/checkouts",
+  requireLaunched("parts"),
   authenticate(),
   rateLimit({ bucket: "parts_checkout", limit: 20, windowSeconds: 3600, keyFn: byUser }),
   requireIdempotencyKey(),

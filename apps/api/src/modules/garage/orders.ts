@@ -4,9 +4,11 @@ import { db } from "../../db/client.js";
 import { generateId } from "../../lib/ids.js";
 import { writeAuditEntry } from "../../lib/audit.js";
 import { applyCursor, toPaginatedResult } from "../../lib/pagination.js";
+import { countWaiting, type InboxCount } from "../../lib/inbox-count.js";
 import { notify } from "../../lib/notifications.js";
 import { normalizePhone } from "../../lib/identifier.js";
 import { executeRefund, recordOrderRefund } from "../../lib/refunds.js";
+import { refundRoom, type RefundLimit } from "../../lib/refund-room.js";
 import { enqueueNotificationDelivery } from "../../jobs/notification-delivery.js";
 import { commissionRateFor, takeHome } from "../../lib/commission.js";
 import { getOrCreateMerchant, type RequestContext } from "../merchant/service.js";
@@ -919,6 +921,11 @@ export async function autoConfirmReadyOrders(now: Date = new Date(), onlyOrderId
 // Ops
 // ---------------------------------------------------------------------
 
+/** Ops Inbox (O1): garage jobs with a problem raised (the queue's default view), and the oldest raise. */
+export function countProblemGarageOrders(): Promise<InboxCount> {
+  return countWaiting(db("orders").whereNull("checkout_id").where({ status: "problem" }), "problem_raised_at");
+}
+
 export async function listAdminOrders(query: {
   status?: OrderStatus | undefined;
   kind?: RequestKind | undefined;
@@ -951,7 +958,9 @@ export async function getAdminOrder(orderId: string) {
 /**
  * Ops settles a problem: `release` completes the order (the garage is
  * paid in its next run); `refund` sends every payment on the order back by
- * Send to M-Pesa through `executeRefund`, after commit.
+ * Send to M-Pesa through `executeRefund`, after commit. A payment already
+ * sent back (a duplicate, or extra-work money that landed too late) is left
+ * alone and listed in the audit row.
  */
 export async function resolveProblem(
   adminId: string,
@@ -962,6 +971,7 @@ export async function resolveProblem(
   const order = await db<OrderRow>("orders").where({ id: orderId }).whereNull("checkout_id").first();
   if (!order) notFound();
   const refundIds: string[] = [];
+  const skippedPayments: Array<{ payment_request_id: string; why: RefundLimit }> = [];
   const notices: Array<{ merchantId: string; id: string }> = [];
   const now = new Date();
   await db.transaction(async (trx) => {
@@ -971,8 +981,13 @@ export async function resolveProblem(
         : { status: "refunded", resolved_at: now, resolution_note: input.note, resolved_by: adminId };
     const next = await move(trx, order.id, ["problem"], update, "order_not_in_problem", "Only a job with a problem raised can be settled here.");
     if (input.outcome === "refund") {
-      const payments = await trx<PaymentRequestRow>("payment_requests").where({ order_id: order.id, status: "success" });
+      const payments = await trx<PaymentRequestRow>("payment_requests").where({ order_id: order.id, status: "success" }).orderBy("id");
       for (const p of payments) {
+        const { room, why } = await refundRoom(trx, p.id);
+        if (room === 0) {
+          skippedPayments.push({ payment_request_id: p.id, why });
+          continue;
+        }
         const id = await recordOrderRefund(trx, {
           orderId: order.id,
           paymentRequestId: p.id,
@@ -985,7 +1000,7 @@ export async function resolveProblem(
         if (id) refundIds.push(id);
       }
     }
-    await audit(trx, { id: adminId, type: "admin" }, `order.problem_${input.outcome === "release" ? "released" : "refunded"}`, order.id, ctx, { status: "problem" }, { status: next.status, note: input.note, refund_ids: refundIds });
+    await audit(trx, { id: adminId, type: "admin" }, `order.problem_${input.outcome === "release" ? "released" : "refunded"}`, order.id, ctx, { status: "problem" }, { status: next.status, note: input.note, refund_ids: refundIds, ...(input.outcome === "refund" ? { skipped_payments: skippedPayments } : {}) });
     notices.push({
       merchantId: order.merchant_id,
       id: await notify(trx, {
@@ -1001,7 +1016,7 @@ export async function resolveProblem(
         subjectId: order.id,
       }),
     });
-    await customerNotice(
+    if (input.outcome === "release" || refundIds.length) await customerNotice(
       trx,
       order,
       input.outcome === "release" ? `${order.ref} · CRAL settled your problem` : `${order.ref} · your money is on its way back`,

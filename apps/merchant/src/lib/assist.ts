@@ -1,5 +1,6 @@
 import { apiGet, apiPost } from "./api.js";
-import { getAccessToken, setSession } from "./auth.js";
+import { getAssistToken, setAssistToken } from "./auth.js";
+import { clearOnboardingBuffers } from "./onboarding-buffers.js";
 import type { OnboardingDraft } from "./onboarding-draft.js";
 
 /**
@@ -20,8 +21,10 @@ export function takeAssistTokenFromFragment(): boolean {
   // Gone from the address bar and history either way.
   window.history.replaceState(null, "", window.location.pathname);
   if (!token || !claimsOf(token)?.asb) return false;
+  // A new owner: no earlier owner's draft or picks on this device (M10b1).
+  clearOnboardingBuffers();
   // Tab-only storage, no refresh token: when the hour is up, it's over.
-  setSession({ access_token: token, refresh_token: "" }, false);
+  setAssistToken(token);
   return true;
 }
 
@@ -41,7 +44,7 @@ function claimsOf(token: string): { sub?: string; asb?: string; exp?: number } |
 
 /** True when this tab is an agent's assist session. Display only: the server decides. */
 export function isAssistSession(): boolean {
-  const token = getAccessToken();
+  const token = getAssistToken();
   return Boolean(token && claimsOf(token)?.asb);
 }
 

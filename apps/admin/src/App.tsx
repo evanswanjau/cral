@@ -3,6 +3,8 @@ import { AppLayout } from "./layouts/AppLayout.js";
 import { RequireAdmin } from "./components/RequireAdmin.js";
 import { SignIn } from "./pages/SignIn.js";
 import { Placeholder } from "./pages/Placeholder.js";
+import { Inbox } from "./pages/Inbox.js";
+import { LEGACY_REDIRECTS } from "./lib/legacy-routes.js";
 import { Queue } from "./pages/vehicles/Queue.js";
 import { Case } from "./pages/vehicles/Case.js";
 import { Queue as DriversQueue } from "./pages/drivers/Queue.js";
@@ -12,8 +14,7 @@ import { Case as OutletCase } from "./pages/outlets/Case.js";
 import { Queue as SalesQueue } from "./pages/sales/Queue.js";
 import { Case as SaleCase } from "./pages/sales/Case.js";
 import { Reports as SaleReports } from "./pages/sales/Reports.js";
-import { Viewings as SaleViewings } from "./pages/sales/Viewings.js";
-import { Disputes as SaleDisputes } from "./pages/sales/Disputes.js";
+import { SalesMoney as SaleMoney } from "./pages/sales/Money.js";
 import { Queue as PartsQueue } from "./pages/parts/Queue.js";
 import { Case as PartsCase } from "./pages/parts/Case.js";
 import { Reports as PartsReports } from "./pages/parts/Reports.js";
@@ -40,11 +41,11 @@ import { AddMerchant } from "./pages/agents/AddMerchant.js";
 /**
  * Vehicle review, the Merchants lens, the Renters queue, the Bookings
  * directory, Settings (with its Team tab), and Communications are built;
- * the rest of the console's nav (Dashboard, Payouts, Invoicing, Disputes)
- * lands as later Phase-3 slices. Those routes still resolve to a
+ * the Inbox replaced the Dashboard (O1); Invoicing and Disputes
+ * land as later slices. Those routes still resolve to a
  * placeholder — so a direct URL or a profile-menu link doesn't 404 — but
- * `SideNav` only lists what's built, and `/` lands on the vehicle-review
- * queue. `/team` redirects into `/settings?tab=team` for the bookmark that
+ * `SideNav` only lists what's built, and `/` lands on the first page the
+ * person can open (R6). `/team` redirects into `/settings?tab=team` for the bookmark that
  * briefly existed while Team was its own top-level route.
  */
 const router = createBrowserRouter([
@@ -56,8 +57,13 @@ const router = createBrowserRouter([
         path: "/",
         element: <AppLayout />,
         children: [
-          { index: true, element: <Navigate to="/vehicles" replace /> },
-          { path: "dashboard", element: <Placeholder title="Dashboard" /> },
+          // `/` lands on the Inbox (a sales agent on My merchants): AppLayout
+          // decides, since it knows the role (R6, O1).
+          { index: true, element: null },
+          { path: "inbox", element: <Inbox /> },
+          // The Inbox replaced the Dashboard (O1) and Team moved into
+          // Settings; old bookmarks land on the new page.
+          ...LEGACY_REDIRECTS.map(({ path, to }) => ({ path, element: <Navigate to={to} replace /> })),
           { path: "vehicles", element: <Queue /> },
           { path: "vehicles/:vehicleId", element: <Case /> },
           { path: "drivers", element: <DriversQueue /> },
@@ -66,8 +72,7 @@ const router = createBrowserRouter([
           { path: "outlets/:outletId", element: <OutletCase /> },
           { path: "sales", element: <SalesQueue /> },
           { path: "sales/reports", element: <SaleReports /> },
-          { path: "sales/viewings", element: <SaleViewings /> },
-          { path: "sales/disputes", element: <SaleDisputes /> },
+          { path: "sales/money", element: <SaleMoney /> },
           { path: "sales/:listingId", element: <SaleCase /> },
           { path: "parts", element: <PartsQueue /> },
           { path: "parts/reports", element: <PartsReports /> },
@@ -95,7 +100,6 @@ const router = createBrowserRouter([
           { path: "communications", element: <Communications /> },
           { path: "communications/templates", element: <Communications /> },
           { path: "communications/logs", element: <Communications /> },
-          { path: "team", element: <Navigate to="/settings?tab=team" replace /> },
           { path: "settings", element: <Settings /> },
           { path: "settings/notifications", element: <Placeholder title="Notification preferences" /> },
           { path: "profile", element: <Placeholder title="Your profile" /> },

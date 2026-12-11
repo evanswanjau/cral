@@ -25,16 +25,16 @@ export interface PaymentState {
   expires_at: string | null;
 }
 
-function idempotencyKey(): string {
-  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-}
-
-/** Sends the M-Pesa STK prompt for a booking the owner has accepted. */
-export function payForBooking(bookingId: string, phone: string) {
+/**
+ * Sends the M-Pesa STK prompt for a booking the owner has accepted. The
+ * key is the caller's (`lib/keyed-attempt.ts`): one per attempt, shared by
+ * a double tap, new for "Try again".
+ */
+export function payForBooking(bookingId: string, phone: string, idempotencyKey: string) {
   return apiPost<{ payment_request_id: string; status: string }>(
     `/bookings/${bookingId}/pay`,
     { purpose: "full", phone },
-    { headers: { "Idempotency-Key": idempotencyKey() } },
+    { headers: { "Idempotency-Key": idempotencyKey } },
   );
 }
 

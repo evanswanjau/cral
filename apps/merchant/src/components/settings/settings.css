@@ -1,0 +1,349 @@
+/*
+ * Merchant Settings on v2 (Phase 7 M9a): the frame, Business / My profile
+ * and Payouts. Not from a canvas file or a preview screen: v2 tokens, on
+ * the shared `m-vh-*` idiom (`components/vehicles/vehicles.css`). No skew.
+ * Prefix `m-set-`. M9b added Security and Notifications (switch, lines,
+ * alerts matrix, close card); the v1 `set*` / `nt*` styles are gone.
+ */
+.m-vh.m-set {
+  max-width: 1040px;
+}
+.m-set-panel {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.m-set-acct {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.m-set-acct__name {
+  font: 600 15px/1.35 var(--cr-sans);
+  color: var(--cr-ink);
+  overflow-wrap: anywhere;
+}
+.m-set-banner {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--cr-rejected-tint);
+  color: var(--cr-rejected-text);
+}
+.m-set-banner__title {
+  font: 600 15px/1.35 var(--cr-sans);
+}
+.m-set-banner__body {
+  font-size: 14px;
+  line-height: 1.45;
+}
+.m-set-banner a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+}
+.m-set-banner a:focus-visible,
+.m-set-link:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.m-set-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--cr-n50);
+  border: 1px solid var(--cr-n200);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--cr-n700);
+}
+.m-set-note > span {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.m-set-note.is-pending {
+  background: var(--cr-pending-tint);
+  border-color: var(--cr-pending-tint);
+  color: var(--cr-pending-text);
+}
+.m-set-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+}
+/* A read-only field reads as fixed, not disabled. */
+.m-set .cr-field__input[readonly] {
+  background: var(--cr-n50);
+  color: var(--cr-n700);
+}
+.m-set-phone {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--cr-n50);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--cr-n700);
+}
+.m-set-phone__code {
+  max-width: 360px;
+}
+.m-set-hint {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--cr-pending-text);
+}
+
+/* Chip pickers: a visible label, the chips, a reason line tied by aria-describedby. */
+.m-set-pick {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.m-set-pick__label {
+  font: 600 14px/1.3 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.m-set-pick__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.m-set-pick .cr-chip {
+  min-height: 44px;
+}
+.m-set-pick .cr-chip:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 2px;
+}
+.m-set-pick .cr-chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.m-set-pick__reason {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--cr-n600);
+}
+
+/* Statements */
+.m-set-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.m-set-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--cr-n100);
+}
+.m-set-row__name {
+  flex: 1 1 140px;
+  min-width: 0;
+  font: 600 15px/1.35 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.m-set-row__amount {
+  font: 600 15px/1.3 var(--cr-sans);
+  color: var(--cr-ink);
+  white-space: nowrap;
+}
+.m-set-tag {
+  font: 600 12px/1.2 var(--cr-sans);
+  letter-spacing: 0.04em;
+  color: var(--cr-n600);
+}
+
+/* The sticky save bar. */
+.m-set-save {
+  position: sticky;
+  bottom: 0;
+  z-index: 50;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  margin-top: 4px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid var(--cr-n200);
+  box-shadow: var(--cr-shadow-3);
+}
+.m-set-save__words {
+  display: grid;
+  gap: 2px;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.m-set-save__msg {
+  font: 600 14px/1.4 var(--cr-sans);
+  color: var(--cr-ink);
+}
+.m-set-save__acts {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+
+/* Security and Notifications (Phase 7 M9b) */
+.m-set-link {
+  color: var(--cr-blue);
+  font-weight: 600;
+  text-decoration: underline;
+}
+.m-set-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+}
+.m-set-line__main {
+  flex: 1 1 220px;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.m-set-line__title {
+  margin: 0;
+  font: 600 15px/1.35 var(--cr-sans);
+  color: var(--cr-ink);
+  overflow-wrap: anywhere;
+}
+.m-set-line__sub {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--cr-n600);
+}
+.m-set-divider {
+  height: 1px;
+  background: var(--cr-n100);
+}
+.m-set-form {
+  display: grid;
+  gap: 12px;
+  max-width: 420px;
+}
+.m-set-close {
+  border-color: var(--cr-rejected-tint);
+}
+.m-set-close__text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--cr-n700);
+}
+
+/* The switch: a native checkbox (role="switch") over a drawn track, 44 px target. */
+.m-set-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  flex: none;
+  cursor: pointer;
+}
+.m-set-switch__input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.m-set-switch__track {
+  display: flex;
+  align-items: center;
+  width: 44px;
+  height: 26px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--cr-n200);
+  transition: background 130ms ease;
+}
+.m-set-switch__knob {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(11, 15, 26, 0.28);
+  transition: transform 130ms ease;
+}
+.m-set-switch__input:checked + .m-set-switch__track {
+  background: var(--cr-blue);
+}
+.m-set-switch__input:checked + .m-set-switch__track .m-set-switch__knob {
+  transform: translateX(18px);
+}
+.m-set-switch__input:focus-visible + .m-set-switch__track {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 3px;
+}
+.m-set-switch__input:disabled {
+  cursor: not-allowed;
+}
+.m-set-switch__input:disabled + .m-set-switch__track {
+  opacity: 0.55;
+}
+@media (prefers-reduced-motion: reduce) {
+  .m-set-switch__track,
+  .m-set-switch__knob {
+    transition: none;
+  }
+}
+
+/* The alerts matrix: a row per category, an SMS and an email switch each. */
+.m-set-alerts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.m-set-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--cr-n100);
+}
+.m-set-alert__chans {
+  display: flex;
+  gap: 12px;
+  flex: none;
+}
+.m-set-alert__chan {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 2px;
+  width: 96px;
+}
+.m-set-alert__chan-label {
+  font: 600 12px/1.2 var(--cr-sans);
+  letter-spacing: 0.04em;
+  color: var(--cr-n600);
+}
+.m-set-alert__why {
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: center;
+  color: var(--cr-n600);
+}

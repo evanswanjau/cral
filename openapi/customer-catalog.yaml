@@ -204,6 +204,75 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
 
+  /catalog/vehicles/{id}/quote:
+    get:
+      tags: [catalog]
+      summary: What a hire of this listing would cost, before the request (Phase 7 C3)
+      operationId: quoteHire
+      security: []
+      description: >
+        The live price slip's figures. Runs the same checks and the same
+        pricing functions as `POST /bookings` (`resolveHire`,
+        `priceHireLegs`, `computeBookingPricing`), so the total a renter
+        reads is the one the booking is written with. Each line is a gross
+        amount; nothing about commission is returned. `total` is the sum of
+        the lines, equal to the `total_due` of the booking(s) the request
+        would create (a car with another owner's driver is two linked
+        bookings, paid separately; their line is `separate`). A quoted
+        listing (per km or tonne, or quote-first) has `quoted: true` and
+        `total: null`: the owner prices it after the request.
+        Availability is not checked: the request itself may still be 409
+        `dates_unavailable`. On a quoted listing with another owner's driver
+        the driver's line is priced (that second booking is not quoted) and
+        `total` is still null.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: pickup_at
+          in: query
+          required: true
+          schema: { type: string, format: date-time }
+        - name: dropoff_at
+          in: query
+          required: true
+          schema: { type: string, format: date-time }
+        - name: driver_id
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        "200":
+          description: The priced lines and total.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HireQuote" }
+        "404":
+          description: Not a live listing, or not a live driver.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+        "409":
+          description: "`sample_listing`: a sample is never bookable."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+        "422":
+          description: >
+            The request's own refusals: `invalid_dates`,
+            `below_minimum_hire`, `vehicle_not_bookable`,
+            `driver_rate_unavailable`, `driver_not_for_this_car`,
+            `owner_driver_first`; a malformed query is `invalid_request`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+        "429":
+          description: The public catalog's per-IP rate limit.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+
   /catalog/vehicles/{id}/photos/{photoId}:
     get:
       tags: [catalog]
@@ -271,7 +340,7 @@ paths:
       security: []
       description: >
         Live drivers with a licence in date, on an approved merchant. Thin
-        public projection - the driver's full name, county, rates and who
+        public projection - the driver's first name, county, rates and who
         they drive for. Never the ID, KRA PIN, licence or phone.
 
         With `pickup_at` and `dropoff_at`, a driver already on a confirmed
@@ -372,6 +441,66 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/CatalogDriver" }
         "404": { description: "`driver_not_found` - not live, licence lapsed, or merchant not approved." }
+
+  /catalog/drivers/{id}/quote:
+    get:
+      tags: [catalog]
+      summary: What hiring this driver for your own car would cost, before the request (Phase 7 C4)
+      operationId: quoteDriver
+      security: []
+      description: >
+        The driver page's price slip. `quoteHire` with no car: the same
+        checks and pricing functions as `POST /bookings` with `driver_id`
+        and `driver_unit` (`resolveHire`, `priceHireLegs`,
+        `computeBookingPricing`), so the total is the `total_due` the
+        booking is written with. One `driver` line, gross; nothing about
+        commission. `unit` is `driver_unit`; left out, the driver's first
+        offered rate (day, hour, trip), as the request does. Whether the
+        driver is free is not checked: the request may still be 409
+        `driver_unavailable`.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - name: pickup_at
+          in: query
+          required: true
+          schema: { type: string, format: date-time }
+        - name: dropoff_at
+          in: query
+          required: true
+          schema: { type: string, format: date-time }
+        - name: unit
+          in: query
+          required: false
+          schema: { type: string, enum: [day, hour, trip] }
+      responses:
+        "200":
+          description: The priced line and total.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HireQuote" }
+        "404":
+          description: "`driver_not_found` - not a live driver."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+        "409":
+          description: "`sample_listing`: a sample is never bookable."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+        "422":
+          description: >
+            The request's own refusals: `invalid_dates`,
+            `driver_rate_unavailable`; a malformed query is
+            `invalid_request`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+        "429":
+          description: The public catalog's per-IP rate limit.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
 
   /catalog/drivers/{id}/photo/{photoId}:
     get:
@@ -493,11 +622,34 @@ paths:
 
 components:
   schemas:
+    HireQuote:
+      type: object
+      required: [quoted, lines, total]
+      properties:
+        quoted: { type: boolean }
+        lines:
+          type: array
+          items: { $ref: "#/components/schemas/HireQuoteLine" }
+        total:
+          allOf: [{ $ref: "#/components/schemas/Money" }]
+          nullable: true
+    HireQuoteLine:
+      type: object
+      required: [id, unit, quantity, rate, amount, separate]
+      properties:
+        id: { type: string, enum: [hire, driver] }
+        unit: { type: string, enum: [day, hour, trip] }
+        quantity: { type: integer, minimum: 1 }
+        rate: { $ref: "#/components/schemas/Money" }
+        amount: { $ref: "#/components/schemas/Money" }
+        separate:
+          type: boolean
+          description: Another owner's driver, booked and paid as a second, linked booking.
     CatalogDriver:
       type: object
       properties:
         id: { type: string }
-        display_name: { type: string, example: Peter Kamau Njoroge, description: "The driver's full name (owner's call, 2026-10-19)." }
+        display_name: { type: string, example: Peter, description: "The driver's first name only (owner's call, 2026-12-10). The surname never reaches a customer." }
         county: { type: string }
         rates:
           type: object
@@ -727,6 +879,9 @@ components:
                 itself, and never a semantic claim ("ownership verified")
                 beyond what was actually reviewed - there is no OCR in
                 this product, so a name-match check is never reported.
+                `cleared` is true only while the accepted document is not
+                past its expiry date (a Nairobi day); an expired one reads
+                false.
               items:
                 type: object
                 required: [kind, label, cleared]

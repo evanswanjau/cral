@@ -107,10 +107,12 @@ export const ID_PREFIXES = {
   saleListingFile: "slf",
   // Phase 6 CS2: a buyer's report of a live listing, for Ops.
   saleListingReport: "slr",
-  // Phase 6 CS3c: a buyer's request to view a car for sale.
+  // Phase 6 CS3c: a buyer's request to view a car for sale. Old rows only.
   saleViewing: "svw",
-  // Phase 6 CS3d: a recorded sale of a car for sale (who bought it).
+  // Phase 6 CS3d: a recorded sale of a car for sale. Old rows only.
   saleRecord: "sar",
+  // Phase 6 CS4: a paid boost (placement for N days) on a car for sale.
+  saleBoost: "sbo",
   // Phase 5 PT3: CRAL-owned reference lists for the parts store - the part
   // categories merchants file products under, and the makes and models
   // that fitment and "fits my car" use.
@@ -133,6 +135,8 @@ export const ID_PREFIXES = {
   orderItem: "oit",
   // Phase 5 PT10: a customer's review of a part they bought.
   partsReview: "prv",
+  // Phase 7 R3: a "Notify me" contact for a service not launched yet.
+  launchInterest: "lin",
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIXES;

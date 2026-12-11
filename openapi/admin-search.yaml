@@ -1,0 +1,135 @@
+openapi: 3.0.3
+info:
+  title: Cruz Ride Auto - Admin Search API
+  version: "1.0.0"
+  description: >
+    The Ops console's Ctrl-K search (Phase 7 R6, spec 5.3): one box that
+    finds a booking, a listing, a car for sale, a merchant or a person by
+    plated ref (`H-…`, `CB-…`, `S-…`), phone or name. Read-only, no
+    decisions, no audit row (same as every admin list). A hit is only
+    returned when the signed-in admin can open the page it leads to: the
+    same role and queue the target page's own route requires, so a narrow
+    role never learns that a record exists through search.
+  license:
+    name: Proprietary - Cruz Ride Auto Limited
+servers:
+  - url: https://api.cral.co.ke
+    description: Production
+  - url: https://api.staging.cral.co.ke
+    description: Staging
+
+tags:
+  - name: admin-search
+    description: Ops lookup by ref, phone or name
+
+paths:
+  /admin/search:
+    get:
+      tags: [admin-search]
+      summary: Find records by ref, phone or name
+      operationId: adminSearch
+      description: >
+        Any admin role may call it; what comes back is scoped per kind
+        (`admin_super` sees every kind):
+
+        - booking: `admin_support` with the `bookings` queue
+        - vehicle: `admin_reviewer` with the `vehicles` queue
+        - sale: `admin_reviewer` with the `sales` queue
+        - merchant: `admin_reviewer` with the `merchants` queue
+        - person: `admin_reviewer` with the `renters` queue
+
+        How `q` is read (first rule that fits wins):
+
+        - `H-YYMMDD-NNN` (hyphens and case optional): the vehicle with that
+          listing ref, and its five newest bookings.
+        - `CB-YYMMDD-NNN` (or an old `CB-1234`): that booking.
+        - `S-YYMMDD-NNN`: that car-for-sale listing.
+        - A Kenyan mobile number in any common spelling (`0712…`,
+          `712…`, `254712…`, `+254712…`): the person with that phone,
+          and their merchant account if they have one.
+        - Anything else: a name. Case-insensitive "contains" on a person's
+          full name and on a merchant's company name, first and last name
+          or owner's name. `%` and `_` are matched as text.
+
+        At most five hits per kind, newest first, in kind order booking,
+        vehicle, sale, merchant, person. A capped lookup, not a list:
+        there is no cursor and no paging.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 2, maxLength: 80 }
+          description: Trimmed before checking the length.
+      responses:
+        "200":
+          description: The hits this admin can open (possibly none).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    maxItems: 25
+                    items: { $ref: "#/components/schemas/SearchHit" }
+        "422":
+          description: "`q` missing, shorter than 2 or longer than 80 characters (`field: q`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+        "401":
+          description: No admin token, or the session ended.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+
+components:
+  schemas:
+    SearchHit:
+      type: object
+      required: [kind, id, ref, title, detail, status]
+      properties:
+        kind:
+          type: string
+          enum: [booking, vehicle, sale, merchant, person]
+        id:
+          type: string
+          description: The record's prefixed ULID (`bkg_…`, `veh_…`, `sal_…`, `mer_…`, `usr_…`).
+        ref:
+          type: string
+          nullable: true
+          description: The plated ref (`CB-…`, `H-…`, `S-…`); null for a merchant or person.
+        title:
+          type: string
+          description: >
+            booking and vehicle and sale: make, model (and year); merchant:
+            company name, else first and last name; person: full name.
+        detail:
+          type: string
+          nullable: true
+          description: >
+            booking: the hirer's name; vehicle: the registration; merchant
+            and person: the phone; sale: null.
+        status:
+          type: string
+          nullable: true
+          description: >
+            booking, vehicle, sale: the record's own status word;
+            merchant: `approved`, `changes_requested`, `in_review` or
+            `suspended`; person: null.
+
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [type, code, message, request_id]
+          properties:
+            type: { type: string }
+            code: { type: string }
+            message: { type: string }
+            field: { type: string }
+            doc_url: { type: string }
+            request_id: { type: string }

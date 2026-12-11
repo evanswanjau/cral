@@ -1,5 +1,7 @@
-import { FormField, Select, TextInput } from "../onboarding/primitives.js";
+import { Field, Select } from "@cral/ui/v2";
 import { MACHINE_TYPES, type MachineType, type VehicleType } from "../../lib/vehicle-categories.js";
+import { registrationText, seatsFromText, seatsText, type RegistrationKind } from "../../lib/vehicle-form-view.js";
+import "../form/form.css";
 
 /**
  * The fields that depend on what kind of vehicle this is (PR H1 of
@@ -7,60 +9,54 @@ import { MACHINE_TYPES, type MachineType, type VehicleType } from "../../lib/veh
  * for machinery, and the plate - or, for a machine with none, its serial
  * number. Shared by onboarding's vehicle form and the portal's
  * `VehicleDetailsFields`, so the two ask the same questions.
+ *
+ * On v2 since Phase 7 M10a2: v2 `Field` and `Select`, labels linked,
+ * errors on the field they name, required controls carry
+ * `aria-required`. The rules moved unchanged to `lib/vehicle-form-view.ts`
+ * and are re-exported here. Not from a canvas or preview screen: v2 tokens.
  */
 
-export type RegistrationKind = "plate" | "serial";
+export {
+  asksSeats,
+  formatPlate,
+  formatSerial,
+  machineTypeMissing,
+  seatsFromText,
+  type RegistrationKind,
+} from "../../lib/vehicle-form-view.js";
 
-/** Seats are asked for a sedan, SUV or van; trucks and machines aren't picked by them. */
-export function asksSeats(type: VehicleType): boolean {
-  return type === "sedan" || type === "suv" || type === "van";
-}
-
-/** Seats typed as text -> a usable number, or null. 1 to 70, the API's range. */
-export function seatsFromText(text: string): number | null {
-  const n = Number(text);
-  return Number.isInteger(n) && n >= 1 && n <= 70 ? n : null;
-}
-
-/** True when this is a machine and its type is still missing (the API refuses it at submission). */
-export function machineTypeMissing(type: VehicleType, machineType: string): boolean {
-  return type === "machinery" && !machineType;
-}
-
-/**
- * Kenyan plates are 3 letters + 3 digits + 1 letter (KDL 442N). Space is
- * inserted after the first three characters as the merchant types.
- */
-export function formatPlate(raw: string): string {
-  const clean = raw.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 7);
-  return clean.length > 3 ? `${clean.slice(0, 3)} ${clean.slice(3)}` : clean;
-}
-
-/** A machine's serial number: uppercased, letters, digits and dashes, 20 at most (the column's size). */
-export function formatSerial(raw: string): string {
-  return raw.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 20);
-}
+const MACHINE_OPTIONS = [{ value: "", label: "Select a machine type" }, ...MACHINE_TYPES.map((t) => ({ value: t.value, label: t.label }))];
+// A machine either has a plate or it doesn't: never blank, so no "" choice (v1 had none either).
+const PLATE_OPTIONS = [
+  { value: "plate", label: "It has a number plate" },
+  { value: "serial", label: "No plate: use the serial number" },
+];
 
 export function SeatsField({
   value,
   onChange,
   showErrors,
+  quietError,
 }: {
   value: string;
   onChange: (next: string) => void;
   showErrors: boolean;
+  /** The error isn't its own alert (the form's summary is); still linked. */
+  quietError?: boolean;
 }): JSX.Element {
   const bad = showErrors && seatsFromText(value) === null;
   return (
-    <FormField label="Seats" required error={bad ? "Enter a number, e.g. 5 or 7." : undefined} helper="Including the driver. Hirers filter on this.">
-      <TextInput
-        inputMode="numeric"
-        value={value}
-        onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, 2))}
-        placeholder="5"
-        error={bad}
-      />
-    </FormField>
+    <Field
+      label="Seats"
+      aria-required
+      error={bad ? "Enter a number, e.g. 5 or 7." : undefined}
+      quietError={quietError}
+      hint="Including the driver. Hirers filter on this."
+      inputMode="numeric"
+      value={value}
+      onChange={(e) => onChange(seatsText(e.target.value))}
+      placeholder="5"
+    />
   );
 }
 
@@ -68,20 +64,24 @@ export function MachineTypeField({
   value,
   onChange,
   showErrors,
+  quietError,
 }: {
   value: MachineType | "";
   onChange: (next: MachineType | "") => void;
   showErrors: boolean;
+  quietError?: boolean;
 }): JSX.Element {
   return (
-    <FormField label="Machine type" required error={showErrors && !value ? "Pick the closest match." : undefined} helper="Hirers filter on this.">
-      <Select value={value} onChange={(e) => onChange(e.target.value as MachineType | "")}>
-        <option value="">Select a machine type</option>
-        {MACHINE_TYPES.map((t) => (
-          <option key={t.value} value={t.value}>{t.label}</option>
-        ))}
-      </Select>
-    </FormField>
+    <Select
+      label="Machine type"
+      aria-required
+      error={showErrors && !value ? "Pick the closest match." : undefined}
+      quietError={quietError}
+      hint="Hirers filter on this."
+      value={value}
+      onChange={(e) => onChange(e.target.value as MachineType | "")}
+      options={MACHINE_OPTIONS}
+    />
   );
 }
 
@@ -97,46 +97,37 @@ export function RegistrationField({
   value,
   onChange,
   showErrors,
+  quietError,
 }: {
   type: VehicleType;
   kind: RegistrationKind;
   value: string;
   onChange: (next: { registration: string; registrationKind: RegistrationKind }) => void;
   showErrors: boolean;
+  quietError?: boolean;
 }): JSX.Element {
   const serial = type === "machinery" && kind === "serial";
   const missing = showErrors && !value.trim();
   return (
     <>
       {type === "machinery" && (
-        <FormField label="Number plate">
-          <Select
-            value={kind}
-            onChange={(e) => onChange({ registration: "", registrationKind: e.target.value as RegistrationKind })}
-          >
-            <option value="plate">It has a number plate</option>
-            <option value="serial">No plate: use the serial number</option>
-          </Select>
-        </FormField>
-      )}
-      <FormField
-        label={serial ? "Serial number" : "Registration"}
-        required
-        error={missing ? "Required." : undefined}
-        helper={serial ? "From the machine's plate or its papers." : "Spaced and uppercased as you type."}
-      >
-        <TextInput
-          value={value}
-          onChange={(e) =>
-            onChange({
-              registration: serial ? formatSerial(e.target.value) : formatPlate(e.target.value),
-              registrationKind: serial ? "serial" : "plate",
-            })
-          }
-          placeholder={serial ? "CAT0320DKJ12345" : "KDL 442N"}
-          error={missing}
+        <Select
+          label="Number plate"
+          value={kind}
+          onChange={(e) => onChange({ registration: "", registrationKind: e.target.value as RegistrationKind })}
+          options={PLATE_OPTIONS}
         />
-      </FormField>
+      )}
+      <Field
+        label={serial ? "Serial number" : "Registration"}
+        aria-required
+        error={missing ? "Required." : undefined}
+        quietError={quietError}
+        hint={serial ? "From the machine's plate or its papers." : "Spaced and uppercased as you type."}
+        value={value}
+        onChange={(e) => onChange(registrationText(e.target.value, serial))}
+        placeholder={serial ? "CAT0320DKJ12345" : "KDL 442N"}
+      />
     </>
   );
 }

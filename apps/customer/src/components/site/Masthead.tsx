@@ -1,145 +1,182 @@
-import { useEffect, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
+import { Link, useLocation } from "react-router-dom";
 import logo from "../../assets/cral-logo.png";
-import logoWhite from "../../assets/cral-white-logo.png";
 import { useIsAuthenticated } from "../../lib/auth.js";
 import { merchantLandingUrl } from "../../lib/merchant-app.js";
-import { ServiceTabs } from "../subsite/ServiceTabs.js";
+import { Icon, NavTabs, type LinkLike } from "@cral/ui/v2";
+import { useServices } from "../../lib/launch.js";
+import { activeMenuItem, menuItems, type MenuItem } from "./header-tabs.js";
 import { AccountMenu } from "./AccountMenu.js";
 
 /**
- * The public masthead. Bar, logo, sign-in and CTA styles are reproduced
- * from `docs/brand/canvas/Cruz Ride Auto - Website.dc.html` (`navItems`/
- * `goHome`/`goList` in its `<script data-dc-script>` block), inline
- * styles verbatim.
+ * The public masthead, from the approved Home v3 preview (owner,
+ * 2026-12-10): Buy and sell, Hire (Cars, Trucks and Machinery inside it)
+ * and Drivers, each with its icon, then any launched service; "Earn with
+ * CRAL" and "Sign in" are text links, so a page's own button is the only
+ * solid blue one. Styles in index.css (`.cral-mast`).
  *
- * UI1a (docs/plans/ui-services-proposal.md 4.4, 5.1, 5.2) replaced the
- * canvas's car-only nav (Find a car / Find parts / Find services) with
- * `ServiceTabs`, one tab per live service from `lib/services.ts`. That
- * part is not from a canvas; built from tokens.ts. On a phone the tabs
- * are a second row that scrolls sideways inside itself; from 960px they
- * sit in the one row between logo and account (`.cral-mast` in
- * index.css). "Buy and sell" became the first tab in CS3b, garage a
- * tab in GS4, parts in PT2. The canvas's "List your car" became "Earn
- * with CRAL", since every supplier (trucks, machinery, drivers) earns
- * here, not only car owners.
+ * On a phone the menu is a second row (v2 `NavTabs`) where Hire goes
+ * straight to `/hire`, whose chips pick the kind. Home has no second row:
+ * the same three sit under its headline.
  *
- * Account, sign-in, notifications and everything else live in the avatar
- * dropdown (see AccountMenu.tsx).
+ * Signed in, the avatar replaces "Sign in" and opens `AccountMenu`. It is
+ * the last thing in the bar, so its menu always fits the screen.
  *
- * On the home page only, the masthead starts transparent (white wordmark,
- * white nav text) floating over the hero's dark background, and reveals
- * its solid white bar once the page scrolls past it - the hero is the only
- * public page dark enough at the top for a transparent nav to read. Every
- * other page keeps the always-solid bar, sitting in flow rather than
- * floating over content that was never designed to sit under it.
+ * The bar is sticky on every page. Its height is published as
+ * `--cral-mast-h`, so a sticky block below it (the `/hire` chips) sits
+ * right under it.
  */
 
-const SCROLL_REVEAL_PX = 24;
+const RouterLink: LinkLike = ({ href, children, ...rest }) => (
+  <Link to={href} {...rest}>
+    {children}
+  </Link>
+);
 
-export function Masthead(): JSX.Element {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const { pathname } = location;
-  const isAuthenticated = useIsAuthenticated();
-  const isHome = pathname === "/";
+/** Opens on hover with a mouse, on click or tap, and from the keyboard. */
+function DropItem({ item, active }: { item: MenuItem; active: boolean }): JSX.Element {
+  const [open, setOpen] = useState(false);
+  const hovering = useRef(false);
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
 
-  const [scrolled, setScrolled] = useState(!isHome);
   useEffect(() => {
-    if (!isHome) {
-      setScrolled(true);
-      return;
-    }
-    const onScroll = () => setScrolled(window.scrollY > SCROLL_REVEAL_PX);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, [isHome]);
+    if (!open) return;
+    const outside = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [open]);
 
-  const transparent = isHome && !scrolled;
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Escape" && open) {
+      setOpen(false);
+      button.current?.focus();
+    }
+  };
+  const onBlur = (e: FocusEvent) => {
+    if (!root.current?.contains(e.relatedTarget as Node | null) && !hovering.current) setOpen(false);
+  };
 
   return (
     <div
-      style={{
-        position: isHome ? "fixed" : "sticky",
-        top: 0,
-        left: 0,
-        right: 0,
-        zIndex: 40,
-        background: transparent ? "transparent" : "rgba(255,255,255,.94)",
-        backdropFilter: transparent ? "none" : "blur(10px)",
-        borderBottom: transparent ? "1px solid transparent" : "1px solid #E4E7EC",
-        transition: "background .2s ease, border-color .2s ease",
+      ref={root}
+      className="cral-mast__drop"
+      onKeyDown={onKeyDown}
+      onBlur={onBlur}
+      onPointerEnter={(e) => {
+        if (e.pointerType !== "mouse") return;
+        hovering.current = true;
+        setOpen(true);
+      }}
+      onPointerLeave={(e) => {
+        if (e.pointerType !== "mouse") return;
+        hovering.current = false;
+        setOpen(false);
       }}
     >
-      <div
-        className="cral-mast"
-        style={{
-          maxWidth: 1320,
-          margin: "0 auto",
-          padding: "0 clamp(16px,4vw,40px)",
-          minHeight: 66,
-        }}
+      <button
+        ref={button}
+        type="button"
+        className="cral-mast__link"
+        aria-expanded={open}
+        aria-controls={`cral-menu-${item.id}`}
+        {...(active ? { "aria-current": true as const } : {})}
+        // A mouse is already hovering it open: a click then shouldn't shut it.
+        onClick={() => setOpen((v) => hovering.current || !v)}
       >
-        <Link to="/" className="cral-mast-logo" style={{ display: "flex", alignItems: "center", height: 66 }}>
-          <img
-            src={transparent ? logoWhite : logo}
-            alt="Cruz Ride Auto Limited"
-            style={{ display: "block", height: 46, width: "auto" }}
-          />
+        <Icon name={item.icon} size={18} />
+        {item.label}
+        <Icon name="chevron-down" size={14} className="cral-mast__chev" />
+      </button>
+      <div id={`cral-menu-${item.id}`} className="cral-mast__panel" hidden={!open}>
+        {item.children?.map((c) => (
+          <Link
+            key={c.id}
+            to={c.href}
+            onClick={() => {
+              hovering.current = false;
+              setOpen(false);
+            }}
+          >
+            <Icon name={c.icon} size={20} />
+            {c.label}
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function Masthead(): JSX.Element {
+  const { pathname, search } = useLocation();
+  const isAuthenticated = useIsAuthenticated();
+  const { live } = useServices();
+  const bar = useRef<HTMLElement>(null);
+  const home = pathname === "/";
+  const items = menuItems(live);
+  const active = activeMenuItem(pathname, search);
+
+  useEffect(() => {
+    const el = bar.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const publish = () => document.documentElement.style.setProperty("--cral-mast-h", `${el.offsetHeight}px`);
+    publish();
+    const ro = new ResizeObserver(publish);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // Carry where they are, so signing in returns them here rather than
+  // dumping them on the home page.
+  const here = `${pathname}${search}`;
+
+  return (
+    <header ref={bar} className="cral-mast">
+      <div className="cral-mast__in">
+        <Link to="/" className="cral-mast__logo">
+          <img src={logo} alt="Cruz Ride Auto Limited" />
         </Link>
 
-        <div className="cral-mast-tabs">
-          <ServiceTabs transparent={transparent} />
-        </div>
+        <nav className="cral-mast__menu" aria-label="Services">
+          {items.map((item) =>
+            item.children ? (
+              <DropItem key={item.id} item={item} active={item.id === active} />
+            ) : (
+              <Link key={item.id} to={item.href} className="cral-mast__link" {...(item.id === active ? { "aria-current": "page" as const } : {})}>
+                <Icon name={item.icon} size={18} />
+                {item.label}
+              </Link>
+            ),
+          )}
+        </nav>
 
-        <div className="cral-mast-actions" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <div className="cral-mast__actions">
+          <a href={home ? "#business" : merchantLandingUrl()} className="cral-mast__link cral-mast__link--quiet">
+            Earn with CRAL
+          </a>
           {isAuthenticated ? (
             <AccountMenu />
           ) : (
-            <button
-              type="button"
-              onClick={() => {
-                // Carry where they are, so signing in returns them here
-                // rather than dumping them on the home page.
-                const here = `${location.pathname}${location.search}`;
-                navigate(here === "/" ? "/sign-in" : `/sign-in?next=${encodeURIComponent(here)}`);
-              }}
-              style={{
-                height: 44,
-                padding: "0 10px",
-                background: "none",
-                color: transparent ? "#FFFFFF" : "#333B4A",
-                border: "none",
-                borderRadius: 8,
-                font: "600 14px/1 'Instrument Sans',sans-serif",
-                cursor: "pointer",
-                whiteSpace: "nowrap",
-              }}
-            >
+            <Link to={here === "/" ? "/sign-in" : `/sign-in?next=${encodeURIComponent(here)}`} className="cral-mast__link cral-mast__link--blue">
               Sign in
-            </button>
+            </Link>
           )}
-          <a
-            href={merchantLandingUrl()}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              height: 44,
-              padding: "0 14px",
-              background: "#0F23A8",
-              color: "#FFFFFF",
-              border: "none",
-              borderRadius: 8,
-              font: "600 14px/1 'Instrument Sans',sans-serif",
-              textDecoration: "none",
-              whiteSpace: "nowrap",
-            }}
-          >
-            Earn with CRAL
-          </a>
         </div>
+
+        {!home && (
+          <div className="cral-mast__row">
+            <NavTabs
+              items={items.map(({ id, label, href, icon }) => ({ id, label, href, icon }))}
+              value={active}
+              label="Services"
+              linkAs={RouterLink}
+              tone="light"
+            />
+          </div>
+        )}
       </div>
-    </div>
+    </header>
   );
 }

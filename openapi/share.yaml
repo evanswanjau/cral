@@ -1,0 +1,73 @@
+openapi: 3.0.3
+info:
+  title: Cruz Ride Auto - Share previews
+  version: "1.0.0"
+  description: >
+    Share previews for listing links (Phase 7 R4, docs/decisions/deploy.md
+    "Share previews"). Not called by any app. nginx on the customer host
+    (`cral.co.ke`) sends the HTML request for a listing URL here:
+
+    - `/cars/{id}`, `/trucks/{id}`, `/machinery/{id}` -> `/share/{kind}/{id}`
+    - `/drivers/{id}` -> `/share/drivers/{id}`
+    - `/buy/{id}` -> `/share/buy/{id}`
+
+    The answer is the customer app's built `index.html` (its current
+    hashed assets), with the marked head block filled from the listing:
+    title, description, canonical link, `og:url` and, when the listing
+    has a photo, `og:image`. Every value is HTML-escaped. Every caller
+    gets the same page (no user-agent sniffing) and the app boots as
+    normal.
+
+    **Anything that is not a live public listing gets the plain shell**,
+    the built file unchanged, with `200`: an unknown, malformed, paused,
+    hidden or deleted listing, an unapproved merchant, a
+    sample merchant's listing, or a vehicle asked for under another
+    sub-site's path. Never an error page and never another listing's data.
+
+    Only when the built shell itself can't be read does it answer `503`,
+    and nginx then serves the static `index.html` instead.
+  license:
+    name: Proprietary - Cruz Ride Auto Limited
+servers:
+  - url: https://api.cral.co.ke
+    description: Production (reached through nginx on cral.co.ke)
+
+tags:
+  - name: share
+    description: Listing link previews
+
+paths:
+  /share/{kind}/{id}:
+    get:
+      tags: [share]
+      summary: The customer shell with a listing's head tags filled in
+      operationId: getSharePage
+      description: Public, no auth, no rate limit of its own. `Cache-Control: no-cache`.
+      security: []
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [cars, trucks, machinery, drivers, buy]
+        - name: id
+          in: path
+          required: true
+          description: >
+            `veh_` for cars, trucks and machinery, `drv_` for drivers,
+            `sal_` for buy. Any other value gets the plain shell.
+          schema: { type: string }
+      responses:
+        "200":
+          description: The filled page, or the plain shell.
+          content:
+            text/html:
+              schema: { type: string }
+        "404":
+          description: A `kind` outside the enum (the ordinary unknown-route 404).
+        "503":
+          description: The built customer shell can't be read on this server.
+          content:
+            text/plain:
+              schema: { type: string }

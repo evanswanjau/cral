@@ -10,6 +10,11 @@ info:
     (the platform's automatic message copy, read-only, plus manual ones an
     admin writes), **Logs** (every send this tool has made).
 
+    Runs also come from the "Notify me" launch-day send (Phase 7 R3,
+    openapi/admin-launch-interest.yaml): their `audience_key` is
+    `launch_garage`, `launch_parts` or `launch_towing`. Those keys are
+    never accepted by `POST /admin/comms/send`.
+
     Behind `requireAdmin({ role: "admin_super" })` — the same reach as Team
     (money spent on SMS, every merchant contactable at once).
 

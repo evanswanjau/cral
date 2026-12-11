@@ -249,3 +249,83 @@ export class DarajaPaymentAdapter implements PaymentAdapter {
   }
 
 }
+
+// ---------------------------------------------------------------------
+// STK Push Query - the fallback when the callback never arrives
+// ---------------------------------------------------------------------
+
+/** True when the Daraja credentials are present, so the status sweep may ask. */
+export function darajaConfigured(): boolean {
+  return Boolean(
+    process.env.DARAJA_CONSUMER_KEY &&
+      process.env.DARAJA_CONSUMER_SECRET &&
+      process.env.DARAJA_SHORTCODE &&
+      process.env.DARAJA_PASSKEY,
+  );
+}
+
+export interface DarajaQueryResponse {
+  status: number;
+  body: Record<string, unknown>;
+}
+
+/**
+ * Asks Daraja what happened to one STK push (`POST /mpesa/stkpushquery/v1/query`).
+ * A lost callback is common in practice - a throwaway local tunnel that has
+ * rotated, an API restart, Safaricom giving up its retries - and without
+ * this the renter is charged and the booking reads unpaid for ever.
+ */
+export async function queryDarajaStkStatus(checkoutRequestId: string): Promise<DarajaQueryResponse> {
+  const shortCode = requireEnv("DARAJA_SHORTCODE");
+  const passkey = requireEnv("DARAJA_PASSKEY");
+  const timestamp = darajaTimestamp();
+  const accessToken = await getAccessToken();
+  const res = await fetch(`${baseUrl()}/mpesa/stkpushquery/v1/query`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      BusinessShortCode: shortCode,
+      Password: Buffer.from(`${shortCode}${passkey}${timestamp}`).toString("base64"),
+      Timestamp: timestamp,
+      CheckoutRequestID: checkoutRequestId,
+    }),
+  });
+  const text = await res.text();
+  let body: Record<string, unknown> = {};
+  try {
+    body = JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    body = { raw: text };
+  }
+  return { status: res.status, body };
+}
+
+/**
+ * Reduces a query answer to `ParsedCallback`, or null when it settles
+ * nothing yet ("The transaction is being processed" comes back as an HTTP
+ * 500 with an `errorCode`, and any other non-answer is the same: ask again
+ * next sweep).
+ *
+ * `ResultCode` "0" is a success. The query carries no receipt and no
+ * amount, so `receipt` and `amountShillings` stay null: the amount check
+ * in `applySettlement` only refuses a figure that is *reported* wrong, and
+ * this answer comes from our own authenticated call to Safaricom, not an
+ * inbound request anyone could forge. Any other `ResultCode` (1032
+ * cancelled, 1037 no answer from the phone, 1 insufficient funds, 2001
+ * wrong PIN) is a failure, in Safaricom's own words.
+ */
+export function interpretDarajaStkQuery(reference: string, res: DarajaQueryResponse): ParsedCallback | null {
+  if (res.status !== 200) return null;
+  const code = res.body.ResultCode;
+  if (code === undefined || code === null || code === "") return null;
+  const resultCode = Number(code);
+  if (!Number.isFinite(resultCode)) return null;
+  const desc = typeof res.body.ResultDesc === "string" ? res.body.ResultDesc : null;
+  return {
+    reference,
+    succeeded: resultCode === 0,
+    receipt: null,
+    failureReason: resultCode === 0 ? null : (desc ?? "M-Pesa reported the payment failed."),
+    amountShillings: null,
+  };
+}

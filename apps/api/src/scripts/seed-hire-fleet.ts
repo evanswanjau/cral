@@ -108,10 +108,18 @@ export const MERCHANTS: SeedMerchant[] = [
   { key: "thikaroad.logistics", ownerType: "company", firstName: "Joseph", surname: "Kariuki", companyName: "Thika Road Logistics Ltd", county: "Kiambu" },
 ];
 
-/** Two renters with accepted ID and licence, so a booking needs no Ops step first. */
+/** Renters with accepted ID and licence, so a booking needs no Ops step first. `seed:ratings` gives them past hires. */
 export const RENTERS = [
   { key: "renter.amina", fullName: "Amina Yusuf" },
   { key: "renter.brian", fullName: "Brian Kiplagat" },
+  { key: "renter.caroline", fullName: "Caroline Wanjiru" },
+  { key: "renter.kevin", fullName: "Kevin Odhiambo" },
+  { key: "renter.fatma", fullName: "Fatma Hassan" },
+  { key: "renter.david", fullName: "David Mwangi" },
+  { key: "renter.joy", fullName: "Joy Achieng" },
+  { key: "renter.samuel", fullName: "Samuel Kiptoo" },
+  { key: "renter.lilian", fullName: "Lilian Nduta" },
+  { key: "renter.moses", fullName: "Moses Mutiso" },
 ];
 
 /**

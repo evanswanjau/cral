@@ -5,6 +5,7 @@ import { SUPPORT_PHONE_DISPLAY, SUPPORT_PHONE_E164, whatsappLink } from "../../l
 import { SUPPLIERS, SUPPLIER_TYPES } from "../../lib/supplier-types.js";
 import { ArrowRight } from "@phosphor-icons/react/dist/ssr/ArrowRight";
 import { IMG, LANDING_CSS, SANS } from "./landing-style.js";
+import { useLaunch } from "../../lib/launch.js";
 
 /**
  * Header, footer and floating WhatsApp button around the signed-out
@@ -45,6 +46,8 @@ export function LandingShell({
   waMessage: string;
   children: ReactNode;
 }): JSX.Element {
+  // Garages leave the footer while the launch switch has garage off (R2).
+  const garageOpen = useLaunch().garage;
   return (
     <div className="ml-root">
       <style>{LANDING_CSS}</style>
@@ -99,9 +102,11 @@ export function LandingShell({
                     <Link to={`/join/${t}`}>{SUPPLIERS[t].label}</Link>
                   </li>
                 ))}
-                <li>
-                  <Link to="/join/garages">Garages</Link>
-                </li>
+                {garageOpen && (
+                  <li>
+                    <Link to="/join/garages">Garages</Link>
+                  </li>
+                )}
               </ul>
             </div>
             <div>

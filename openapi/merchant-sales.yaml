@@ -5,8 +5,8 @@ info:
   description: >
     Cars a merchant lists for sale ("Cars for sale" in the merchant portal;
     Phase 6 PR CS1, docs/decisions/car-sales.md). Classifieds: CRAL checks
-    the listing and its logbook before it goes live, buyers enquire (CS3),
-    and buyer and seller pay each other directly. CRAL holds no money and
+    the listing and its logbook before it goes live, buyers contact the
+    seller, and buyer and seller pay each other directly. CRAL holds no money and
     takes no commission on a sale. Listings are free at launch.
 
     Statuses: `draft / pending / review / action / rejected / live /
@@ -190,7 +190,11 @@ paths:
         From `draft`, `action` or `rejected`. Goes to `pending` (or straight
         back to `review` when a reviewer already has it). 409
         `sale_listing_not_submittable` otherwise; 422 `photos_required` or
-        `logbook_required` when the files are missing.
+        `logbook_required` when the files are missing. CS4: with a listing
+        fee set (`sales.listing_fee` > 0), 409 `listing_fee_due` until the
+        listing's fee is paid; the first refusal raises the `listing_fee`
+        invoice, paid like any fee under `/merchant/sale-fees`. Once per
+        listing.
       operationId: submitSaleListing
       responses:
         "200":
@@ -221,15 +225,6 @@ paths:
               required: [to]
               properties:
                 to: { type: string, enum: [paused, live, sold, withdrawn] }
-                buyer_viewing_id:
-                  type: string
-                  nullable: true
-                  description: >
-                    CS3d, on `sold`: the confirmed or done viewing of the buyer
-                    who bought it (that viewing becomes `done`). Null or
-                    absent means someone else. A sale record is written
-                    either way; 422 `buyer_viewing_invalid` for any other
-                    viewing.
       responses:
         "200":
           description: The listing.
@@ -238,122 +233,113 @@ paths:
               schema: { $ref: "#/components/schemas/SaleListing" }
         "409": { $ref: "#/components/responses/Error" }
 
-  /merchant/sale-listings/{listingId}/sale:
-    parameters:
-      - { name: listingId, in: path, required: true, schema: { type: string } }
+  /merchant/sale-fees:
     get:
-      tags: [sale-listings]
-      summary: "The sale recorded on this listing, if any (CS3d)"
-      operationId: getSaleListingSale
+      tags: [sale-fees]
+      summary: "My CRAL fees for listing and boosting cars, and what they cost"
+      operationId: listSaleFees
       responses:
         "200":
-          description: "`sale` is null when none is recorded."
+          description: "Newest first."
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  sale:
-                    type: object
+                  data: { type: array, items: { $ref: "#/components/schemas/SaleFeeInvoice" } }
+                  boost_packages:
+                    type: array
                     nullable: true
-                    properties:
-                      id: { type: string, description: "sar_ prefixed ULID" }
-                      status: { type: string, enum: [recorded, disputed] }
-                      source: { type: string, enum: [seller_marked, seller_answered, buyer_answered] }
-                      buyer_name: { type: string, nullable: true, description: "Null when sold to someone else" }
-                      disputed_by: { type: string, enum: [buyer, seller], nullable: true }
-                      created_at: { type: string, format: date-time }
-        "404": { $ref: "#/components/responses/Error" }
+                    description: "CS4: what a boost costs. Null until the prices are agreed."
+                    items: { $ref: "#/components/schemas/BoostPackage" }
+                  listing_fee: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true, description: "CS4: null while off (0)" }
 
-  /merchant/sale-viewings/{viewingId}/answer:
-    parameters:
-      - { name: viewingId, in: path, required: true, schema: { type: string } }
-    post:
-      tags: [sale-listings]
-      summary: "Did you sell it to this buyer? (CS3d) - once the viewing is done"
-      description: >
-        `sold` records the sale to this buyer (the listing becomes sold),
-        or settles a dispute the seller raised. `available` against a sale
-        the buyer recorded disputes it: the listing is `held`, hidden from
-        buyers, until Ops decides.
-      operationId: answerSaleViewing
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { type: object, required: [answer], properties: { answer: { type: string, enum: [sold, available] } } }
-      responses:
-        "200": { description: The viewing, content: { application/json: { schema: { $ref: "#/components/schemas/SaleViewing" } } } }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /merchant/sale-listings/{listingId}/viewings:
+  /merchant/sale-listings/{listingId}/boost:
     parameters:
       - { name: listingId, in: path, required: true, schema: { type: string } }
-    get:
-      summary: Viewing requests on one of my listings (CS3c), newest first
-      description: >
-        The list of sale listings also carries `viewings_waiting` per row and
-        `counts.viewings_waiting` in total: requests waiting for an answer.
-      security: [{ bearerAuth: [] }]
-      responses:
-        "200":
-          description: All of them
-          content:
-            application/json:
-              schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/SaleViewing" } } } }
-        "404": { description: "`sale_listing_not_found`" }
-
-  /merchant/sale-viewings/{viewingId}/confirm:
-    parameters:
-      - { name: viewingId, in: path, required: true, schema: { type: string } }
+      - { name: Idempotency-Key, in: header, required: true, schema: { type: string } }
     post:
-      summary: Confirm a time and place; the buyer is texted and both see each other's number
-      security: [{ bearerAuth: [] }]
+      tags: [sale-fees]
+      summary: Boost a live car for sale (CS4), paid by M-Pesa
+      description: >
+        Raises a `boost` invoice for the package and sends the STK prompt.
+        The car is boosted only once the payment settles: it shows in the
+        buy pages' "Boosted" strip with the boosted pill until
+        `boosted_until`. A second boost starts when the current one ends.
+        Left unpaid, the invoice lapses (`void`) after 24 hours; it never
+        locks the seller.
+      operationId: boostSaleListing
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [scheduled_at, place]
+              required: [days, phone]
               properties:
-                scheduled_at: { type: string, format: date-time, description: From now to 30 days ahead }
-                place: { type: string, minLength: 2, maxLength: 160 }
+                days: { type: integer, description: "One of the packages' `days`" }
+                phone: { type: string }
       responses:
-        "200": { description: Confirmed, content: { application/json: { schema: { $ref: "#/components/schemas/SaleViewing" } } } }
-        "404": { description: "`sale_viewing_not_found`" }
-        "409": { description: "`sale_viewing_not_open`" }
-        "422": { description: "`scheduled_at_out_of_range`" }
+        "202":
+          description: "Prompt sent (or the one still in flight). Poll `/merchant/sale-fees/{invoice_id}/payment`."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  invoice_id: { type: string }
+                  payment_request_id: { type: string }
+                  status: { type: string }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { description: "`sale_listing_not_live`, `boosts_unavailable` (prices not agreed)" }
+        "422": { description: "`boost_package_unknown`, `invalid_phone`" }
 
-  /merchant/sale-viewings/{viewingId}/decline:
+  /merchant/sale-fees/{invoiceId}/pay:
     parameters:
-      - { name: viewingId, in: path, required: true, schema: { type: string } }
+      - { name: invoiceId, in: path, required: true, schema: { type: string } }
+      - { name: Idempotency-Key, in: header, required: true, schema: { type: string } }
     post:
-      summary: Decline a request with a short reason the buyer reads
-      security: [{ bearerAuth: [] }]
+      tags: [sale-fees]
+      summary: Pay a fee by M-Pesa (STK prompt to the phone given)
+      operationId: paySaleFee
       requestBody:
         required: true
         content:
           application/json:
-            schema: { type: object, required: [reason], properties: { reason: { type: string, minLength: 2, maxLength: 300 } } }
+            schema: { type: object, required: [phone], properties: { phone: { type: string } } }
       responses:
-        "200": { description: Declined, content: { application/json: { schema: { $ref: "#/components/schemas/SaleViewing" } } } }
-        "409": { description: "`sale_viewing_not_open`" }
+        "202":
+          description: "Prompt sent (or the one still in flight). Poll `/payment`."
+          content:
+            application/json:
+              schema: { type: object, properties: { payment_request_id: { type: string }, status: { type: string } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { description: "`invoice_not_payable` (paid, waived or voided)" }
+        "422": { description: "`invalid_phone`" }
 
-  /merchant/sale-viewings/{viewingId}/cancel:
+  /merchant/sale-fees/{invoiceId}/payment:
     parameters:
-      - { name: viewingId, in: path, required: true, schema: { type: string } }
-    post:
-      summary: Cancel a confirmed viewing; the buyer is told
-      security: [{ bearerAuth: [] }]
-      requestBody:
-        content:
-          application/json:
-            schema: { type: object, properties: { reason: { type: string, maxLength: 300, nullable: true } } }
+      - { name: invoiceId, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [sale-fees]
+      summary: The invoice and its latest payment attempt
+      operationId: getSaleFeePayment
       responses:
-        "200": { description: Cancelled, content: { application/json: { schema: { $ref: "#/components/schemas/SaleViewing" } } } }
-        "409": { description: "`sale_viewing_not_open`, `sale_viewing_not_confirmed` (decline a request instead)" }
+        "200":
+          description: "`payment.status`: pending, success, failed, cancelled or expired"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  invoice: { $ref: "#/components/schemas/SaleFeeInvoice" }
+                  payment:
+                    type: object
+                    nullable: true
+                    properties:
+                      id: { type: string }
+                      status: { type: string, enum: [pending, success, failed, cancelled, expired] }
+                      failure_reason: { type: string, nullable: true }
 
 components:
   responses:
@@ -374,39 +360,33 @@ components:
                   request_id: { type: string }
 
   schemas:
-    SaleViewing:
+    SaleFeeInvoice:
       type: object
       description: >
-        A viewing request (CS3c). A phone number is present only while
-        `status` is `confirmed`: the seller's to the buyer, the buyer's to
-        the seller. Before that each side sees only a first name (or a
-        dealer's trading name).
+        What a seller owes CRAL: a listing fee or a boost (CS4). A fixed
+        shilling amount, frozen when raised; never a percentage. `sale_fee`
+        is the success fee CRAL stopped charging on 2026-12-10: none is
+        raised any more, one raised before that stays payable, `overdue`
+        is one past its `due_at`, and nothing else follows from that.
       properties:
-        id: { type: string, description: "svw_ prefixed ULID" }
-        status: { type: string, enum: [requested, confirmed, declined, cancelled, lapsed, done] }
-        listing:
-          type: object
-          properties:
-            id: { type: string }
-            ref: { type: string }
-            title: { type: string }
-            county: { type: string }
-        preferred_day: { type: string, format: date }
-        preferred_slot: { type: string, enum: [morning, afternoon, evening] }
-        message: { type: string, nullable: true }
-        scheduled_at: { type: string, format: date-time, nullable: true }
-        place: { type: string, nullable: true }
-        decline_reason: { type: string, nullable: true }
-        cancelled_by: { type: string, enum: [buyer, seller, system], nullable: true }
-        cancel_reason: { type: string, nullable: true }
-        lapses_at: { type: string, format: date-time, nullable: true, description: Set while requested }
+        id: { type: string, description: "inv_ prefixed ULID" }
+        kind: { type: string, enum: [sale_fee, listing_fee, boost] }
+        boost_days: { type: integer, nullable: true, description: "What a `boost` invoice buys" }
+        status: { type: string, enum: [open, overdue, paid, waived] }
+        amount: { $ref: "#/components/schemas/Money" }
+        description: { type: string, example: "Sale fee, asking price KES 500,001 to KES 1,500,000" }
+        ref: { type: string, description: "The listing's S- ref" }
+        sale_listing_id: { type: string, nullable: true }
+        due_at: { type: string, format: date-time }
+        paid_at: { type: string, format: date-time, nullable: true }
+        waived_at: { type: string, format: date-time, nullable: true }
+        waive_reason: { type: string, nullable: true }
         created_at: { type: string, format: date-time }
-        responded_at: { type: string, format: date-time, nullable: true }
-        asked_at: { type: string, format: date-time, nullable: true, description: "CS3d: when CRAL asked both sides who bought it" }
-        buyer_answer: { type: string, enum: [bought, deciding, not_bought], nullable: true }
-        seller_answer: { type: string, enum: [sold, available], nullable: true }
-        seller: { type: object, description: Buyer and Ops views only, properties: { name: { type: string }, phone: { type: string, nullable: true } } }
-        buyer: { type: object, description: Seller and Ops views only, properties: { name: { type: string }, phone: { type: string, nullable: true } } }
+    BoostPackage:
+      type: object
+      properties:
+        days: { type: integer }
+        price: { $ref: "#/components/schemas/Money" }
     Money:
       type: object
       properties:
@@ -471,4 +451,5 @@ components:
             submitted_at: { type: string, format: date-time, nullable: true }
             live_at: { type: string, format: date-time, nullable: true }
             sold_at: { type: string, format: date-time, nullable: true }
+            boosted_until: { type: string, format: date-time, nullable: true, description: "CS4: when the paid boost running now ends" }
             created_at: { type: string, format: date-time }

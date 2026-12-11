@@ -78,6 +78,17 @@ export interface PartsReport {
   product: { id: string; title: string; status: ProductStatus; merchant_id: string; merchant_name: string };
 }
 
+/** One parts review on the Ops list (`GET /admin/parts/reviews`, PT10). */
+export interface AdminPartsReview {
+  id: string;
+  rating: number;
+  body: string | null;
+  status: "visible" | "removed";
+  removed_note: string | null;
+  product: { id: string; title: string };
+  created_at: string;
+}
+
 export const PARTS_REPORT_REASON_LABELS: Record<string, string> = {
   counterfeit: "Looks counterfeit",
   wrong_category: "Wrong category",
@@ -97,7 +108,9 @@ type Page<T> = { data: T[]; total: number; has_more: boolean; next_cursor: strin
 
 const idem = () => ({ headers: { "Idempotency-Key": `adm-${crypto.randomUUID()}` } });
 
-export const fetchPartsQueue = (filter: PartsQueueFilter) => apiGet<Page<PartsQueueRow>>(`/admin/parts/products?filter=${filter}&limit=100`);
+/** `cursor` (O2b "Show more"): the previous page's `next_cursor`. */
+export const fetchPartsQueue = (filter: PartsQueueFilter, cursor?: string) =>
+  apiGet<Page<PartsQueueRow>>(`/admin/parts/products?filter=${filter}&limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
 export const fetchPartsCase = (id: string) => apiGet<PartsCase>(`/admin/parts/products/${id}`);
 export const assignPartsCase = (id: string) => apiPost<PartsCase>(`/admin/parts/products/${id}/assign`);
 export const setPartsCheck = (id: string, body: { item_id: string; result: "pending" | "pass" | "flag"; note?: string | null }) =>
@@ -125,8 +138,6 @@ export async function partsPhotoObjectUrl(productId: string, photoId: string): P
   return URL.createObjectURL(await res.blob());
 }
 
-export const kes = (m: Money) => `KES ${(m.amount / 100).toLocaleString("en-KE", { maximumFractionDigits: 0 })}`;
-
 // ---------------------------------------------------------------------
 // Parts store orders (PT8): problems for Ops to settle
 // ---------------------------------------------------------------------
@@ -153,14 +164,18 @@ export interface AdminStoreOrder {
   waiting_for_shop: boolean;
   paid_at: string | null;
   ready_at: string | null;
+  completed_at: string | null;
   created_at: string;
   items: { id: string; title: string; condition: string; qty: number; line: Money; commission: Money; status: "ok" | "problem" | "refunded"; problem_reason: string | null; problem_note: string | null }[];
   shop: { id: string; name: string; county: string; merchant_id: string } | null;
   customer: { name: string | null; phone: string | null };
 }
 
-export const fetchStoreOrders = (status: string) =>
-  apiGet<{ data: AdminStoreOrder[]; next_cursor: string | null; has_more: boolean }>(`/admin/parts-orders?status=${status}&limit=100`);
+/** `cursor` (O3c "Show more"): the previous page's `next_cursor`. */
+export const fetchStoreOrders = (status: string, cursor?: string) =>
+  apiGet<{ data: AdminStoreOrder[]; next_cursor: string | null; has_more: boolean }>(
+    `/admin/parts-orders?status=${status}&limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+  );
 export const fetchStoreOrder = (id: string) => apiGet<AdminStoreOrder>(`/admin/parts-orders/${id}`);
 export const resolveStoreOrder = (id: string, refundItemIds: string[], note: string) =>
   apiPost<AdminStoreOrder>(`/admin/parts-orders/${id}/resolve`, { refund_item_ids: refundItemIds, note }, idem());

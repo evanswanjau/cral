@@ -116,6 +116,7 @@ function docInfo(doc: DocumentRow | undefined) {
     original_name: doc.original_name,
     review_state: effectiveDocState(doc),
     expires_at: doc.expires_at,
+    review_note: doc.review_state === "rejected" ? doc.review_note : null,
   };
 }
 
@@ -962,7 +963,7 @@ function buildStorageKey(merchantId: string, vehicleId: string, kind: string, na
 
 const DOC_LABELS: Record<VehicleDocKind, string> = {
   logbook: "Logbook",
-  comprehensive_insurance: "Comprehensive insurance",
+  comprehensive_insurance: "Insurance",
   tracker_certificate: "Car tracker certificate",
 };
 

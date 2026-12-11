@@ -1,46 +1,55 @@
+import { lazy } from "react";
 import { Navigate, type RouteObject } from "react-router-dom";
 import { SiteShell } from "./components/site/SiteShell.js";
 import { Home } from "./pages/Home.js";
-import { HireSearch } from "./pages/hire/HireSearch.js";
 import { HireRedirect } from "./components/routing/HireRedirect.js";
 import { LegacyBrowseRedirect } from "./components/routing/LegacyBrowseRedirect.js";
 import { LegacyBookRedirect } from "./components/routing/LegacyBookRedirect.js";
-import { TowingHome } from "./pages/towing/TowingHome.js";
-import { Drivers } from "./pages/Drivers.js";
-import { DriverBook } from "./pages/DriverBook.js";
-import { CarDetail } from "./pages/CarDetail.js";
-import { Booking } from "./pages/Booking.js";
-import { Documents } from "./pages/Documents.js";
-import { Trips } from "./pages/Trips.js";
-import { TripDetail } from "./pages/TripDetail.js";
-import { Notifications } from "./pages/Notifications.js";
-import { HowItWorks } from "./pages/HowItWorks.js";
-import { HowWeProtectYou } from "./pages/HowWeProtectYou.js";
-import { Corporate } from "./pages/Corporate.js";
-import { About } from "./pages/About.js";
-import { Help } from "./pages/Help.js";
-import { Contact } from "./pages/Contact.js";
-import { Legal } from "./pages/Legal.js";
 import { RequireAuth } from "./components/RequireAuth.js";
-import { SignIn } from "./pages/SignIn.js";
-import { CreateAccount } from "./pages/CreateAccount.js";
-import { ForgotPassword } from "./pages/ForgotPassword.js";
-import { ResetPassword } from "./pages/ResetPassword.js";
-import { Sessions } from "./pages/Sessions.js";
-import { GarageHome } from "./pages/garage/GarageHome.js";
-import { GarageRequestPage } from "./pages/garage/GarageRequestPage.js";
-import { GarageOrderPage } from "./pages/garage/GarageOrderPage.js";
-import { MyParts } from "./pages/parts/MyParts.js";
-import { MyViewings } from "./pages/buy/MyViewings.js";
-import { PartsShop } from "./pages/parts/PartsShop.js";
-import { ProductPage } from "./pages/parts/ProductPage.js";
-import { Cart } from "./pages/parts/Cart.js";
-import { Checkout } from "./pages/parts/Checkout.js";
-import { StoreOrderPage, StoreOrders } from "./pages/parts/StoreOrderPage.js";
-import { CarServiceRecord } from "./pages/CarServiceRecord.js";
-import { MyCars } from "./pages/MyCars.js";
-import { BuySearch } from "./pages/buy/BuySearch.js";
-import { BuyCar } from "./pages/buy/BuyCar.js";
+import { LaunchGate } from "./components/routing/LaunchGate.js";
+import { gatedService } from "./lib/service-routes.js";
+
+// Every page but Home loads on demand (R1, docs/plans/redesign.md), the
+// merchant app's pattern. SiteShell wraps its outlet in Suspense; the four
+// full-page auth screens sit outside it (App.tsx's Suspense). The redirects
+// and RequireAuth stay eager: a few lines each, not worth a round trip.
+const HireSearch = lazy(() => import("./pages/hire/HireSearch.js").then((m) => ({ default: m.HireSearch })));
+const TowingHome = lazy(() => import("./pages/towing/TowingHome.js").then((m) => ({ default: m.TowingHome })));
+const Drivers = lazy(() => import("./pages/Drivers.js").then((m) => ({ default: m.Drivers })));
+const DriverBook = lazy(() => import("./pages/DriverBook.js").then((m) => ({ default: m.DriverBook })));
+const CarDetail = lazy(() => import("./pages/CarDetail.js").then((m) => ({ default: m.CarDetail })));
+const Booking = lazy(() => import("./pages/Booking.js").then((m) => ({ default: m.Booking })));
+const Documents = lazy(() => import("./pages/Documents.js").then((m) => ({ default: m.Documents })));
+const Trips = lazy(() => import("./pages/Trips.js").then((m) => ({ default: m.Trips })));
+const TripDetail = lazy(() => import("./pages/TripDetail.js").then((m) => ({ default: m.TripDetail })));
+const Notifications = lazy(() => import("./pages/Notifications.js").then((m) => ({ default: m.Notifications })));
+const HowItWorks = lazy(() => import("./pages/HowItWorks.js").then((m) => ({ default: m.HowItWorks })));
+const HowWeProtectYou = lazy(() => import("./pages/HowWeProtectYou.js").then((m) => ({ default: m.HowWeProtectYou })));
+const Corporate = lazy(() => import("./pages/Corporate.js").then((m) => ({ default: m.Corporate })));
+const About = lazy(() => import("./pages/About.js").then((m) => ({ default: m.About })));
+const Help = lazy(() => import("./pages/Help.js").then((m) => ({ default: m.Help })));
+const Contact = lazy(() => import("./pages/Contact.js").then((m) => ({ default: m.Contact })));
+const Legal = lazy(() => import("./pages/Legal.js").then((m) => ({ default: m.Legal })));
+const SignIn = lazy(() => import("./pages/SignIn.js").then((m) => ({ default: m.SignIn })));
+const CreateAccount = lazy(() => import("./pages/CreateAccount.js").then((m) => ({ default: m.CreateAccount })));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword.js").then((m) => ({ default: m.ForgotPassword })));
+const ResetPassword = lazy(() => import("./pages/ResetPassword.js").then((m) => ({ default: m.ResetPassword })));
+const Sessions = lazy(() => import("./pages/Sessions.js").then((m) => ({ default: m.Sessions })));
+const GarageHome = lazy(() => import("./pages/garage/GarageHome.js").then((m) => ({ default: m.GarageHome })));
+const GarageRequestPage = lazy(() => import("./pages/garage/GarageRequestPage.js").then((m) => ({ default: m.GarageRequestPage })));
+const GarageOrderPage = lazy(() => import("./pages/garage/GarageOrderPage.js").then((m) => ({ default: m.GarageOrderPage })));
+const MyParts = lazy(() => import("./pages/parts/MyParts.js").then((m) => ({ default: m.MyParts })));
+const PartsShop = lazy(() => import("./pages/parts/PartsShop.js").then((m) => ({ default: m.PartsShop })));
+const ProductPage = lazy(() => import("./pages/parts/ProductPage.js").then((m) => ({ default: m.ProductPage })));
+const Cart = lazy(() => import("./pages/parts/Cart.js").then((m) => ({ default: m.Cart })));
+const Checkout = lazy(() => import("./pages/parts/Checkout.js").then((m) => ({ default: m.Checkout })));
+const StoreOrderPage = lazy(() => import("./pages/parts/StoreOrderPage.js").then((m) => ({ default: m.StoreOrderPage })));
+const StoreOrders = lazy(() => import("./pages/parts/StoreOrderPage.js").then((m) => ({ default: m.StoreOrders })));
+const CarServiceRecord = lazy(() => import("./pages/CarServiceRecord.js").then((m) => ({ default: m.CarServiceRecord })));
+const MyCars = lazy(() => import("./pages/MyCars.js").then((m) => ({ default: m.MyCars })));
+const BuySearch = lazy(() => import("./pages/buy/BuySearch.js").then((m) => ({ default: m.BuySearch })));
+const StopMessages = lazy(() => import("./pages/StopMessages.js").then((m) => ({ default: m.StopMessages })));
+const BuyCar = lazy(() => import("./pages/buy/BuyCar.js").then((m) => ({ default: m.BuyCar })));
 
 /**
  * The customer route table, moved out of App.tsx unchanged (UI1a) so
@@ -67,6 +76,16 @@ import { BuyCar } from "./pages/buy/BuyCar.js";
  * `Cruz Customer Portal.dc.html` (trips/account's own canvas file) still
  * hasn't been pulled this session; swap this for its copy once it is.
  */
+/**
+ * A garage, parts or towing page, behind the launch switch exactly when
+ * `lib/service-routes.ts` says so (R2); tested in `service-routes.test.ts`.
+ * The path stays a literal in each route: `tools/check-links.mjs` reads it.
+ */
+function gate(path: string, element: JSX.Element): JSX.Element {
+  const service = gatedService(path);
+  return service ? <LaunchGate service={service}>{element}</LaunchGate> : element;
+}
+
 export const routes: RouteObject[] = [
   {
     element: <SiteShell />,
@@ -95,14 +114,18 @@ export const routes: RouteObject[] = [
       // forward a listing to its own path.
       { path: "/machinery/:id", element: <CarDetail /> },
       { path: "/machinery/:id/book", element: <Booking /> },
+      // Garage, parts and towing browse pages sit behind the launch switch
+      // (R2, LaunchGate): Coming soon while off. The customer's own
+      // requests and orders, and `/checkout` (a payment in progress lives
+      // in its state), are never gated; the API closes new ones itself.
       // `/services` meant garage services; it goes to `/garage` now that
       // garage is live (GS4). `/parts` is the parts store since PT6 (the
       // PT2 landing follows its results), with category and product pages
       // and the cart, all public; checkout signs in.
-      { path: "/parts", element: <PartsShop /> },
-      { path: "/parts/c/:slug", element: <PartsShop /> },
-      { path: "/parts/p/:id", element: <ProductPage /> },
-      { path: "/cart", element: <Cart /> },
+      { path: "/parts", element: gate("/parts", <PartsShop />) },
+      { path: "/parts/c/:slug", element: gate("/parts/c/:slug", <PartsShop />) },
+      { path: "/parts/p/:id", element: gate("/parts/p/:id", <ProductPage />) },
+      { path: "/cart", element: gate("/cart", <Cart />) },
       { path: "/services", element: <Navigate to="/garage" replace /> },
       { path: "/cars/:id", element: <CarDetail /> },
       // Not behind RequireAuth: see the note on the booking route below.
@@ -113,10 +136,10 @@ export const routes: RouteObject[] = [
       // email's "View request" button pointed there.
       { path: "/drivers", element: <Drivers /> },
       { path: "/drivers/:id", element: <DriverBook /> },
-      { path: "/towing", element: <TowingHome /> },
+      { path: "/towing", element: gate("/towing", <TowingHome />) },
       // Garage services (Phase 4): public like towing. A live sub-site
       // since GS4 (tab, door, footer, sitemap).
-      { path: "/garage", element: <GarageHome /> },
+      { path: "/garage", element: gate("/garage", <GarageHome />) },
       { path: "/services/towing", element: <Navigate to="/towing" replace /> },
       { path: "/how-it-works", element: <HowItWorks /> },
       { path: "/how-we-protect-you", element: <HowWeProtectYou /> },
@@ -125,6 +148,8 @@ export const routes: RouteObject[] = [
       { path: "/help", element: <Help /> },
       { path: "/contact", element: <Contact /> },
       { path: "/legal", element: <Legal /> },
+      // The opt-out link in every "Notify me" message (R3).
+      { path: "/stop/:token", element: <StopMessages /> },
       // Not behind RequireAuth: a signed-out visitor lands here straight
       // from "Request these dates" and signs up inline as part of sending
       // the request - see Booking.tsx.
@@ -149,8 +174,8 @@ export const routes: RouteObject[] = [
           { path: "/checkout", element: <Checkout /> },
           { path: "/parts-orders", element: <StoreOrders /> },
           { path: "/parts-orders/:id", element: <StoreOrderPage /> },
-          // Cars for sale (CS3c): the buyer's viewing requests.
-          { path: "/viewings", element: <MyViewings /> },
+          // Viewing requests are gone (2026-12-10); old emails still link here.
+          { path: "/viewings", element: <Navigate to="/buy" replace /> },
         ],
       },
     ],

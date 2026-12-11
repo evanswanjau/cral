@@ -262,7 +262,7 @@ partly mitigates #4.
 
 ## P3 - contract, test and consistency gaps
 
-### 15. `/merchant/vehicles/*` has no OpenAPI contract at all
+### 15. `/merchant/vehicles/*` has no OpenAPI contract at all - FIXED
 
 The repo's stated rule is contract-first: "one file per domain, frozen
 before that domain is built." Nine implemented endpoints have no spec file:
@@ -282,7 +282,7 @@ one, is the gap.
 **Fix:** write `openapi/merchant-vehicles.yaml` from the implementation.
 Retroactive, but it closes the one hole in the convention.
 
-### 16. Zero frontend tests, anywhere
+### 16. Zero frontend tests, anywhere - FIXED
 
 No Vitest, no Testing Library, no Playwright in `apps/merchant`,
 `apps/customer`, `apps/admin`, `packages/ui` or `packages/types`. 70
@@ -304,7 +304,7 @@ snapshot coverage:
 - the onboarding wizard's step gating (the client mirror of
   `assertCompleteForSubmission`)
 
-### 17. The commission rate is duplicated, in a money path
+### 17. The commission rate is duplicated, in a money path - FIXED
 
 `booking-pricing.ts#COMMISSION_RATE = 0.1` and
 `RateField.tsx#COMMISSION_PCT = 10` are held in step by a comment. This is
@@ -316,7 +316,7 @@ ever drift, the merchant is quoted a take-home the platform won't pay.
 conventions) and import it on both sides, so drift becomes impossible
 rather than merely discouraged.
 
-### 18. `identity.yaml` has drifted from the implementation
+### 18. `identity.yaml` has drifted from the implementation - FIXED
 
 Specified, never built: `/auth/email/verify/request`, `/auth/email/verify`,
 `/auth/login/otp`, `/auth/pin/set`, `/auth/phone/change/request`,
@@ -335,7 +335,7 @@ Account deletion shipped as genuine self-service, but the matching data
 implementation. Worth a decision - build it or record why it's deferred -
 rather than leaving it as an unimplemented line in a frozen contract.
 
-### 19. No role guard exists anywhere
+### 19. No role guard exists anywhere - folded into the one-login work (2026-12-06)
 
 No route or middleware checks `req.auth.roles`. Every merchant endpoint is
 `authenticate()` only, and safety comes entirely from
@@ -350,7 +350,7 @@ browsing with a valid token will start minting empty merchant records.
 middleware, and split `getMerchant` (read, 404s) from `getOrCreateMerchant`
 (used only by the onboarding write path).
 
-### 20. Smaller items
+### 20. Smaller items - FIXED
 
 - `queryClient` is constructed with no default options, so TanStack Query
   retries **3x on every failure including 4xx**. Set
@@ -375,8 +375,16 @@ Each group is independently shippable.
 2. ~~**Idempotency correctness** (#5, #6)~~ - **done**, same branch. Both
    touch the same middleware.
 3. ~~**Reliability** (#7, #8, #9, #10, #11)~~ - **done**, same branch.
-4. **Frontend test harness** (#16) - Vitest + the four suites above.
-5. **Contract catch-up** (#15, #18) - write `merchant-vehicles.yaml`, prune
-   the dead identity paths, decide on `/me/data-export`.
-6. **Consistency** (#17, #19, and what's left of #20) - shared commission
-   constant, role guard, code splitting, fetch timeout.
+4. ~~**Frontend test harness** (#16)~~ - **done** 2026-12-06,
+   `feature/review-cleanup`: Vitest in `apps/merchant` (session storage,
+   401 refresh single-flight, rate round-trip, chart label), run by the
+   gate.
+5. ~~**Contract catch-up** (#15, #18)~~ - **done** 2026-12-06:
+   `openapi/merchant-vehicles.yaml`; nine dead identity paths cut;
+   `/me/data-export` recorded as deferred, owner's call
+   (`docs/decisions/identity-auth.md`).
+6. **Consistency** - #17 was already done (`packages/types/src/pricing.ts`);
+   #20 done 2026-12-06 (fetch timeouts in all three apps, lazy portal
+   screens + vendor chunk, the "0k" label; the retry rule had already
+   landed). #19 (role guard, `getMerchant` vs `getOrCreateMerchant`) goes
+   with the one-login switch, which changes who becomes a merchant.

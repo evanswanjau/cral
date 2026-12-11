@@ -1,0 +1,1022 @@
+/*
+ * Home v3, the general front door (owner, 2026-12-10). Ported from the
+ * approved preview (`packages/ui/preview/screens/home.css`): `pv-h` is
+ * `cral-front` and `cral-f-`, and its container queries are media queries
+ * at the same width. Values are v2 tokens. Reduced motion is at the end.
+ */
+
+.cral-front {
+  background: #fff;
+}
+:where(.cral-front) :where(h1, h2, h3, h4, p, figure) {
+  margin: 0;
+}
+:where(.cral-front) a {
+  color: inherit;
+  text-decoration: none;
+}
+.cral-front figure img,
+.cral-f-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+:where(.cral-front) a:focus-visible,
+:where(.cral-front) button:focus-visible,
+:where(.cral-front) summary:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 3px;
+}
+.cral-f-in {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 16px;
+}
+.cral-f-lead {
+  font-size: 17px;
+  line-height: 1.55;
+  color: var(--cr-n700);
+  max-width: 52ch;
+}
+.cral-f-lead--light {
+  color: var(--cr-n300);
+}
+.cral-f-kicker {
+  font-size: 12px;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--cr-blue);
+  margin-bottom: 12px;
+}
+.cral-f-kicker--light {
+  color: var(--cr-blue-200);
+}
+.cral-front .cral-f-link,
+.cral-front .cral-f-inline {
+  color: var(--cr-blue);
+  font-weight: 600;
+}
+.cral-f-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  white-space: nowrap;
+}
+.cral-f-link svg,
+.cral-f-btn svg {
+  transition: transform var(--cr-t-state) var(--cr-ease);
+}
+.cral-f-link:hover svg,
+.cral-f-btn:hover svg {
+  transform: translateX(3px);
+}
+.cral-f-ic {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--cr-r-lg);
+  background: var(--cr-blue-50);
+  color: var(--cr-blue);
+}
+.cral-f-ic--lg {
+  width: 44px;
+  height: 44px;
+}
+.cral-f-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 22px;
+}
+.cral-front .cral-f-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 22px;
+  border: 1px solid transparent;
+  border-radius: var(--cr-r-lg);
+  font-weight: 700;
+  font-size: 16px;
+  transition: background var(--cr-t-fast), border-color var(--cr-t-fast);
+}
+.cral-front .cral-f-btn--blue {
+  background: var(--cr-blue);
+  color: #fff;
+}
+.cral-front .cral-f-btn--blue:hover {
+  background: var(--cr-blue-700);
+}
+.cral-front .cral-f-btn--white {
+  background: #fff;
+  color: var(--cr-blue);
+}
+.cral-front .cral-f-btn--white:hover {
+  background: var(--cr-blue-50);
+}
+.cral-front .cral-f-btn--ghost {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.4);
+}
+.cral-front .cral-f-btn--ghost:hover {
+  border-color: #fff;
+}
+.cral-front .cral-f-btn--white:focus-visible,
+.cral-front .cral-f-btn--ghost:focus-visible,
+.cral-front .cral-f-bcard:focus-visible {
+  outline-color: #fff;
+}
+
+/* ---------- Hero ---------- */
+.cral-f-hero {
+  position: relative;
+  overflow: hidden;
+  padding: 20px 0 32px;
+  background:
+    radial-gradient(90% 60% at 110% 0%, var(--cr-blue-50), transparent 70%),
+    #fff;
+}
+.cral-f-hero__grid {
+  display: grid;
+  gap: 28px;
+}
+.cral-f-hero__h {
+  font-size: clamp(40px, 11.5vw, 52px);
+}
+.cral-f-hero__h em {
+  font-style: normal;
+  color: var(--cr-blue);
+}
+.cral-f-hero .cral-f-lead {
+  margin-top: 16px;
+}
+/* A search you read as a sentence. Native selects, underlined in blue. */
+.cral-f-ask {
+  margin-top: 24px;
+  padding: 18px;
+  border-radius: var(--cr-r-xl);
+  background: #fff;
+  box-shadow: var(--cr-shadow-2), 0 0 0 1px var(--cr-n200);
+}
+.cral-f-ask__line {
+  font-family: var(--cr-display);
+  font-variation-settings: "wdth" 104;
+  font-weight: 600;
+  font-size: 26px;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+}
+.cral-f-pick {
+  position: relative;
+  display: inline-block;
+}
+.cral-f-pick select {
+  appearance: none;
+  -webkit-appearance: none;
+  font: inherit;
+  font-variation-settings: inherit;
+  letter-spacing: inherit;
+  color: var(--cr-blue);
+  background: transparent;
+  border: 0;
+  border-bottom: 3px solid var(--cr-blue-200);
+  border-radius: 0;
+  padding: 0 26px 0 2px;
+  margin: 0;
+  cursor: pointer;
+  field-sizing: content;
+  max-width: 100%;
+  transition: border-color var(--cr-t-fast);
+}
+.cral-f-pick select:hover {
+  border-bottom-color: var(--cr-blue);
+}
+.cral-f-pick select:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 2px;
+  border-radius: var(--cr-r-sm);
+}
+.cral-f-pick > svg {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-40%);
+  color: var(--cr-blue);
+  pointer-events: none;
+}
+.cral-f-ask__go {
+  width: 100%;
+  margin-top: 16px;
+}
+.cral-f-quick {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 20px;
+}
+.cral-f-quick a {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 14px 6px;
+  border: 1px solid var(--cr-n200);
+  border-radius: var(--cr-r-lg);
+  background: #fff;
+  font-weight: 600;
+  font-size: 14px;
+  text-align: center;
+  transition: border-color var(--cr-t-fast), background var(--cr-t-fast), transform var(--cr-t-state) var(--cr-ease);
+}
+.cral-f-quick a:hover {
+  border-color: var(--cr-blue-200);
+  background: var(--cr-blue-50);
+  transform: translateY(-2px);
+}
+.cral-f-art {
+  display: none;
+}
+
+/* ---------- Service stories ---------- */
+.cral-f-story {
+  padding-top: 56px;
+  scroll-margin-top: var(--cral-mast-h, 66px);
+}
+.cral-f-story__grid {
+  display: grid;
+  gap: 24px;
+}
+.cral-f-story__h {
+  font-size: clamp(30px, 8.5vw, 40px);
+  line-height: 1.05;
+}
+.cral-f-story .cral-f-lead {
+  margin-top: 14px;
+}
+.cral-f-photo {
+  border-radius: var(--cr-r-xl);
+  overflow: hidden;
+  aspect-ratio: 16 / 10;
+  background: var(--cr-n100);
+}
+.cral-f-two {
+  display: grid;
+  gap: 12px;
+  margin-top: 22px;
+}
+.cral-f-box {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  padding: 18px;
+  border: 1px solid var(--cr-n200);
+  border-radius: var(--cr-r-lg);
+  background: #fff;
+}
+.cral-f-box h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 650 20px/1.2 var(--cr-display);
+  font-variation-settings: "wdth" 106;
+}
+.cral-f-box p {
+  color: var(--cr-n600);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.cral-f-types {
+  display: grid;
+  gap: 8px;
+  margin-top: 22px;
+}
+.cral-f-type,
+.cral-f-bcard {
+  display: grid;
+  grid-template-columns: 44px 1fr auto;
+  align-items: center;
+  gap: 2px 14px;
+  border-radius: var(--cr-r-lg);
+}
+.cral-f-type {
+  padding: 12px 14px;
+  border: 1px solid var(--cr-n200);
+  background: #fff;
+  transition: border-color var(--cr-t-fast), background var(--cr-t-fast);
+}
+.cral-f-type:hover {
+  border-color: var(--cr-blue-200);
+  background: var(--cr-blue-50);
+}
+.cral-f-type .cral-f-ic {
+  grid-row: 1 / 3;
+}
+.cral-f-type b {
+  font-size: 16px;
+  font-weight: 600;
+}
+.cral-f-type small {
+  grid-column: 2;
+  font-size: 14px;
+  color: var(--cr-n600);
+}
+.cral-f-type > svg {
+  grid-row: 1 / 3;
+  grid-column: 3;
+  color: var(--cr-n400);
+}
+.cral-f-aside {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: var(--cr-r-lg);
+  background: var(--cr-n50);
+  font-size: 15px;
+  color: var(--cr-n700);
+}
+.cral-front .cral-f-aside a {
+  color: var(--cr-blue);
+  font-weight: 600;
+}
+
+/* ---------- New on CRAL ---------- */
+.cral-f-sec {
+  padding-top: 64px;
+}
+.cral-f-sec__head {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.cral-f-sec__h {
+  font-size: clamp(28px, 7.5vw, 36px);
+  line-height: 1.05;
+}
+.cral-f-filters {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.cral-f-fchip {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--cr-n200);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--cr-n700);
+  font: 600 14px/1 var(--cr-sans);
+  cursor: pointer;
+}
+.cral-f-fchip[aria-pressed="true"] {
+  background: var(--cr-ink);
+  border-color: var(--cr-ink);
+  color: #fff;
+}
+.cral-f-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 78%;
+  gap: 14px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  padding-bottom: 4px;
+}
+.cral-f-row > * {
+  scroll-snap-align: start;
+}
+.cral-f-kind {
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  font-size: 11px;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cr-ink);
+}
+
+/* ---------- Why CRAL and the road ---------- */
+.cral-f-why {
+  margin-top: 72px;
+  padding: 56px 0;
+  background: var(--cr-n50);
+  border-top: 1px solid var(--cr-n200);
+  border-bottom: 1px solid var(--cr-n200);
+}
+.cral-f-why__h {
+  font-size: clamp(32px, 9vw, 52px);
+  line-height: 1.02;
+  max-width: 18ch;
+}
+.cral-f-why__grid {
+  display: grid;
+  gap: 14px;
+  margin-top: 26px;
+}
+.cral-f-why__item {
+  padding: 20px;
+  border: 1px solid var(--cr-n200);
+  border-radius: var(--cr-r-lg);
+  background: #fff;
+}
+.cral-f-why__item .cral-f-ic {
+  margin-bottom: 14px;
+}
+.cral-f-why__item h3 {
+  margin-bottom: 6px;
+  font: 650 20px/1.2 var(--cr-display);
+  font-variation-settings: "wdth" 106;
+}
+.cral-f-why__item p {
+  color: var(--cr-n600);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.cral-f-road__h {
+  margin-top: 64px;
+  font-size: clamp(24px, 6.5vw, 32px);
+}
+.cral-f-roadbox {
+  position: relative;
+  margin-top: 28px;
+}
+.cral-f-road {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 52px;
+  display: grid;
+  gap: 26px;
+}
+.cral-f-road::before {
+  content: "";
+  position: absolute;
+  left: 17px;
+  top: 6px;
+  bottom: 6px;
+  width: 10px;
+  border-radius: 6px;
+  background: var(--cr-night);
+}
+.cral-f-road::after {
+  content: "";
+  position: absolute;
+  left: 21px;
+  top: 14px;
+  bottom: 14px;
+  width: 2px;
+  background: repeating-linear-gradient(to bottom, #fff 0 10px, transparent 10px 20px);
+}
+.cral-f-road li {
+  position: relative;
+}
+.cral-f-road li::before {
+  content: "";
+  position: absolute;
+  left: -44px;
+  top: 4px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid var(--cr-blue);
+  box-sizing: border-box;
+  z-index: 1;
+}
+.cral-f-road h4 {
+  font: 650 19px/1.25 var(--cr-display);
+  font-variation-settings: "wdth" 106;
+}
+.cral-f-road p {
+  margin-top: 2px;
+  color: var(--cr-n600);
+  font-size: 15px;
+  line-height: 1.5;
+}
+/* The car drives the road as the section scrolls; without support it is parked at the start. */
+.cral-f-road__car {
+  position: absolute;
+  z-index: 2;
+  left: 6px;
+  top: 0;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--cr-blue);
+  color: #fff;
+  box-shadow: var(--cr-shadow-2);
+}
+@keyframes cral-f-drive-down {
+  from {
+    top: 0;
+  }
+  to {
+    top: calc(100% - 32px);
+  }
+}
+@keyframes cral-f-drive-across {
+  from {
+    left: 0;
+  }
+  to {
+    left: calc(100% - 32px);
+  }
+}
+@supports (animation-timeline: view()) {
+  .cral-f-road__car {
+    animation: cral-f-drive-down linear both;
+    animation-timeline: view();
+    animation-range: entry 40% cover 60%;
+  }
+}
+
+/* ---------- For business ---------- */
+.cral-f-biz {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(60% 70% at 0% 100%, rgba(15, 35, 168, 0.55), transparent 70%),
+    var(--cr-night);
+  color: #fff;
+  padding: 56px 0;
+  scroll-margin-top: var(--cral-mast-h, 66px);
+}
+.cral-f-biz__h {
+  font-size: clamp(36px, 10vw, 56px);
+}
+.cral-f-biz .cral-f-lead {
+  margin-top: 16px;
+}
+.cral-f-perks {
+  list-style: none;
+  margin: 24px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.cral-f-perks li {
+  position: relative;
+  padding-left: 20px;
+  color: var(--cr-n200);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.cral-f-perks li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--cr-blue-400);
+}
+.cral-f-perks b {
+  color: #fff;
+}
+.cral-f-bcards {
+  display: grid;
+  gap: 12px;
+  margin-top: 28px;
+}
+.cral-f-bcard {
+  padding: 16px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  transition: background var(--cr-t-state), border-color var(--cr-t-state);
+}
+a.cral-f-bcard:hover {
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+.cral-f-bcard__ic {
+  grid-row: 1 / 3;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--cr-r-lg);
+  background: rgba(182, 192, 244, 0.16);
+  color: var(--cr-blue-200);
+}
+.cral-f-bcard b {
+  font-size: 17px;
+  font-weight: 600;
+}
+.cral-f-bcard small {
+  grid-column: 2;
+  color: var(--cr-n300);
+  font-size: 14px;
+}
+.cral-f-bcard > svg {
+  grid-row: 1 / 3;
+  grid-column: 3;
+  color: rgba(255, 255, 255, 0.6);
+}
+.cral-f-bcard--soon em {
+  grid-row: 1 / 3;
+  grid-column: 3;
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--cr-blue-200);
+}
+
+/* ---------- Places, questions, coming soon ---------- */
+.cral-f-places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.cral-f-place {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 16px 0 12px;
+  border-radius: 999px;
+  background: var(--cr-n100);
+  font-weight: 600;
+  font-size: 15px;
+  transition: background var(--cr-t-fast), color var(--cr-t-fast);
+}
+.cral-f-place svg {
+  color: var(--cr-n600);
+}
+.cral-front .cral-f-place:hover {
+  background: var(--cr-blue-50);
+  color: var(--cr-blue);
+}
+.cral-f-faqwrap {
+  display: grid;
+  gap: 16px;
+}
+.cral-f-faq {
+  border-top: 1px solid var(--cr-n200);
+}
+.cral-f-faq details {
+  border-bottom: 1px solid var(--cr-n200);
+}
+.cral-f-faq summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 60px;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 600;
+  font-size: 17px;
+}
+.cral-f-faq summary::-webkit-details-marker {
+  display: none;
+}
+.cral-f-faq summary svg {
+  color: var(--cr-n600);
+  transition: transform var(--cr-t-state) var(--cr-ease);
+}
+.cral-f-faq details[open] summary svg {
+  transform: rotate(180deg);
+}
+.cral-f-faq p {
+  padding: 0 0 18px;
+  color: var(--cr-n700);
+  line-height: 1.55;
+  max-width: 62ch;
+}
+/* ---------- Coming soon, and what has launched ---------- */
+.cral-soon {
+  margin-top: 56px;
+  padding-top: 18px;
+  border-top: 1px solid var(--cr-n200);
+}
+.cral-soon + .cral-soon {
+  margin-top: 18px;
+}
+.cral-soon__line {
+  margin: 4px 0 0;
+  font-size: 15px;
+  color: var(--cr-n600);
+}
+.cral-soon__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0 0 -10px;
+}
+.cral-soon__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--cr-n700);
+  font: 500 15px/1 var(--cr-sans);
+  text-decoration: none;
+  cursor: pointer;
+}
+.cral-soon__item:hover {
+  background: var(--cr-n100);
+}
+.cral-soon__item:focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 2px;
+}
+.cral-soon__notify {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--cr-blue);
+}
+
+/* ---------- Final band and help ---------- */
+.cral-f-final {
+  margin-top: 64px;
+  padding: 48px 0;
+  color: #fff;
+  background:
+    radial-gradient(40% 90% at 100% 0%, rgba(91, 111, 224, 0.6), transparent 70%),
+    var(--cr-blue);
+}
+.cral-f-final__h {
+  font-size: clamp(34px, 9vw, 52px);
+}
+.cral-f-final p {
+  margin-top: 12px;
+  color: var(--cr-blue-100);
+  font-size: 17px;
+}
+.cral-f-help {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding-top: 24px;
+  padding-bottom: 24px;
+}
+.cral-f-help p:first-child {
+  font-weight: 600;
+}
+.cral-front .cral-f-help a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--cr-blue);
+  font-weight: 600;
+}
+
+/* One photo a card here: a swipe that starts on it must move the row. */
+.cral-f-row .cr-strip__track {
+  overflow-x: clip;
+  overscroll-behavior-x: auto;
+}
+/* The card's title, place, facts and price lines, so loading holds its height. */
+.cral-f-row .cral-card-skel {
+  padding-bottom: 53px;
+}
+.cral-f-none {
+  color: var(--cr-n600);
+}
+.cral-f-tags {
+  display: inline-flex;
+  gap: 6px;
+}
+/* In-page links glide; the masthead is sticky, so sections stop below it. */
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.cral-front) {
+    scroll-behavior: smooth;
+  }
+}
+
+/* The v2 card grid; `/hire` uses it too (Home is eager, so this file is always loaded). */
+.cral-grid {
+  display: grid;
+  gap: 24px 16px;
+  grid-template-columns: 1fr;
+  padding: 0 16px;
+}
+.cral-card-skel {
+  display: grid;
+  gap: 8px;
+}
+@media (min-width: 600px) {
+  .cral-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (min-width: 900px) {
+  .cral-grid {
+    grid-template-columns: repeat(3, 1fr);
+    padding: 0 32px;
+  }
+}
+
+/* ---------- Desktop ---------- */
+@media (min-width: 900px) {
+  .cral-f-in {
+    padding: 0 32px;
+  }
+  .cral-f-help {
+    padding: 28px 32px;
+  }
+  .cral-f-hero {
+    padding: 48px 0 40px;
+  }
+  .cral-f-hero__grid {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: 56px;
+    align-items: start; /* a sentence that wraps never moves the photos */
+  }
+  .cral-f-hero__h {
+    font-size: clamp(50px, 5.6vw, 72px);
+  }
+  .cral-f-hero .cral-f-lead {
+    font-size: 19px;
+  }
+  .cral-f-ask {
+    margin-top: 28px;
+    padding: 22px 24px;
+  }
+  .cral-f-ask__line {
+    font-size: 28px; /* the preview's 32px, so "in any county" stays on the line */
+  }
+  .cral-f-ask__go {
+    width: auto;
+  }
+  .cral-f-quick {
+    max-width: 560px;
+    margin-top: 22px;
+  }
+  .cral-f-quick a {
+    grid-template-columns: auto 1fr;
+    justify-items: start;
+    align-items: center;
+    padding: 10px 12px;
+    text-align: left;
+    font-size: 15px;
+  }
+  .cral-f-art {
+    display: block;
+    position: relative;
+    height: 520px;
+  }
+  .cral-f-art figure {
+    position: absolute;
+    border-radius: var(--cr-r-xl);
+    overflow: hidden;
+    background: var(--cr-n100);
+    box-shadow: var(--cr-shadow-3);
+  }
+  .cral-f-art__a {
+    left: 0;
+    top: 40px;
+    width: 68%;
+    height: 340px;
+  }
+  .cral-f-art__b {
+    right: 0;
+    top: 0;
+    width: 44%;
+    height: 220px;
+  }
+  .cral-f-art__c {
+    right: 6%;
+    bottom: 0;
+    width: 52%;
+    height: 230px;
+  }
+  .cral-f-story {
+    padding-top: 112px;
+  }
+  .cral-f-story__grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 64px;
+    align-items: center;
+  }
+  .cral-f-story--flip .cral-f-photo {
+    order: -1;
+  }
+  .cral-f-photo {
+    aspect-ratio: 4 / 3;
+  }
+  .cral-f-story__h {
+    font-size: 52px;
+  }
+  .cral-f-two {
+    grid-template-columns: 1fr 1fr;
+  }
+  .cral-f-sec {
+    padding-top: 112px;
+  }
+  .cral-f-row {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 28px 20px;
+    overflow: visible;
+  }
+  .cral-f-why {
+    margin-top: 112px;
+    padding: 88px 0;
+  }
+  .cral-f-why__grid {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 20px;
+  }
+  .cral-f-roadbox {
+    margin-top: 56px;
+  }
+  .cral-f-road {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 24px;
+    padding: 56px 0 0;
+  }
+  .cral-f-road::before {
+    left: 0;
+    right: 0;
+    top: 12px;
+    bottom: auto;
+    width: auto;
+    height: 12px;
+  }
+  .cral-f-road::after {
+    left: 8px;
+    right: 8px;
+    top: 17px;
+    bottom: auto;
+    width: auto;
+    height: 2px;
+    background: repeating-linear-gradient(to right, #fff 0 14px, transparent 14px 28px);
+  }
+  .cral-f-road li::before {
+    left: 0;
+    top: -52px;
+  }
+  .cral-f-road h4 {
+    font-size: 22px;
+  }
+  .cral-f-road__car {
+    left: 0;
+    top: 2px;
+    animation-name: cral-f-drive-across;
+  }
+  .cral-f-biz {
+    padding: 96px 0;
+  }
+  .cral-f-biz__grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 64px;
+    align-items: center;
+  }
+  .cral-f-bcards {
+    margin-top: 0;
+  }
+  .cral-f-faqwrap {
+    grid-template-columns: 1fr 1.6fr;
+    gap: 64px;
+  }
+  .cral-f-final {
+    padding: 72px 0;
+  }
+  .cral-f-final__grid {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 32px;
+    align-items: center;
+  }
+  .cral-f-final .cral-f-btns {
+    margin-top: 0;
+  }
+}
+
+/* Reduced motion: v2's own switch only covers `cr-` classes. */
+@media (prefers-reduced-motion: reduce) {
+  .cral-front *,
+  .cral-front *::before,
+  .cral-front *::after {
+    transition: none;
+    animation: none;
+  }
+}
+.cr-reduce .cral-front *,
+.cr-reduce .cral-front *::before,
+.cr-reduce .cral-front *::after {
+  transition: none;
+  animation: none;
+}

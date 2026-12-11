@@ -15,8 +15,33 @@ Phase 6 and "Car sales - updates". Background and options:
   2026-11-26 in `docs/plans/buy-and-sell-cars.md`.)
 - **Merchants only** in v1, behind the account gate.
 - **Free to list at launch.** The fee exists only as
-  `platform_settings.sales.listing_fee` (cents), seeded `0` = off. Nothing
-  reads or charges it until CS4, which also builds paid boosts.
+  `platform_settings.sales.listing_fee` (cents), seeded `0` = off. CS4
+  built the gate that charges it once it's set (below); it stays 0.
+
+## CRAL doesn't come between buyer and seller (owner, 2026-12-10)
+
+"We as CRAL don't come between the buyer and seller of the car, all we do
+is approve the seller, meaning we review the owner and the car, same as how
+we do it with car hire." Viewing requests, sale records and disputes, and
+the success fee with its overdue lock are removed. Ops review, the listing
+fee, boosts and listing reports stay. No table, column or row is dropped:
+old data stays, unused. Sections below marked **Removed** say what went.
+
+### Contacting the seller
+
+- `POST /sale-listings/{id}/contact` (`modules/sale-listings/contact.ts`)
+  returns the seller's first name or trading name and their phone. Signed
+  in with a verified phone (`phone_required` /
+  `phone_verification_required`); a public, non-sample listing that isn't
+  the buyer's own. **The only public-side place a seller's phone leaves the
+  API.** 20 an hour and 60 a day per buyer; every one writes
+  `sale_listing.contact_shown` to `audit_log`; never cached. The number is
+  null until the seller has verified it.
+- `/buy/:id` shows "Contact the seller" (`components/buy/ContactSeller.tsx`):
+  one tap when signed in and verified, sign-in or the phone check first
+  otherwise. `/viewings` redirects to `/buy`.
+- The listing form tells the seller their number is shown.
+- The hourly sweep no longer asks who bought a car.
 
 ## Listings (CS1, built 2026-11-19)
 
@@ -80,7 +105,8 @@ buyer's report). Console `/sales`, `/sales/:listingId`, `/sales/reports`.
   flags, the merchant's account approved, 4+ photos and a logbook; changes
   and reject need a note the merchant reads. Only `pending/review` decide;
   a moved case is 409 `sale_listing_not_in_review`. Approve sets `live`
-  and `live_at`. Conditional update + `audit_log` + `notify()` in one
+  and `live_at`. Since Phase 7 O2d the console asks first (a confirm
+  sheet with the car, its ref and asking price); the call is unchanged. Conditional update + `audit_log` + `notify()` in one
   transaction.
 - **Reports** (`sale_listing_reports`, `slr_`): signed-in user, `live`
   listings only, reason (`scam / not_this_car / wrong_details /
@@ -97,6 +123,9 @@ buyer's report). Console `/sales`, `/sales/:listingId`, `/sales/reports`.
   sees who reported; the reporter's name is Ops-only. The merchant's
   listing page shows the note on `withdrawn` too.
 - **The buyer's "Report this listing" button ships with CS3's buy pages.**
+- **Inbox** (O2e, 2026-12-10): open reports are the `sale_reports` Inbox
+  queue (each report counts; oldest by `created_at`), opening
+  `/sales/reports`.
 
 ## Who sells (onboarding)
 
@@ -146,14 +175,10 @@ buyer's report). Console `/sales`, `/sales/:listingId`, `/sales/reports`.
   anything else or a seeded listing has a buyer report. `seed:hire
   --clear` now refuses while seed merchants hold sale listings, since the
   sellers share its email domain.
-- **Viewing requests (CS3c):** 15 from 5 seed buyers
-  (`sales.buyer1-5@cral-seed.test`, role customer, no phone) on the first
-  8 live listings by plate: 6 waiting (2 over a day), 4 confirmed, 2
-  declined, 1 cancelled by the buyer, 1 lapsed, 1 done. Each run deletes
-  the seed buyers' requests and writes them again dated from now.
-  `--clear` removes the buyers too, and refuses while one has asked to
-  view a non-seed car.
-- **Not seeded:** Ops review-check answers on the live listings.
+- No viewing requests or buyers any more (removed 2026-12-10); `--clear`
+  still removes the five `sales.buyer<N>@cral-seed.test` earlier runs made.
+  Seeded sellers have no phone, so "Contact the seller" says the number
+  isn't confirmed yet.
 
 ## Buy pages (CS3b, built 2026-12-03)
 
@@ -185,98 +210,121 @@ Public reads in `apps/api/src/modules/sale-listings/public.ts`, contract
 - **Copy:** the car page says "CRAL checked this listing against the
   logbook before it went live." and nothing stronger; "Before you buy"
   (NTSA search, bring a mechanic, never pay to hold a car, transfer on
-  the NTSA portal). No "no commission" line anywhere (the success fee is
-  CS3e's). The viewing panel is CS3c's "Ask to view this car" (below).
+  the NTSA portal). No "no commission" line anywhere.
 - "Report this listing" is on the car page; signed out it links to
   sign-in and back.
 - The sitemap lists `/buy` and every public `/buy/:id`.
 
-## Viewings (CS3c, built 2026-12-03)
+## Viewings (CS3c, built 2026-12-03): Removed
 
-Table `sale_viewings` (`svw_`), module
-`apps/api/src/modules/sale-viewings/`, sweep
-`jobs/sale-viewing-sweep.ts` (hourly). Contracts: buyer in
-`customer-sales.yaml`, seller in `merchant-sales.yaml`, Ops in
-`admin-sales.yaml`. Screens: customer `components/buy/AskToView.tsx` on
-`/buy/:id` and `pages/buy/MyViewings.tsx` (`/viewings`, account menu "My
-viewings"); merchant `components/sale/SaleViewings.tsx` on `/sales/:id`;
-admin `pages/sales/Viewings.tsx` (`/sales/viewings`).
+**Removed** (owner, 2026-12-10): buyers contact the seller directly
+("Contacting the seller" above). Gone: viewing requests and their screens
+in all three apps, the endpoints, emails and SMS, and the 7-day sweep. The
+`sale_viewings` table and its rows stay, unused. A buyer's old
+`sale_viewing` notification opens `/buy`, and `/viewings` redirects there.
+The hourly job (`jobs/sale-purchase-sweep.ts`) now only lapses unpaid
+boosts and listing fees.
 
-- **Asking:** signed in with a verified phone (`phone_required` /
-  `phone_verification_required` run the SMS step in place, as a driver
-  request does). A day from today to 30 days ahead (the form offers 14),
-  morning / afternoon / evening, an optional note. Live, non-sample,
-  not the buyer's own listing. Rate bucket `sale_viewing`, 5 an hour.
-- **One open request per buyer per car** (`requested` or `confirmed`),
-  a partial unique index; a second is 409 `viewing_already_requested`.
-  Several buyers can ask for the same car. Nothing is reserved or paid.
-- **States:** `requested -> confirmed | declined | cancelled | lapsed`,
-  `confirmed -> cancelled | done`. The seller confirms with a date-time
-  and a place (any time up to 30 days ahead) or declines with a reason
-  the buyer reads. The buyer can cancel either open state; the seller can
-  cancel a confirmed one. `lapsed` after 7 days unanswered, `done` once
-  the confirmed day has passed (Nairobi), both by the sweep.
-- **Phones only once confirmed, both ways.** Before that the seller sees
-  the buyer's first name and the buyer sees the seller's first name (or a
-  dealer's trading name); after it, "Jane W." / the buyer's full name and
-  each other's phone. A cancelled or closed request shows no phone
-  again. Ops sees full names and never a phone.
-- **A listing coming down closes its open requests** as `cancelled` by
-  `system`: marked sold (`listing_sold`), withdrawn (`listing_withdrawn`), or paused or taken
-  down by Ops from a report (`listing_taken_down`). Each buyer is told.
-- **Notifications:** the seller's (new request, buyer cancelled) are
-  category `booking`, subject `sale_listing`, so they follow the
-  merchant's "New booking request" preferences. The buyer's are subject
-  `sale_viewing` (CTA "Open my viewings", `/viewings`) and go by email
-  only, except a confirmation, which also goes by SMS
-  (`enqueueRenterNotificationDelivery(ids, { emailOnly })`).
-- **Ops reads, never acts:** `GET /admin/sale-viewings` (sales queue
-  role) with counts (waiting, waiting over 24h, confirmed) and a
-  `waiting_over_hours` filter. The merchant's "Cars for sale" nav count
-  and list rows add the requests waiting for them.
-- Every change writes `audit_log` (`sale_viewing.*`) in its transaction.
+## Sales: who bought it (CS3d, built 2026-12-03): Removed
 
-## Sales: who bought it (CS3d, built 2026-12-03)
+**Removed** (owner, 2026-12-10): CRAL doesn't record who bought a car. Gone:
+"Did you buy it?" and "Did you sell it to them?", sale records and their
+disputes, Ops' Sales and disputes page with its Inbox queue, and "Who
+bought it?" in Mark sold, which now only sets the listing `sold`. The
+`sale_records` table and its rows stay, unused. `held` stays a status so a
+listing an old dispute left there still reads "On hold", hidden from
+buyers; nothing sets it and nothing moves a listing out of it (open owner
+question).
 
-Table `sale_records` (`sar_`) and the answer columns on `sale_viewings`
-(`asked_at`, `buyer_answer`, `seller_answer`, `buyer_reasked_at`).
-Module `apps/api/src/modules/sale-records/`; the hourly viewing sweep
-also runs `askAfterViewings`. Contracts in the three `*-sales.yaml`.
-Screens: the question on `/viewings` (customer), the question, the sale
-card and "Who bought it?" in Mark sold on `/sales/:id` (merchant), and
-Ops `/sales/disputes` ("Sales and disputes").
+## Success fee (CS3e, built 2026-12-06): Removed
 
-- **Asked once, the day after.** When a confirmed viewing turns `done`
-  CRAL asks the buyer "Did you buy it?" (bought / still deciding / no)
-  and the seller "Did you sell it to them?" (sold / still available).
-  Not asked when the listing is already sold or off CRAL. A buyer who
-  says "still deciding" is asked once more after 7 days, then left.
-- **Either yes records the sale** (`recorded`, listing `sold`, its open
-  requests close). The buyer's yes counts on a `withdrawn` listing too,
-  so withdrawing doesn't dodge CS3e's fee. "Mark sold" now asks who
-  bought it: a buyer with a confirmed or passed viewing (that viewing
-  becomes `done`, so they can still answer) or "someone else" (no buyer
-  on the record). One record per listing that isn't dismissed; a second
-  is 409 `sale_already_recorded`.
-- **A disagreement holds the listing.** Buyer yes and seller "still
-  available" (either order), the named buyer saying "no", or a second
-  buyer saying yes against someone else's sale: the record is
-  `disputed` (`disputed_by`), the listing `held` (new status, hidden from
-  buyers, no seller moves), both told CRAL will call. A seller who said
-  "available" and then "sold to them" settles it themselves.
-- **Ops decides** (`POST /admin/sale-records/:id/decide`, sales queue,
-  note required, both sides read it): `record` (listing sold) or
-  `dismiss` (listing back to `listing_status_before`). Ops sees both
-  phones **only on a disputed record**, because Ops calls both; recorded
-  and dismissed rows show names only (the CS3c "Ops never sees a phone"
-  rule stays for viewings).
-- The record freezes the asking price (`asking_price_*`) for CS3e's
-  fee band. CS3e invoices `recorded` rows; nothing here moves money.
-- Not seeded: `seed:sales` writes no sale records.
+**Removed** (owner, 2026-12-10): CRAL takes nothing when a car sells. Gone:
+the fee by asking-price band (`sales.fee_bands`; the settings row stays,
+unused), the invoice on a recorded sale, its reminders, the unpaid lock on
+new listings and buy pages, and the bands in Ops Settings -> Invoicing.
+
+What stays, because listing fees and boosts use it: the `invoices` table,
+`/sales/fees` with `POST /merchant/sale-fees/:id/pay` (one M-Pesa prompt,
+`startStkPush`/`applySettlement`), and Ops' `/sales/money` with the
+`admin_super` waive. **A `sale_fee` invoice raised before the removal is
+untouched**: listed, payable and waivable; past due it reads "Overdue" and
+nothing follows. Whether to void those is an open owner question.
+
+## Merchant screens on v2 (Phase 7 M5a, 2026-12-07)
+
+The list, listing page frame and sheets, add frame and Fees moved to
+`@cral/ui/v2` (`docs/decisions/merchant-portal.md` "Cars for sale on
+v2"). No rule changed. The listing fee is read from the API everywhere
+("free" only at 0); fee payment
+keeps its flow (`pollOutcome` is the old poll, extracted and tested).
+M5b moved the listing page's photos, logbook and boost; the boost copy
+matches this file (a boost *can* show in the strip).
+
+## Listing fees and boosts (CS4, built 2026-12-06)
+
+Migration `20261213090000_sale_boosts`; `apps/api/src/modules/sale-fees/boosts.ts`;
+contracts `merchant-sales.yaml` (boost, `boosted_until`, `boost_packages`,
+`listing_fee`), `customer-sales.yaml` (`boosted`, the `boosted` strip),
+`admin-sales.yaml` (boost packages, listing fee). Screens: "Boost this
+car" on the merchant listing page, the boosted pill and strip on `/buy`,
+two more cards in Ops Settings -> Invoicing.
+
+- **Both are invoices** (`kind` `boost` / `listing_fee`), paid through
+  the same `POST /merchant/sale-fees/:id/pay` path and `applySettlement`.
+  An unpaid boost or listing fee lapses (`void`, reason `not_paid`) after
+  24 hours from the hourly sweep (`lapseUnpaidPurchases`). Money that still
+  lands for a lapsed one buys it.
+- **Boost**: a live car, a package from `sales.boost_packages` (days and
+  price, whole shillings), shipped as **placeholders with `agreed:
+  false`** so nothing is offered until the owner sets them (`admin_super`,
+  audited `settings.sale_boost_packages_updated`). One open boost purchase
+  per car; a different choice replaces it. The `sale_boosts` row (`sbo_`)
+  is created **only by a settled payment**, so the boosted pill always has
+  a real payment behind it. A second boost starts when the current one
+  ends.
+- **Where a boost shows**: `boosted: true` on the car's public summary and
+  page (the skewed magenta "Boosted" pill: angled = paid), and the first
+  page of `/sale-listings` returns `boosted`, up to 4 boosted cars
+  matching the same filters in random order, shown above the results as
+  "Boosted · paid placement". The cursor order of `data` is unchanged, so
+  paging stays stable.
+- **Listing fee**: when `sales.listing_fee` > 0, submitting raises one
+  `listing_fee` invoice and refuses with 409 `listing_fee_due` until it is
+  paid or waived; once per listing (a resubmission after changes doesn't
+  charge again). Set by `admin_super` (audited). It stays 0 until the
+  owner decides otherwise.
+
+## Buy pages on v2 (Phase 7 C5, built 2026-12-07)
+
+Plan: `docs/superpowers/plans/2026-12-07-c5-buy-sell.md` (with Fable's
+plan review). Client only: no API, contract, fee or boost change.
+
+- **`/buy`** is on `@cral/ui/v2`: county chips (busiest first; the
+  facets endpoint orders by name) with "All counties", the make, price,
+  year, gearbox, body and Sort pills kept, removable tags, v2 one-photo
+  `ListingCard`s (no unit after the price). URL keys and query are
+  CS3b's. The boosted strip ("Boosted · paid placement") shows only cars
+  with `boosted` and not `is_sample`; only those are skewed.
+- **`/buy/:id`** is on C2's detail frame: hero photos, the sale ref as a
+  `Plate` with a visible "CRAL ref" caption (so it never reads as the
+  registration), price, "The car" as plain rows (never "Listing reviewed
+  by CRAL"), "Declared by the seller", `CHECKED_LINE` verbatim, report,
+  "Before you buy", "Sell your car". No boost mark on the car's page:
+  paid placement is a list thing.
+- **Contact the seller** replaced the buying steps (2026-12-10, above),
+  never a checkout.
+- **A sample car**: tagged, no steps, no share, no check line, no
+  "Report"; its SEO description drops the logbook clause and its JSON-LD
+  has no `offers`.
+- **Selling** stays a link into the merchant portal (`sellYourCarHref`);
+  there is no selling flow in the customer app.
+- Open: `index.css` still holds the old `.cral-buy-*` rules (owned by the
+  perf work; unused now); the gallery's thumbnail row is gone (the hero
+  strip swipes).
 
 ## Rules that carry on
 
-- No commission percentage on any merchant surface (none applies here).
+- No commission percentage on any merchant surface, and no fee on a sale.
 - No trust signal without data: no "inspected" or "verified" badge on a
   listing unless a real check backs it (CS2's review decision, a real
   inspection report later).

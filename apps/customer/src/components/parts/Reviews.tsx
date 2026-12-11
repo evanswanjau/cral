@@ -1,42 +1,57 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Star } from "@phosphor-icons/react/dist/ssr/Star";
-import { color, font } from "@cral/ui";
+import { Button, ErrorState, OfflineState, useOnline } from "@cral/ui/v2";
 import { ApiClientError } from "../../lib/api.js";
+import { ratingWords } from "../../lib/parts-shop.js";
 import { leaveReview, listReviews, myReviewsOn, type Rating } from "../../lib/parts-store-api.js";
+import { TextArea } from "../garage/TextArea.js";
+import "./shop.css";
 
 /**
- * Reviews in the parts store (Phase 5 PT10). Every review is from a real,
- * completed purchase; averages show their real count and nothing shows when
- * there are none. Stars are icons, never emoji. Not from a canvas; built
- * from tokens.ts.
+ * Reviews in the parts store (Phase 5 PT10), on v2 in Phase 7 C7b2. Every
+ * review is from a real, completed purchase; an average shows with its
+ * real count and nothing shows when there are none. Stars are a drawn
+ * icon (v2 has none), never emoji. Not from a canvas file.
  */
 
-export function Stars({ value, size = 14 }: { value: number; size?: number }): JSX.Element {
+const STAR = "M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-2.9-5.4 2.9 1.1-6-4.5-4.2 6.1-.8z";
+
+function StarIcon({ on, size }: { on: boolean; size: number }): JSX.Element {
   return (
-    <span aria-label={`${value} out of 5`} style={{ display: "inline-flex", gap: 1 }}>
-      {[1, 2, 3, 4, 5].map((n) => (
-        <Star key={n} size={size} weight={n <= Math.round(value) ? "fill" : "regular"} color={n <= Math.round(value) ? "#C77400" : color.neutral[300]} aria-hidden="true" />
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" className={on ? "cral-star is-on" : "cral-star"}>
+      <path d={STAR} />
+    </svg>
+  );
+}
+
+export function Stars({ value, size = 14 }: { value: number; size?: number }): JSX.Element {
+  const n = Math.round(value);
+  return (
+    <span className="cral-stars" role="img" aria-label={`${value} out of 5`}>
+      {[1, 2, 3, 4, 5].map((i) => (
+        <StarIcon key={i} on={i <= n} size={size} />
       ))}
     </span>
   );
 }
 
+/** "★★★★☆ 4.5 (3 reviews across its parts)", or nothing without a rating. */
 export function RatingLine({ rating, label }: { rating: Rating | null | undefined; label?: string }): JSX.Element | null {
-  if (!rating) return null;
+  const words = ratingWords(rating);
+  if (!rating || !words) return null;
   return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, font: `600 13px/1.3 ${font.sans}`, color: color.ink }}>
+    <span className="cral-rating">
       <Stars value={rating.average} />
-      {rating.average.toFixed(1)}
-      <span style={{ fontWeight: 400, color: color.neutral[600] }}>
-        ({rating.count} {rating.count === 1 ? "review" : "reviews"}
-        {label ? ` ${label}` : ""})
-      </span>
+      <span>{label ? words.replace(/\)$/, ` ${label})`) : words}</span>
     </span>
   );
 }
 
+const day = (iso: string) => new Date(iso).toLocaleDateString("en-KE", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Nairobi" });
+
+/** Under a product: what buyers said. Nothing at all until there is a review. */
 export function ProductReviews({ productId }: { productId: string }): JSX.Element | null {
+  const online = useOnline();
   const list = useInfiniteQuery({
     queryKey: ["parts", "reviews", productId],
     queryFn: ({ pageParam }) => listReviews(productId, pageParam),
@@ -44,32 +59,35 @@ export function ProductReviews({ productId }: { productId: string }): JSX.Elemen
     getNextPageParam: (last) => (last.has_more ? (last.next_cursor ?? undefined) : undefined),
   });
   const rows = list.data?.pages.flatMap((p) => p.data) ?? [];
-  if (!rows.length) return null;
+  if (rows.length === 0) return null;
+  const more = () => void list.fetchNextPage();
   return (
-    <section style={{ marginTop: 28 }}>
-      <h2 style={{ margin: "0 0 12px", font: `700 20px/1.2 ${font.display}`, color: color.ink }}>What buyers say</h2>
-      <div style={{ display: "grid", gap: 12 }}>
+    <section className="cral-pshop__reviews" aria-labelledby="pp-reviews">
+      <h2 id="pp-reviews" className="cral-pshop__h2">
+        What buyers say
+      </h2>
+      <ul className="cral-pshop__review-list">
         {rows.map((r) => (
-          <div key={r.id} style={{ padding: 14, border: `1px solid ${color.neutral[200]}`, borderRadius: 10, background: "#FFFFFF" }}>
-            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <li key={r.id} className="cral-pshop__review">
+            <div className="cral-pshop__review-top">
               <Stars value={r.rating} />
-              <span style={{ font: `600 13px/1.3 ${font.sans}`, color: color.ink }}>{r.reviewer}</span>
-              <span style={{ font: `400 12px/1.3 ${font.sans}`, color: color.neutral[500] }}>
-                {new Date(r.created_at).toLocaleDateString("en-KE", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Nairobi" })}
-              </span>
+              <span className="cral-pshop__review-who">{r.reviewer}</span>
+              <span className="cral-pshop__review-day">{day(r.created_at)}</span>
             </div>
-            {r.body && <p style={{ margin: "8px 0 0", font: `400 14px/1.5 ${font.sans}`, color: color.ink }}>{r.body}</p>}
-          </div>
+            {r.body && <p className="cral-pshop__review-body">{r.body}</p>}
+          </li>
         ))}
-      </div>
-      {list.hasNextPage && (
-        <button
-          type="button"
-          onClick={() => void list.fetchNextPage()}
-          style={{ marginTop: 12, height: 40, padding: "0 16px", background: "#FFFFFF", border: `1px solid ${color.neutral[300]}`, borderRadius: 8, font: `600 13px/1 ${font.sans}`, cursor: "pointer" }}
-        >
-          More reviews
-        </button>
+      </ul>
+      {list.isFetchNextPageError && !list.isFetchingNextPage ? (
+        online ? <ErrorState onRetry={more} /> : <OfflineState onRetry={more} />
+      ) : (
+        list.hasNextPage && (
+          <div>
+            <Button variant="secondary" size="sm" loading={list.isFetchingNextPage} onClick={more}>
+              More reviews
+            </Button>
+          </div>
+        )
       )}
     </section>
   );
@@ -78,46 +96,53 @@ export function ProductReviews({ productId }: { productId: string }): JSX.Elemen
 /** On a completed order: rate each part that wasn't refunded, once. */
 export function ReviewItems({ orderId, items }: { orderId: string; items: { id: string; title: string; status: string }[] }): JSX.Element | null {
   const qc = useQueryClient();
+  const online = useOnline();
   const mine = useQuery({ queryKey: ["parts-order", orderId, "reviews"], queryFn: () => myReviewsOn(orderId) });
   const [draft, setDraft] = useState<Record<string, { rating: number; body: string }>>({});
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ item: string; text: string } | null>(null);
+  const inFlight = useRef(false);
   const done = new Map((mine.data?.data ?? []).map((r) => [r.order_item_id, r]));
   const open = items.filter((i) => i.status === "ok");
   if (!open.length || !mine.data) return null;
 
   async function send(itemId: string) {
     const d = draft[itemId];
-    if (!d?.rating) return;
+    if (!d?.rating || inFlight.current) return;
+    inFlight.current = true;
     setBusy(itemId);
     setError(null);
     try {
       await leaveReview(orderId, itemId, d.rating, d.body);
-      await qc.invalidateQueries({ queryKey: ["parts-order", orderId, "reviews"] });
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : "That didn't save. Try again.");
+      setError({ item: itemId, text: err instanceof ApiClientError ? err.message : "That didn't save. Try again." });
     } finally {
+      // Saved or not, read what the account has: a lost answer may have landed.
+      await qc.invalidateQueries({ queryKey: ["parts-order", orderId, "reviews"] });
+      inFlight.current = false;
       setBusy(null);
     }
   }
 
   return (
-    <section style={{ marginTop: 14, padding: 16, border: `1px solid ${color.neutral[200]}`, borderRadius: 12, background: "#FFFFFF", display: "grid", gap: 14 }}>
-      <strong style={{ font: `600 15px/1.3 ${font.sans}`, color: color.ink }}>Rate what you bought</strong>
-      {error && <p role="alert" style={{ margin: 0, color: "#A50E22", font: `400 13px/1.4 ${font.sans}` }}>{error}</p>}
+    <section className="cral-trip__card" aria-labelledby="po-rate">
+      <h2 id="po-rate" className="cral-trip__card-h">
+        Rate what you bought
+      </h2>
       {open.map((i) => {
         const r = done.get(i.id);
         const d = draft[i.id] ?? { rating: 0, body: "" };
+        const set = (patch: Partial<typeof d>) => setDraft({ ...draft, [i.id]: { ...d, ...patch } });
         return (
-          <div key={i.id} style={{ display: "grid", gap: 8 }}>
-            <span style={{ font: `600 14px/1.3 ${font.sans}`, color: color.ink }}>{i.title}</span>
+          <div key={i.id} className="cral-pshop__rate">
+            <p className="cral-pshop__rate-title">{i.title}</p>
             {r ? (
-              <span style={{ display: "inline-flex", gap: 8, alignItems: "center", font: `400 13px/1.4 ${font.sans}`, color: color.neutral[600] }}>
+              <p className="cral-pshop__rate-done">
                 <Stars value={r.rating} /> Thanks for your review.
-              </span>
+              </p>
             ) : (
               <>
-                <div role="radiogroup" aria-label={`Stars for ${i.title}`} style={{ display: "flex", gap: 4 }}>
+                <div role="radiogroup" aria-label={`Stars for ${i.title}`} className="cral-pshop__rate-stars">
                   {[1, 2, 3, 4, 5].map((n) => (
                     <button
                       key={n}
@@ -125,36 +150,38 @@ export function ReviewItems({ orderId, items }: { orderId: string; items: { id: 
                       role="radio"
                       aria-checked={d.rating === n}
                       aria-label={`${n} ${n === 1 ? "star" : "stars"}`}
-                      onClick={() => setDraft({ ...draft, [i.id]: { ...d, rating: n } })}
-                      style={{ width: 40, height: 40, display: "inline-flex", alignItems: "center", justifyContent: "center", background: "none", border: "none", cursor: "pointer" }}
+                      disabled={busy === i.id}
+                      onClick={() => set({ rating: n })}
                     >
-                      <Star size={24} weight={n <= d.rating ? "fill" : "regular"} color={n <= d.rating ? "#C77400" : color.neutral[400]} aria-hidden="true" />
+                      <StarIcon on={n <= d.rating} size={26} />
                     </button>
                   ))}
                 </div>
-                <textarea
+                <TextArea
+                  label="Your review (optional)"
                   value={d.body}
-                  onChange={(e) => setDraft({ ...draft, [i.id]: { ...d, body: e.target.value } })}
+                  onChange={(e) => set({ body: e.target.value })}
                   rows={2}
                   maxLength={1000}
-                  placeholder="Did it fit? Was it as described? (optional)"
-                  style={{ padding: 10, border: `1px solid ${color.neutral[300]}`, borderRadius: 8, font: `400 14px/1.45 ${font.sans}` }}
+                  placeholder="Did it fit? Was it as described?"
+                  disabled={busy === i.id}
                 />
+                {error?.item === i.id && (
+                  <p className="cral-trip__error" role="alert">
+                    {error.text}
+                  </p>
+                )}
                 <div>
-                  <button
-                    type="button"
-                    disabled={!d.rating || busy === i.id}
-                    onClick={() => void send(i.id)}
-                    style={{ height: 40, padding: "0 16px", background: d.rating ? color.cruzBlue : color.neutral[200], color: d.rating ? "#FFFFFF" : color.neutral[600], border: "none", borderRadius: 8, font: `600 13px/1 ${font.sans}`, cursor: d.rating ? "pointer" : "default" }}
-                  >
+                  <Button size="sm" loading={busy === i.id} disabled={!d.rating || busy !== null || !online} onClick={() => void send(i.id)}>
                     Send review
-                  </button>
+                  </Button>
                 </div>
               </>
             )}
           </div>
         );
       })}
+      {!online && <p className="cral-trip__text">You're offline. Connect to send a review.</p>}
     </section>
   );
 }

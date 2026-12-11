@@ -22,6 +22,10 @@ import { Handshake } from "@phosphor-icons/react/dist/ssr/Handshake";
  *
  * No per-service colour (owner decision 4): services are told apart by
  * photo, icon and kicker only.
+ *
+ * Garage, parts and towing are also behind the launch switch (R2): screens
+ * read `useServices()` from `lib/launch.ts`, which turns a switched-off one
+ * into a "coming" entry. `LIVE_SERVICES` below ignores the switch.
  */
 
 export type ServiceKey = "hire" | "drivers" | "towing" | "garage" | "parts" | "selling";
@@ -66,13 +70,12 @@ export const SERVICES: Service[] = [
   {
     // Phase 6 CS3b: live, and first in the menu (owner, 2026-11-26,
     // docs/plans/buy-and-sell-cars.md). A plain tab straight to `/buy`.
-    // No "verified" or "no cut of your sale" line: Ops compares the
-    // listing with the logbook by eye, and a success fee comes with CS3e.
+    // No "verified" line: Ops compares the listing with the logbook by eye.
     status: "live",
     key: "selling",
     tab: "Buy and sell",
     label: "Buy and sell cars",
-    note: "Listings CRAL checked against the logbook",
+    note: "Logbook checked",
     kicker: "BUY AND SELL CARS",
     h1: "Cars for sale",
     lede: "From owners and dealers on CRAL. Each listing was checked against its logbook before it went live. See the car with a mechanic, and pay the seller directly once you're sure.",
@@ -113,7 +116,7 @@ export const SERVICES: Service[] = [
     key: "drivers",
     tab: "Drivers",
     label: "Hire a driver",
-    note: "A checked driver for your own car",
+    note: "For your own car",
     kicker: "HIRE A DRIVER",
     h1: "A checked driver for your car.",
     lede: "Every driver's licence and ID is read by CRAL before they appear here. Book one for your own car, or add one to a self-drive hire.",
@@ -143,7 +146,7 @@ export const SERVICES: Service[] = [
     key: "garage",
     tab: "Garage",
     label: "Get a car fixed",
-    note: "Itemised prices from garages CRAL has visited",
+    note: "Visited garages, fixed quotes",
     kicker: "SERVICE AND REPAIR",
     h1: "A garage that agrees the price before it lifts a spanner.",
     lede: "Book a vetted garage for a service, a diagnostic or a repair. The quote is written into CRAL before work starts, and nothing is added to it without you saying yes.",
@@ -159,7 +162,7 @@ export const SERVICES: Service[] = [
     key: "parts",
     tab: "Parts",
     label: "Buy a part",
-    note: "Quoted against your chassis number",
+    note: "Matched to your chassis",
     kicker: "SPARE PARTS",
     h1: "Parts that match your car, not just your model year.",
     lede: "Genuine, OEM and honest used parts from dealers CRAL has read the papers on. They quote against your chassis number instead of guessing, and it arrives fitted or delivered.",
@@ -192,11 +195,15 @@ function matchScore(pattern: string, pathname: string, params: URLSearchParams):
   return 2;
 }
 
-/** The live service whose tab is active at this location, if any. */
-export function activeServiceKey(pathname: string, search: string): ServiceKey | null {
+/**
+ * The live service whose tab is active at this location, if any. Pass the
+ * launch-aware list (`lib/launch.ts#useServices`); the static one counts
+ * garage, parts and towing as live whatever the switch says.
+ */
+export function activeServiceKey(pathname: string, search: string, live: LiveService[] = LIVE_SERVICES): ServiceKey | null {
   const params = new URLSearchParams(search);
   let best: { key: ServiceKey; score: number } | null = null;
-  for (const s of LIVE_SERVICES) {
+  for (const s of live) {
     for (const m of s.match) {
       const score = matchScore(m, pathname, params);
       if (score > (best?.score ?? 0)) best = { key: s.key, score };

@@ -1,377 +1,318 @@
-import { useState } from "react";
-import { O } from "../styles.js";
-import { ImageSquare } from "@phosphor-icons/react/dist/ssr/ImageSquare";
-import { BackButton, Kes, PlateBadge, PrimaryButton } from "../primitives.js";
+import { useId, useRef, useState, type ReactNode } from "react";
+import { Button, Icon } from "@cral/ui/v2";
 import { usePhotoPreview } from "../../../lib/use-photo-preview.js";
 import { customerLegalUrl } from "../../../lib/customer-site.js";
-import { vehicleTypeLabel } from "../../../lib/vehicle-categories.js";
 import type { DraftPhoto, OnboardingDraft } from "../../../lib/onboarding-draft.js";
-import { isAssistSession } from "../../../lib/assist.js";
+import { FLEET_WORDS, type FleetKind } from "../../../lib/onboarding-offer.js";
+import {
+  attachedWords,
+  docGroups,
+  fleetLine,
+  fleetRate,
+  paysByBank,
+  stepsFor,
+  submitBlockers,
+} from "../../../lib/onboarding-view.js";
+import { formWords } from "../vehicle-form-words.js";
 import { VerifyEmailCard } from "../VerifyEmailCard.js";
+import "../../form/form.css";
+import "../onboarding.css";
 
+/**
+ * Onboarding step 5 on v2 (Phase 7 M10c2): one last look, the merchant
+ * terms, Submit. Same calls as v1: none of its own besides the email card
+ * (`/auth/otp/*`); the page syncs the draft and then `POST
+ * /merchant/onboarding/submit`.
+ *
+ * Submit checks everything the API checks, in the API's order
+ * (`submitBlockers`) and shows the first thing missing in one alert, with
+ * a way to the step that fixes it; v1 checked only the email, the phone
+ * and the terms. A failed submit's words come in as `submitError` (the
+ * same alert). Under an agent's assist there is no email card, no terms
+ * and no Submit: those are the owner's (`/auth/otp/*` and
+ * `terms_accepted` are refused under assist). Submit is off offline, Back
+ * and Edit never.
+ *
+ * Copy: v1's "Usually within two working days" and "Nothing to pay to
+ * list - our fee applies only to completed bookings" are gone (no review
+ * time is promised, and listing fees and boosts exist); the papers list
+ * says what is attached, not "Everything we need is attached" whatever
+ * the state. Not from a canvas or preview screen: v2 tokens.
+ */
 export function Review({
   draft,
+  fleet,
+  assist,
+  online,
+  submitting,
+  submitError,
   onChange,
   onEditStep,
   onBack,
   onSubmit,
-  submitting,
 }: {
   draft: OnboardingDraft;
+  fleet: FleetKind;
+  assist: boolean;
+  online: boolean;
+  submitting: boolean;
+  /** The submit call's own failure, from the page. */
+  submitError: string | null;
   onChange: (patch: Partial<OnboardingDraft>) => void;
   onEditStep: (step: number) => void;
   onBack: () => void;
   onSubmit: () => void;
-  submitting?: boolean;
 }): JSX.Element {
-  const [attemptedSubmit, setAttemptedSubmit] = useState(false);
-  // An agent's assist session (PR AG3) can't accept the terms or submit.
-  const assist = isAssistSession();
+  const [attempted, setAttempted] = useState(false);
+  const alertRef = useRef<HTMLDivElement>(null);
+  const steps = stepsFor(fleet);
+  const blockers = submitBlockers(draft);
+  const first = attempted ? blockers[0] : undefined;
   const fullName = [draft.firstName, draft.middleName, draft.surname].filter(Boolean).join(" ");
-
-  const blockedReason = !draft.emailVerified
-    ? "Verify your email first."
-    : !draft.phoneVerified
-    ? "Verify your phone number on the Your details step first."
-    : !draft.termsAccepted
-      ? "Accept the merchant terms and conditions first."
-      : null;
+  const company = draft.ownerType === "company";
+  const groups = docGroups(draft);
+  const termsMissing = attempted && !draft.termsAccepted;
 
   function handleSubmit() {
-    if (blockedReason) {
-      setAttemptedSubmit(true);
+    if (blockers.length > 0) {
+      setAttempted(true);
+      window.setTimeout(() => alertRef.current?.focus(), 0);
       return;
     }
     onSubmit();
   }
 
+  const payout = paysByBank(draft)
+    ? {
+        label: "Bank payout",
+        value: draft.bankName && draft.bankAccountNumber ? `${draft.bankName}, ${draft.bankAccountNumber}` : "-",
+      }
+    : {
+        label: "M-Pesa payout",
+        value: (draft.payoutSame ? draft.phone : draft.payoutDetail) ? `+254 ${draft.payoutSame ? draft.phone : draft.payoutDetail}` : "-",
+      };
+
   return (
-    <div style={O.wReview}>
-      <div style={O.stepEyebrow}>STEP 5 OF 5</div>
-      <h1 style={O.h1Step}>Review and submit</h1>
-      <p style={{ ...O.stepLede, marginBottom: 20 }}>One last look before you send it to us. You can still change anything.</p>
+    <div className="m-ob__step">
+      <p className="m-ob__eyebrow">Step 5 of 5</p>
+      <h1 className="m-ob__h1">Review and submit</h1>
+      <p className="m-ob__lede">One last look before you send it to us. You can still change anything.</p>
 
       {!assist && !draft.emailVerified && (
         <VerifyEmailCard
           email={draft.email}
-          showError={attemptedSubmit}
+          showError={attempted}
+          online={online}
           onVerified={() => onChange({ emailVerified: true })}
         />
       )}
 
-      <div style={{ ...O.darkCard, marginBottom: 20 }}>
-        <div style={O.darkEyebrow}>
-          <span style={O.skewRule} />
-          <span style={O.darkEyebrowText}>AFTER YOU SUBMIT</span>
-        </div>
-        <div style={{ font: "700 20px/1.3 Archivo,sans-serif", color: "#fff", marginBottom: 10 }}>
-          We check everything before your listing goes live.
-        </div>
-        <p style={{ ...O.darkBody, marginBottom: 0 }}>
-          Usually within two working days. We&rsquo;ll let you know as soon as it&rsquo;s approved and
-          live. Nothing to pay to list - our fee applies only to completed bookings and is set out in
-          the merchant terms below.
+      <section className="m-ob__card" aria-labelledby="m-ob-after">
+        <h2 className="m-ob__card-title" id="m-ob-after">
+          After you submit
+        </h2>
+        <p className="m-ob__card-body">
+          CRAL checks everything before anything goes live. We let you know when it is approved, or what needs a change.
         </p>
-      </div>
+      </section>
 
-      <div style={O.reviewGrid}>
-        <div style={O.reviewCard}>
-          <div style={O.reviewCardHead}>
-            <div style={O.cardTitle}>Your details</div>
-            <EditButton onClick={() => onEditStep(2)} />
-          </div>
-          <div style={O.reviewCardBody}>
-            {draft.ownerType === "company" && (
+      <div className="m-ob-review">
+        <ReviewCard title="Your details" editLabel="Edit your details" onEdit={() => onEditStep(2)}>
+          <dl className="m-ob-review__rows">
+            {company && (
               <>
-                <ReviewRow label="Company" value={draft.companyName || "-"} />
-                <ReviewRow label="Company email" value={draft.companyEmail || "-"} />
-                <ReviewRow label="Company location" value={draft.companyAddress || "-"} />
+                <Row label="Company" value={draft.companyName} />
+                <Row label="Company email" value={draft.companyEmail} />
+                <Row label="Company location" value={draft.companyAddress} />
               </>
             )}
-            <ReviewRow label={draft.ownerType === "company" ? "Contact person" : "Name"} value={fullName || "-"} />
-            <ReviewRow label="National ID" value={draft.nationalId || "-"} />
-            <ReviewRow label="KRA PIN" value={draft.kraPin || "-"} />
-            <ReviewRow
+            <Row label={company ? "Contact person" : "Name"} value={fullName} />
+            <Row label="National ID" value={draft.nationalId} />
+            <Row label="KRA PIN" value={draft.kraPin} />
+            <Row
               label="Phone"
-              value={
-                draft.phone
-                  ? `+254 ${draft.phone}${draft.phoneVerified ? " · verified" : " · not verified"}`
-                  : "-"
-              }
+              value={draft.phone ? `+254 ${draft.phone}, ${draft.phoneVerified ? "verified" : "not verified"}` : ""}
             />
-            <ReviewRow label="Email" value={draft.email || "-"} />
-            {draft.ownerType === "company" || draft.payoutMethod === "bank" ? (
-              <ReviewRow
-                payout
-                label="Bank payout"
-                value={
-                  draft.bankName && draft.bankAccountNumber
-                    ? `${draft.bankName} · ${draft.bankAccountNumber}`
-                    : "-"
-                }
-              />
-            ) : (
-              <ReviewRow
-                payout
-                label="M-Pesa payout"
-                value={(() => {
-                  const num = draft.payoutSame ? draft.phone : draft.payoutDetail;
-                  return num ? `+254 ${num}` : "-";
-                })()}
-              />
-            )}
-          </div>
-        </div>
+            <Row label="Email" value={draft.email} />
+            <Row label={payout.label} value={payout.value} />
+          </dl>
+        </ReviewCard>
 
-        <div style={O.reviewCard}>
-          <div style={O.reviewCardHead}>
-            <div style={O.cardTitle}>Documents</div>
-            <EditButton onClick={() => onEditStep(4)} />
-          </div>
-          <div style={O.reviewCardBody}>
-            {draft.ownerType === "company" && (
-              <ReviewComplete
-                label="Company documents"
-                complete={
-                  Boolean(draft.ownerDocs.certificateOfIncorporation) &&
-                  Boolean(draft.ownerDocs.companyKraPin) &&
-                  Boolean(draft.ownerDocs.cr12)
-                }
-              />
-            )}
-            <ReviewComplete
-              label="Your documents"
-              complete={Boolean(draft.ownerDocs.nationalId) && Boolean(draft.ownerDocs.kraPin)}
-            />
-            {draft.vehicles.map((v) => (
-              <ReviewComplete
-                key={v.id}
-                label={`${v.registration || "Vehicle"} · ${v.type === "machinery" ? "machine" : v.type === "truck" ? "truck" : "car"} documents`}
-                complete={Boolean(v.docs.logbook) && Boolean(v.docs.comprehensiveInsurance) && Boolean(v.docs.trackerCertificate)}
-              />
+        <ReviewCard title="Documents" editLabel="Edit documents" onEdit={() => onEditStep(4)}>
+          <ul className="m-ob-review__docs">
+            {groups.map((g) => (
+              <li key={g.id}>
+                <span>{g.vehicle ? `${g.vehicle.registration || g.title} papers` : g.title}</span>
+                <span className={`m-ob__count${g.complete ? " is-ok" : ""}`}>
+                  {!g.complete && g.slots.every((s) => s.doc) ? "Check the insurance date" : attachedWords(g.slots)}
+                </span>
+              </li>
             ))}
-            <p style={{ ...O.helper, marginTop: 4, marginBottom: 0 }}>Everything we need is attached.</p>
-          </div>
-        </div>
+          </ul>
+        </ReviewCard>
       </div>
 
-      {draft.garageOnly && draft.vehicles.length === 0 ? (
-        <div style={O.reviewCard}>
-          <div style={O.reviewCardHead}>
-            <div style={O.cardTitle}>Premises</div>
-            <EditButton onClick={() => onEditStep(1)} />
-          </div>
-          <div style={O.reviewCardBody}>
-            <p style={{ ...O.helper, margin: 0 }}>
-              You offer garage services or spare parts. You add your premises straight after you submit, and CRAL visits
-              each one.
-            </p>
-          </div>
-        </div>
-      ) : draft.sellsOnly && draft.vehicles.length === 0 ? (
-        <div style={O.reviewCard}>
-          <div style={O.reviewCardHead}>
-            <div style={O.cardTitle}>Cars for sale</div>
-            <EditButton onClick={() => onEditStep(1)} />
-          </div>
-          <div style={O.reviewCardBody}>
-            <p style={{ ...O.helper, margin: 0 }}>
-              You sell cars. You list each car straight after you submit, and CRAL checks each listing before it goes up.
-            </p>
-          </div>
-        </div>
-      ) : draft.driversOnly && draft.vehicles.length === 0 ? (
-        <div style={O.reviewCard}>
-          <div style={O.reviewCardHead}>
-            <div style={O.cardTitle}>Drivers</div>
-            <EditButton onClick={() => onEditStep(1)} />
-          </div>
-          <div style={O.reviewCardBody}>
-            <p style={{ ...O.helper, margin: 0 }}>
-              You offer driving only. You add yourself or your drivers straight after you submit.
-            </p>
-          </div>
-        </div>
+      {draft.vehicles.length === 0 && (draft.garageOnly || draft.sellsOnly || draft.driversOnly) ? (
+        <ReviewCard title={FLEET_WORDS[fleet].step} editLabel="Edit what you offer" onEdit={() => onEditStep(1)}>
+          <p className="m-ob__card-body">
+            {draft.garageOnly
+              ? "You offer garage services or spare parts. You add your premises straight after you submit, and CRAL visits each one."
+              : draft.sellsOnly
+                ? "You sell cars. You list each car straight after you submit, and CRAL checks each listing before it goes up."
+                : "You offer driving only. You add yourself or your drivers straight after you submit."}
+          </p>
+        </ReviewCard>
       ) : (
-      <div style={O.reviewCard}>
-        <div style={O.reviewCardHead}>
-          <div style={O.cardTitle}>Vehicles · {draft.vehicles.length}</div>
-          <EditButton onClick={() => onEditStep(3)} />
-        </div>
-        <div style={{ padding: "0 18px" }}>
-          {draft.vehicles.map((v) => (
-            <div
-              key={v.id}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 14,
-                padding: "13px 0",
-                borderBottom: "1px solid #F1F3F6",
-                flexWrap: "wrap",
-              }}
-            >
-              <PlateBadge>{v.registration || "-"}</PlateBadge>
-              <div style={{ flex: 1 }}>
-                <div style={O.fleetName}>{v.make} {v.model}</div>
-                <div style={O.fleetSub}>{vehicleTypeLabel(v.type)} · {v.year} · {v.photos.length} photos · {v.county || "-"} · {v.chauffeured ? "With driver" : "Self-drive"}</div>
-                {v.photos.length > 0 && (
-                  <div style={O.reviewPhotoRow}>
-                    {v.photos.map((photo) => (
-                      <ReviewPhotoThumb key={photo.id} photo={photo} />
-                    ))}
+        <ReviewCard
+          title={`${FLEET_WORDS[fleet].step}, ${draft.vehicles.length}`}
+          editLabel={`Edit ${FLEET_WORDS[fleet].many}`}
+          onEdit={() => onEditStep(3)}
+        >
+          <ul className="m-ob-fleet">
+            {draft.vehicles.map((v) => {
+              const name = [v.make, v.model].filter(Boolean).join(" ") || `This ${formWords(v).noun}`;
+              return (
+                <li key={v.id} className="m-ob-fleet__row">
+                  <div className="m-ob-fleet__main">
+                    <span className="m-ob-fleet__name">
+                      {name}
+                      {v.registration && <span className="m-ob-fleet__reg"> - {v.registration}</span>}
+                    </span>
+                    <span className="m-ob-fleet__line">{fleetLine(v, formWords(v))}</span>
+                    <span className="m-ob-fleet__line">
+                      {fleetRate(v)}, {v.photos.length} {v.photos.length === 1 ? "photo" : "photos"}
+                    </span>
+                    {v.photos.length > 0 && (
+                      <ul className="m-ob-review__thumbs" aria-label={`Photos of ${name}`}>
+                        {v.photos.map((p) => (
+                          <Thumb key={p.id} photo={p} />
+                        ))}
+                      </ul>
+                    )}
                   </div>
-                )}
-              </div>
-              <div style={{ textAlign: "right" }}>
-                <Kes amount={Number(v.dailyRate) || 0} size={15} />
-                <span style={O.fleetRateSuffix}>/day</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+                </li>
+              );
+            })}
+          </ul>
+        </ReviewCard>
       )}
 
       {assist ? (
-        <div style={O.reviewCard}>
-          <div style={O.reviewCardHead}>
-            <div style={O.cardTitle}>The owner finishes this part</div>
-          </div>
-          <div style={O.reviewCardBody}>
-            <p style={{ margin: 0, font: "400 13px/1.55 'Instrument Sans',sans-serif", color: "#5A6373" }}>
-              The owner adds their payout details, reads and accepts the merchant terms, and sends
-              this for review from their own account. You can't do those for them.
-            </p>
-          </div>
-        </div>
-      ) : (
-      <div
-        style={{
-          ...O.reviewCard,
-          ...(draft.termsAccepted ? { borderColor: "#A8DEC7" } : {}),
-          ...(attemptedSubmit && !draft.termsAccepted ? { border: "1px solid #D81E32" } : {}),
-        }}
-      >
-        <div style={O.reviewCardHead}>
-          <div style={O.cardTitle}>Merchant terms and conditions</div>
-          <span style={O.reviewRequiredPill}>REQUIRED</span>
-        </div>
-        <div style={O.reviewCardBody}>
-          <p
-            style={{
-              margin: "0 0 4px",
-              font: "400 13px/1.55 'Instrument Sans',sans-serif",
-              color: "#5A6373",
-              textWrap: "pretty",
-            }}
-          >
-            The merchant terms are the agreement between you and CRAL. Please read them in full
-            before you submit. They apply to every vehicle on this account, and to every booking,
-            for as long as you list with us.
+        <section className="m-ob__card" aria-labelledby="m-ob-owner">
+          <h2 className="m-ob__card-title" id="m-ob-owner">
+            The owner finishes this part
+          </h2>
+          <p className="m-ob__card-body">
+            The owner verifies their email, adds their payout details, reads and accepts the merchant terms, and sends this
+            for review from their own account. You can&apos;t do those for them.
           </p>
-          <button
-            type="button"
-            onClick={() => onChange({ termsAccepted: !draft.termsAccepted })}
-            style={{
-              ...O.termsBox,
-              ...(draft.termsAccepted ? O.termsBoxActive : {}),
-              ...(attemptedSubmit && !draft.termsAccepted ? O.termsBoxError : {}),
-              width: "100%",
-              cursor: "pointer",
-            }}
-          >
-            <span style={{ ...O.termsCheck, ...(draft.termsAccepted ? O.termsCheckActive : {}) }}>
-              {draft.termsAccepted ? "✓" : ""}
-            </span>
-            <span style={O.termsText}>
-              I have read and accept the CRAL merchant terms and conditions, and I confirm the
-              details on this page are true.
-            </span>
-          </button>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, marginTop: 12, flexWrap: "wrap" }}>
-            {attemptedSubmit && !draft.termsAccepted ? (
-              <span style={{ font: "600 13px/1 'Instrument Sans',sans-serif", color: "#D81E32" }}>Accept the terms to submit.</span>
-            ) : (
-              <span />
-            )}
-            <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
-              <a href={customerLegalUrl()} target="_blank" rel="noreferrer" style={O.ghostLinkBtn}>Read the merchant terms</a>
-              <a href={customerLegalUrl()} target="_blank" rel="noreferrer" style={O.ghostLinkBtn}>Privacy notice</a>
-            </div>
-          </div>
-        </div>
-      </div>
+        </section>
+      ) : (
+        <section className={`m-ob__card m-ob__card--stack${termsMissing ? " m-ob-terms--invalid" : ""}`} aria-labelledby="m-ob-terms">
+          <h2 className="m-ob__card-title" id="m-ob-terms">
+            Merchant terms and conditions
+          </h2>
+          <p className="m-ob__card-body" id="m-ob-terms-body">
+            The merchant terms are the agreement between you and CRAL. Please read them in full before you submit. They apply
+            to everything you list on this account, and to every booking, for as long as you list with us.
+          </p>
+          <p className="m-ob-terms__links">
+            <a href={customerLegalUrl()} target="_blank" rel="noreferrer">
+              Read the merchant terms
+            </a>
+            <a href={customerLegalUrl()} target="_blank" rel="noreferrer">
+              Privacy notice
+            </a>
+          </p>
+          <label className="m-form__check m-ob-terms__check" htmlFor="m-ob-terms-accept">
+            <input
+              id="m-ob-terms-accept"
+              type="checkbox"
+              checked={draft.termsAccepted}
+              aria-required
+              aria-invalid={termsMissing ? true : undefined}
+              aria-describedby="m-ob-terms-body"
+              onChange={() => onChange({ termsAccepted: !draft.termsAccepted })}
+            />
+            I have read and accept the CRAL merchant terms and conditions, and I confirm the details on this page are true.
+          </label>
+        </section>
       )}
 
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-        <BackButton onClick={onBack}>← Back to documents</BackButton>
+      <div role="alert" ref={alertRef} tabIndex={-1} className="m-ob-review__alert">
+        {first ? (
+          <div className="m-ob__error">
+            {first.words}
+            {first.step !== 5 && (
+              <div className="m-ob-review__go">
+                <Button variant="secondary" size="sm" onClick={() => onEditStep(first.step)}>
+                  Go to {steps[first.step - 1]}
+                </Button>
+              </div>
+            )}
+          </div>
+        ) : submitError ? (
+          <p className="m-ob__error">{submitError}</p>
+        ) : null}
+      </div>
+      {!assist && !online && <p className="m-ob__hint">Submitting needs a connection.</p>}
+
+      <div className="m-ob__actions">
+        <Button variant="ghost" icon="chevron-left" onClick={onBack}>
+          Back
+        </Button>
         {!assist && (
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          {attemptedSubmit && blockedReason && (
-            <span style={{ font: "600 13px/1 'Instrument Sans',sans-serif", color: "#D81E32" }}>{blockedReason}</span>
-          )}
-          <PrimaryButton onClick={handleSubmit} disabled={submitting}>
-            {submitting ? "Submitting…" : "Submit for review"}
-          </PrimaryButton>
-        </div>
+          <Button size="lg" loading={submitting} disabled={!online} onClick={handleSubmit}>
+            {submitting ? "Submitting" : "Submit for review"}
+          </Button>
         )}
       </div>
     </div>
   );
 }
 
+function ReviewCard({
+  title,
+  editLabel,
+  onEdit,
+  children,
+}: {
+  title: string;
+  editLabel: string;
+  onEdit: () => void;
+  children: ReactNode;
+}): JSX.Element {
+  const id = useId();
+  return (
+    <section className="m-ob__card m-ob__card--stack" aria-labelledby={id}>
+      <div className="m-ob__card-head">
+        <h2 className="m-ob__card-title" id={id}>
+          {title}
+        </h2>
+        <Button variant="ghost" size="sm" aria-label={editLabel} onClick={onEdit}>
+          Edit
+        </Button>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Row({ label, value }: { label: string; value: string }): JSX.Element {
+  return (
+    <div className="m-ob-review__row">
+      <dt>{label}</dt>
+      <dd>{value || "-"}</dd>
+    </div>
+  );
+}
+
 /** A photo thumbnail that re-fetches its bytes if the page was reloaded. */
-function ReviewPhotoThumb({ photo }: { photo: DraftPhoto }): JSX.Element {
+function Thumb({ photo }: { photo: DraftPhoto }): JSX.Element {
   const preview = usePhotoPreview(photo.documentId);
-  return preview ? (
-    <img src={preview} alt={photo.name} style={O.reviewPhotoThumb} />
-  ) : (
-    <span style={O.reviewPhotoFallback} title={photo.name}>
-      <ImageSquare size={16} weight="fill" color="#CDD2DA" />
-    </span>
-  );
-}
-
-function EditButton({ onClick }: { onClick: () => void }): JSX.Element {
-  const [hover, setHover] = useState(false);
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
-      style={{ ...O.reviewEditBtn, ...(hover ? O.reviewEditBtnHover : {}) }}
-    >
-      Edit
-    </button>
-  );
-}
-
-function ReviewRow({ label, value, payout }: { label: string; value: string; payout?: boolean }): JSX.Element {
-  return (
-    <div style={{ ...O.reviewRow, ...(payout ? O.reviewRowPayout : {}) }}>
-      <span style={payout ? O.reviewLabelPayout : O.reviewLabel}>{label}</span>
-      <span style={payout ? O.reviewValuePayout : O.reviewValue}>{value}</span>
-    </div>
-  );
-}
-
-function ReviewComplete({ label, complete }: { label: string; complete: boolean }): JSX.Element {
-  return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "11px 0", borderBottom: "1px solid #F1F3F6", flexWrap: "wrap" }}>
-      <span style={{ font: "600 13px/1.4 'Instrument Sans',sans-serif", color: "#1A1F2B" }}>{label}</span>
-      <span
-        style={{
-          ...O.statusPillBase,
-          background: complete ? "#DDF3E9" : "#FFF3DB",
-          border: `1px solid ${complete ? "#A8DEC7" : "#F5D9A3"}`,
-          color: complete ? "#076945" : "#8A5200",
-        }}
-      >
-        <span style={{ ...O.statusDot, background: complete ? "#0B8A5B" : "#C77400" }} />
-        {complete ? "Complete" : "Incomplete"}
-      </span>
-    </div>
+    <li className="m-ob-review__thumb">
+      {preview ? <img src={preview} alt={photo.name} /> : <Icon name="camera" size={16} />}
+    </li>
   );
 }

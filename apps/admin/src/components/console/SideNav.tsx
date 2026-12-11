@@ -1,163 +1,103 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import type { AdminRole } from "../../lib/auth-api.js";
-import { fetchRenters } from "../../lib/renters-api.js";
+import { useQueryClient } from "@tanstack/react-query";
+import { Icon } from "@cral/ui/v2";
+import { INBOX_QUERY_KEY, useInbox } from "../../lib/inbox-api.js";
+import { navCounts } from "../../lib/inbox-view.js";
+import { opsMenu, type OpsGroup, type OpsLink, type OpsMe } from "./ops-menu.js";
 import { C } from "./styles.js";
 
 /**
- * The console's left nav, from "Cruz Admin Vehicles.dc.html"'s own nav
- * list. Only *built* destinations are shown — the rest of the design's
- * list (Dashboard, Payouts, Invoicing, Disputes) lands as later Phase-3
- * slices flip `built` on.
- * Within the built set, items are filtered to what the signed-in role can
- * reach; `admin_super` sees everything.
- *
- * "Communications" is a collapsible group with three children (Bulk
- * Email/SMS, Templates, Logs), read straight off "Cruz Admin Nav.dc.html"'s
- * own `kids` list (2026-09-16) - it auto-opens when a child route is
- * active, same interaction as the design's Finance group (not built yet).
+ * The console's left nav, Phase 7 R6 (spec 5.3): the six groups from
+ * `ops-menu.ts` (Inbox, Review, Orders, Money, People, Comms) with
+ * Settings pinned at the bottom. Each person sees only the groups and
+ * links their role and queues can open. A group opens when one of its
+ * pages is active, and can be opened or closed by hand. Follows the R5
+ * preview, which the owner has not approved yet.
  */
-interface Leaf {
-  kind: "leaf";
-  to: string;
-  label: string;
-  /** What `admin_super` reads instead, where the role's own wording would be wrong for an owner. */
-  superLabel?: string;
-  /** Match the path exactly, so a parent doesn't light up on its child's page. */
-  end?: boolean;
-  roles: AdminRole[];
-  built: boolean;
-}
-interface Group {
-  kind: "group";
-  id: string;
-  label: string;
-  roles: AdminRole[];
-  built: boolean;
-  kids: Array<{ to: string; label: string; end?: boolean }>;
-}
-type Item = Leaf | Group;
 
-const ITEMS: Item[] = [
-  { kind: "leaf", to: "/", label: "Dashboard", roles: ["admin_reviewer", "admin_finance", "admin_support"], built: false },
-  { kind: "leaf", to: "/vehicles", label: "Vehicles", roles: ["admin_reviewer"], built: true },
-  { kind: "leaf", to: "/drivers", label: "Drivers", roles: ["admin_reviewer"], built: true },
-  { kind: "leaf", to: "/outlets", label: "Outlets", roles: ["admin_reviewer"], built: true },
-  { kind: "leaf", to: "/sales", label: "Car sales", roles: ["admin_reviewer"], built: true },
-  { kind: "leaf", to: "/parts", label: "Parts", roles: ["admin_reviewer"], built: true },
-  { kind: "leaf", to: "/merchants", label: "Merchants", roles: ["admin_reviewer", "admin_support"], built: true },
-  { kind: "leaf", to: "/renters", label: "Renters", roles: ["admin_reviewer"], built: true },
-  { kind: "leaf", to: "/bookings", label: "Bookings", roles: ["admin_support"], built: true },
-  { kind: "leaf", to: "/services", label: "Services", roles: ["admin_support", "admin_reviewer"], built: true },
-  // Phase 4 GS4: the roles `/admin/garage-orders` allows.
-  { kind: "leaf", to: "/garage-orders", label: "Garage jobs and parts", roles: ["admin_support", "admin_finance"], built: true },
-  { kind: "leaf", to: "/parts-orders", label: "Parts orders", roles: ["admin_support", "admin_finance"], built: true },
-  { kind: "leaf", to: "/payouts", label: "Payouts", roles: ["admin_finance"], built: true },
-  // A sales agent (`admin_sales`) sees these two and nothing else (Phase 3,
-  // PR AG1). An owner sees every agent's sign-ups under the first.
-  {
-    kind: "leaf",
-    to: "/my-merchants",
-    label: "My merchants",
-    superLabel: "Agent sign-ups",
-    end: true,
-    roles: ["admin_sales"],
-    built: true,
-  },
-  { kind: "leaf", to: "/my-merchants/new", label: "Add merchant", roles: ["admin_sales"], built: true },
-  { kind: "leaf", to: "/invoicing", label: "Invoicing", roles: ["admin_finance"], built: false },
-  { kind: "leaf", to: "/disputes", label: "Disputes", roles: ["admin_support"], built: false },
-  // `admin_super`-only, same reach as Team/Settings — real money, every
-  // merchant contactable at once.
-  {
-    kind: "group",
-    id: "comm",
-    label: "Communications",
-    roles: [],
-    built: true,
-    kids: [
-      { to: "/communications", label: "Bulk Email/SMS", end: true },
-      { to: "/communications/templates", label: "Templates" },
-      { to: "/communications/logs", label: "Logs" },
-    ],
-  },
-  // `roles: []` reads as "no role" for anyone but `admin_super`, who
-  // bypasses the role check below — so this is admin_super-only, same as
-  // the design's Settings screen (Team + the audit reader live inside it).
-  { kind: "leaf", to: "/settings", label: "Settings", roles: [], built: true },
-];
+/** A group that is one page of the same name (Inbox) draws as a plain item, as in the preview. */
+const plainLink = (g: OpsGroup): OpsLink | undefined => (g.links.length === 1 && g.links[0]!.label === g.label ? g.links[0] : undefined);
 
-/**
- * Renters whose papers are waiting to be read (H5). A renter can't pay
- * until Ops clears them, so this queue now holds up money - the count sits
- * on the nav, in front of Ops on every page including the home. A reviewer
- * without the renters queue gets a 403 and simply sees no count.
- */
-function useRentersWaiting(enabled: boolean): number | null {
-  const { data } = useQuery({
-    queryKey: ["admin", "renters", "pending-count"],
-    queryFn: () => fetchRenters({ filter: "pending" }),
-    enabled,
-    retry: false,
-    refetchInterval: 60_000,
-  });
-  return data ? data.total : null;
-}
+const isActive = (pathname: string, l: OpsLink) => (l.end ? pathname === l.to : pathname === l.to || pathname.startsWith(`${l.to}/`));
 
-export function SideNav({ role }: { role: AdminRole }): JSX.Element {
-  const location = useLocation();
+export function SideNav({ me }: { me: OpsMe }): JSX.Element {
+  const { pathname } = useLocation();
   const [openOverride, setOpenOverride] = useState<Record<string, boolean>>({});
+  const { groups, pinned } = opsMenu(me);
+  // A page reached another way (search, a link) opens its group again.
+  useEffect(() => setOpenOverride({}), [pathname]);
+  // The Inbox total sits on Inbox; renters waiting (H5: a renter can't pay
+  // until Ops clears them) sit on Renters. Both from `GET /admin/inbox`,
+  // which counts only what this person can open. Refreshed on a page
+  // change once 30 s old (no polling, see lib/inbox-api.ts).
+  const queryClient = useQueryClient();
+  const { data: inbox } = useInbox();
+  useEffect(() => {
+    // `cancelRefetch: false`: a fetch already running (the first load) is joined, not restarted.
+    void queryClient.refetchQueries({ queryKey: INBOX_QUERY_KEY, stale: true }, { cancelRefetch: false });
+  }, [pathname, queryClient]);
+  const counts = navCounts(inbox);
+  // With one group to open (Inbox aside), it starts open.
+  const folding = groups.filter((g) => !plainLink(g)).length;
 
-  const visible = ITEMS.filter((it) => it.built && (role === "admin_super" || it.roles.includes(role)));
-  const rentersWaiting = useRentersWaiting(visible.some((it) => it.kind === "leaf" && it.to === "/renters"));
+  const link = (l: OpsLink) => (
+    <NavLink
+      key={l.to}
+      to={l.to}
+      end={l.end ?? false}
+      style={({ isActive: on }) => ({ ...C.navKidItem, minHeight: 44, background: on ? "#F1F3F6" : "transparent", color: on ? "#0F23A8" : "#333B4A", fontWeight: on ? 600 : 500 })}
+    >
+      <span style={C.navLabel}>{me.role === "admin_super" && l.superLabel ? l.superLabel : l.label}</span>
+      {l.to === "/renters" && counts.renters > 0 && (
+        <span style={C.navCount} aria-label={`${counts.renters} waiting`}>
+          {counts.renters}
+        </span>
+      )}
+    </NavLink>
+  );
 
   return (
-    <nav style={C.nav}>
-      {visible.map((it) => {
-        if (it.kind === "leaf") {
+    <nav style={{ ...C.nav, alignContent: "start" }} aria-label="Console">
+      {groups.map((g) => {
+        const only = plainLink(g);
+        if (only) {
           return (
             <NavLink
-              key={it.to}
-              to={it.to}
-              end={it.end ?? it.to === "/"}
-              style={({ isActive }) => ({
-                ...C.navItem,
-                background: isActive ? "#F1F3F6" : "transparent",
-                color: isActive ? "#0F23A8" : "#333B4A",
-              })}
+              key={g.id}
+              to={only.to}
+              end={only.end ?? false}
+              style={({ isActive: on }) => ({ ...C.navItem, minHeight: 44, background: on ? "#F1F3F6" : "transparent", color: on ? "#0F23A8" : "#1A1F2B" })}
             >
-              {({ isActive }) => (
-                <>
-                  <span style={{ ...C.navDot, background: isActive ? "#0F23A8" : "#E4E7EC" }} />
-                  <span style={C.navLabel}>{role === "admin_super" && it.superLabel ? it.superLabel : it.label}</span>
-                  {it.to === "/renters" && rentersWaiting !== null && rentersWaiting > 0 && (
-                    <span style={C.navCount} aria-label={`${rentersWaiting} waiting`}>
-                      {rentersWaiting}
-                    </span>
-                  )}
-                </>
+              <Icon name={g.icon} size={18} />
+              <span style={C.navLabel}>{g.label}</span>
+              {only.to === "/inbox" && counts.total > 0 && (
+                <span style={C.navCount} aria-label={`${counts.total} waiting`}>
+                  {counts.total}
+                </span>
               )}
             </NavLink>
           );
         }
-
-        const childActive = it.kids.some((k) => (k.end ? location.pathname === k.to : location.pathname.startsWith(k.to)));
-        const isOpen = openOverride[it.id] ?? childActive;
-
+        const childActive = g.links.some((l) => isActive(pathname, l));
+        const isOpen = openOverride[g.id] ?? (childActive || folding === 1);
+        const kidsId = `ops-nav-${g.id}`;
         return (
-          <div key={it.id} style={{ display: "grid", gap: 2 }}>
+          <div key={g.id} style={{ display: "grid", gap: 2 }}>
             <button
               type="button"
-              onClick={() => setOpenOverride((cur) => ({ ...cur, [it.id]: !isOpen }))}
+              aria-expanded={isOpen}
+              aria-controls={isOpen ? kidsId : undefined}
+              onClick={() => setOpenOverride((cur) => ({ ...cur, [g.id]: !isOpen }))}
               style={{
                 ...C.navItem,
+                minHeight: 44,
                 background: childActive && !isOpen ? "#F1F3F6" : "transparent",
                 color: childActive ? "#0B0F1A" : "#1A1F2B",
               }}
             >
-              <span style={{ ...C.navDot, background: childActive ? "#0F23A8" : "#CDD2DA" }} />
-              <span style={C.navLabel}>{it.label}</span>
+              <Icon name={g.icon} size={18} />
+              <span style={C.navLabel}>{g.label}</span>
               <span style={{ ...C.navCaret, transform: isOpen ? "rotate(0deg)" : "rotate(-90deg)" }}>
                 <svg width="9" height="6" viewBox="0 0 10 6" aria-hidden="true">
                   <path d="M1 1.2 5 4.8 9 1.2" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
@@ -165,27 +105,27 @@ export function SideNav({ role }: { role: AdminRole }): JSX.Element {
               </span>
             </button>
             {isOpen && (
-              <div style={C.navKids}>
-                {it.kids.map((k) => (
-                  <NavLink
-                    key={k.to}
-                    to={k.to}
-                    end={k.end ?? false}
-                    style={({ isActive }) => ({
-                      ...C.navKidItem,
-                      background: isActive ? "#F1F3F6" : "transparent",
-                      color: isActive ? "#0B0F1A" : "#5A6373",
-                      fontWeight: isActive ? 600 : 500,
-                    })}
-                  >
-                    {k.label}
-                  </NavLink>
-                ))}
+              <div id={kidsId} style={C.navKids}>
+                {g.links.map(link)}
               </div>
             )}
           </div>
         );
       })}
+      {pinned.length > 0 && (
+        <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid #E4E7EC", display: "grid", gap: 2 }}>
+          {pinned.map((l) => (
+            <NavLink
+              key={l.to}
+              to={l.to}
+              style={({ isActive: on }) => ({ ...C.navItem, minHeight: 44, background: on ? "#F1F3F6" : "transparent", color: on ? "#0F23A8" : "#333B4A" })}
+            >
+              <Icon name="settings" size={18} />
+              <span style={C.navLabel}>{l.label}</span>
+            </NavLink>
+          ))}
+        </div>
+      )}
     </nav>
   );
 }

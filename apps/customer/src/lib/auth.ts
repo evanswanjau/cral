@@ -1,19 +1,26 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * Client-side session storage. Access tokens are short-lived (15 min per
- * spec §2) and refreshed via the rotating refresh-token flow (lib/api.ts
- * handles the actual 401-triggered refresh); both live in localStorage so
- * a refresh keeps the session rather than forcing a re-login.
+ * The customer site's session state. Since the one-login change
+ * (2026-12-05 design, `docs/decisions/identity-auth.md` "One login, two
+ * portals") the session itself is an HttpOnly cookie on the API: no token
+ * is ever stored or readable here, and one sign-in covers this site and
+ * the merchant portal.
+ *
+ * What this module keeps is only whether we're signed in: `unknown` until
+ * `bootstrapSession()` has asked the API (`GET /me`), then `in` or `out`.
+ * A non-secret hint in localStorage lets a returning visitor see the
+ * signed-in header straight away; the API's answer always wins.
  */
 
-const ACCESS_TOKEN_KEY = "cral_customer_access_token";
-const REFRESH_TOKEN_KEY = "cral_customer_refresh_token";
+type State = "unknown" | "in" | "out";
 
-/** Terms version accepted at sign-up - kept in one place so every sign-up surface agrees. */
+const HINT_KEY = "cral_customer_signed_in";
+// Tokens from before the cookie change: removed on load (sign in once more).
+const LEGACY_KEYS = ["cral_customer_access_token", "cral_customer_refresh_token"];
+
 export const TERMS_VERSION = "2026-08-24";
 
-/** Stable per-browser device id, sent with every login (sign-in, or the inline booking sign-up). */
 export function deviceId(): string {
   const KEY = "cral_customer_device_id";
   let id = window.localStorage.getItem(KEY);
@@ -24,51 +31,84 @@ export function deviceId(): string {
   return id;
 }
 
+let state: State = "unknown";
+const listeners = new Set<() => void>();
+
+function emit(): void {
+  for (const l of listeners) l();
+}
+
 function subscribe(callback: () => void): () => void {
-  window.addEventListener("storage", callback);
-  return () => window.removeEventListener("storage", callback);
+  listeners.add(callback);
+  return () => listeners.delete(callback);
 }
 
-function getAccessTokenSnapshot(): string | null {
-  return window.localStorage.getItem(ACCESS_TOKEN_KEY);
+function hinted(): boolean {
+  try {
+    return window.localStorage.getItem(HINT_KEY) === "1";
+  } catch {
+    return false;
+  }
 }
 
+/** "in" when signed in, "out" when not, "unknown" until the API has said. */
+export function useSessionState(): State {
+  return useSyncExternalStore(subscribe, () => state, () => "unknown" as State);
+}
+
+function signedInSnapshot(): string | null {
+  return state === "in" || (state === "unknown" && hinted()) ? "cookie" : null;
+}
+
+/**
+ * Kept for the many screens that ask "is someone signed in?". Returns a
+ * marker, never a token: there is no token on this side any more.
+ */
 export function useAccessToken(): string | null {
-  return useSyncExternalStore(subscribe, getAccessTokenSnapshot, () => null);
+  return useSyncExternalStore(subscribe, signedInSnapshot, () => null);
 }
 
 export function getAccessToken(): string | null {
-  return getAccessTokenSnapshot();
+  return signedInSnapshot();
 }
 
 export function useIsAuthenticated(): boolean {
   return useAccessToken() !== null;
 }
 
-export function getRefreshToken(): string | null {
-  return window.localStorage.getItem(REFRESH_TOKEN_KEY);
-}
-
-function notify(key: string): void {
-  // useSyncExternalStore only re-renders on a "storage" event, which the
-  // browser fires in *other* tabs — dispatch it here too so the tab that
-  // made the change also re-renders.
-  window.dispatchEvent(new StorageEvent("storage", { key }));
-}
-
-export function setAccessToken(token: string | null): void {
-  if (token) window.localStorage.setItem(ACCESS_TOKEN_KEY, token);
-  else window.localStorage.removeItem(ACCESS_TOKEN_KEY);
-  notify(ACCESS_TOKEN_KEY);
-}
-
-export function setSession(tokens: { access_token: string; refresh_token: string } | null): void {
-  if (tokens) {
-    window.localStorage.setItem(ACCESS_TOKEN_KEY, tokens.access_token);
-    window.localStorage.setItem(REFRESH_TOKEN_KEY, tokens.refresh_token);
-  } else {
-    window.localStorage.removeItem(ACCESS_TOKEN_KEY);
-    window.localStorage.removeItem(REFRESH_TOKEN_KEY);
+/**
+ * Record a sign-in (pass the login or 2FA response) or a sign-out (null).
+ * The API has already set or cleared the cookie.
+ */
+export function setSession(result: unknown): void {
+  // A 2FA challenge is an object without `signed_in`: not signed in yet.
+  const signedIn = result === true || (typeof result === "object" && result !== null && (result as { signed_in?: boolean }).signed_in === true);
+  state = signedIn ? "in" : "out";
+  try {
+    if (signedIn) window.localStorage.setItem(HINT_KEY, "1");
+    else window.localStorage.removeItem(HINT_KEY);
+  } catch {
+    /* private mode: the hint is only a hint */
   }
-  notify(ACCESS_TOKEN_KEY);
+  emit();
+}
+
+let bootstrapped: Promise<void> | null = null;
+
+/** Ask the API once whether this browser is signed in. */
+export function bootstrapSession(probe: () => Promise<unknown>): Promise<void> {
+  bootstrapped ??= (async () => {
+    try {
+      for (const k of LEGACY_KEYS) window.localStorage.removeItem(k);
+    } catch {
+      /* ignore */
+    }
+    try {
+      await probe();
+      setSession(true);
+    } catch {
+      setSession(null);
+    }
+  })();
+  return bootstrapped;
 }

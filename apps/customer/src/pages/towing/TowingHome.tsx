@@ -1,17 +1,18 @@
 import { useSeo } from "../../lib/use-seo.js";
 import { useIsAuthenticated } from "../../lib/auth.js";
 import { getService, type LiveService } from "../../lib/services.js";
-import { SubsiteHero } from "../../components/subsite/SubsiteHero.js";
 import { HowItWorksSteps, type Step } from "../../components/subsite/HowItWorksSteps.js";
 import { PriceExplainer, type PriceRow } from "../../components/subsite/PriceExplainer.js";
 import { FaqList, type Faq } from "../../components/subsite/FaqList.js";
 import { TowRequestForm } from "../../components/towing/TowRequestForm.js";
 import { YourTowRequests } from "../../components/towing/YourTowRequests.js";
+import "../../components/account/account.css";
+import "../../components/garage/garage.css";
 
 /**
  * `/towing`: the call-a-tow sub-site (UI3), replacing the signed-in-only
  * `/services/towing` (which now redirects here, forever, for emailed
- * links). Public: the request form sits in the hero and survives sign-in
+ * links). Public: the request form sits on top and survives sign-in
  * (`components/towing/TowRequestForm.tsx`); a signed-in renter sees their
  * requests below. No supplier band: CRAL dispatches towing itself.
  *
@@ -22,6 +23,10 @@ import { YourTowRequests } from "../../components/towing/YourTowRequests.js";
  * capture, a person at CRAL quotes each job by hand (a figure, or the price
  * agreed on the call), the renter accepts or not, and nothing is paid
  * through the site. No per-km fare is computed, so none is promised.
+ *
+ * On v2 in Phase 7 C7c, as `/garage` in C7a: a plain head and the request
+ * form on top (no hero photo), the sub-site sections below as C4 kept
+ * them. Not from a canvas file.
  */
 
 const STEPS: Step[] = [
@@ -88,9 +93,13 @@ export function TowingHome(): JSX.Element {
 
   return (
     <div>
-      <SubsiteHero service={service}>
+      <div className="cral-gar-top">
+        <div>
+          <h1 className="cr-title cral-acct__h">{service.h1}</h1>
+          <p className="cral-acct__lede">{service.lede}</p>
+        </div>
         <TowRequestForm />
-      </SubsiteHero>
+      </div>
       {isAuthenticated && <YourTowRequests />}
       <HowItWorksSteps heading="From roadside to sorted in three steps." steps={STEPS} />
       <PriceExplainer heading="A price for your job, before the tow moves." rows={PRICES} />
