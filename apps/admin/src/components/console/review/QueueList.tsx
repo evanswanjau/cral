@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Button, Chip, ChipRow, ClearState, EmptyState, ErrorState, Icon, OfflineState, Skeleton, useOnline, type IconName } from "@cral/ui/v2";
+import { ApiClientError } from "../../../lib/api.js";
 import {
   countLine,
   emptyView,
@@ -13,6 +14,7 @@ import {
   type Noun,
   type QueueItem,
   type QueueTone,
+  type StatusView,
 } from "../../../lib/queue-view.js";
 import { staleLine } from "../../../lib/review-view.js";
 
@@ -31,6 +33,8 @@ export interface QueueListState {
   online: boolean;
   loaded: boolean;
   error: boolean;
+  /** The API said 403: this account can't open the list, so there is nothing to try again. */
+  forbidden?: boolean;
   refreshFailed: boolean;
   fetching: boolean;
   hasMore: boolean;
@@ -63,6 +67,7 @@ export function useQueuePages<P extends CursorPage<unknown>>(
       online,
       loaded: q.data !== undefined,
       error: q.isError,
+      forbidden: q.error instanceof ApiClientError && q.error.status === 403,
       refreshFailed: q.isRefetchError,
       fetching: q.isFetching,
       hasMore: q.hasNextPage,
@@ -75,7 +80,28 @@ export function useQueuePages<P extends CursorPage<unknown>>(
   };
 }
 
-export interface QueueListProps<K extends string> extends QueueListState {
+/** The chip filters and what an empty list means under each. */
+export interface QueueFilterProps<K extends string> {
+  filters: FilterOption<K>[];
+  filter: K;
+  onFilter: (key: K) => void;
+  /** The filter that means "waiting on a reviewer": empty there is "Nothing waiting". */
+  waitingFilter: K;
+  emptyBody?: undefined;
+}
+
+/** A list with no chips (Merchants, My merchants) says itself what empty means. */
+export interface QueueNoFilterProps {
+  filters?: undefined;
+  filter?: undefined;
+  onFilter?: undefined;
+  waitingFilter?: undefined;
+  emptyBody: ReactNode;
+}
+
+export type QueueListProps<K extends string> = QueueListBaseProps<K> & (QueueFilterProps<K> | QueueNoFilterProps);
+
+interface QueueListBaseProps<K extends string> extends QueueListState {
   title: string;
   lede: ReactNode;
   /** Buttons beside the title (vehicles: Only mine, Review next). */
@@ -84,11 +110,6 @@ export interface QueueListProps<K extends string> extends QueueListState {
   links?: Array<{ to: string; label: string }>;
   /** Shown over the filters (vehicles: the overdue line). */
   banner?: ReactNode;
-  filters: FilterOption<K>[];
-  filter: K;
-  onFilter: (key: K) => void;
-  /** The filter that means "waiting on a reviewer": empty there is "Nothing waiting". */
-  waitingFilter: K;
   /** The filter that means every row, when it isn't "all" (Bookings: ""). */
   allKey?: K;
   /** The waiting filter's empty words, when the rows wait on someone other than a reviewer. */
@@ -96,7 +117,9 @@ export interface QueueListProps<K extends string> extends QueueListState {
   noun: Noun;
   /** How the API orders the rows, in words ("oldest first"). */
   order: string;
-  items: QueueItem[];
+  items?: QueueItem[];
+  /** The page's own rows in place of `items`, for a row that is more than one link (My merchants). */
+  rows?: Array<{ id: string; node: ReactNode }>;
   /** The API's own total for this filter, or null when it sends none. */
   total: number | null;
   mine?: boolean;
@@ -112,10 +135,16 @@ const TONE_ICON: Record<QueueTone, IconName> = {
 
 /** Props only, no data hooks: the page passes `useQueuePages`' state in, so this renders in a test. */
 export function QueueList<K extends string>(p: QueueListProps<K>): JSX.Element {
-  const filterLabel = p.filters.find((f) => f.key === p.filter)?.label ?? "";
+  const rows = p.rows ?? (p.items ?? []).map((item) => ({ id: item.id, node: <Row item={item} /> }));
   let body: JSX.Element;
   if (!p.loaded) {
-    if (!p.online) body = <OfflineState onRetry={p.onRetry} />;
+    if (p.forbidden)
+      body = (
+        <div className="ops-list__card">
+          <EmptyState title="Your account can't open this">Ask the owner if you need it.</EmptyState>
+        </div>
+      );
+    else if (!p.online) body = <OfflineState onRetry={p.onRetry} />;
     else if (p.error) body = <ErrorState onRetry={p.onRetry} />;
     else
       body = (
@@ -125,8 +154,19 @@ export function QueueList<K extends string>(p: QueueListProps<K>): JSX.Element {
           ))}
         </div>
       );
-  } else if (p.items.length === 0) {
-    const e = emptyView({ filter: p.filter, waitingFilter: p.waitingFilter, filterLabel, noun: p.noun, mine: p.mine ?? false, allKey: p.allKey ?? "all", waitingBody: p.waitingBody });
+  } else if (rows.length === 0) {
+    const e =
+      p.filters
+        ? emptyView({
+            filter: p.filter,
+            waitingFilter: p.waitingFilter,
+            filterLabel: p.filters.find((f) => f.key === p.filter)?.label ?? "",
+            noun: p.noun,
+            mine: p.mine ?? false,
+            allKey: p.allKey ?? "all",
+            waitingBody: p.waitingBody,
+          })
+        : { kind: "empty", title: "Nothing here", body: p.emptyBody };
     body = (
       <>
         <Stale {...p} />
@@ -141,13 +181,11 @@ export function QueueList<K extends string>(p: QueueListProps<K>): JSX.Element {
       <>
         <Stale {...p} />
         <p className="ops-list__count" aria-live="polite">
-          {countLine({ shown: p.items.length, total: p.total, hasMore: p.hasMore, noun: p.noun, order: p.order, mine: p.mine ?? false })}
+          {countLine({ shown: rows.length, total: p.total, hasMore: p.hasMore, noun: p.noun, order: p.order, mine: p.mine ?? false })}
         </p>
         <ul className="ops-list__rows" aria-label={p.title}>
-          {p.items.map((item) => (
-            <li key={item.id}>
-              <Row item={item} />
-            </li>
+          {rows.map((row) => (
+            <li key={row.id}>{row.node}</li>
           ))}
         </ul>
         {more.show && (
@@ -187,16 +225,18 @@ export function QueueList<K extends string>(p: QueueListProps<K>): JSX.Element {
         </nav>
       )}
       {p.banner}
-      <div className="ops-list__filters">
-        <ChipRow label={`Filter ${p.title.toLowerCase()}`}>
-          {p.filters.map((f) => (
-            <Chip key={f.key} selected={f.key === p.filter} onClick={() => p.onFilter(f.key)}>
-              {f.label}
-              {f.count !== undefined && <span className="ops-list__chipcount">{f.count}</span>}
-            </Chip>
-          ))}
-        </ChipRow>
-      </div>
+      {p.filters && (
+        <div className="ops-list__filters">
+          <ChipRow label={`Filter ${p.title.toLowerCase()}`}>
+            {p.filters.map((f) => (
+              <Chip key={f.key} selected={f.key === p.filter} onClick={() => p.onFilter(f.key)}>
+                {f.label}
+                {f.count !== undefined && <span className="ops-list__chipcount">{f.count}</span>}
+              </Chip>
+            ))}
+          </ChipRow>
+        </div>
+      )}
       {body}
     </div>
   );
@@ -218,17 +258,29 @@ function Stale(p: Pick<QueueListState, "online" | "refreshFailed" | "fetching" |
   );
 }
 
-function Row({ item }: { item: QueueItem }): JSX.Element {
+/** A status in words with its glyph. */
+export function QueueStatus({ status }: { status: StatusView }): JSX.Element {
   return (
-    <Link to={item.to} className="ops-row" aria-label={item.name}>
-      <span className="ops-row__main" aria-hidden="true">
+    <span className={`ops-qstatus ops-tone--${status.tone}`}>
+      <Icon name={TONE_ICON[status.tone]} size={14} />
+      {status.label}
+    </span>
+  );
+}
+
+/** One row: a link named in full, or `plain` (the merchant file's fleet, for someone who can't open the page). */
+export function Row({ item, plain = false }: { item: QueueItem; plain?: boolean }): JSX.Element {
+  const hide = plain ? undefined : true;
+  const inside = (
+    <>
+      <span className="ops-row__main" aria-hidden={hide}>
         <span className="ops-row__title">
           {item.reg && <span className="ops-row__reg">{item.reg}</span>}
           <span>{item.title}</span>
         </span>
         {item.sub && <span className="ops-row__sub">{item.sub}</span>}
       </span>
-      <span className="ops-row__side" aria-hidden="true">
+      <span className="ops-row__side" aria-hidden={hide}>
         {item.side && <span className="ops-row__sub">{item.side}</span>}
         {item.sideNote && <span className="ops-row__sub">{item.sideNote}</span>}
         {item.flags.map((f) => (
@@ -238,16 +290,19 @@ function Row({ item }: { item: QueueItem }): JSX.Element {
           </span>
         ))}
       </span>
-      <span className="ops-row__meta ops-mono" aria-hidden="true">
+      <span className="ops-row__meta ops-mono" aria-hidden={hide}>
         {item.meta}
       </span>
-      <span className="ops-row__status" aria-hidden="true">
-        <span className={`ops-qstatus ops-tone--${item.status.tone}`}>
-          <Icon name={TONE_ICON[item.status.tone]} size={14} />
-          {item.status.label}
-        </span>
+      <span className="ops-row__status" aria-hidden={hide}>
+        <QueueStatus status={item.status} />
       </span>
-      <Icon name="chevron-right" size={18} />
+      {!plain && <Icon name="chevron-right" size={18} />}
+    </>
+  );
+  if (plain) return <div className="ops-row is-plain">{inside}</div>;
+  return (
+    <Link to={item.to} className="ops-row" aria-label={item.name}>
+      {inside}
     </Link>
   );
 }

@@ -49,6 +49,7 @@ import {
  * the exports v1 pages still import from the Queue files.
  */
 
+type FrameProps = Extract<QueueListProps<string>, { filters: object }>;
 const NOW = new Date("2026-12-10T12:00:00.000Z");
 const BANNED = /[\u2013\u2014\u2026\u00b7\u2212]/;
 
@@ -303,7 +304,7 @@ describe("vehicle buckets and Review next", () => {
   });
 });
 
-const props = (over: Partial<QueueListProps<string>> = {}): QueueListProps<string> => ({
+const props = (over: Partial<FrameProps> = {}): FrameProps => ({
   online: true,
   loaded: true,
   error: false,
@@ -390,7 +391,8 @@ describe("QueueList", () => {
 describe("exports v1 pages still import", () => {
   it("keeps every Queue file's export until its importers move", () => {
     expect(typeof DriversQueue.Queue).toBe("function");
-    expect(Object.keys(DriversQueue.DRIVER_STATUS).sort()).toEqual(["action", "live", "paused", "pending", "rejected", "review"]);
+    // O5b: the merchant file is on v2, so nothing imports DRIVER_STATUS any more.
+    expect("DRIVER_STATUS" in DriversQueue).toBe(false);
     // O2c: the outlet case is on v2, so nothing imports OUTLET_STATUS any more.
     expect("OUTLET_STATUS" in OutletsQueue).toBe(false);
     // O2c2: the parts case, reports and reviews are on v2, so nothing imports PRODUCT_STATUS any more.
@@ -398,8 +400,8 @@ describe("exports v1 pages still import", () => {
     // O2d2: every sales page is on v2, so nothing imports SALE_STATUS or S from sales/Queue any more.
     expect("SALE_STATUS" in SalesQueue).toBe(false);
     expect("S" in SalesQueue).toBe(false);
-    const sKeys = ["badge", "empty", "filterBtn", "foot", "h1", "lede", "link", "row", "rowGrid", "sub", "tableHead", "tableWrap", "th"];
-    expect(Object.keys(PartsQueue.S).sort()).toEqual(sKeys);
+    // O3c: parts orders is on v2, so nothing imports S from parts/Queue any more.
+    expect("S" in PartsQueue).toBe(false);
     expect(typeof OutletsQueue.Queue).toBe("function");
     expect(typeof PartsQueue.Queue).toBe("function");
     expect(typeof SalesQueue.Queue).toBe("function");

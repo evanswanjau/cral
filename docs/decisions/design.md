@@ -122,7 +122,7 @@ const html = new TextDecoder().decode(Uint8Array.from(atob(j.content), c => c.ch
 Flagged in their own file comments, for a swap once a canvas exists: the
 customer marketing pages, trips/account/notifications (C8; on v2 tokens
 since Phase 7 C6, still no canvas or preview screen), the towing
-page, the truck route form and quote screens, the Ops login, the Ops
+page, the truck route form and quote screens, the Ops login (v2 since O4b), the Ops
 payouts screens, and the review UI's checklist layout (a deliberate
 departure the owner asked for; on v2 tokens since Phase 7 O2a, still no
 canvas or preview screen). The functionality is

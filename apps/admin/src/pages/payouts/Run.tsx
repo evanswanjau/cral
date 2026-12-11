@@ -1,211 +1,309 @@
-import { useState, type CSSProperties } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { fetchPayoutRun, payPayoutRun, type PayoutAttempt } from "../../lib/payouts-api.js";
+import { Button, Plate, useOnline } from "@cral/ui/v2";
+import { getAdminMe } from "../../lib/auth-api.js";
+import { INBOX_QUERY_KEY } from "../../lib/inbox-api.js";
+import { fetchPayoutRun, payPayoutRun } from "../../lib/payouts-api.js";
+import { markKey, payStep, pressPay } from "../../lib/payout-mark.js";
+import { PAY_IDLE, payLocked, readNote, type PayEvent, type PayState } from "../../lib/payout-pay.js";
+import {
+  PAY_MUTATION,
+  PAY_TIMEOUT_MS,
+  endBy,
+  WATCH_FOR_MS,
+  isOpenRun,
+  isRetry,
+  pageLink,
+  payAnswer,
+  payLabel,
+  payRefusal,
+  payable,
+  readRun,
+  runKey,
+  runRows,
+  runStatusView,
+  runWords,
+  watchEvery,
+  type PayBase,
+} from "../../lib/payouts-view.js";
+import { OFFLINE_ACTION_WORDS, actionsLocked } from "../../lib/review-view.js";
 import { usePageTitle } from "../../lib/use-page-title.js";
-import { ATTEMPT_STATUS, CHANNEL_LABEL, RUN_STATUS, dayText, destinationText, money } from "./status.js";
+import { ActionDock, CaseBack, CaseLoadState, StaleLine, StatusChip } from "../../components/console/review/CaseParts.js";
+import { AttemptsSection, JobsSection, PaySheet } from "../../components/console/review/MoneyParts.js";
+import { FactSection } from "../../components/console/review/OrderParts.js";
+import { Toast } from "../../components/console/review/Progress.js";
+import { useListFeedback } from "../../components/console/review/useListFeedback.js";
+
+const GREEN = "var(--cr-verified)";
+const AMBER = "var(--cr-pending)";
+
+/** Keyed by id: an open sheet and its key never carry over to another run. */
+export function Run(): JSX.Element {
+  const { id } = useParams<{ id: string }>();
+  return <RunPage key={id} id={id ?? ""} />;
+}
 
 /**
  * One payout run: what it pays for, where it goes, every attempt, and Pay.
- * Same footing as the queue - no canvas screen exists for this; console
- * idiom (Services' case screen) and tokens.
+ *
+ * Phase 7 O4: on v2 in the order cases' idiom, not from a canvas or
+ * preview screen. v1's calls, query keys, empty body and one
+ * `Idempotency-Key` per open sheet. The sheet reads the run again as it
+ * opens. What locks Pay, what asks for the statement tick and what the
+ * alert says is `lib/payout-pay.ts`: after a failed press Pay stays off
+ * until the run has been read again (and for a minute after one that
+ * proved nothing), since paying twice is worse than a locked page. Its
+ * state lives in the query client, and a press in doubt is marked in
+ * localStorage before it goes out (`lib/payout-mark.ts`), so leaving the
+ * page, a reload, a sign-out or a second tab doesn't lose it.
  */
+function RunPage({ id }: { id: string }): JSX.Element {
+  const qc = useQueryClient();
+  const online = useOnline();
+  const key = runKey(id);
+  const payKey = ["admin", "payout-pay", id];
 
-export function Run(): JSX.Element {
-  const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const { data: run, isLoading, error } = useQuery({
-    queryKey: ["admin", "payout-runs", id],
-    queryFn: () => fetchPayoutRun(id!),
+  // On from the first look, so a run on its way doesn't open on Check again.
+  const [watching, setWatching] = useState(true);
+  const [watchRound, setWatchRound] = useState(0);
+  const {
+    data: run,
+    error,
+    isError,
+    isFetching,
+    refetch,
+  } = useQuery({
+    queryKey: key,
+    queryFn: () => fetchPayoutRun(id),
     enabled: !!id,
-    // While money is moving, keep the screen current without a reload.
-    refetchInterval: (q) => (q.state.data?.status === "processing" ? 10_000 : false),
+    // While a payment is on its way, keep the screen current for a while.
+    refetchInterval: (q) => watchEvery(q.state.data?.status, watching),
   });
-  usePageTitle(run ? `${run.ref} · ${run.merchant.name}` : "Payout run");
+  const { data: me } = useQuery({ queryKey: ["admin", "me"], queryFn: getAdminMe, retry: false });
+  // Never fetched: the query client only holds it, so it outlives the page (and goes on sign-out).
+  const { data: pay = PAY_IDLE } = useQuery<PayState>({ queryKey: payKey, queryFn: () => PAY_IDLE, enabled: false, staleTime: Infinity, gcTime: Infinity });
+  const payNow = () => qc.getQueryData<PayState>(payKey) ?? PAY_IDLE;
+  const dispatch = (e: PayEvent) => {
+    const next = payStep(id, payNow(), e);
+    qc.setQueryData<PayState>(payKey, next);
+    // As the query client holds it: it keeps unchanged parts, so `sending` can be told apart by identity.
+    return payNow();
+  };
 
-  // One key per confirm: a double-click replays instead of paying twice.
-  const [confirmKey, setConfirmKey] = useState<string | null>(null);
+  usePageTitle(run ? `Payout ${run.ref}` : "Payout run");
+
+  const [rechecking, setRechecking] = useState(false);
+  const { toast, flash, headingRef, focusHeading } = useListFeedback(pay.alert);
+
+  useEffect(() => {
+    dispatch({ type: "arrive" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- on arrival only
+  }, []);
+  // Another tab may press Pay on this run.
+  useEffect(() => {
+    const sync = () => void dispatch({ type: "sync" });
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === null || e.key === markKey(id)) sync();
+    };
+    window.addEventListener("focus", sync);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("focus", sync);
+      window.removeEventListener("storage", onStorage);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the page is keyed by id
+  }, []);
+  // A read under the open sheet can find the run already moved on.
+  useEffect(() => {
+    const had = payNow().sheet;
+    if (!run || !had) return;
+    if (!dispatch({ type: "seen", run }).sheet) focusHeading();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- each new read of the run, once
+  }, [run]);
+
+  const sending = run?.status === "processing";
+  useEffect(() => {
+    setWatching(true);
+    if (!sending) return;
+    const t = window.setTimeout(() => setWatching(false), WATCH_FOR_MS);
+    return () => window.clearTimeout(t);
+  }, [sending, watchRound]);
+
+  const reReadAround = () => {
+    void qc.invalidateQueries({ queryKey: ["admin", "payout-runs", "list"] });
+    void qc.invalidateQueries({ queryKey: INBOX_QUERY_KEY });
+  };
+  /** A plain read, not a query: React Query would wait offline for as long as it lasts. */
+  const readNow = async () => {
+    await qc.cancelQueries({ queryKey: key });
+    const now = await readRun(id, fetchPayoutRun);
+    if (now) qc.setQueryData(key, now);
+    return now;
+  };
+  const recheck = async () => {
+    setRechecking(true);
+    const askedAt = Date.now();
+    const now = await readNow();
+    reReadAround();
+    dispatch({ type: "read", run: now, askedAt });
+    const note = readNote(now);
+    if (note) flash(note, AMBER);
+    setRechecking(false);
+  };
 
   const payMut = useMutation({
-    mutationFn: (key: string) => payPayoutRun(id!, key),
-    onSuccess: (updated) => {
-      queryClient.setQueryData(["admin", "payout-runs", id], updated);
-      void queryClient.invalidateQueries({ queryKey: ["admin", "payout-runs", "list"] });
-      setConfirmKey(null);
+    ...PAY_MUTATION,
+    mutationFn: async (input: { key: string; base: PayBase }) => {
+      const updated = await endBy(payPayoutRun(id, input.key), PAY_TIMEOUT_MS);
+      // An empty or foreign answer proves nothing.
+      if (updated?.id !== id) throw new Error("no usable answer");
+      return updated;
+    },
+    onSuccess: async (updated, input) => {
+      qc.setQueryData(key, updated);
+      reReadAround();
+      const { lock } = dispatch({ type: "answered", base: input.base, run: updated, at: Date.now() });
+      if (lock) {
+        // An answer that proves nothing is read again like a failure.
+        focusHeading();
+        return recheck();
+      }
+      void qc.invalidateQueries({ queryKey: key });
+      const answer = payAnswer(updated.status);
+      if (answer.note) flash(answer.words, updated.status === "paid" ? GREEN : AMBER);
+      focusHeading();
+    },
+    onError: async (e, input) => {
+      dispatch({ type: "failed", base: input.base, refusal: payRefusal(e), at: Date.now() });
+      focusHeading();
+      await recheck();
     },
   });
 
-  if (isLoading) return <div style={S.empty}>Loading…</div>;
-  if (error || !run) return <div style={S.empty}>Couldn't load that payout run.</div>;
+  const { sheet } = pay;
+  const pending = pay.sending !== null;
+  const locked = actionsLocked({ online, pending }) || rechecking || payLocked(pay);
 
-  const s = RUN_STATUS[run.status];
-  const unsentCents = run.net.amount - run.sendable.amount;
+  const openSheet = async () => {
+    // One key per open sheet, v1's shape: a double click replays instead of paying twice.
+    const sheetKey = `adm-${crypto.randomUUID()}`;
+    if (dispatch({ type: "open", key: sheetKey }).sheet?.key !== sheetKey) return;
+    const now = await readNow();
+    if (!dispatch({ type: "opened", key: sheetKey, run: now }).sheet) focusHeading();
+  };
+  const send = () => {
+    pressPay(payNow, dispatch, (press) => payMut.mutate({ key: press.key, base: press.base }));
+    // Another tab's press closed the sheet.
+    if (!payNow().sheet) focusHeading();
+  };
+  const checkAgain = async () => {
+    setWatchRound((n) => n + 1);
+    if (!pay.alert && !pay.lock) return void refetch();
+    await recheck();
+    focusHeading();
+  };
+
+  if (!run) {
+    return (
+      <CaseLoadState
+        heading="Payout run"
+        backTo="/payouts"
+        backLabel="Back to payouts"
+        missingTitle="That isn't on file"
+        missing="No payout run has this link. It may have been mistyped."
+        errorNoun="that payout"
+        error={error}
+        isError={isError}
+        online={online}
+        onRetry={() => void refetch()}
+      />
+    );
+  }
+
+  const open = isOpenRun(run.status);
+  const merchantFile = pageLink(me, "/merchants", run.merchant.id);
+  const canPay = payable(run);
+  const canCheckAgain = pay.alert !== null || pay.lock !== null || (sending && !watching);
 
   return (
-    <div>
-      <button type="button" onClick={() => navigate("/payouts")} style={S.backBtn}>
-        ← All payout runs
-      </button>
+    <div className="ops-review">
+      <CaseBack to="/payouts" label="Back to payouts" />
+      <StaleLine online={online} refreshFailed={isError} fetching={isFetching} onRetry={() => void refetch()} />
 
-      <div style={S.headRow}>
-        <div>
-          <h1 style={S.h1}>{run.merchant.name}</h1>
-          <p style={S.lede}>
-            <span style={{ fontFamily: "'IBM Plex Mono',monospace" }}>{run.ref}</span> · payout day {dayText(run.run_date)}{" "}
-            <span style={{ ...S.badge, background: s.bg, borderColor: s.border, color: s.fg, marginLeft: 6 }}>{s.label}</span>
+      <header className="ops-review__card ops-case-head">
+        <div className="ops-case-head__main">
+          <div className="ops-case-head__tags">
+            <StatusChip view={runStatusView(run.status)} />
+          </div>
+          <h1 ref={headingRef} tabIndex={-1} className="cr-title ops-review__h">
+            {run.merchant.name}
+          </h1>
+          {merchantFile && (
+            <Link to={merchantFile} className="ops-review__link">
+              Merchant file
+            </Link>
+          )}
+        </div>
+        <div className="ops-case-head__side">
+          <div className="ops-case-head__ref">
+            <span className="cr-overline">Payout ref</span>
+            <Plate value={run.ref} kind="Payout" />
+          </div>
+        </div>
+      </header>
+
+      <div className="ops-case-cols">
+        <div className="ops-case-cols__work">
+          {run.attempts.length > 0 && <AttemptsSection attempts={run.attempts} />}
+          <JobsSection lines={run.lines} linkFor={(l) => pageLink(me, "/bookings", l.booking_id)} />
+        </div>
+        <div className="ops-case-cols__side">
+          <FactSection id="payout" title="The payout" rows={runRows(run)} />
+        </div>
+      </div>
+
+      {!online && open && <p className="ops-review__offline">{OFFLINE_ACTION_WORDS}</p>}
+      <ActionDock
+        alert={pay.alert}
+        status={
+          <p className="ops-dock__words" aria-live="polite">
+            {runWords(run)}
           </p>
-        </div>
-      </div>
+        }
+        actions={
+          canCheckAgain || canPay ? (
+            <>
+              {canCheckAgain && (
+                <Button variant="secondary" icon="refresh" disabled={!online || pending || isFetching || rechecking} loading={rechecking} onClick={() => void checkAgain()}>
+                  Check again
+                </Button>
+              )}
+              {canPay && (
+                <Button variant="primary" disabled={locked} loading={pending} onClick={() => void openSheet()}>
+                  {payLabel(run)}
+                </Button>
+              )}
+            </>
+          ) : undefined
+        }
+      />
 
-      <div style={S.panel}>
-        <div style={S.panelHead}>
-          <span style={S.panelTitle}>The payout</span>
-        </div>
-        <div style={{ padding: "16px 18px", display: "grid", gap: 10 }}>
-          <Line label="Pays to" value={destinationText(run.destination)} />
-          <Line
-            label="Amount"
-            value={
-              unsentCents > 0
-                ? `${money(run.sendable)} (net ${money(run.net)} - the bank takes whole shillings)`
-                : money(run.sendable)
-            }
-          />
-          <Line label="Covers" value={`${run.hires} completed ${run.hires === 1 ? "hire" : "hires"}`} />
-          {run.provider_code && <Line label="Bank reference" value={run.provider_code} />}
-          {run.paid_at && <Line label="Paid" value={new Date(run.paid_at).toLocaleString("en-GB", { timeZone: "Africa/Nairobi" })} />}
-        </div>
-      </div>
-
-      {run.can_pay && !confirmKey && (
-        <div style={{ marginTop: 16 }}>
-          <button
-            type="button"
-            onClick={() => setConfirmKey(`adm-${crypto.randomUUID()}`)}
-            style={{ ...S.btn, background: "#0F23A8", color: "#FFFFFF", borderColor: "#0F23A8" }}
-          >
-            {run.status === "failed" ? "Try paying again" : "Pay this run"}
-          </button>
-        </div>
+      {sheet && (
+        <PaySheet
+          run={run}
+          retry={sheet.retry || isRetry(run)}
+          unclear={pay.unclear !== null || pay.sending?.unclear != null}
+          ticked={sheet.ticked}
+          busy={pending}
+          checking={!sheet.base}
+          onTick={(on) => dispatch({ type: "tick", on })}
+          onConfirm={send}
+          onClose={() => dispatch({ type: "close" })}
+        />
       )}
 
-      {confirmKey && (
-        <div style={{ ...S.panel, marginTop: 16, borderColor: "#C3CBF5" }}>
-          <div style={{ padding: "16px 18px", display: "grid", gap: 12 }}>
-            <div style={{ font: "600 15px/1.4 'Instrument Sans',sans-serif", color: "#1A1F2B" }}>
-              Send {money(run.sendable)} to {destinationText(run.destination)}?
-            </div>
-            <div style={{ font: "400 13px/1.5 'Instrument Sans',sans-serif", color: "#5A6373" }}>
-              This moves real money from CRAL's account. It can't be undone from here.
-            </div>
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-              <button type="button" style={S.btn} disabled={payMut.isPending} onClick={() => setConfirmKey(null)}>
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={payMut.isPending}
-                onClick={() => payMut.mutate(confirmKey)}
-                style={{ ...S.btn, background: "#0F23A8", color: "#FFFFFF", borderColor: "#0F23A8" }}
-              >
-                {payMut.isPending ? "Sending…" : "Send payout"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {payMut.error && (
-        <div role="alert" style={S.error}>
-          {payMut.error instanceof Error ? payMut.error.message : "That didn't go through. Try again."}
-        </div>
-      )}
-
-      {run.attempts.length > 0 && (
-        <div style={{ ...S.panel, marginTop: 16 }}>
-          <div style={S.panelHead}>
-            <span style={S.panelTitle}>Payment attempts</span>
-          </div>
-          {run.attempts.map((a) => (
-            <Attempt key={a.id} a={a} />
-          ))}
-        </div>
-      )}
-
-      <div style={{ ...S.panel, marginTop: 16 }}>
-        <div style={S.panelHead}>
-          <span style={S.panelTitle}>Hires in this run</span>
-        </div>
-        {run.lines.map((l) => (
-          <div key={l.id} style={S.lineRow}>
-            <div style={{ minWidth: 0 }}>
-              <div style={{ font: "600 14px/1.35 'Instrument Sans',sans-serif", color: "#1A1F2B" }}>
-                <span style={{ fontFamily: "'IBM Plex Mono',monospace" }}>{l.booking_ref}</span> · {l.vehicle_registration}
-              </div>
-              <div style={S.muted}>
-                {l.hirer_name} · {dayText(l.pickup_at)} to {dayText(l.dropoff_at)}
-              </div>
-            </div>
-            <div style={{ textAlign: "right" }}>
-              <div style={{ font: "600 14px/1.35 'Instrument Sans',sans-serif", color: "#1A1F2B" }}>{money(l.net)}</div>
-              <div style={S.muted}>
-                {money(l.gross)} less {money(l.commission)}
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
+      <Toast toast={toast} />
     </div>
   );
 }
-
-function Attempt({ a }: { a: PayoutAttempt }): JSX.Element {
-  return (
-    <div style={S.lineRow}>
-      <div style={{ minWidth: 0 }}>
-        <div style={{ font: "600 14px/1.35 'Instrument Sans',sans-serif", color: a.status === "failed" ? "#A50E22" : "#1A1F2B" }}>
-          {ATTEMPT_STATUS[a.status]}
-        </div>
-        <div style={S.muted}>
-          {CHANNEL_LABEL[a.channel]}
-          {a.bank_code ? ` (bank code ${a.bank_code})` : ""} · {new Date(a.created_at).toLocaleString("en-GB", { timeZone: "Africa/Nairobi" })}
-        </div>
-        {a.failure_reason && <div style={{ ...S.muted, color: "#A50E22" }}>{a.failure_reason}</div>}
-      </div>
-      <div style={{ textAlign: "right" }}>
-        <div style={{ font: "600 14px/1.35 'Instrument Sans',sans-serif", color: "#1A1F2B" }}>{money(a.sent)}</div>
-        {a.provider_transaction_id && (
-          <div style={{ ...S.muted, fontFamily: "'IBM Plex Mono',monospace" }}>{a.provider_transaction_id}</div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function Line({ label, value }: { label: string; value: string }): JSX.Element {
-  return (
-    <div>
-      <div style={{ font: "500 10px/1 'IBM Plex Mono',monospace", letterSpacing: ".08em", color: "#9AA2B0", marginBottom: 3 }}>
-        {label.toUpperCase()}
-      </div>
-      <div style={{ font: "400 14px/1.5 'Instrument Sans',sans-serif", color: "#1A1F2B" }}>{value}</div>
-    </div>
-  );
-}
-
-const S = {
-  backBtn: { height: 34, padding: "0 4px", background: "none", border: "none", font: "600 13px/1 'Instrument Sans',sans-serif", color: "#5A6373", cursor: "pointer", marginBottom: 10 },
-  headRow: { display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, flexWrap: "wrap", marginBottom: 18 },
-  h1: { margin: "0 0 4px", font: "600 clamp(21px,2.8vw,26px)/1.2 Archivo,sans-serif", fontVariationSettings: "'wdth' 106", letterSpacing: "-.02em", color: "#1A1F2B" },
-  lede: { margin: 0, font: "400 14px/1.5 'Instrument Sans',sans-serif", color: "#5A6373" },
-  panel: { background: "#FFFFFF", border: "1px solid #E4E7EC", borderRadius: "var(--r-lg)", overflow: "hidden" },
-  panelHead: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "15px 18px", borderBottom: "1px solid #F1F3F6" },
-  panelTitle: { font: "600 14px/1.3 'Instrument Sans',sans-serif", color: "#1A1F2B" },
-  lineRow: { display: "flex", justifyContent: "space-between", gap: 16, padding: "13px 18px", borderBottom: "1px solid #F1F3F6" },
-  muted: { font: "400 12px/1.5 'Instrument Sans',sans-serif", color: "#838C9B" },
-  badge: { display: "inline-flex", alignItems: "center", padding: "2px 9px", border: "1px solid", borderRadius: 999, font: "600 10px/1.5 'IBM Plex Mono',monospace", letterSpacing: ".05em", verticalAlign: "middle" },
-  btn: { height: 40, padding: "0 16px", background: "#FFFFFF", color: "#1A1F2B", border: "1px solid #E4E7EC", borderRadius: "var(--r)", font: "600 13px/1 'Instrument Sans',sans-serif", cursor: "pointer" },
-  error: { marginTop: 16, padding: "11px 14px", background: "#FDE7EA", border: "1px solid #F7BDC5", borderRadius: "var(--r)", font: "500 13px/1.5 'Instrument Sans',sans-serif", color: "#A50E22" },
-  empty: { padding: "28px 18px", font: "400 13px/1.5 'Instrument Sans',sans-serif", color: "#838C9B" },
-} satisfies Record<string, CSSProperties>;

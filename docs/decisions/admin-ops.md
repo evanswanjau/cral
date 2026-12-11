@@ -32,6 +32,17 @@ merchant review, team, communications or Ops payouts. Plans:
   a row id. Idle timeout means a full login (`idle_timeout_2fa_required`):
   stricter than the spec's "second factor only" re-prompt, which is
   deferred.
+- **The sign-in page is on v2** (Phase 7 O4b, 2026-12-10): v1's two calls,
+  bodies, session and landing (`/`; it keeps no "return to" path). It
+  never says which of email and password was wrong. There is no resend:
+  "Start over" and the password again texts a new code. An expired code
+  and five wrong ones share one API code, so both go back to the password
+  with the same words. When the API refuses a refresh, `lib/signed-out.ts`
+  keeps the reason in memory (never stored, never waited on) so the page
+  can say "You were signed out after 20 minutes idle." Pressing Sign out
+  shows none of that (`markSigningOut`). Start over works while a code is
+  being checked: the late answer is dropped, so it never signs anyone in.
+  (If that code was right, the API's unused session idles out.)
 - The session pair lives in `sessionStorage` (shared Ops machines), no
   "keep me signed in".
 - **The first admin** comes from `npm run admin:create -w apps/api --
@@ -154,8 +165,8 @@ Approving the merchant and approving a car are **separate decisions**
 - **Account approval** happens on the merchant file:
   `POST /admin/merchants/{id}/documents/{kind}/decision`, then
   `POST /admin/merchants/{id}/approve`, which sets
-  `merchants.approved_at`, notifies the merchant and lights the
-  `✓ VERIFIED` chip. `.../reopen` reverses it; `.../request-changes` sets
+  `merchants.approved_at`, notifies the merchant and lights the Verified
+  chip. `.../reopen` reverses it and tells the merchant nothing; `.../request-changes` sets
   `review_changes_requested_at` + `review_note` (badge
   `changes_requested`, cleared on approve). There is **no business-level
   reject**: that's account suspension, its own slice. Required account
@@ -216,8 +227,7 @@ section).
 - **Working a case claims it**: answering a check or deciding a document
   on a `pending` or unassigned case assigns it and moves it to `review`
   ("With you"). It never takes a case from another reviewer; "Assign to
-  me" does. All answered, nothing decided -> **Ready to decide**
-  (`READY_TONE`, `READY TO DECIDE` badge).
+  me" does. All answered, nothing decided -> **Ready to decide**.
 - **UI** (`apps/admin/src/components/console/review/`): sections fold
   when complete, a decided section shows a chip + "Change" menu, decisions
   live in a sticky dock that shows progress until the checklist is done,
@@ -230,8 +240,7 @@ section).
   `UploadRequestModal`, now the v2 `Sheet`) keep their exports and props;
   the scan viewer keeps its own full-size dialog on `useDialog`. Classes
   `ops-*` in `apps/admin/src/index.css`, not from a canvas or preview
-  screen. `MerchantFile.tsx` renders the v2 kit inside its v1 page until
-  the People PR; `review/styles.ts` (`RS`, `TONE_BTN`) stays for it.
+  screen.
   Rules in `lib/review-view.ts` (tested): the API's words only for an
   explained 4xx (`explainedWords`), plain fallback otherwise; after any
   failed action the case and queue are re-read (a 409 shows the new
@@ -301,7 +310,7 @@ section).
   page of 100 (v1's call); the count says "Showing 100 of N" (reports)
   or "Showing the first 100" (reviews) instead of v1's bare total.
   `PRODUCT_STATUS` is deleted from `parts/Queue` (no importer left); its
-  `S` stays for `parts-orders/Queue` until the Orders PR.
+  `S` went with it in O3c.
 - **Car sales case and reports are on v2** (Phase 7 O2d, 2026-12-10; its
   Viewings page was removed the same day): `pages/sales/{Case,Reports}.tsx`, the case in the
   parts case's idiom (`ActionDock` holds its one alert; the sale ref is a
@@ -342,9 +351,7 @@ section).
   booking reads "Gross, as booked", "Commission on record" and "Owner's
   share on record", with "A closed booking shows what it records after
   closing.", and never "Owner nets" or "Paid" (the API sends no refund,
-  so the page says refunds aren't shown). Parts orders follow in O3c,
-  with a confirm sheet on the settle (orchestrator decision, client only,
-  no payload change).
+  so the page says refunds aren't shown).
 - **Ops Services (towing) is on v2** (Phase 7 O3a2, 2026-12-10):
   `/services` through the shared list frame, `/services/:id` in the
   review cases' idiom. Same calls, bodies and keys as v1 plus the list's
@@ -369,6 +376,61 @@ section).
   status: the API keeps `total`, `commission` and `merchant_net` on a
   refunded or cancelled job, so those read "on record", never "keeps" or
   "paid"; "Paid by the customer" only with `paid_at`.
+- **Ops parts orders is on v2** (Phase 7 O3c, 2026-12-10): `/parts-orders`
+  through the shared list frame, `/parts-orders/:id` in the garage job's
+  idiom. Same calls, body, keys and one `Idempotency-Key` per attempt.
+  Reported parts are still ticked on the page; settling now asks first in
+  a sheet (orchestrator decision, client only) that lists the parts to
+  refund and to release with the API's own `line` amounts and **no
+  total**: v1 summed one in the browser by a delivery-fee rule the API
+  doesn't use. The fee is said to be due back only by `settleIfDone`'s
+  rule (every part ends refunded) and only when above 0. Nothing says a
+  refund was sent (the payment limit can cap or skip one). Money labelled
+  by status: "Paid by the customer" until the order completes with a
+  refunded part ("Order total after refunds"); refunded and cancelled
+  read "on record". The sheet re-reads the order as it opens, and after a
+  failed settle the page re-reads first, as the garage's.
+- **Ops payouts is on v2** (Phase 7 O4, 2026-12-10): `/payouts` through
+  the shared list frame, `/payouts/:id` in the order cases' idiom, Finance
+  and owner. v1's calls, empty body, keys and one `Idempotency-Key` per
+  open sheet; the run page is keyed by id, so a sheet and its key never
+  carry over to another run. No mark paid, hold or cut now.
+  - The figure is `sendable` (what Pay sends) everywhere; `net` is named
+    only on the run, when it differs. Commission in shillings.
+  - **The pay sheet names the account and holder, never a bank** (the run
+    holds none). A retry (a failed run, or any attempt behind it) says "It
+    may still have gone.", gives the amount and the narration to look for,
+    and Send stays off until "I checked the statement. It did not go."
+  - **After a failed press, Pay is locked until a plain read of the run
+    lands**, and it fails closed: no read, still locked, "Check again"
+    (unlike the orders pages: paying twice is worse than a locked page).
+    What happened is told by `last_attempt.id` and the attempt count,
+    since a retry that failed again also reads `failed`. Each refusal
+    code has its own words.
+  - **A press with no usable answer may have gone** (a timeout, a 5xx,
+    `idempotency_in_progress`): Pay stays locked at least 60 s (the API's
+    lease on a key), then opens only on a read asked for after that, and
+    the next sheet warns and needs the statement tick even with no past
+    attempt. This lasts until a new attempt shows or Finance ticks and
+    sends again. Leaving the page, **a reload, a sign-out and a second
+    tab all keep it**: the press is marked in `localStorage` per run
+    before the request goes out (a time, a flag and the last attempt's id
+    and count; no amount or personal data), for a day, and every step
+    looks at it first. It holds for this browser only; without storage,
+    memory alone (the real fix is the owner item in `payments.md`).
+    A 200 that leaves the run waiting with no new attempt, and a press
+    with no answer in 45 s, are unclear too. Rules: `lib/payout-pay.ts`
+    (one reducer) and `lib/payout-mark.ts`.
+  - "The payment failed", never "the bank answered no": the API's reason
+    can be its own and doesn't say whose. A run under a shilling offers no
+    Pay. An attempt with no `sent_at` reads "Started. Not shown as handed
+    to the bank."
+  - Nothing says sent, paid, refused or "nothing moved" unless the API's
+    status proves it. The 10 s re-read stops after 2 minutes ("Check
+    again"), so an open page can't hold off the idle sign-out.
+  - Merchant and booking links only where `canOpenOps` allows, so Finance
+    sees plain text. The list frame and `CaseLoadState` now say "Your
+    account can't open this" on a 403, on every page that uses them.
 - **Automatic checks are advisory and hidden**: `lib/vehicle-checks.ts`
   still runs and `checks` still ships, but the panel is gone.
   `CHECK_GLYPH` is kept, unused. "Logbook name match" is **not** a check -
@@ -472,7 +534,25 @@ screens `pages/{Merchants,MerchantFile}.tsx`.
   the scans), `events` (an Ops-only reader over `audit_log`), the
   fleet with links to each case, and `review_next`.
 - **"Message merchant"** deep-links into Communications compose with the
-  merchant pre-selected (`?merchant=&name=`).
+  merchant pre-selected (`?merchant=&name=`). Owner only, since compose is.
+- **The file is on v2** (Phase 7 O5b, 2026-12-10), in the vehicle case's
+  idiom, not from a canvas or preview screen. v1's calls, bodies, keys and
+  invalidations; no API change.
+  - **Reopen review asks first** (client only): their listings come off the
+    customer site, the daily payout run skips them, and "They aren't told."
+    Approve and Request changes say "They see this in the app. We also try
+    SMS and email.": the in-app row is written with the decision, the rest
+    is queued.
+  - Vehicle and driver rows, `?from=` and the next case are links only where
+    `canOpenOps` allows; plain rows otherwise.
+  - A failed press closes its sheet, keeps the note and locks the page until
+    one plain read of the file ends (up to 45 s for the press, then 35 s for
+    the read; offline both fail at once). Cancel drops the note. An
+    unexplained one says "couldn't confirm", never "failed".
+  - "Verified" only from `badge` / `approved_at` and, on the phone, from
+    `phone_verified`. Payout details show unmasked, as v1 showed them.
+  - `fleet_summary` isn't shown: it says nothing waits while a driver or a
+    document still does. The page counts vehicles and says so.
 - `lib/merchant-display.ts` (`merchantDisplayName`, `initials`) is shared.
 
 ## Other queues
@@ -555,6 +635,44 @@ reasoning: `docs/plans/trucks-and-sales-agents.md`, "B1 as built".
   30/h, resend 5/h per merchant. Both POSTs keyed. Audit:
   `merchant.agent_invite`, `merchant.invite_resent`, `user.invite_accepted`.
 - Screens not from a canvas file (none exists); console idiom, phone-first.
+- **Merchants and My merchants are on v2** (Phase 7 O5a, 2026-12-10)
+  through the shared list frame. v1's calls, params and query keys (each
+  list adds `"pages"`), no API change; roles unchanged: the agent filter
+  and names show to the owner only.
+  - Merchants says "most waiting first" and "Showing N of T", and pages
+    past v1's first 25. It counts drivers too; the old "Back to vehicle
+    review" button is gone (403 without that queue), and so is the line
+    about rejection history (the list shows none).
+  - My merchants keeps Call, WhatsApp, Resend invite, Fill in onboarding
+    and the sign-up link card, whose failure now shows (v1 hid the card).
+  - **"We sent a new invite" is true**: `resendInvite` awaits the email
+    and answers `invite_sent`. The old link dies before the send, so a
+    failed send says that too. Only an unexplained failure (no answer, a
+    5xx) reads the owner again, and then it says "couldn't be confirmed"
+    unless `invited_at` moved. Resend stays locked until the list is read
+    again, 10 s at most. The 5 an hour limit has its own words.
+- **Add merchant and Fill in onboarding are on v2** (Phase 7 O5c,
+  2026-12-10), not from a canvas. Same three calls, bodies and keys
+  (confirm sends none, on purpose), no API change; `agents/ui.tsx` is gone.
+  - **A lost answer to Add never invites a blind second press.** With no
+    usable answer the page searches My merchants by email. Found, invite
+    pending and made in the last 5 minutes: "Added - check the email".
+    Found otherwise: "Already on My merchants", nothing claimed. Not
+    found, or no list: the form locks and Add is replaced by Check again;
+    only a list that loads without them, or Start again (an empty form),
+    brings Add back.
+  - "We emailed X a link" only when the API says `invite_sent`, which it
+    awaits. A refused email or phone is said on its own field.
+  - **The owner's code and the assist link live in the panel's state
+    only** (the reducer in `lib/assist-panel-state.ts`): no React Query,
+    storage or log. The code goes once accepted; the link when the panel
+    closes or at its `expires_at`. As v1, a plain click on Open onboarding
+    closes the panel; a middle click or the browser's own "open in new
+    tab" doesn't, so the link then stays until Close or `expires_at`.
+  - A resend with no answer drops the code step: a text may have gone out,
+    but its challenge never reached the page, so that code can't be used.
+  - Any account but a sales agent or the owner reads "Your account can't
+    open this" on Add merchant. The offline note never blocks a button.
 
 **Taking the samples off (owner's call, 2026-12-06).**
 `npm run unseed:sample -w apps/api` (`src/scripts/unseed-sample.ts`)
@@ -633,5 +751,11 @@ Migration `20261119100000_assist_sessions`; `lib/assist.ts`,
 - Bookings (v2, O3a): `apps/admin/src/pages/{Bookings,BookingDetail}.tsx`, `apps/admin/src/components/console/review/OrderParts.tsx`, rules `apps/admin/src/lib/orders-view.ts`, tests `apps/admin/src/lib/__tests__/orders-view.test.ts`.
 - Services (v2, O3a2): `apps/admin/src/pages/services/{Queue,Case}.tsx`, rules `apps/admin/src/lib/orders-view.ts` (`service*`), list path `serviceRequestsPath` in `apps/admin/src/lib/services-api.ts`, tests `apps/admin/src/lib/__tests__/services-view.test.ts`.
 - Garage jobs (v2, O3b): `apps/admin/src/pages/garage-orders/{Queue,Case}.tsx`, `SettleSheet` / `QuoteSection` / `GarageKindChips` in `apps/admin/src/components/console/review/OrderParts.tsx`, rules `apps/admin/src/lib/garage-view.ts`, tests `apps/admin/src/lib/__tests__/garage-view.test.ts`.
+- Parts orders (v2, O3c): `apps/admin/src/pages/parts-orders/{Queue,Case}.tsx`, `StoreItemsSection` / `StoreSettleSheet` in `apps/admin/src/components/console/review/OrderParts.tsx`, rules `apps/admin/src/lib/parts-orders-view.ts`, tests `apps/admin/src/lib/__tests__/parts-orders-view.test.ts`.
+- Payouts (v2, O4): `apps/admin/src/pages/payouts/{Queue,Run}.tsx`, `apps/admin/src/components/console/review/MoneyParts.tsx`, rules `apps/admin/src/lib/payouts-view.ts` and `payout-{pay,mark}.ts` (what locks Pay), tests `apps/admin/src/lib/__tests__/payout{s-view,-pay,-mark}.test.ts`.
+- Sign-in (v2, O4b): `apps/admin/src/pages/SignIn.tsx`, `apps/admin/src/components/sign-in/SignInViews.tsx`, rules `apps/admin/src/lib/{sign-in-view,signed-out}.ts`, tests `apps/admin/src/lib/__tests__/sign-in.test.ts`.
+- Merchants and My merchants (v2, O5a): `apps/admin/src/pages/Merchants.tsx`, `apps/admin/src/pages/agents/MyMerchants.tsx`, `apps/admin/src/components/console/review/PeopleItems.tsx`, rules `apps/admin/src/lib/people-view.ts`, tests `apps/admin/src/lib/__tests__/people-view.test.ts`. `QueueList` filters are optional, and `rows` takes a page's own rows.
+- Add merchant and Fill in onboarding (v2, O5c): `apps/admin/src/pages/agents/{AddMerchant,AssistPanel}.tsx`, `apps/admin/src/components/console/review/AgentForms.tsx`, rules `apps/admin/src/lib/agent-forms-view.ts` and `assist-panel-state.ts`, tests `apps/admin/src/lib/__tests__/agent-forms.test.ts`.
+- Merchant file (v2, O5b): `apps/admin/src/pages/MerchantFile.tsx`, `apps/admin/src/components/console/review/MerchantFileParts.tsx`, rules `apps/admin/src/lib/merchant-file-view.ts`, tests `apps/admin/src/lib/__tests__/merchant-file.test.ts`.
 - Review lists (v2, O2b): `apps/admin/src/components/console/review/QueueList.tsx`, rules `apps/admin/src/lib/queue-view.ts`, tests `apps/admin/src/lib/__tests__/queue-view.test.ts`; pages `pages/{vehicles,drivers,outlets,parts,sales}/Queue.tsx`, `pages/Renters.tsx`.
 - Merchant file `GET /admin/merchants/{id}`; badges `new_merchant` / `verified` / `changes_requested`.

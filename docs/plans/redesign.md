@@ -448,7 +448,12 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
 | O3a | built, in review (2026-12-10): Ops Bookings list and detail on v2 (Orders group; plan `docs/superpowers/plans/2026-12-10-o3-orders.md`), not from a canvas or preview screen; split from Services for size (O3a2); same calls, params and query keys (`fetchBookings` plus its cursor for "Show more" past the first 25, `fetchBookingDetail`); Declined, Expired and Cancelled filters added (the API already takes them, client only); one named link per row, every state, 404 "That isn't on file"; money only from API fields with cents (v1 rounded), commission in shillings Ops only, no deposit (none on the wire); labelled by status: the API rewrites commission and owner's share on close (0 on decline, expiry and an owner's early cancel; the late-fee split on an owner's late cancel), so a closed booking shows "Commission on record" and "Owner's share on record" with "A closed booking shows what it records after closing." and never "Owner nets" or "Paid" (a payment that went through says how the booking ended and that refunds aren't shown here); Nairobi dates; read only, as v1; rules in `lib/orders-view.ts` (tested) |
 | O3a2 | built, in review (2026-12-10): Services (towing) list and case on v2, not from a canvas or preview screen; same calls, bodies and query keys (`fetchServiceRequests` plus its cursor for "Show more"; "Open" sends no `status`, tested as URLs; v1's quote check and `amount_cents` expression byte for byte), no `Idempotency-Key` (owner item); new client-only confirm sheets on tow quote (echoes `formatKes` of the cents sent: "4999.5" is KES 4,999.50, "1e5" KES 100,000; a blank amount reads "Subject to discussion"), decline (note sheet, 1 to 1000 as the API, kept on failure) and complete (the renter isn't emailed); a failure closes the sheet, shows one alert and re-reads the case, list and Inbox; quote panel only when `quoted_at` is set (v1 showed one on a request declined before any quote); quote labelled by status ("Quoted price", "Agreed price", "Quote on record"; the API keeps it on close), no paid words, no commission or deposit (towing has no payment rail); Nairobi times; rules in `lib/orders-view.ts` (tested) |
 | O3b | built, in review (2026-12-10): Garage jobs list and case on v2, not from a canvas or preview screen; same calls, params, body, cursor and query keys, one `adm-` `Idempotency-Key` per attempt as v1; the release / refund choice moves into a settle sheet (two radios, a required note of 5 to 2000), where release names the API's `merchant_net` and refund names no figure and says a payment already sent back isn't sent again; after a failed settle the page stays locked until the job is read again, and one already settled says so instead of an alert; money labelled by status ("Paid by the customer" only with `paid_at`; refunded and cancelled read "Order total" and "Garage's share on record"), commission in shillings Ops only; list totals no longer sit under "PAID" when unpaid; Nairobi times; role scoping unchanged (support and finance); rules in `lib/garage-view.ts` (tested) |
-| O3c | not built: Parts orders list and case on v2; a confirm sheet before settle (same call and `idem()`); v1's client "Refund now" sum dropped; fee-back words only when the API would refund a non-zero fee; `S` and `STORE_ORDER_STATUS` deleted once unused |
+| O3c | built, in review (2026-12-10): Parts orders list and case on v2, not from a canvas or preview screen; same calls, body, query keys (plus the list's cursor) and one `adm-` `Idempotency-Key` per attempt as v1; settling now asks first in a sheet (client only) listing the parts to refund and to release with the API's own line amounts, no total (v1's client "Refund now" sum dropped), the required note of 3 to 2000; the delivery fee is said to be due back only when every part ends refunded and it is above 0 (the API's `settleIfDone` rule); a failed settle keeps the ticks and the note and re-reads first; money labelled by status ("Paid by the customer" only with `paid_at`, "Order total after refunds" once completed with a refunded part, "on record" on refunded and cancelled); commission in shillings Ops only; Nairobi times; role scoping unchanged (support and finance); `S`, `STORE_ORDER_STATUS` and `kes` deleted; rules in `lib/parts-orders-view.ts` (tested) |
+| O4 | built, in review (2026-12-10): Ops payouts queue and run on v2 (Money group; plan `docs/superpowers/plans/2026-12-10-o4-o7-money-people-comms-settings.md`), not from a canvas or preview screen; same calls, empty body, query keys (plus the list's cursor) and one `Idempotency-Key` per open sheet, the run page keyed by id; no mark paid, hold or cut now; `sendable` is the figure everywhere, `net` only on the run when it differs; Pay asks in a sheet that re-reads the run first and names the account, never a bank; a retry needs "I checked the statement. It did not go."; after a failed press Pay is locked until a plain read lands (fails closed, "Check again"), at least 60 s when the press proved nothing, and the next try then needs the statement tick (kept across leaving the page, a reload and other tabs of the browser); what happened is told by the attempts, never the status alone; words for every refusal code; nothing says sent or paid unless the status proves it; the 10 s re-read stops after 2 minutes; links only where `canOpenOps` allows; 403 words on the shared list and case states; `payouts/status.ts` deleted; rules in `lib/payouts-view.ts` and the `lib/payout-pay.ts` reducer with `lib/payout-mark.ts` (tested). Reviewed 2026-12-10: no musts, nine findings then five, all applied |
+| O4b | built, in review (2026-12-10): Ops sign-in on v2 (password step, code step), not from a canvas or preview screen; same two calls, bodies, session and landing as v1, no API change; words for a wrong pair (never which), a disabled account, a wrong or expired code, a rate limit, no connection and a server error; one focused `role="alert"`; the page now says why a session ended ("You were signed out after 20 minutes idle."), kept in memory when the API refuses a refresh; Ops has no resend call, so Start over texts a new code; rules in `lib/sign-in-view.ts` and `lib/signed-out.ts` (tested) |
+| O5a | built, in review (2026-12-10): Ops Merchants list and the sales agent's My merchants list on v2 (People group), not from a canvas or preview screen; same calls, params, bodies and query keys (plus `"pages"`), no API change; agent filter and names owner only, agents see only their own rows (API-scoped); Merchants pages past v1's 25 with "Showing N of T", counts drivers, drops "Back to vehicle review"; My merchants shows a failed sign-up link (v1 hid it) and puts each resend's result on its row ("We sent a new invite" only when the API says `invite_sent`, which it awaits); `QueueList` filters optional; rules in `lib/people-view.ts` (tested); reviewed 2026-12-10 (no musts, seven notes applied: Resend locked until the list is read again, its own rate-limit words, a re-read only after an unexplained failure, one status region per row, readable reasons on disabled buttons) |
+| O5b | built, in review (2026-12-10): Ops merchant file on v2, not from a canvas or preview screen; same seven calls, bodies, keys, query key, invalidations, `?from=` and checklist-first gate, no API change; Reopen review now asks first in a sheet (client only) that says they aren't told; Approve and Request changes say "We also try SMS and email"; "Message merchant" owner only (v1 sent reviewers to a 403), fleet and driver rows links only where `canOpenOps` allows; 403 and 404 words; a failed press closes its sheet, keeps the note, locks the page until one plain read ends (up to 45 s for the press, then 35 s for the read) and never says "failed" unexplained; "Verified" only where the API says so; payout details as v1 showed them; `review/styles.ts`, `DRIVER_STATUS` and the v1 colour maps in `console/status.ts` deleted; rules in `lib/merchant-file-view.ts` (tested) |
+| O5c | built, in review (2026-12-10): Ops Add merchant and the agent's Fill in onboarding panel on v2, not from a canvas or preview screen; same three calls, bodies and keys (confirm sends none), validation, roles and new-tab link, no API change; a lost answer to Add searches My merchants and holds Add until the list is read ("Check again"); "We emailed X a link" only with `invite_sent`; refusals on their fields, one focused alert, offline told without blocking; the owner's code and the link in component state only, the link dropped when the panel closes (a plain click on it, or Close) or at its `expires_at`; `agents/ui.tsx` deleted; rules in `lib/agent-forms-view.ts` and the `lib/assist-panel-state.ts` reducer (tested). Reviewed 2026-12-10: no musts, eight notes applied |
 
 **Owner items from O3 (Orders; not blockers unless marked):**
 
@@ -470,14 +475,14 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
   sheet (O3b).
 - Services quote / decline / complete take no `Idempotency-Key` (no money
   moves; `admin-service-requests/routes.ts` says why). Leave as is?
-- Parts refund preview: v1's client-summed "Refund now" goes in O3c (its
+- Parts refund preview: v1's client-summed "Refund now" went in O3c (its
   fee rule differed from the API's). A total back needs an API preview
   field, contract first.
 - Garage resolve never calls `req.idempotency.complete()`
   (`garage/routes.ts:347`), so a retry after a lost response gets 409
   `order_not_in_problem`, not the stored answer. No double refund from
   this (the `move(["problem"])` guard holds). API follow-up.
-- Bookings, services (O3a2) and (in O3c) parts now show cents where v1
+- Bookings, services (O3a2) and parts (O3c) now show cents where v1
   rounded to whole shillings; refunds still go out in whole shillings.
   Display only.
 - **Tow quote email shows odd cents oddly (O3a2, API copy):** the quote
@@ -492,6 +497,14 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
   stays open after the job is settled.
 - Garage jobs has no Cancelled filter (v1 had none; the API takes it).
   Add it?
+- **Ops can't see a parts refund (O3c, API):** the admin parts order sends
+  no refund. If the payment limit caps or skips one, the part still reads
+  refunded and still comes off the shop's share; only the `refund.limited`
+  audit row says so. Contract-first follow-up.
+- A parts problem the shop refunded itself leaves no Ops note, so the
+  settled order shows only what the customer said (O3c, API).
+- Parts orders has no "Sent" filter (v1 had none; the API takes
+  `in_progress`). Add it?
 - **Declining an accepted tow (O3a2):** v1 and the API let Ops decline a
   request the renter already accepted; the renter is then emailed "We
   can't take this one". Kept; say if an accepted job should only be
@@ -506,6 +519,37 @@ the route's own chunk and its imports (from a `--manifest` build). CSS
   then shows them instead of "Refunds aren't shown here".
   Booking cancel / refund / dispute (and the Disputes page, still
   `built: false`) is a later phase.
+
+**Owner items from O5c (not blockers):**
+
+- A wrong owner's code is sent twice: the console retries any 401 after a
+  token refresh (`apps/admin/src/lib/api.ts`), and the API answers a wrong
+  code with 401, so one typo can spend two of the five tries. As in v1. Fix:
+  don't retry on `otp_incorrect`.
+- The owner's-code boxes ask the phone for a texted code (the shared
+  `CodeInput`'s `autocomplete="one-time-code"`), so the agent's phone may
+  offer the agent's own sign-in code. As in v1.
+
+**Owner items from O5b (not blockers):**
+
+- Reopening an approval tells the merchant nothing, though their listings
+  come off the site and payouts stop. Tell them? (A later API change.)
+- The file shows the payout account number in full to every reviewer with
+  the `merchants` queue, as v1 did. Mask it?
+- "Cut now" (API only, no screen) still pays a merchant whose approval is
+  reopened; only the daily run skips them (`docs/decisions/payments.md`).
+
+**Owner items from O4 (Money; the screen doesn't wait on them, switching payouts on does):**
+
+- **MONEY, before payouts are switched on:** a failed payout may have been
+  paid; the account and the bank on a run can differ; Pay and cut now
+  never re-check the merchant; Pay should carry the last attempt it
+  expects (`docs/decisions/payments.md`, open owner items a to d). Not
+  built.
+- **MONEY:** a payment attempt never handed to the bank, or unanswered
+  after 7 days, is never asked about again and blocks a retry. The page
+  says "Tell the owner" past a day. Not built.
+- **SECURITY:** one owner item, in its own PR before O7b.
 
 **Sale-records `Idempotency-Key`: built, in review (2026-12-10)** -
 contract, route (after `requireAdmin`, replay returns the stored

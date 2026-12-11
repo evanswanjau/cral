@@ -249,6 +249,28 @@ SELECT created_at, action, entity_type, entity_id, after
   drops a success that arrives after a `failed`. Refunds now count such a
   send as gone; payouts still treat it as free to retry.
 
+**Payouts, open owner item, not built: `DISBURSEMENT_ADAPTER=coopbank` is
+not set in production until these are settled** (found 2026-12-10 for Ops
+O4; none can happen while the rail is off, Pay answers 503):
+
+- **a. A failed payout can be paid twice.** As C above: the run reads
+  failed, the money may have gone, and Try again sends a second attempt
+  under a new reference. Ops O4 adds a warning and a "checked the
+  statement" tick; that is friction, not a fix.
+- **b. The account and the bank can differ.** The account number is frozen
+  when the run is cut; the bank is read from the merchant at Pay, and a
+  merchant can change both in between.
+- **c. Pay never re-checks the merchant.** A run cut earlier is still paid
+  after their approval is reopened, or their account is suspended or
+  closing; "cut now" doesn't check either. Whether earned money should
+  still go out is the owner's call.
+- **d. Pay should carry the last attempt it expects.** Two presses with
+  different keys are told apart only by the run's status, so one that
+  arrives late, after another has failed, sends a second payment. An API
+  change: the body names the last attempt the page showed, and the API
+  refuses when a newer one exists. Until then Ops only waits 60 s and
+  asks for the statement check, in the one browser that pressed.
+
 ## Code anchors
 
 `CoopBankPaymentAdapter` (`PAYMENT_ADAPTER=coopbank`); Daraja rows correlate on `provider_request_id`. The bare Co-op `/token` redirects to `/carbon/admin/login.jsp`.
