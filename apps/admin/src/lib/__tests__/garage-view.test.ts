@@ -467,12 +467,13 @@ describe("same calls, body and key as v1", () => {
 
   it("the list: v1's call, cursor and key, plus pages, under the prefix the case re-reads", () => {
     const q = flat(queuePage);
-    expect(q).toContain('useQueuePages(["admin","garage-orders","list",filter,kind],(cursor)=>fetchGarageOrders(filter,cursor,kind))');
-    expect(q).toContain('useState<GarageFilter>("problem")');
-    expect(q).toContain('useState<GarageKindFilter>("all")');
+    // The Portal list (2026-12-16): the same key prefix, on the table's cursor paging.
+    expect(q).toContain('key:["admin","garage-orders","list"]');
+    expect(q).toContain('defaultTab:"problem"');
+    expect(q).toContain("...(after?{cursor:after}:{}),pageSize:size");
     expect(f).toContain('invalidateQueries({queryKey:["admin","garage-orders","list"]})');
     const a = flat(apiSrc);
-    expect(a).toContain('if(status!=="all")q.set("status",status);if(kind!=="all")q.set("kind",kind);if(cursor)q.set("cursor",cursor);');
+    expect(a).toContain('if(p.status&&p.status!=="all")q.set("status",p.status);if(p.kind&&p.kind!=="all")q.set("kind",p.kind);');
     expect(a).toContain("apiGet<AdminGarageOrder>(`/admin/garage-orders/${id}`)");
     expect(f).toContain('constkey=["admin","garage-orders",id];');
   });

@@ -85,14 +85,34 @@ export interface GarageOrdersPage {
   data: AdminGarageOrder[];
   next_cursor: string | null;
   has_more: boolean;
+  total: number;
+  /** Per status, plus `all`, under the kind and the search. */
+  counts: Record<string, number>;
 }
 
-export function fetchGarageOrders(status: GarageOrderStatus | "all", cursor?: string | null, kind: OrderKind | "all" = "all") {
-  const q = new URLSearchParams({ limit: "25" });
-  if (status !== "all") q.set("status", status);
-  if (kind !== "all") q.set("kind", kind);
-  if (cursor) q.set("cursor", cursor);
-  return apiGet<GarageOrdersPage>(`/admin/garage-orders?${q.toString()}`);
+export type GarageListSort = "opened" | "total";
+export interface GarageListParams {
+  status?: GarageOrderStatus | "all";
+  kind?: OrderKind | "all";
+  q?: string;
+  sort?: GarageListSort;
+  dir?: "asc" | "desc";
+  cursor?: string;
+  pageSize?: number;
+}
+
+/** The Portal list (2026-12-16); the older `(status, cursor, kind)` form still works. */
+export function fetchGarageOrders(params: GarageListParams | GarageOrderStatus | "all", cursor?: string | null, kind: OrderKind | "all" = "all") {
+  const p: GarageListParams = typeof params === "string" ? { status: params, kind, ...(cursor ? { cursor } : {}) } : params;
+  const q = new URLSearchParams();
+  if (p.status && p.status !== "all") q.set("status", p.status);
+  if (p.kind && p.kind !== "all") q.set("kind", p.kind);
+  for (const k of ["q", "sort", "dir", "cursor"] as const) {
+    if (p[k]) q.set(k, p[k] as string);
+  }
+  if (p.pageSize) q.set("pageSize", String(p.pageSize));
+  const qs = q.toString();
+  return apiGet<GarageOrdersPage>(`/admin/garage-orders${qs ? `?${qs}` : ""}`);
 }
 
 export function fetchGarageOrder(id: string) {

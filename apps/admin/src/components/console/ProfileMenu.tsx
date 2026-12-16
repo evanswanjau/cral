@@ -140,7 +140,7 @@ export function ProfileMenu({
             </>
           ) : (
             <div style={PM.confirmWrap}>
-              <div style={PM.confirmTitle}>Log out of the console?</div>
+              <div style={PM.confirmTitle}>Log out of the Portal?</div>
               <p style={PM.confirmBody}>
                 Your queue stays assigned to you. You will need your password to come back in.
               </p>

@@ -180,6 +180,9 @@ function contactLine(a: MerchantAggregate): string {
 // List
 // ---------------------------------------------------------------------
 
+export type MerchantListStatus = "all" | "waiting" | "new_merchant" | "changes_requested" | "verified";
+export type MerchantListSort = "waiting" | "joined" | "name" | "fleet";
+
 export interface ListMerchantsQuery {
   cursor?: string;
   limit: number;
@@ -187,19 +190,43 @@ export interface ListMerchantsQuery {
   withAgent?: boolean;
   /** An admin id, or `none` for self sign-ups (owner only, PR AG2). */
   agent?: string;
+  /** The Portal list (2026-12-16): search, a status filter, and the order. */
+  q?: string;
+  status?: MerchantListStatus;
+  sort?: MerchantListSort;
+  dir?: "asc" | "desc";
 }
 
-/**
- * Sorted most-waiting-first, tie-broken by merchant id (stable). Paged by
- * a keyset cursor of `(waiting, id)` rather than an offset. The full set
- * is "merchants who have ever submitted a vehicle" - bounded and small -
- * so it is loaded and sorted in the service, the same shape as the
- * design's own client.
- */
+/** The sort key's value for a row; the cursor carries it as `v`. */
+function sortValue(a: MerchantAggregate, sort: MerchantListSort): number | string {
+  if (sort === "joined") return a.merchant.created_at.getTime();
+  if (sort === "name") return merchantDisplayName(a.merchant).toLowerCase();
+  if (sort === "fleet") return a.fleet + a.drivers;
+  return a.waiting;
+}
+
 export async function listMerchants(query: ListMerchantsQuery) {
   let aggregates = await loadAggregates();
   if (query.agent === "none") aggregates = aggregates.filter((a) => a.merchant.onboarded_by === null);
   else if (query.agent) aggregates = aggregates.filter((a) => a.merchant.onboarded_by === query.agent);
+  if (query.q) {
+    const needle = query.q.toLowerCase();
+    aggregates = aggregates.filter(
+      (a) =>
+        merchantDisplayName(a.merchant).toLowerCase().includes(needle) ||
+        contactLine(a).toLowerCase().includes(needle) ||
+        a.towns.some((t) => t.toLowerCase().includes(needle)),
+    );
+  }
+  // Counts per status under everything but the status filter.
+  const counts = { all: aggregates.length, waiting: 0, new_merchant: 0, changes_requested: 0, verified: 0 };
+  for (const a of aggregates) {
+    if (a.waiting > 0) counts.waiting += 1;
+    counts[badgeOf(a.merchant)] += 1;
+  }
+  const status = query.status ?? "all";
+  if (status === "waiting") aggregates = aggregates.filter((a) => a.waiting > 0);
+  else if (status !== "all") aggregates = aggregates.filter((a) => badgeOf(a.merchant) === status);
 
   const agentIds = query.withAgent
     ? [...new Set(aggregates.map((a) => a.merchant.onboarded_by).filter((x): x is string => !!x))]
@@ -211,17 +238,23 @@ export async function listMerchants(query: ListMerchantsQuery) {
         ).map((r) => [r.id, r.full_name])
       : [],
   );
-  aggregates.sort((a, b) => b.waiting - a.waiting || (a.merchant.id < b.merchant.id ? 1 : -1));
+  const sort = query.sort ?? "waiting";
+  const dir = query.dir ?? "desc";
+  const sign = dir === "asc" ? 1 : -1;
+  const cmp = (x: number | string, y: number | string) => (x < y ? -1 : x > y ? 1 : 0);
+  // Ties break on the id the same way whatever the direction, so a cursor never skips or repeats a row.
+  aggregates.sort((a, b) => sign * cmp(sortValue(a, sort), sortValue(b, sort)) || (a.merchant.id < b.merchant.id ? 1 : -1));
 
   let start = 0;
   if (query.cursor) {
     const decoded = decodeCursor(query.cursor);
-    if (decoded && typeof decoded.v === "number") {
+    if (decoded && (typeof decoded.v === "number" || typeof decoded.v === "string")) {
       const w = decoded.v;
       const afterId = decoded.id;
-      const idx = aggregates.findIndex(
-        (a) => a.waiting < w || (a.waiting === w && a.merchant.id < afterId),
-      );
+      const idx = aggregates.findIndex((a) => {
+        const c = sign * cmp(sortValue(a, sort), w);
+        return c > 0 || (c === 0 && a.merchant.id < afterId);
+      });
       start = idx === -1 ? aggregates.length : idx;
     }
   }
@@ -230,8 +263,7 @@ export async function listMerchants(query: ListMerchantsQuery) {
   const hasMore = slice.length > query.limit;
   const page = hasMore ? slice.slice(0, query.limit) : slice;
   const last = page[page.length - 1];
-  const nextCursor =
-    hasMore && last ? encodeCursor({ v: last.waiting, id: last.merchant.id }) : null;
+  const nextCursor = hasMore && last ? encodeCursor({ v: sortValue(last, sort), id: last.merchant.id }) : null;
 
   return {
     data: page.map((a) => {
@@ -266,6 +298,7 @@ export async function listMerchants(query: ListMerchantsQuery) {
     next_cursor: nextCursor,
     has_more: hasMore,
     total: aggregates.length,
+    counts,
   };
 }
 

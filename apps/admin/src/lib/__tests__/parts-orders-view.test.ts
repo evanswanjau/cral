@@ -444,9 +444,10 @@ describe("same calls, body and key as v1", () => {
   });
 
   it("the list: v1's call and key, plus the cursor, under the prefix the case re-reads", () => {
-    expect(flat(queuePage)).toContain('useQueuePages(["admin","parts-orders",filter],(cursor)=>fetchStoreOrders(filter,cursor))');
-    expect(flat(queuePage)).toContain('useState<StoreFilter>("problem")');
-    expect(a).toContain('`/admin/parts-orders?status=${status}&limit=100${cursor?`&cursor=${encodeURIComponent(cursor)}`:""}`');
+    // The Portal list (2026-12-16): the same key prefix, on the table's cursor paging.
+    expect(flat(queuePage)).toContain('key:["admin","parts-orders","list"]');
+    expect(flat(queuePage)).toContain('defaultTab:"problem"');
+    expect(a).toContain("apiGet<StoreOrdersResponse>(`/admin/parts-orders${listQuery(");
     expect(f).toContain('invalidateQueries({queryKey:["admin","parts-orders"]})');
     expect(f).toContain("invalidateQueries({queryKey:INBOX_QUERY_KEY})");
     expect(f).toContain('constkey=["admin","parts-order",id];');

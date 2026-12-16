@@ -20,11 +20,19 @@ function ctxOf(req: Request): AdminCtx {
   };
 }
 
-const ListQuerySchema = z.object({
-  filter: z.enum(["all", "pending", "verified", "rejected"]).default("all"),
-  cursor: z.string().optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(25),
-});
+/** The Portal list (2026-12-16): `status` is the newer name for `filter`; `pageSize` for `limit`. */
+const ListQuerySchema = z
+  .object({
+    filter: z.enum(["all", "pending", "verified", "rejected"]).optional(),
+    status: z.enum(["all", "pending", "verified", "rejected"]).optional(),
+    q: z.string().trim().min(2).max(80).optional(),
+    sort: z.enum(["waiting", "uploaded", "name", "joined"]).default("waiting"),
+    dir: z.enum(["asc", "desc"]).default("desc"),
+    cursor: z.string().optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+    pageSize: z.coerce.number().int().min(1).max(50).optional(),
+  })
+  .transform((v) => ({ ...v, filter: v.status ?? v.filter ?? "all", limit: v.pageSize ?? v.limit ?? 25 }));
 
 const DecisionSchema = z.object({
   decision: z.enum(["accept", "reject"]),
@@ -39,6 +47,9 @@ adminRentersRouter.get(
     const result = await admin.listRenters({
       filter: q.filter,
       limit: q.limit,
+      sort: q.sort,
+      dir: q.dir,
+      ...(q.q ? { q: q.q } : {}),
       ...(q.cursor ? { cursor: q.cursor } : {}),
     });
     res.status(200).json(result);

@@ -155,33 +155,50 @@ export function countOpenPayoutRuns(): Promise<InboxCount> {
   return countWaiting(db("payout_runs").whereIn("status", OPEN_RUN_STATUSES), "created_at");
 }
 
+const RUN_SORTS = { cut: "created_at", run_date: "run_date", amount: "net_amount" } as const;
+
 export async function listRuns(
   query: RunListQuery,
-): Promise<PaginatedResult<RunListItem> & { counts: Record<PayoutRunStatus, number> }> {
+): Promise<PaginatedResult<RunListItem> & { total: number; counts: Record<PayoutRunStatus, number> }> {
   let q = db<PayoutRunRow>("payout_runs");
   if (query.status === "open") q = q.whereIn("status", OPEN_RUN_STATUSES);
   else if (query.status !== "all") q = q.where({ status: query.status });
+  if (query.q) {
+    const like = `%${query.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    q = q.where((w) =>
+      w.whereILike("ref", like).orWhereIn(
+        "merchant_id",
+        db("merchants")
+          .select("id")
+          .whereILike("company_name", like)
+          .orWhereRaw("concat_ws(' ', first_name, surname) ILIKE ?", [like]),
+      ),
+    );
+  }
+  if (query.runFrom) q = q.where("run_date", ">=", query.runFrom);
+  if (query.runTo) q = q.where("run_date", "<=", query.runTo);
 
-  // Work queues read oldest first; history reads newest first.
+  // Work queues read oldest first; history reads newest first, unless the reader chose.
   const oldestFirst = query.status === "open" || query.status === "scheduled" || query.status === "failed" || query.status === "processing";
-  q = applyCursor(q, {
-    sortColumn: "created_at",
-    direction: oldestFirst ? "asc" : "desc",
-    limit: query.limit,
-    ...(query.cursor ? { cursor: query.cursor } : {}),
-  });
-  const rows = (await q.select("*")) as PayoutRunRow[];
-  const page = toPaginatedResult(rows, query.limit, "created_at");
+  const direction = query.dir ?? (oldestFirst ? "asc" : "desc");
+  const sortColumn = RUN_SORTS[query.sort];
+  const [rows, totalRow, grouped] = await Promise.all([
+    applyCursor(q.clone(), {
+      sortColumn,
+      direction,
+      limit: query.limit,
+      ...(query.cursor ? { cursor: query.cursor } : {}),
+    }).select("*") as unknown as Promise<PayoutRunRow[]>,
+    q.clone().count<{ count: string }[]>({ count: "*" }).first(),
+    // Whole-set counts, not page-bound - the tabs describe the queue.
+    db("payout_runs").groupBy("status").select("status").count("id as count") as Promise<Array<{ status: PayoutRunStatus; count: string }>>,
+  ]);
+  const page = toPaginatedResult(rows, query.limit, sortColumn);
 
-  // Whole-set counts, not page-bound - the tabs describe the queue.
-  const grouped = (await db("payout_runs").groupBy("status").select("status").count("id as count")) as Array<{
-    status: PayoutRunStatus;
-    count: string;
-  }>;
   const counts: Record<PayoutRunStatus, number> = { scheduled: 0, processing: 0, paid: 0, failed: 0 };
   for (const g of grouped) counts[g.status] = Number(g.count);
 
-  return { ...page, data: await decorate(page.data), counts };
+  return { ...page, data: await decorate(page.data), total: Number(totalRow?.count ?? 0), counts };
 }
 
 export async function getRun(id: string): Promise<RunDetail> {

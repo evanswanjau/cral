@@ -191,6 +191,24 @@ export const NOUNS = {
 
 /** A status in words with its tone: glyph and word, never colour alone. Never the paid `boosted` tone. */
 export type QueueTone = "pending" | "review" | "verified" | "rejected" | "neutral";
+
+/** A tone as the Portal table's pill colour (`components/ui/badge`). */
+export const TONE_PILL: Record<QueueTone, "amber" | "blue" | "green" | "red" | "grey"> = {
+  pending: "amber",
+  review: "blue",
+  verified: "green",
+  rejected: "red",
+  neutral: "grey",
+};
+
+/** A tone as a 6px dot's text colour, for the phone list. */
+export const TONE_DOT: Record<QueueTone, string> = {
+  pending: "text-[#B45309]",
+  review: "text-[#2B47D9]",
+  verified: "text-[#13724A]",
+  rejected: "text-[#E5383B]",
+  neutral: "text-[#6B7280]",
+};
 export interface StatusView {
   tone: QueueTone;
   label: string;

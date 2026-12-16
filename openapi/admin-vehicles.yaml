@@ -74,6 +74,10 @@ paths:
           in: query
           description: Restrict to cases assigned to the calling reviewer.
           schema: { type: boolean }
+        - { name: q, in: query, description: "Search; 2-80 characters.", schema: { type: string, minLength: 2, maxLength: 80 } }
+        - { name: dir, in: query, schema: { type: string, enum: [asc, desc] } }
+        - { name: pageSize, in: query, description: The Portal list's page size; `limit` is the older name., schema: { type: integer, minimum: 1, maximum: 50 } }
+        - { name: sort, in: query, schema: { type: string, enum: [submitted], default: submitted } }
         - name: cursor
           in: query
           schema: { type: string }

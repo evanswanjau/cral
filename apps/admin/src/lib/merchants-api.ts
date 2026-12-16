@@ -32,11 +32,26 @@ export interface MerchantRow {
   agent?: { id: string; name: string; via: "agent_invite" | "agent_link" } | null;
 }
 
+export type MerchantListTab = "all" | "waiting" | "new_merchant" | "changes_requested" | "verified";
+export type MerchantListSort = "waiting" | "joined" | "name" | "fleet";
+
 export interface MerchantsResponse {
   data: MerchantRow[];
   next_cursor: string | null;
   has_more: boolean;
   total: number;
+  counts: Record<MerchantListTab, number>;
+}
+
+/** The Portal list's params (2026-12-16). `agent` is the owner's filter (PR AG2). */
+export interface MerchantListParams {
+  status?: MerchantListTab;
+  q?: string;
+  agent?: string;
+  sort?: MerchantListSort;
+  dir?: "asc" | "desc";
+  cursor?: string;
+  pageSize?: number;
 }
 
 export interface MerchantFleetRow {
@@ -118,10 +133,14 @@ export interface MerchantFile {
 }
 
 /** `agent` (owner only): an admin id, or `none` for owners who signed up on their own. */
-export function fetchMerchants(cursor?: string, agent?: string) {
+export function fetchMerchants(params: MerchantListParams | string | undefined = {}, agent?: string) {
+  const p: MerchantListParams = typeof params === "string" || params === undefined ? { ...(params ? { cursor: params } : {}), ...(agent ? { agent } : {}) } : params;
   const q = new URLSearchParams();
-  if (cursor) q.set("cursor", cursor);
-  if (agent) q.set("agent", agent);
+  if (p.status && p.status !== "all") q.set("status", p.status);
+  for (const k of ["q", "agent", "sort", "dir", "cursor"] as const) {
+    if (p[k]) q.set(k, p[k] as string);
+  }
+  if (p.pageSize) q.set("pageSize", String(p.pageSize));
   const qs = q.toString();
   return apiGet<MerchantsResponse>(`/admin/merchants${qs ? `?${qs}` : ""}`);
 }

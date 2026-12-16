@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 
-const SUFFIX = "CRAL Ops";
+const SUFFIX = "CRAL Portal";
 
 /**
  * Sets `document.title` for the mounted page and restores the previous

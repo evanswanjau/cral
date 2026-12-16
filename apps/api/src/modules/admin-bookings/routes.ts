@@ -12,11 +12,37 @@ export const adminBookingsRouter = Router();
 // vehicles/merchants/renters use.
 const guard = requireAdmin({ role: "admin_support", queue: "bookings" });
 
-const ListQuerySchema = z.object({
-  status: z.enum(["requested", "quote_requested", "quoted", "confirmed", "active", "completed", "declined", "expired", "cancelled"]).optional(),
-  cursor: z.string().optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(25),
-});
+const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD.").refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)), "Not a real date.");
+
+/** `type=truck` or `type[]=truck&type[]=machine`: either shape, always a list out. */
+const Types = z
+  .union([z.enum(admin.BOOKING_TYPES), z.array(z.enum(admin.BOOKING_TYPES))])
+  .transform((t) => (Array.isArray(t) ? [...new Set(t)] : [t]))
+  .optional();
+
+const ListQuerySchema = z
+  .object({
+    /** A tab; `all` or nothing means every status. */
+    status: z.enum(["all", "pending", "confirmed", "on_hire", "completed", "cancelled"]).optional(),
+    q: z.string().trim().min(2).max(80).optional(),
+    type: Types,
+    pickupFrom: Day.optional(),
+    pickupTo: Day.optional(),
+    requestedFrom: Day.optional(),
+    requestedTo: Day.optional(),
+    sort: z.enum(["requested", "pickup", "total"]).default("requested"),
+    dir: z.enum(["asc", "desc"]).default("desc"),
+    cursor: z.string().optional(),
+    pageSize: z.coerce.number().int().min(1).max(50).default(12),
+  })
+  .refine((v) => !v.pickupFrom || !v.pickupTo || v.pickupFrom <= v.pickupTo, {
+    message: "pickupTo can't be before pickupFrom.",
+    path: ["pickupTo"],
+  })
+  .refine((v) => !v.requestedFrom || !v.requestedTo || v.requestedFrom <= v.requestedTo, {
+    message: "requestedTo can't be before requestedFrom.",
+    path: ["requestedTo"],
+  });
 
 adminBookingsRouter.get(
   "/admin/bookings",
@@ -24,11 +50,33 @@ adminBookingsRouter.get(
   asyncHandler(async (req, res) => {
     const q = ListQuerySchema.parse(req.query);
     const result = await admin.listAdminBookings({
-      limit: q.limit,
-      ...(q.status ? { status: q.status } : {}),
+      pageSize: q.pageSize,
+      sort: q.sort,
+      dir: q.dir,
+      ...(q.status && q.status !== "all" ? { tab: q.status } : {}),
+      ...(q.q ? { q: q.q } : {}),
+      ...(q.type ? { types: q.type } : {}),
+      ...(q.pickupFrom ? { pickupFrom: q.pickupFrom } : {}),
+      ...(q.pickupTo ? { pickupTo: q.pickupTo } : {}),
+      ...(q.requestedFrom ? { requestedFrom: q.requestedFrom } : {}),
+      ...(q.requestedTo ? { requestedTo: q.requestedTo } : {}),
       ...(q.cursor ? { cursor: q.cursor } : {}),
     });
     res.status(200).json(result);
+  }),
+);
+
+const SinceSchema = z.object({
+  since: z.string().datetime({ offset: true }),
+});
+
+// Before `/:id`, or "new-count" would be read as a booking id.
+adminBookingsRouter.get(
+  "/admin/bookings/new-count",
+  guard,
+  asyncHandler(async (req, res) => {
+    const { since } = SinceSchema.parse(req.query);
+    res.status(200).json({ count: await admin.countBookingsSince(new Date(since)) });
   }),
 );
 

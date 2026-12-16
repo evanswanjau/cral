@@ -109,8 +109,32 @@ type Page<T> = { data: T[]; total: number; has_more: boolean; next_cursor: strin
 const idem = () => ({ headers: { "Idempotency-Key": `adm-${crypto.randomUUID()}` } });
 
 /** `cursor` (O2b "Show more"): the previous page's `next_cursor`. */
-export const fetchPartsQueue = (filter: PartsQueueFilter, cursor?: string) =>
-  apiGet<Page<PartsQueueRow>>(`/admin/parts/products?filter=${filter}&limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+export type PartsListSort = "submitted" | "price" | "title";
+export interface PartsListParams {
+  status?: string;
+  q?: string;
+  sort?: PartsListSort;
+  dir?: "asc" | "desc";
+  cursor?: string;
+  pageSize?: number;
+}
+export type PartsQueueResponse = Page<PartsQueueRow> & { total: number; counts: Record<PartsQueueFilter, number> };
+
+function listQuery(p: { status?: string; filter?: string; q?: string; sort?: string; dir?: string; cursor?: string; pageSize?: number; kind?: string }): string {
+  const q = new URLSearchParams();
+  const status = p.status ?? p.filter;
+  if (status) q.set("status", status);
+  for (const k of ["q", "sort", "dir", "cursor", "kind"] as const) {
+    if (p[k]) q.set(k, p[k] as string);
+  }
+  if (p.pageSize) q.set("pageSize", String(p.pageSize));
+  const qs = q.toString();
+  return qs ? `?${qs}` : "";
+}
+
+/** The Portal list (2026-12-16); the older `(filter, cursor)` form still works. */
+export const fetchPartsQueue = (params: PartsListParams | PartsQueueFilter, cursor?: string) =>
+  apiGet<PartsQueueResponse>(`/admin/parts/products${listQuery(typeof params === "string" ? { status: params, ...(cursor ? { cursor } : {}) } : params)}`);
 export const fetchPartsCase = (id: string) => apiGet<PartsCase>(`/admin/parts/products/${id}`);
 export const assignPartsCase = (id: string) => apiPost<PartsCase>(`/admin/parts/products/${id}/assign`);
 export const setPartsCheck = (id: string, body: { item_id: string; result: "pending" | "pass" | "flag"; note?: string | null }) =>
@@ -172,10 +196,26 @@ export interface AdminStoreOrder {
 }
 
 /** `cursor` (O3c "Show more"): the previous page's `next_cursor`. */
-export const fetchStoreOrders = (status: string, cursor?: string) =>
-  apiGet<{ data: AdminStoreOrder[]; next_cursor: string | null; has_more: boolean }>(
-    `/admin/parts-orders?status=${status}&limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
-  );
+export type StoreListSort = "ordered" | "total";
+export interface StoreListParams {
+  status: string;
+  q?: string;
+  sort?: StoreListSort;
+  dir?: "asc" | "desc";
+  cursor?: string;
+  pageSize?: number;
+}
+export interface StoreOrdersResponse {
+  data: AdminStoreOrder[];
+  next_cursor: string | null;
+  has_more: boolean;
+  total: number;
+  /** Per status, plus `all`, under the search. */
+  counts: Record<string, number>;
+}
+/** The Portal list (2026-12-16); the older `(status, cursor)` form still works. */
+export const fetchStoreOrders = (params: StoreListParams | string, cursor?: string) =>
+  apiGet<StoreOrdersResponse>(`/admin/parts-orders${listQuery(typeof params === "string" ? { status: params, ...(cursor ? { cursor } : {}) } : params)}`);
 export const fetchStoreOrder = (id: string) => apiGet<AdminStoreOrder>(`/admin/parts-orders/${id}`);
 export const resolveStoreOrder = (id: string, refundItemIds: string[], note: string) =>
   apiPost<AdminStoreOrder>(`/admin/parts-orders/${id}/resolve`, { refund_item_ids: refundItemIds, note }, idem());

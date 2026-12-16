@@ -12,6 +12,8 @@ import type { SearchHit } from "../lib/search-api.js";
 import { ErrorBoundary } from "../components/ErrorBoundary.js";
 import { C } from "../components/console/styles.js";
 
+const COLLAPSE_KEY = "cral.portal.menu-collapsed";
+
 export function AppLayout(): ReactNode {
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -23,6 +25,26 @@ export function AppLayout(): ReactNode {
   });
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [lookup, setLookup] = useState<SearchHit | null>(null);
+  // The side menu: collapsed to an icon rail (wide screens, remembered on
+  // this device) or a drawer (narrow screens, closed on every page change).
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSE_KEY) === "1");
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const narrow = useNarrow();
+  const rail = collapsed && !narrow;
+  useEffect(() => setDrawerOpen(false), [pathname]);
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDrawerOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drawerOpen]);
+  const toggleCollapsed = () =>
+    setCollapsed((c) => {
+      localStorage.setItem(COLLAPSE_KEY, c ? "0" : "1");
+      return !c;
+    });
   const searchable = me ? canSearch(me) : false;
 
   // Ctrl-K / Cmd-K opens search anywhere in the console (the browser's own
@@ -53,7 +75,7 @@ export function AppLayout(): ReactNode {
     return (
       <div style={{ ...C.page, alignItems: "center", justifyContent: "center" }}>
         <span style={{ font: "500 12px/1 'IBM Plex Mono',monospace", letterSpacing: ".08em", color: "#838C9B" }}>
-          LOADING THE CONSOLE…
+          LOADING THE PORTAL…
         </span>
       </div>
     );
@@ -75,19 +97,30 @@ export function AppLayout(): ReactNode {
   }
 
   return (
-    <div style={C.page}>
-      <Masthead name={me.full_name} email={me.email} role={me.role} onSearch={searchable ? () => { setLookup(null); setPaletteOpen(true); } : undefined} />
-      <div style={C.body}>
-        <div style={C.bodyInner}>
-          <SideNav me={me} />
-          <div style={C.main}>
-            {/* Scoped to the page: a screen that throws leaves the nav
-                standing. Keyed on the path so navigating away clears it. */}
-            <ErrorBoundary resetKey={pathname} compact>
-              {pathname === "/" ? <NothingAssigned /> : <Outlet context={me} />}
-            </ErrorBoundary>
-          </div>
-        </div>
+    <div className={rail ? "pt-shell is-collapsed" : "pt-shell"}>
+      <SideNav
+        me={me}
+        collapsed={rail}
+        onToggleCollapsed={toggleCollapsed}
+        drawerOpen={drawerOpen}
+        onCloseDrawer={() => setDrawerOpen(false)}
+        onSearch={searchable ? () => { setLookup(null); setPaletteOpen(true); } : undefined}
+      />
+      <div className="pt-frame">
+        <Masthead
+          name={me.full_name}
+          email={me.email}
+          role={me.role}
+          onMenu={() => setDrawerOpen(true)}
+          onSearch={searchable ? () => { setLookup(null); setPaletteOpen(true); } : undefined}
+        />
+        <main className="pt-main">
+          {/* Scoped to the page: a screen that throws leaves the menu
+              standing. Keyed on the path so navigating away clears it. */}
+          <ErrorBoundary resetKey={pathname} compact>
+            {pathname === "/" ? <NothingAssigned /> : <Outlet context={me} />}
+          </ErrorBoundary>
+        </main>
       </div>
       {searchable && (
         <>
@@ -97,6 +130,19 @@ export function AppLayout(): ReactNode {
       )}
     </div>
   );
+}
+
+/** Under 900px the side menu is a drawer (matches the `.pt-*` media query in index.css). */
+function useNarrow(): boolean {
+  const query = "(max-width: 899px)";
+  const [narrow, setNarrow] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const on = () => setNarrow(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  return narrow;
 }
 
 function NothingAssigned(): JSX.Element {

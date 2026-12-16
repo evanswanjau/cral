@@ -5,6 +5,37 @@
 @tailwind utilities;
 
 /*
+ * shadcn/ui theme (2026-12-14): the Portal list spec's colours as the
+ * semantic variables src/components/ui read. Page #F5F6F8, text #111827,
+ * secondary #6B7280, border #E6E9EE, accent #2B47D9, hover #F8F9FF, brand
+ * red #E5383B. Fonts stay CRAL's own (tailwind.config.ts).
+ */
+@layer base {
+  :root {
+    --background: 220 18% 97%;
+    --foreground: 222 47% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 11%;
+    --primary: 230 70% 51%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 225 17% 95%;
+    --secondary-foreground: 222 47% 11%;
+    --muted: 225 17% 95%;
+    --muted-foreground: 220 9% 46%;
+    --accent: 231 100% 99%;
+    --accent-foreground: 222 47% 11%;
+    --destructive: 359 77% 56%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 217 19% 92%;
+    --input: 217 19% 92%;
+    --ring: 230 70% 51%;
+    --radius: 12px;
+  }
+}
+
+/*
  * Base rules matching the Ops console design bundle. The console is drawn
  * LIGHT (#FAFBFC) — see docs/plans/admin-merchants-vehicle-review.md
  * finding §1 for why the brand doc's dark `ops` palette isn't used.
@@ -2281,3 +2312,97 @@ p.ops-agent__alert {
 .ops-agent__code {
   max-width: 400px;
 }
+
+/*
+ * The Portal frame (2026-12-14). The side menu is `console/SideNav.tsx`
+ * (shadcn/ui on Tailwind, navy #0F1420): 248px, a 64px rail when
+ * collapsed, a drawer under 900px. The frame keeps the top bar and the
+ * content area here.
+ */
+.pt-shell {
+  --pt-side: 248px;
+  min-height: 100vh;
+  min-width: 360px;
+  background: #f5f6f8;
+  color: #111827;
+  font-family: 'Instrument Sans', sans-serif;
+}
+.pt-shell.is-collapsed { --pt-side: 64px; }
+
+.pt-frame {
+  margin-left: var(--pt-side);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  transition: margin-left 160ms cubic-bezier(.2,.8,.25,1);
+}
+.pt-top {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 64px;
+  padding: 0 clamp(16px,3vw,32px);
+  background: #fff;
+  border-bottom: 1px solid #e6e9ee;
+}
+.pt-top__menu {
+  display: none;
+  width: 44px;
+  height: 44px;
+  margin-left: -8px;
+  place-items: center;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #1a1f2b;
+  cursor: pointer;
+}
+.pt-top__title { display: none; font: 600 15px/1 Archivo, sans-serif; color: #0b0f1a; }
+.pt-top__right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+.pt-top__clock { font: 500 11px/1 'IBM Plex Mono', monospace; letter-spacing: .06em; color: #838c9b; white-space: nowrap; }
+/* Tables use the full content width, capped for very wide screens. */
+.pt-main {
+  flex: 1;
+  width: 100%;
+  max-width: 1600px;
+  padding: clamp(18px,3vw,28px) clamp(16px,3vw,32px) clamp(40px,6vw,64px);
+}
+
+@media (max-width: 1100px) {
+  .pt-top__clock { display: none; }
+}
+
+/* Narrow: the menu is a drawer; the rail setting does not apply. */
+@media (max-width: 899px) {
+  .pt-shell,
+  .pt-shell.is-collapsed { --pt-side: 0px; }
+  .pt-top__menu { display: grid; }
+  .pt-top__title { display: block; }
+}
+@media (max-width: 699px) {
+  /* The page's own search sits right under it; Ctrl K isn't a phone thing. */
+  .pt-top .ops-search-btn { display: none; }
+}
+@media (max-width: 599px) {
+  .pt-top__hide-sm { display: none; }
+  .pt-top__right { gap: 6px; }
+  .pt-top__right [aria-haspopup="menu"] > span:nth-child(2),
+  .pt-top__right [aria-haspopup="menu"] > svg { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pt-frame { transition: none; }
+}
+
+/* A table wider than its card: a shadow on the edge that still has more. */
+.pt-scroll-x {
+  background:
+    linear-gradient(to right, #fff 30%, rgba(255, 255, 255, 0)) left / 40px 100% no-repeat local,
+    linear-gradient(to left, #fff 30%, rgba(255, 255, 255, 0)) right / 40px 100% no-repeat local,
+    linear-gradient(to right, rgba(16, 24, 40, 0.16), rgba(16, 24, 40, 0)) left / 16px 100% no-repeat scroll,
+    linear-gradient(to left, rgba(16, 24, 40, 0.16), rgba(16, 24, 40, 0)) right / 16px 100% no-repeat scroll;
+}
+.pt-scroll-x table { background: transparent; }

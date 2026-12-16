@@ -143,7 +143,7 @@ describe("list rules", () => {
 
   it("names the API's order for each filter", () => {
     expect((["open", "processing", "paid", "all"] as const).map(payoutOrder)).toEqual(["oldest first", "oldest first", "newest first", "newest first"]);
-    expect(flat(payoutService)).toContain('direction:oldestFirst?"asc":"desc"');
+    expect(flat(payoutService)).toContain('constdirection=query.dir??(oldestFirst?"asc":"desc");');
   });
 
   it("a row shows what Pay would send, never net", () => {

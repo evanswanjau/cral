@@ -24,13 +24,17 @@ paths:
     get:
       summary: Garage orders, newest first
       parameters:
-        - { name: status, in: query, schema: { type: string, enum: [awaiting_payment, paid, in_progress, ready, completed, problem, cancelled, refunded] } }
+        - { name: status, in: query, schema: { type: string, enum: [awaiting_payment, paid, in_progress, ready, completed, problem, cancelled, refunded, all] } }
         - { name: kind, in: query, schema: { type: string, enum: [service, part] }, description: Omitted for both. }
+        - { name: q, in: query, description: "Search; 2-80 characters.", schema: { type: string, minLength: 2, maxLength: 80 } }
+        - { name: dir, in: query, schema: { type: string, enum: [asc, desc] } }
+        - { name: pageSize, in: query, description: The Portal list's page size; `limit` is the older name., schema: { type: integer, minimum: 1, maximum: 50 } }
+        - { name: sort, in: query, schema: { type: string, enum: [opened, total], default: opened } }
         - { name: cursor, in: query, schema: { type: string } }
         - { name: limit, in: query, schema: { type: integer, default: 25 } }
       responses:
         "200":
-          description: A page of orders.
+          description: A page of orders, `total` under the filters, and `counts` per status plus `all` under the kind and the search.
           content:
             application/json:
               schema:
@@ -39,6 +43,8 @@ paths:
                   data: { type: array, items: { $ref: "#/components/schemas/AdminOrder" } }
                   next_cursor: { type: string, nullable: true }
                   has_more: { type: boolean }
+                  total: { type: integer }
+                  counts: { type: object, additionalProperties: { type: integer } }
 
   /admin/garage-orders/{orderId}:
     parameters:

@@ -12,9 +12,16 @@ import * as admin from "./service.js";
 export const adminOutletsRouter = Router();
 const guard = requireAdmin({ role: "admin_reviewer", queue: "outlets" });
 
+/** The Portal list (2026-12-16): `status` is the newer name for `filter`; `pageSize` for `limit`. */
 const QueueQuerySchema = PaginationQuerySchema.extend({
-  filter: z.enum(admin.OUTLET_QUEUE_FILTERS as [string, ...string[]]).default("open"),
-});
+  filter: z.enum(admin.OUTLET_QUEUE_FILTERS as [string, ...string[]]).optional(),
+  status: z.enum(admin.OUTLET_QUEUE_FILTERS as [string, ...string[]]).optional(),
+  q: z.string().trim().min(2).max(80).optional(),
+  kind: z.enum(["garage", "parts"]).optional(),
+  sort: z.enum(["submitted", "name"]).default("submitted"),
+  dir: z.enum(["asc", "desc"]).default("asc"),
+  pageSize: z.coerce.number().int().min(1).max(50).optional(),
+}).transform((v) => ({ ...v, filter: v.status ?? v.filter ?? "open", limit: v.pageSize ?? v.limit }));
 const ChecklistSchema = z.object({
   item_id: z.string().min(1).max(40),
   result: z.enum(["pending", "pass", "flag"]),
@@ -37,7 +44,7 @@ adminOutletsRouter.get(
   guard,
   asyncHandler(async (req, res) => {
     const q = QueueQuerySchema.parse(req.query);
-    res.status(200).json(await admin.listOutletQueue({ filter: q.filter, cursor: q.cursor, limit: q.limit }));
+    res.status(200).json(await admin.listOutletQueue({ filter: q.filter, cursor: q.cursor, limit: q.limit, q: q.q, kind: q.kind, sort: q.sort, dir: q.dir }));
   }),
 );
 
