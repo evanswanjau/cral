@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { requireAdmin } from "../../middleware/require-admin.js";
 import { asyncHandler } from "../../lib/async-handler.js";
+import { safeContentType, safeDisposition } from "../../lib/uploads.js";
 import * as admin from "./service.js";
 
 export const adminBookingsRouter = Router();
@@ -77,6 +78,19 @@ adminBookingsRouter.get(
   asyncHandler(async (req, res) => {
     const { since } = SinceSchema.parse(req.query);
     res.status(200).json({ count: await admin.countBookingsSince(new Date(since)) });
+  }),
+);
+
+adminBookingsRouter.get(
+  "/admin/bookings/:id/photos/:documentId",
+  guard,
+  asyncHandler(async (req, res) => {
+    const doc = await admin.readBookingPhoto(req.params.id as string, req.params.documentId as string);
+    res.setHeader("Content-Type", safeContentType(doc.contentType));
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "private, max-age=300");
+    res.setHeader("Content-Disposition", `${safeDisposition(doc.contentType)}; filename="${encodeURIComponent(doc.originalName)}"`);
+    res.status(200).send(doc.body);
   }),
 );
 

@@ -149,6 +149,18 @@ paths:
                 properties:
                   count: { type: integer }
 
+  /admin/bookings/{id}/photos/{documentId}:
+    get:
+      tags: [admin-bookings]
+      summary: A photo on this booking (the listing's, or a pickup-condition photo), as bytes
+      operationId: readAdminBookingPhoto
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: documentId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: The image, nosniff, private cache. }
+        "404": { description: Not this booking's photo. }
+
   /admin/bookings/{id}:
     get:
       tags: [admin-bookings]
@@ -283,6 +295,94 @@ components:
             decline_reason_code: { type: string, nullable: true }
             cancel_reason: { type: string, nullable: true }
             returned_at: { type: string, format: date-time, nullable: true }
+            hirer_phone: { type: string, nullable: true }
+            hirer_documents:
+              type: array
+              description: The renter's identity documents and where each stands; "missing" when never uploaded.
+              items:
+                type: object
+                properties:
+                  kind: { type: string, enum: [national_id, driving_licence] }
+                  state: { type: string, enum: [missing, pending, ok, rejected] }
+            merchant_phone: { type: string, nullable: true }
+            merchant_email: { type: string, nullable: true }
+            vehicle:
+              description: The car as listed, with its photos (the Portal detail page, 2026-12-17); null on a driver-only booking.
+              nullable: true
+              type: object
+              properties:
+                id: { type: string }
+                make: { type: string }
+                model: { type: string }
+                year: { type: string }
+                registration: { type: string }
+                type: { type: string }
+                transmission: { type: string }
+                fuel: { type: string }
+                colour: { type: string, nullable: true }
+                seats: { type: integer }
+                county: { type: string, nullable: true }
+                status: { type: string }
+                daily_rate: { $ref: "#/components/schemas/Money" }
+                hiring_unit: { type: string }
+                photos: { type: array, items: { $ref: "#/components/schemas/BookingPhoto" } }
+            driver:
+              nullable: true
+              type: object
+              properties:
+                id: { type: string }
+                full_name: { type: string }
+                phone: { type: string }
+                county: { type: string }
+                status: { type: string }
+                has_photo: { type: boolean }
+            hire_car_details: { type: string, nullable: true, description: The renter's own car on a driver-only booking. }
+            linked_booking:
+              nullable: true
+              type: object
+              properties: { id: { type: string }, ref: { type: string }, status: { type: string } }
+            rate_unit: { type: string }
+            rate_quantity: { type: integer }
+            deposit: { $ref: "#/components/schemas/Money", description: Ops only. Never sent to a merchant. }
+            deposit_release_at: { type: string, format: date-time, nullable: true }
+            deposit_released: { type: boolean }
+            cancellation_fee: { $ref: "#/components/schemas/Money", nullable: true }
+            refund: { $ref: "#/components/schemas/Money", nullable: true }
+            payout:
+              type: object
+              properties: { method: { type: string }, detail: { type: string }, account_name: { type: string } }
+            decline_note: { type: string, nullable: true }
+            rating_open_until: { type: string, format: date-time, nullable: true }
+            handovers:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: string }
+                  kind: { type: string, enum: [pickup, return] }
+                  state: { type: string }
+                  code_holder: { type: string, enum: [hirer, driver] }
+                  odometer_km: { type: integer, nullable: true }
+                  fuel_level: { type: string, nullable: true }
+                  condition_notes: { type: string, nullable: true }
+                  otp_sent_at: { type: string, format: date-time, nullable: true }
+                  confirmed_at: { type: string, format: date-time, nullable: true }
+                  completed_at: { type: string, format: date-time, nullable: true }
+                  expires_at: { type: string, format: date-time }
+            condition_photos:
+              type: array
+              description: The renter's pickup-condition photos.
+              items: { $ref: "#/components/schemas/BookingPhoto" }
+
+    BookingPhoto:
+      type: object
+      required: [document_id, url, original_name, content_type, uploaded_at]
+      properties:
+        document_id: { type: string }
+        url: { type: string, description: "The bytes, behind the same admin token: /admin/bookings/{id}/photos/{documentId}." }
+        original_name: { type: string }
+        content_type: { type: string }
+        uploaded_at: { type: string, format: date-time }
 
     ErrorEnvelope:
       type: object

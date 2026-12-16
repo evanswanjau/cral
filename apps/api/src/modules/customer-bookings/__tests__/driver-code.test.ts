@@ -266,6 +266,14 @@ describe("the driver's job SMS (DR4)", () => {
 });
 
 describe("POST /bookings/:id/driver-code (DR4)", () => {
+  // These tests mint the code themselves with `deliverDriverJobSms`. The job
+  // that paying enqueues must not reach a real worker: another test file
+  // (notifications) runs one on the same Redis, and it would mint a second
+  // code and make the one read from the SMS wrong.
+  beforeEach(() => {
+    vi.spyOn(notificationDeliveryQueue, "addBulk").mockResolvedValue([]);
+  });
+
   it("starts a driver-only job when the renter enters the driver's code", async () => {
     const { booking, hirer } = await confirmedBooking({ withCar: false });
     await pay(booking);
