@@ -77,6 +77,69 @@ export interface AdminBookingDetail extends Omit<AdminBookingSummary, "merchant_
   decline_reason_code: string | null;
   cancel_reason: string | null;
   returned_at: string | null;
+  // The Portal detail page (2026-12-17): the car, the people's phones, the handovers and the rest of the record.
+  hirer_phone: string | null;
+  hirer_documents: Array<{ kind: "national_id" | "driving_licence"; state: "missing" | "pending" | "ok" | "rejected" }>;
+  merchant_phone: string | null;
+  merchant_email: string | null;
+  vehicle: BookingVehicle | null;
+  driver: { id: string; full_name: string; phone: string; county: string; status: string; has_photo: boolean } | null;
+  hire_car_details: string | null;
+  linked_booking: { id: string; ref: string; status: AdminBookingStatus } | null;
+  rate_unit: string;
+  rate_quantity: number;
+  /** Ops only: never shown to a merchant. */
+  deposit: Money;
+  deposit_release_at: string | null;
+  deposit_released: boolean;
+  cancellation_fee: Money | null;
+  refund: Money | null;
+  payout: { method: string; detail: string; account_name: string };
+  decline_note: string | null;
+  rating_open_until: string | null;
+  handovers: BookingHandover[];
+  condition_photos: BookingPhoto[];
+}
+
+export interface BookingPhoto {
+  document_id: string;
+  /** Behind the admin token: fetch it with `apiBlob`, never as a bare `img src`. */
+  url: string;
+  original_name: string;
+  content_type: string;
+  uploaded_at: string;
+}
+
+export interface BookingVehicle {
+  id: string;
+  make: string;
+  model: string;
+  year: string;
+  registration: string;
+  type: string;
+  transmission: string;
+  fuel: string;
+  colour: string | null;
+  seats: number;
+  county: string | null;
+  status: string;
+  daily_rate: Money;
+  hiring_unit: string;
+  photos: BookingPhoto[];
+}
+
+export interface BookingHandover {
+  id: string;
+  kind: "pickup" | "return";
+  state: string;
+  code_holder: "hirer" | "driver";
+  odometer_km: number | null;
+  fuel_level: string | null;
+  condition_notes: string | null;
+  otp_sent_at: string | null;
+  confirmed_at: string | null;
+  completed_at: string | null;
+  expires_at: string | null;
 }
 
 export interface BookingListParams {

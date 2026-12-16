@@ -92,8 +92,31 @@ const detail = (over: Partial<AdminBookingDetail> = {}): AdminBookingDetail => (
   merchant_name: "Kilimani Motors",
   hirer_id: "usr_1",
   hirer_email: "wanjiru@example.com",
+  hirer_phone: "+254700000001",
+  hirer_documents: [
+    { kind: "national_id", state: "ok" },
+    { kind: "driving_licence", state: "pending" },
+  ],
   hirer_id_verified: false,
   merchant_id: "mer_1",
+  merchant_phone: "+254700000002",
+  merchant_email: "kilimani@example.test",
+  vehicle: null,
+  driver: null,
+  hire_car_details: null,
+  linked_booking: null,
+  rate_unit: "day",
+  rate_quantity: 3,
+  deposit: { amount: 0, currency: "KES" },
+  deposit_release_at: null,
+  deposit_released: false,
+  cancellation_fee: null,
+  refund: null,
+  payout: { method: "mpesa", detail: "+254700000002", account_name: "Kilimani Motors" },
+  decline_note: null,
+  rating_open_until: null,
+  handovers: [],
+  condition_photos: [],
   vehicle_id: "veh_1",
   driver_id: null,
   pickup_location: "Yaya Centre",
@@ -342,9 +365,13 @@ describe("booking money", () => {
       const all = [...bookingHireRows(detail({ status })), ...bookingPeopleRows(detail({ status })), ...bookingMoneyRows(detail({ status }))];
       expect(all.map((r) => `${r.label} ${r.value}`).join(" ")).not.toMatch(/%|deposit/i);
     }
-    for (const src of [ordersViewSrc, bookingDetailPage, bookingsPage]) {
+    // The Ops detail page shows the deposit on purpose (2026-12-17, owner's call): it is the one
+    // place that may. The list and the shared view never touch it, and nothing computes money.
+    for (const src of [ordersViewSrc, bookingsPage]) {
       expect(src).not.toMatch(/\.deposit|deposit_|COMMISSION_RATE|\.reduce\(|\/\s*100\b/);
     }
+    expect(bookingDetailPage).not.toMatch(/COMMISSION_RATE|\.reduce\(|\/\s*100\b/);
+    expect(bookingDetailPage).toContain("The owner never sees the deposit");
   });
 });
 

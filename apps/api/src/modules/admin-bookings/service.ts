@@ -1,7 +1,8 @@
 import { ApiError, kes, type Money } from "@cral/types";
 import { db } from "../../db/client.js";
 import { applyCursor, toPaginatedResult } from "../../lib/pagination.js";
-import type { BookingRow, BookingStatus } from "../bookings/db-types.js";
+import type { BookingRow, BookingStatus, HandoverRow } from "../bookings/db-types.js";
+import { readCaseDocument } from "../admin-vehicles/service.js";
 import type { VehicleRow, DocumentRow } from "../merchant/db-types.js";
 import type { PaymentRequestRow } from "../payments/service.js";
 import { RENTER_DOC_KINDS } from "../customer-account/schemas.js";
@@ -224,16 +225,41 @@ export async function getAdminBooking(id: string) {
     throw new ApiError({ status: 404, type: "not_found", code: "booking_not_found", message: "No such booking." });
   }
 
-  const [lookups, hirer, idDocs, payment] = await Promise.all([
+  const [lookups, hirer, idDocs, payment, vehicle, merchantOwner, driver, handovers, photos, linked] = await Promise.all([
     lookupsFor([booking]),
-    db("users").where({ id: booking.hirer_id }).first("email"),
+    db("users").where({ id: booking.hirer_id }).first("email", "phone"),
     db<DocumentRow>("documents")
       .where({ user_id: booking.hirer_id })
       .whereIn("kind", RENTER_DOC_KINDS),
     booking.payment_request_id
       ? db<PaymentRequestRow>("payment_requests").where({ id: booking.payment_request_id }).first("status")
       : null,
+    booking.vehicle_id
+      ? db<VehicleRow>("vehicles")
+          .where({ id: booking.vehicle_id })
+          .first("id", "make", "model", "year", "registration", "type", "transmission", "fuel", "colour", "seats", "county", "status", "daily_rate_amount", "hiring_unit")
+      : null,
+    db("merchants as m").join("users as u", "u.id", "m.user_id").where("m.id", booking.merchant_id).first("u.phone", "u.email"),
+    booking.driver_id ? db("drivers").where({ id: booking.driver_id }).first("id", "full_name", "phone", "county", "status", "photo_id") : null,
+    db<HandoverRow>("handovers").where({ booking_id: booking.id }).orderBy("created_at", "asc").select("*"),
+    // The listing's photos and the renter's pickup-condition photos, both documents.
+    (booking.vehicle_id
+      ? db<DocumentRow>("documents").where({ vehicle_id: booking.vehicle_id, kind: "vehicle_photo" }).orWhere({ booking_id: booking.id, kind: "handover_photo" })
+      : db<DocumentRow>("documents").where({ booking_id: booking.id, kind: "handover_photo" })
+    )
+      .orderBy("created_at", "asc")
+      .select("id", "kind", "original_name", "content_type", "created_at", "booking_id") as Promise<Array<Pick<DocumentRow, "id" | "kind" | "original_name" | "content_type" | "created_at">>>,
+    booking.linked_booking_id ? db<BookingRow>("bookings").where({ id: booking.linked_booking_id }).first("id", "ref", "status") : null,
   ]);
+  const vehiclePhotos = photos.filter((p) => p.kind === "vehicle_photo");
+  const conditionPhotos = photos.filter((p) => p.kind === "handover_photo");
+  const photoOf = (p: Pick<DocumentRow, "id" | "original_name" | "content_type" | "created_at">) => ({
+    document_id: p.id,
+    url: `/admin/bookings/${booking.id}/photos/${p.id}`,
+    original_name: p.original_name,
+    content_type: p.content_type,
+    uploaded_at: p.created_at.toISOString(),
+  });
 
   const idVerified = (RENTER_DOC_KINDS as readonly string[]).every(
     (kind) => idDocs.find((d) => d.kind === kind)?.review_state === "ok",
@@ -246,9 +272,67 @@ export async function getAdminBooking(id: string) {
     merchant_name: summary.merchant_name ?? "(no name on file)",
     hirer_id: booking.hirer_id,
     hirer_email: hirer?.email ?? "(unknown)",
+    hirer_phone: hirer?.phone ?? null,
     hirer_id_verified: idVerified,
+    // Each identity document's state, so the page can say which one waits and link to its review.
+    hirer_documents: RENTER_DOC_KINDS.map((kind) => {
+      const d = idDocs.find((x) => x.kind === kind);
+      return { kind, state: d ? d.review_state : "missing" };
+    }),
     merchant_id: booking.merchant_id,
+    merchant_phone: merchantOwner?.phone ?? null,
+    merchant_email: merchantOwner?.email ?? null,
     vehicle_id: booking.vehicle_id,
+    // The car as listed, with its photos (the Portal detail page, 2026-12-17).
+    vehicle: vehicle
+      ? {
+          id: vehicle.id,
+          make: vehicle.make,
+          model: vehicle.model,
+          year: vehicle.year,
+          registration: vehicle.registration,
+          type: vehicle.type,
+          transmission: vehicle.transmission,
+          fuel: vehicle.fuel,
+          colour: vehicle.colour,
+          seats: vehicle.seats,
+          county: vehicle.county,
+          status: vehicle.status,
+          daily_rate: kes(vehicle.daily_rate_amount) as Money,
+          hiring_unit: vehicle.hiring_unit,
+          photos: vehiclePhotos.map(photoOf),
+        }
+      : null,
+    driver: driver
+      ? { id: driver.id, full_name: driver.full_name, phone: driver.phone, county: driver.county, status: driver.status, has_photo: !!driver.photo_id }
+      : null,
+    hire_car_details: booking.hire_car_details,
+    linked_booking: linked ? { id: linked.id, ref: linked.ref, status: linked.status } : null,
+    rate_unit: booking.rate_unit,
+    rate_quantity: booking.rate_quantity,
+    // Ops sees the deposit (it is never shown to a merchant).
+    deposit: kes(booking.deposit_amount) as Money,
+    deposit_release_at: booking.deposit_release_at ? booking.deposit_release_at.toISOString() : null,
+    deposit_released: booking.deposit_released,
+    cancellation_fee: booking.cancellation_fee_amount === null ? null : (kes(booking.cancellation_fee_amount) as Money),
+    refund: booking.refund_amount === null ? null : (kes(booking.refund_amount) as Money),
+    payout: { method: booking.payout_method, detail: booking.payout_detail, account_name: booking.payout_account_name },
+    decline_note: booking.decline_note,
+    rating_open_until: booking.rating_open_until ? booking.rating_open_until.toISOString() : null,
+    handovers: handovers.map((h) => ({
+      id: h.id,
+      kind: h.kind,
+      state: h.state,
+      code_holder: h.code_holder,
+      odometer_km: h.odometer_km,
+      fuel_level: h.fuel_level,
+      condition_notes: h.condition_notes,
+      otp_sent_at: h.otp_sent_at ? h.otp_sent_at.toISOString() : null,
+      confirmed_at: h.confirmed_at ? h.confirmed_at.toISOString() : null,
+      completed_at: h.completed_at ? h.completed_at.toISOString() : null,
+      expires_at: h.expires_at.toISOString(),
+    })),
+    condition_photos: conditionPhotos.map(photoOf),
     pickup_location: booking.pickup_location,
     dropoff_location: booking.dropoff_location,
     ...routeAndLoadOf(booking),
@@ -262,4 +346,22 @@ export async function getAdminBooking(id: string) {
     cancel_reason: booking.cancel_reason,
     returned_at: booking.returned_at ? booking.returned_at.toISOString() : null,
   };
+}
+
+/**
+ * A photo of this booking's car as listed, or one the renter took at
+ * pickup: the document's bytes, only when it belongs to this booking.
+ */
+export async function readBookingPhoto(bookingId: string, documentId: string) {
+  const booking = await db<BookingRow>("bookings").where({ id: bookingId }).first("id", "vehicle_id");
+  if (!booking) {
+    throw new ApiError({ status: 404, type: "not_found", code: "booking_not_found", message: "No such booking." });
+  }
+  const doc = await db<DocumentRow>("documents").where({ id: documentId }).first("id", "kind", "vehicle_id", "booking_id");
+  const ofListing = !!doc && doc.kind === "vehicle_photo" && !!booking.vehicle_id && doc.vehicle_id === booking.vehicle_id;
+  const ofPickup = !!doc && doc.kind === "handover_photo" && doc.booking_id === booking.id;
+  if (!ofListing && !ofPickup) {
+    throw new ApiError({ status: 404, type: "not_found", code: "document_not_found", message: "That photo isn't on this booking." });
+  }
+  return readCaseDocument(documentId);
 }
