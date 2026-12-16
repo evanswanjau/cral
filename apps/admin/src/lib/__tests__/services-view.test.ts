@@ -108,9 +108,9 @@ const valueOf = (rows: Array<{ label: string; value: string }>, label: string) =
 describe("service filters and status words", () => {
   const apiEnum = (/status:\s*z\s*\.enum\(\[([^\]]+)\]\)/.exec(adminServiceSchemas)?.[1] ?? "").match(/"([a-z_]+)"/g)?.map((s) => s.slice(1, -1));
 
-  it("the API takes every status plus all, and no open", () => {
-    expect(apiEnum).toEqual([...STATUSES, "all"]);
-    expect(apiEnum).not.toContain("open");
+  it("the API takes every status, plus open (the default set) and all", () => {
+    // The Portal list (2026-12-16) names the default set `open`, so the filter and the URL agree.
+    expect(apiEnum).toEqual(["open", ...STATUSES, "all"]);
   });
 
   it("keep v1's filters, keys and labels", () => {
@@ -158,8 +158,8 @@ describe("the list call", () => {
   });
 
   it("keeps v1's key prefix and call, plus the cursor", () => {
-    expect(flat(queuePage)).toContain('useQueuePages(["admin","service-requests","list",filter],(cursor)=>fetchServiceRequests(serviceListParams(filter,cursor)))');
-    expect(flat(queuePage)).toContain('useState<ServiceFilter>("open")');
+    expect(flat(queuePage)).toContain('key:["admin","service-requests","list"]');
+    expect(flat(queuePage)).toContain('defaultTab:"open"');
     expect(flat(servicesApiSrc)).toContain('if(params.status&&params.status!=="open")q.set("status",params.status);');
     expect(flat(servicesApiSrc)).toContain("apiGet<ServiceRequestsResponse>(serviceRequestsPath(params))");
   });

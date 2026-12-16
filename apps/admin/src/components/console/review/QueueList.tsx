@@ -262,7 +262,8 @@ function Stale(p: Pick<QueueListState, "online" | "refreshFailed" | "fetching" |
 export function QueueStatus({ status }: { status: StatusView }): JSX.Element {
   return (
     <span className={`ops-qstatus ops-tone--${status.tone}`}>
-      <Icon name={TONE_ICON[status.tone]} size={14} />
+      {/* An ended row gets a quiet dot: the "more" glyph read as loading. */}
+      {status.tone === "neutral" ? <span className="ops-qstatus__dot" aria-hidden="true" /> : <Icon name={TONE_ICON[status.tone]} size={14} />}
       {status.label}
     </span>
   );

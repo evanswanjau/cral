@@ -1,13 +1,20 @@
 import { z } from "zod";
 
-export const QueueQuerySchema = z.object({
-  bucket: z
-    .enum(["needs_review", "with_you", "changes_sent", "approved", "rejected", "all"])
-    .optional(),
-  mine: z.coerce.boolean().optional(),
-  cursor: z.string().optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(25),
-});
+/** The Portal list (2026-12-16): search, direction and page size on top of the buckets. */
+export const QueueQuerySchema = z
+  .object({
+    bucket: z
+      .enum(["needs_review", "with_you", "changes_sent", "approved", "rejected", "all"])
+      .optional(),
+    mine: z.coerce.boolean().optional(),
+    q: z.string().trim().min(2).max(80).optional(),
+    sort: z.enum(["submitted"]).default("submitted"),
+    dir: z.enum(["asc", "desc"]).default("desc"),
+    cursor: z.string().optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+    pageSize: z.coerce.number().int().min(1).max(50).optional(),
+  })
+  .transform((v) => ({ ...v, limit: v.pageSize ?? v.limit ?? 25 }));
 
 export const DocumentDecisionSchema = z.object({
   // "reject" asks the merchant for a new upload (note required - the

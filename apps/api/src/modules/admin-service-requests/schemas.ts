@@ -1,12 +1,33 @@
 import { z } from "zod";
 
-export const QueueQuerySchema = z.object({
-  status: z
-    .enum(["requested", "quoted", "accepted", "declined", "completed", "cancelled", "all"])
-    .optional(),
-  cursor: z.string().min(1).optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(25),
-});
+const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "A day as YYYY-MM-DD.");
+
+/**
+ * The Portal's Services list (2026-12-16, after the Bookings list): a
+ * status filter with counts, a search over where and who, the reason, a
+ * requested-day range, server sorting, and a page size. `limit` is the
+ * older name for `pageSize`; either works.
+ */
+export const QueueQuerySchema = z
+  .object({
+    status: z
+      .enum(["open", "requested", "quoted", "accepted", "declined", "completed", "cancelled", "all"])
+      .optional(),
+    q: z.string().trim().min(2).max(80).optional(),
+    reason: z.enum(["mechanical_breakdown", "accident"]).optional(),
+    requestedFrom: Day.optional(),
+    requestedTo: Day.optional(),
+    sort: z.enum(["requested", "quoted"]).default("requested"),
+    dir: z.enum(["asc", "desc"]).default("asc"),
+    cursor: z.string().min(1).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+    pageSize: z.coerce.number().int().min(1).max(50).optional(),
+  })
+  .refine((v) => !v.requestedFrom || !v.requestedTo || v.requestedFrom <= v.requestedTo, {
+    message: "requestedTo can't be before requestedFrom.",
+    path: ["requestedTo"],
+  })
+  .transform((v) => ({ ...v, limit: v.pageSize ?? v.limit ?? 25 }));
 
 export type QueueQuery = z.infer<typeof QueueQuerySchema>;
 

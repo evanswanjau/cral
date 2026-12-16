@@ -1,5 +1,5 @@
 import { formatKes } from "@cral/ui/v2";
-import type { AdminBookingDetail, AdminBookingStatus, AdminBookingSummary } from "./bookings-api.js";
+import type { AdminBookingDetail, AdminBookingStatus, AdminBookingSummary, AdminBookingTab, AdminBookingType } from "./bookings-api.js";
 import type { ServiceRequestCase, ServiceRequestQueueRow, ServiceRequestReason, ServiceRequestStatus } from "./services-api.js";
 import type { FilterOption, QueueItem, StatusView } from "./queue-view.js";
 import { nairobiDate, nairobiDateTime, nairobiDay } from "./review-cases.js";
@@ -44,9 +44,115 @@ export const BOOKING_STATUS_VIEW: Record<AdminBookingStatus, StatusView> = {
 
 export const BOOKING_NOUN = { one: "booking", many: "bookings" };
 
-/** The list call's params, exactly v1's (`status` only when a filter is picked) plus the cursor. */
-export function bookingListParams(status: BookingFilter, cursor?: string): { status?: string; cursor?: string } {
-  return { ...(status ? { status } : {}), ...(cursor ? { cursor } : {}) };
+/**
+ * The list call's params: `status` only when a filter is picked, `q` only
+ * once the search is 2+ characters (the API's minimum), plus the cursor.
+ */
+export function bookingListParams(status: BookingFilter, cursor?: string, search = ""): { status?: string; q?: string; cursor?: string } {
+  const q = search.trim();
+  return { ...(status ? { status } : {}), ...(q.length >= 2 ? { q } : {}), ...(cursor ? { cursor } : {}) };
+}
+
+/** The list's tabs, in the API's keys and the Portal's words (the API counts each). */
+export const BOOKING_TAB_OPTIONS: Array<{ key: AdminBookingTab; label: string }> = [
+  { key: "all", label: "All" },
+  { key: "pending", label: "Pending" },
+  { key: "confirmed", label: "Confirmed" },
+  { key: "on_hire", label: "On hire" },
+  { key: "completed", label: "Completed" },
+  { key: "cancelled", label: "Cancelled" },
+];
+
+/** What was hired, in words, for the Type column and filter. */
+export const BOOKING_TYPE_WORDS: Record<AdminBookingType, string> = {
+  self_drive: "Self-drive",
+  with_driver: "With driver",
+  driver_only: "Driver only",
+  machine: "Machine",
+  truck: "Truck",
+};
+export const BOOKING_TYPE_OPTIONS = (Object.keys(BOOKING_TYPE_WORDS) as AdminBookingType[]).map((key) => ({ key, label: BOOKING_TYPE_WORDS[key] }));
+
+/** The status pill's colour pair, by status: completed is green (owner's spec); on hire teal; waiting amber; ended grey. */
+export const BOOKING_PILL: Record<AdminBookingStatus, "amber" | "blue" | "teal" | "green" | "red" | "grey"> = {
+  requested: "amber",
+  quote_requested: "amber",
+  quoted: "blue",
+  confirmed: "blue",
+  active: "teal",
+  completed: "green",
+  declined: "red",
+  expired: "grey",
+  cancelled: "grey",
+};
+
+const NAIROBI_DM = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Nairobi", day: "numeric", month: "short" });
+const NAIROBI_D = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Nairobi", day: "numeric" });
+const NAIROBI_YMD = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi", year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** YYYY-MM-DD in Nairobi for an instant (default now): the date filters' presets. */
+export function nairobiYmd(at: Date = new Date()): string {
+  return NAIROBI_YMD.format(at);
+}
+
+/** A Nairobi day moved by `days`: presets like "next 7 days". */
+export function nairobiYmdPlus(days: number, from: Date = new Date()): string {
+  const d = new Date(from);
+  d.setUTCDate(d.getUTCDate() + days);
+  return NAIROBI_YMD.format(d);
+}
+
+/**
+ * One line for the hire days in Nairobi: "25-28 Nov" in one month,
+ * "30 Nov-1 Dec" across two, and one date when pickup and return fall on
+ * the same day.
+ */
+export function pickupRangeWords(b: Pick<AdminBookingSummary, "pickup_at" | "dropoff_at">): string {
+  const a = new Date(b.pickup_at);
+  const z = new Date(b.dropoff_at);
+  const [aDM, zDM] = [NAIROBI_DM.format(a), NAIROBI_DM.format(z)];
+  if (aDM === zDM) return aDM;
+  const sameMonth = aDM.split(" ")[1] === zDM.split(" ")[1];
+  return sameMonth ? `${NAIROBI_D.format(a)}-${zDM}` : `${aDM}-${zDM}`;
+}
+
+/** "just now", "3 hours ago", "yesterday", "10 days ago", "2 months ago": the Requested column, exact date in its title. */
+export function agoWords(iso: string, now: Date = new Date()): string {
+  const s = Math.max(0, Math.round((now.getTime() - new Date(iso).getTime()) / 1000));
+  if (s < 60) return "just now";
+  const m = Math.floor(s / 60);
+  if (m < 60) return m === 1 ? "1 minute ago" : `${m} minutes ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return h === 1 ? "1 hour ago" : `${h} hours ago`;
+  const d = Math.floor(h / 24);
+  if (d === 1) return "yesterday";
+  if (d < 31) return `${d} days ago`;
+  const mo = Math.floor(d / 30);
+  if (mo < 12) return mo === 1 ? "1 month ago" : `${mo} months ago`;
+  const y = Math.floor(d / 365);
+  return y <= 1 ? "1 year ago" : `${y} years ago`;
+}
+
+/** "5 Dec - 8 Dec", "From 5 Dec", "Until 8 Dec", or null with both ends empty: a date filter's tag. */
+export function dayRangeWords(from: string, to: string): string | null {
+  const day = (d: string) => NAIROBI_DM.format(new Date(`${d}T12:00:00+03:00`));
+  if (from && to) return from === to ? day(from) : `${day(from)} - ${day(to)}`;
+  if (from) return `From ${day(from)}`;
+  if (to) return `Until ${day(to)}`;
+  return null;
+}
+
+/**
+ * The API's one vehicle string split for two lines: "Toyota Axio 2019
+ * (KDA 1EY4YN)" reads "Toyota Axio 2019" over "KDA 1EY4YN"; a driver
+ * booking's "... with driver Juma" or "(renter's own car)" goes on the
+ * second line too. A label with no brackets stays whole.
+ */
+export function splitVehicleLabel(label: string): { name: string; detail: string | null } {
+  const m = /^(.+?) \(([^)]+)\)(.*)$/.exec(label);
+  if (!m) return { name: label, detail: null };
+  const rest = m[3]!.trim();
+  return { name: m[1]!, detail: rest ? `${m[2]}, ${rest}` : m[2]! };
 }
 
 /** "5 Dec to 8 Dec" in Nairobi (v1 used the browser's own zone). */

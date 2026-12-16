@@ -61,7 +61,7 @@ function Shell({
       <main className="ops-signin__card">
         <div className="ops-signin__brand">
           <img src="/logo.png" alt="Cruz Ride Auto Limited" />
-          <span>Admin console</span>
+          <span>Portal</span>
         </div>
         <h1 className="cr-title ops-signin__title" ref={headingRef} tabIndex={-1}>
           {heading}
@@ -111,7 +111,7 @@ export function PasswordStep(p: PasswordStepProps): JSX.Element {
   return (
     <Shell
       heading="Sign in"
-      sub="Ops access is staff only. A code is texted to your phone after your password."
+      sub="Portal access is staff only. A code is texted to your phone after your password."
       note={p.note}
       error={p.error}
       online={p.online}

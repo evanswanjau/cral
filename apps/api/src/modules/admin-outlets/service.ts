@@ -1,7 +1,8 @@
 import { ApiError } from "@cral/types";
 import { db } from "../../db/client.js";
 import { writeAuditEntry } from "../../lib/audit.js";
-import { applyCursor, toPaginatedResult } from "../../lib/pagination.js";
+import { countsFor, likeOf, merchantIdsLike, pageWithCounts } from "../../lib/list-page.js";
+
 import { countWaiting, type InboxCount } from "../../lib/inbox-count.js";
 import { notify } from "../../lib/notifications.js";
 import { enqueueNotificationDelivery } from "../../jobs/notification-delivery.js";
@@ -114,21 +115,35 @@ function visitOf(outlet: OutletRow, merged: MergedCheck[], recorderName: string 
 // Queue
 // ---------------------------------------------------------------------
 
-export async function listOutletQueue(query: { filter: string; cursor?: string | undefined; limit: number }) {
+const OUTLET_SORTS = { submitted: "submitted_at", name: "name" } as const;
+
+export async function listOutletQueue(query: {
+  filter: string;
+  cursor?: string | undefined;
+  limit: number;
+  q?: string | undefined;
+  kind?: "garage" | "parts" | undefined;
+  sort?: "submitted" | "name" | undefined;
+  dir?: "asc" | "desc" | undefined;
+}) {
   const statuses = FILTER_STATUSES[query.filter] ?? FILTER_STATUSES.all!;
   // Only submitted rows: a row with no submitted_at sorts nowhere under the
-  // cursor, so it would be counted in `total` but never reached by "Show
-  // more" (Phase 7 O2b). Every path out of draft sets it; same rule as parts.
-  const total = Number(
-    (await db("outlets").whereIn("status", statuses).whereNotNull("submitted_at").count<{ count: string }[]>("* as count"))[0]?.count ?? 0,
-  );
-  const rows = (await applyCursor(db<OutletRow>("outlets").whereIn("status", statuses).whereNotNull("submitted_at").select("*"), {
-    sortColumn: "submitted_at",
-    direction: "asc",
+  // cursor, so it would be counted in `total` but never reached (Phase 7
+  // O2b). Every path out of draft sets it; same rule as parts.
+  let wide = db<OutletRow>("outlets").whereNotNull("submitted_at");
+  if (query.kind) wide = wide.where({ kind: query.kind });
+  if (query.q) {
+    const like = likeOf(query.q);
+    wide = wide.where((w) => w.whereILike("name", like).orWhereILike("county", like).orWhereIn("merchant_id", merchantIdsLike(like)));
+  }
+  const paged = await pageWithCounts<OutletRow>(wide, wide.clone().whereIn("status", statuses), {
+    sortColumn: OUTLET_SORTS[query.sort ?? "submitted"],
+    direction: query.dir ?? "asc",
     limit: query.limit,
-    ...(query.cursor ? { cursor: query.cursor } : {}),
-  })) as OutletRow[];
-  const paged = toPaginatedResult(rows, query.limit, "submitted_at");
+    cursor: query.cursor,
+  });
+  const total = paged.total;
+  const counts = countsFor(paged.perStatus, FILTER_STATUSES);
   const merchants = await db<MerchantRow>("merchants").whereIn("id", [...new Set(paged.data.map((o) => o.merchant_id))]);
   const assigneeIds = [...new Set(paged.data.map((o) => o.review_assignee).filter((x): x is string => !!x))];
   const admins = assigneeIds.length
@@ -157,6 +172,7 @@ export async function listOutletQueue(query: { filter: string; cursor?: string |
     next_cursor: paged.next_cursor,
     has_more: paged.has_more,
     total,
+    counts,
   };
 }
 

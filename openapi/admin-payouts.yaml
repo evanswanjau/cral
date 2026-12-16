@@ -35,20 +35,40 @@ paths:
             `open` (default) = `scheduled` + `failed`, oldest first - what
             Finance has to act on. `paid` and `all` read newest first.
           schema: { type: string, enum: [open, scheduled, processing, paid, failed, all], default: open }
+        - name: q
+          in: query
+          description: Matches the run's ref or the merchant's name. 2-80 characters.
+          schema: { type: string, minLength: 2, maxLength: 80 }
+        - name: runFrom
+          in: query
+          description: Payout day from, YYYY-MM-DD.
+          schema: { type: string, format: date }
+        - name: runTo
+          in: query
+          schema: { type: string, format: date }
+        - name: sort
+          in: query
+          description: Default order is oldest first for `open`, `scheduled`, `failed` and `processing`, newest first otherwise; `dir` overrides it.
+          schema: { type: string, enum: [cut, run_date, amount], default: cut }
+        - name: dir
+          in: query
+          schema: { type: string, enum: [asc, desc] }
         - { name: cursor, in: query, schema: { type: string } }
-        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 25 } }
+        - { name: limit, in: query, description: The older name for `pageSize`., schema: { type: integer, minimum: 1, maximum: 100 } }
       responses:
         "200":
-          description: One page, plus counts for the whole table.
+          description: One page, the total under the filters, plus counts for the whole table.
           content:
             application/json:
               schema:
                 type: object
-                required: [data, next_cursor, has_more, counts]
+                required: [data, next_cursor, has_more, total, counts]
                 properties:
                   data: { type: array, items: { $ref: "#/components/schemas/PayoutRunItem" } }
                   next_cursor: { type: string, nullable: true }
                   has_more: { type: boolean }
+                  total: { type: integer }
                   counts:
                     type: object
                     properties:

@@ -139,10 +139,15 @@ export const ORDER_STATUSES = [
   "cancelled",
   "refunded",
 ] as const;
+/** The Portal list (2026-12-16): search, sort, direction and page size on top of status and kind. */
 export const AdminOrderQuerySchema = PaginationQuerySchema.extend({
-  status: z.enum(ORDER_STATUSES).optional(),
+  status: z.enum([...ORDER_STATUSES, "all"]).optional(),
   kind: z.enum(REQUEST_KINDS).optional(),
-});
+  q: z.string().trim().min(2).max(80).optional(),
+  sort: z.enum(["opened", "total"]).default("opened"),
+  dir: z.enum(["asc", "desc"]).default("desc"),
+  pageSize: z.coerce.number().int().min(1).max(50).optional(),
+}).transform((v) => ({ ...v, status: v.status === "all" ? undefined : v.status, limit: v.pageSize ?? v.limit }));
 
 /** A ready job confirms itself this long after "ready" (owner decision 7). */
 export const AUTO_CONFIRM_MS = 72 * 3600_000;

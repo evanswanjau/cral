@@ -23,12 +23,19 @@ function ctxOf(req: Request): AdminCtx {
   };
 }
 
-const ListQuerySchema = z.object({
-  cursor: z.string().optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(25),
-  // An admin id, or `none` for owners who signed up on their own. Owner only (PR AG2).
-  agent: z.string().trim().min(1).max(40).optional(),
-});
+const ListQuerySchema = z
+  .object({
+    cursor: z.string().optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+    pageSize: z.coerce.number().int().min(1).max(50).optional(),
+    q: z.string().trim().min(2).max(80).optional(),
+    status: z.enum(["all", "waiting", "new_merchant", "changes_requested", "verified"]).default("all"),
+    sort: z.enum(["waiting", "joined", "name", "fleet"]).default("waiting"),
+    dir: z.enum(["asc", "desc"]).default("desc"),
+    // An admin id, or `none` for owners who signed up on their own. Owner only (PR AG2).
+    agent: z.string().trim().min(1).max(40).optional(),
+  })
+  .transform((v) => ({ ...v, limit: v.pageSize ?? v.limit ?? 25 }));
 const DocDecisionSchema = z.object({
   decision: z.enum(["accept", "reject", "reset"]),
   note: z.string().trim().min(1).max(2000).optional(),
@@ -60,7 +67,11 @@ adminMerchantsRouter.get(
     }
     const result = await admin.listMerchants({
       limit: q.limit,
+      status: q.status,
+      sort: q.sort,
+      dir: q.dir,
       withAgent: isOwner,
+      ...(q.q ? { q: q.q } : {}),
       ...(q.cursor ? { cursor: q.cursor } : {}),
       ...(q.agent ? { agent: q.agent } : {}),
     });

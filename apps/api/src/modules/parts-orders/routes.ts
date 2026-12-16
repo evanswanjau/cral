@@ -30,9 +30,14 @@ const ProblemSchema = z.object({
 const RefundItemsSchema = z.object({ item_ids: z.array(z.string().min(1).max(40)).min(1).max(50) });
 const DisputeSchema = z.object({ note: z.string().trim().min(5, "Say why you disagree.").max(2000) });
 const ResolveSchema = z.object({ refund_item_ids: z.array(z.string().min(1).max(40)).max(50).default([]), note: z.string().trim().min(3).max(2000) });
+/** The Portal list (2026-12-16): search, sort, direction and page size on top of the status. */
 const AdminQuerySchema = PaginationQuerySchema.extend({
-  status: z.enum(["problem", "paid", "in_progress", "ready", "completed", "refunded", "all"]).default("problem"),
-});
+  status: z.enum(["problem", "paid", "in_progress", "ready", "completed", "cancelled", "refunded", "all"]).default("problem"),
+  q: z.string().trim().min(2).max(80).optional(),
+  sort: z.enum(["ordered", "total"]).default("ordered"),
+  dir: z.enum(["asc", "desc"]).default("desc"),
+  pageSize: z.coerce.number().int().min(1).max(50).optional(),
+}).transform((v) => ({ ...v, limit: v.pageSize ?? v.limit }));
 const ops = requireAdmin({ role: ["admin_support", "admin_finance"] });
 
 const ShopOrdersQuerySchema = PaginationQuerySchema.extend({ filter: z.enum(["to_send", "active", "done", "all"]).default("active") });
@@ -210,7 +215,7 @@ partsOrdersRouter.get(
   ops,
   asyncHandler(async (req, res) => {
     const q = AdminQuerySchema.parse(req.query);
-    res.status(200).json(await orders.listAdminStoreOrders({ status: q.status, cursor: q.cursor, limit: q.limit }));
+    res.status(200).json(await orders.listAdminStoreOrders({ status: q.status, cursor: q.cursor, limit: q.limit, q: q.q, sort: q.sort, dir: q.dir }));
   }),
 );
 

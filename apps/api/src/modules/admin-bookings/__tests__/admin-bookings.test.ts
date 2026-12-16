@@ -159,7 +159,7 @@ describe("the directory", () => {
 
     const all = await request(app).get("/admin/bookings").set(bearer(admin.token));
     expect(all.status).toBe(200);
-    const row = all.body.data.find((b: { id: string }) => b.id === id);
+    const row = all.body.items.find((b: { id: string }) => b.id === id);
     expect(row).toBeTruthy();
     expect(row.hirer_name).toBe("Brian Kiptoo");
     expect(row.merchant_name).toBe("Peter Mwangi");
@@ -170,7 +170,61 @@ describe("the directory", () => {
       .get("/admin/bookings")
       .query({ status: "completed" })
       .set(bearer(admin.token));
-    expect(completedOnly.body.data.map((b: { id: string }) => b.id)).not.toContain(id);
+    expect(completedOnly.body.items.map((b: { id: string }) => b.id)).not.toContain(id);
+  });
+
+  it("searches by ref, hirer, merchant and registration, and refuses a one-letter search", async () => {
+    const admin = await newAdmin();
+    const { id } = await bookingFor("confirmed");
+    const booking = await db("bookings").where({ id }).first("ref", "vehicle_id");
+    const vehicle = await db("vehicles").where({ id: booking.vehicle_id }).first("registration");
+    const ids = async (q: string) =>
+      (await request(app).get("/admin/bookings").query({ q }).set(bearer(admin.token))).body.items.map((b: { id: string }) => b.id);
+
+    expect(await ids(booking.ref.toLowerCase())).toContain(id);
+    expect(await ids("brian kip")).toContain(id);
+    expect(await ids("Peter Mwangi")).toContain(id);
+    expect(await ids(vehicle.registration)).toContain(id);
+    expect(await ids("no-such-thing-zz")).not.toContain(id);
+
+    const short = await request(app).get("/admin/bookings").query({ q: "a" }).set(bearer(admin.token));
+    expect(short.status).toBe(422);
+  });
+
+  it("filters by pickup day in Nairobi, both ends inclusive", async () => {
+    const admin = await newAdmin();
+    const { id } = await bookingFor("confirmed");
+    // 21:30 UTC on 9 Mar is 00:30 on 10 Mar in Nairobi.
+    await db("bookings").where({ id }).update({ pickup_at: new Date("2031-03-09T21:30:00Z"), dropoff_at: new Date("2031-03-12T08:00:00Z") });
+    const ids = async (query: Record<string, string>) =>
+      (await request(app).get("/admin/bookings").query(query).set(bearer(admin.token))).body.items.map((b: { id: string }) => b.id);
+
+    expect(await ids({ pickupFrom: "2031-03-10", pickupTo: "2031-03-10" })).toContain(id);
+    expect(await ids({ pickupTo: "2031-03-09" })).not.toContain(id);
+    expect(await ids({ pickupFrom: "2031-03-11" })).not.toContain(id);
+
+    const backwards = await request(app)
+      .get("/admin/bookings")
+      .query({ pickupFrom: "2031-03-11", pickupTo: "2031-03-10" })
+      .set(bearer(admin.token));
+    expect(backwards.status).toBe(422);
+  });
+
+  it("filters by the day it was requested and by what was hired", async () => {
+    const admin = await newAdmin();
+    const { id } = await bookingFor("confirmed");
+    await db("bookings").where({ id }).update({ created_at: new Date("2031-03-09T21:30:00Z") });
+    const ids = async (query: Record<string, string>) =>
+      (await request(app).get("/admin/bookings").query(query).set(bearer(admin.token))).body.items.map((b: { id: string }) => b.id);
+
+    expect(await ids({ requestedFrom: "2031-03-10", requestedTo: "2031-03-10" })).toContain(id);
+    expect(await ids({ requestedTo: "2031-03-09" })).not.toContain(id);
+    expect(await ids({ type: "self_drive" })).toContain(id);
+    expect(await ids({ type: "truck" })).not.toContain(id);
+    expect(await ids({ type: "driver_only" })).not.toContain(id);
+
+    const bad = await request(app).get("/admin/bookings").query({ type: "boat" }).set(bearer(admin.token));
+    expect(bad.status).toBe(422);
   });
 });
 

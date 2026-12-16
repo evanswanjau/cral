@@ -36,6 +36,8 @@ adminVehiclesRouter.get(
       limit: query.limit,
       ...(query.bucket ? { bucket: query.bucket } : {}),
       ...(query.mine ? { mineOnly: true } : {}),
+      ...(query.q ? { q: query.q } : {}),
+      dir: query.dir,
       ...(query.cursor ? { cursor: query.cursor } : {}),
     });
     res.status(200).json(result);

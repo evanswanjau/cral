@@ -1,6 +1,7 @@
 import { ApiError } from "@cral/types";
 import { db } from "../../db/client.js";
 import { applyCursor, toPaginatedResult } from "../../lib/pagination.js";
+import { likeOf, pageWithCounts, userIdsLike } from "../../lib/list-page.js";
 import { countWaiting, type InboxCount } from "../../lib/inbox-count.js";
 import { getOrCreateMerchant } from "../merchant/service.js";
 import type { OrderRow } from "../garage/orders.js";
@@ -271,17 +272,32 @@ export function countProblemStoreOrders(): Promise<InboxCount> {
   return countWaiting(db("orders").whereNotNull("checkout_id").where({ status: "problem" }), "problem_raised_at");
 }
 
-export async function listAdminStoreOrders(query: { status: string; cursor?: string | undefined; limit: number }) {
-  const q = db<StoreOrderRow>("orders").whereNotNull("checkout_id");
-  if (query.status !== "all") q.where("status", query.status);
-  const rows = (await applyCursor(q.select("*"), {
-    sortColumn: "created_at",
-    direction: "desc",
+const STORE_SORTS = { ordered: "created_at", total: "gross_amount" } as const;
+
+export async function listAdminStoreOrders(query: { status: string; cursor?: string | undefined; limit: number; q?: string | undefined; sort?: "ordered" | "total" | undefined; dir?: "asc" | "desc" | undefined }) {
+  let wide = db<StoreOrderRow>("orders").whereNotNull("checkout_id");
+  if (query.q) {
+    const like = likeOf(query.q);
+    wide = wide.where((w) =>
+      w
+        .whereILike("ref", like)
+        .orWhereIn("user_id", userIdsLike(like))
+        .orWhereIn("outlet_id", db("outlets").select("id").whereILike("name", like)),
+    );
+  }
+  const narrow = query.status === "all" ? wide.clone() : wide.clone().where("status", query.status);
+  const paged = await pageWithCounts<StoreOrderRow>(wide, narrow, {
+    sortColumn: STORE_SORTS[query.sort ?? "ordered"],
+    direction: query.dir ?? "desc",
     limit: query.limit,
-    ...(query.cursor ? { cursor: query.cursor } : {}),
-  })) as StoreOrderRow[];
-  const paged = toPaginatedResult(rows, query.limit, "created_at");
-  return { data: await Promise.all(paged.data.map(adminView)), next_cursor: paged.next_cursor, has_more: paged.has_more };
+    cursor: query.cursor,
+  });
+  const counts: Record<string, number> = { all: 0 };
+  for (const [s, n] of paged.perStatus) {
+    counts[s] = n;
+    counts.all! += n;
+  }
+  return { data: await Promise.all(paged.data.map(adminView)), next_cursor: paged.next_cursor, has_more: paged.has_more, total: paged.total, counts };
 }
 
 export async function getAdminStoreOrder(orderId: string) {

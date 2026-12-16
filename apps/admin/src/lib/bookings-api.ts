@@ -16,26 +16,46 @@ interface Money {
   currency: string;
 }
 
+/** What was hired, as the API works it out from the vehicle's type and whether a driver is on it. */
+export type AdminBookingType = "self_drive" | "with_driver" | "driver_only" | "machine" | "truck";
+
+/** The list's tabs: groups of statuses the API counts. */
+export type AdminBookingTab = "all" | "pending" | "confirmed" | "on_hire" | "completed" | "cancelled";
+
+export type AdminBookingSort = "requested" | "pickup" | "total";
+
 export interface AdminBookingSummary {
   id: string;
   ref: string;
   status: AdminBookingStatus;
+  type: AdminBookingType;
   pickup_at: string;
   dropoff_at: string;
   gross: Money;
   hirer_name: string;
-  merchant_name: string;
+  /** Null when the merchant has no name on file. */
+  merchant_name: string | null;
+  /** Make and model, no year; null on a driver-only booking or a vehicle no longer on file. */
+  vehicle_name: string | null;
+  registration: string | null;
+  driver_name: string | null;
   vehicle_label: string;
   created_at: string;
 }
 
 export interface AdminBookingsResponse {
-  data: AdminBookingSummary[];
+  items: AdminBookingSummary[];
+  /** How many match the tab, search and filters. */
+  total: number;
+  /** Per tab, under the same search and filters, whatever tab is open. */
+  counts: Record<AdminBookingTab, number>;
   next_cursor: string | null;
   has_more: boolean;
 }
 
-export interface AdminBookingDetail extends AdminBookingSummary {
+export interface AdminBookingDetail extends Omit<AdminBookingSummary, "merchant_name"> {
+  /** The detail page always has words here: "(no name on file)" when the merchant has none. */
+  merchant_name: string;
   hirer_id: string;
   hirer_email: string;
   hirer_id_verified: boolean;
@@ -59,12 +79,35 @@ export interface AdminBookingDetail extends AdminBookingSummary {
   returned_at: string | null;
 }
 
-export function fetchBookings(params: { status?: string; cursor?: string } = {}) {
+export interface BookingListParams {
+  status?: AdminBookingTab;
+  q?: string;
+  type?: AdminBookingType[];
+  pickupFrom?: string;
+  pickupTo?: string;
+  requestedFrom?: string;
+  requestedTo?: string;
+  sort?: AdminBookingSort;
+  dir?: "asc" | "desc";
+  cursor?: string;
+  pageSize?: number;
+}
+
+export function fetchBookings(params: BookingListParams = {}) {
   const q = new URLSearchParams();
-  if (params.status) q.set("status", params.status);
-  if (params.cursor) q.set("cursor", params.cursor);
+  for (const key of ["status", "q", "pickupFrom", "pickupTo", "requestedFrom", "requestedTo", "sort", "dir", "cursor"] as const) {
+    const v = params[key];
+    if (v) q.set(key, v);
+  }
+  for (const t of params.type ?? []) q.append("type", t);
+  if (params.pageSize) q.set("pageSize", String(params.pageSize));
   const qs = q.toString();
   return apiGet<AdminBookingsResponse>(`/admin/bookings${qs ? `?${qs}` : ""}`);
+}
+
+/** How many bookings were requested after `since` (an ISO instant). */
+export function fetchNewBookingCount(since: string) {
+  return apiGet<{ count: number }>(`/admin/bookings/new-count?since=${encodeURIComponent(since)}`);
 }
 
 export function fetchBookingDetail(id: string) {

@@ -4,6 +4,7 @@ import { db } from "../../db/client.js";
 import { generateId } from "../../lib/ids.js";
 import { writeAuditEntry } from "../../lib/audit.js";
 import { applyCursor, toPaginatedResult } from "../../lib/pagination.js";
+import { likeOf, pageWithCounts, userIdsLike } from "../../lib/list-page.js";
 import { countWaiting, type InboxCount } from "../../lib/inbox-count.js";
 import { notify } from "../../lib/notifications.js";
 import { normalizePhone } from "../../lib/identifier.js";
@@ -926,26 +927,46 @@ export function countProblemGarageOrders(): Promise<InboxCount> {
   return countWaiting(db("orders").whereNull("checkout_id").where({ status: "problem" }), "problem_raised_at");
 }
 
+const ADMIN_ORDER_SORTS = { opened: "created_at", total: "gross_amount" } as const;
+
 export async function listAdminOrders(query: {
   status?: OrderStatus | undefined;
   kind?: RequestKind | undefined;
   cursor?: string | undefined;
   limit: number;
+  q?: string | undefined;
+  sort?: "opened" | "total" | undefined;
+  dir?: "asc" | "desc" | undefined;
 }) {
-  const base = db<OrderRow>("orders").whereNull("checkout_id").select("*");
-  if (query.status) base.where({ status: query.status });
-  if (query.kind) base.where({ kind: query.kind });
-  const rows = await applyCursor(base, {
-    sortColumn: "created_at",
-    direction: "desc",
+  let wide = db<OrderRow>("orders").whereNull("checkout_id");
+  if (query.kind) wide = wide.where({ kind: query.kind });
+  if (query.q) {
+    const like = likeOf(query.q);
+    wide = wide.where((w) =>
+      w
+        .whereILike("ref", like)
+        .orWhereIn("user_id", userIdsLike(like))
+        .orWhereIn("outlet_id", db("outlets").select("id").whereILike("name", like)),
+    );
+  }
+  const narrow = query.status ? wide.clone().where({ status: query.status }) : wide.clone();
+  const paged = await pageWithCounts<OrderRow>(wide, narrow, {
+    sortColumn: ADMIN_ORDER_SORTS[query.sort ?? "opened"],
+    direction: query.dir ?? "desc",
     limit: query.limit,
-    ...(query.cursor ? { cursor: query.cursor } : {}),
+    cursor: query.cursor,
   });
-  const paged = toPaginatedResult(rows as OrderRow[], query.limit, "created_at");
+  const counts: Record<string, number> = { all: 0 };
+  for (const [s, n] of paged.perStatus) {
+    counts[s] = n;
+    counts.all! += n;
+  }
   return {
     data: await Promise.all(paged.data.map((o) => serializeOrder(o, "admin"))),
     next_cursor: paged.next_cursor,
     has_more: paged.has_more,
+    total: paged.total,
+    counts,
   };
 }
 
