@@ -17,6 +17,7 @@ import { nairobiDateTime } from "../lib/review-cases.js";
 import { usePageTitle } from "../lib/use-page-title.js";
 import { ChecksPanel, ChoicePanel, DataTable, DateRangePanel, type ColumnDef, type DatePreset, type TableFilter } from "../components/console/table/DataTable.js";
 import { kesFigure } from "@cral/ui/v2";
+import { Flag } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useDebounced, usePagedTable, type TableSpec } from "../components/console/table/usePagedTable.js";
@@ -38,7 +39,7 @@ import { useDebounced, usePagedTable, type TableSpec } from "../components/conso
  * figure. Staff only: no commission percentage and no deposit here
  * (CLAUDE.md).
  */
-const FILTERS = ["q", "type", "pickupFrom", "pickupTo", "requestedFrom", "requestedTo"] as const;
+const FILTERS = ["q", "type", "pickupFrom", "pickupTo", "requestedFrom", "requestedTo", "flagged"] as const;
 type Filter = (typeof FILTERS)[number];
 const SORTS = ["requested", "pickup", "total"] as const satisfies readonly AdminBookingSort[];
 const TABS = BOOKING_TAB_OPTIONS.map((t) => t.key);
@@ -77,7 +78,12 @@ const COLUMNS: ColumnDef<AdminBookingSummary, unknown>[] = [
   {
     id: "ref",
     header: "Ref",
-    cell: ({ row }) => <span className="font-mono text-xs font-semibold tracking-[.01em] text-foreground group-hover:underline group-hover:decoration-primary group-hover:underline-offset-[3px]">{row.original.ref}</span>,
+    cell: ({ row }) => (
+      <span className="inline-flex items-center gap-1.5">
+        <span className="font-mono text-xs font-semibold tracking-[.01em] text-foreground group-hover:underline group-hover:decoration-primary group-hover:underline-offset-[3px]">{row.original.ref}</span>
+        {row.original.flagged && <Flag className="h-3 w-3 shrink-0 fill-[#E5383B] text-[#E5383B]" aria-label="Flagged for follow-up" />}
+      </span>
+    ),
     meta: { width: 14, noClip: true, skel: 75 },
   },
   { id: "vehicle", header: "Vehicle", cell: ({ row }) => vehicleCell(row.original), meta: { width: 24, title: vehicleWords } },
@@ -187,6 +193,7 @@ export function Bookings(): JSX.Element {
         ...(values.pickupTo ? { pickupTo: values.pickupTo } : {}),
         ...(values.requestedFrom ? { requestedFrom: values.requestedFrom } : {}),
         ...(values.requestedTo ? { requestedTo: values.requestedTo } : {}),
+        ...(values.flagged ? { flagged: true } : {}),
         sort: sort.key,
         dir: sort.dir,
         ...(after ? { cursor: after } : {}),
@@ -269,6 +276,13 @@ export function Bookings(): JSX.Element {
     },
     dateFilter("pickup", "Pickup", "pickupFrom", "pickupTo"),
     dateFilter("requested", "Requested", "requestedFrom", "requestedTo"),
+    {
+      key: "flagged",
+      label: "Follow-up",
+      value: v.flagged ? "Flagged only" : null,
+      onClear: () => params.set("flagged", ""),
+      panel: () => <ChecksPanel options={[{ key: "1", label: "Flagged for follow-up only" }]} values={v.flagged ? ["1"] : []} onChange={(next) => params.set("flagged", next.length ? "1" : "")} />,
+    },
   ];
 
 

@@ -1,4 +1,4 @@
-import { apiGet } from "./api.js";
+import { apiDelete, apiGet, apiPost, apiPut } from "./api.js";
 
 export type AdminBookingStatus =
   | "requested"
@@ -27,6 +27,8 @@ export type AdminBookingSort = "requested" | "pickup" | "total";
 export interface AdminBookingSummary {
   id: string;
   ref: string;
+  /** Ops flagged it for follow-up (the Portal's safe actions, 2026-12-17). */
+  flagged: boolean;
   status: AdminBookingStatus;
   type: AdminBookingType;
   pickup_at: string;
@@ -99,6 +101,23 @@ export interface AdminBookingDetail extends Omit<AdminBookingSummary, "merchant_
   rating_open_until: string | null;
   handovers: BookingHandover[];
   condition_photos: BookingPhoto[];
+  /** Ops' internal notes, newest first; never shown to a renter or merchant. */
+  notes: BookingNote[];
+  flag: BookingFlag | null;
+  can_resend_driver_sms: boolean;
+}
+
+export interface BookingNote {
+  id: string;
+  body: string;
+  admin_name: string;
+  created_at: string;
+}
+
+export interface BookingFlag {
+  reason: string;
+  at: string;
+  by: string;
 }
 
 export interface BookingPhoto {
@@ -150,6 +169,8 @@ export interface BookingListParams {
   pickupTo?: string;
   requestedFrom?: string;
   requestedTo?: string;
+  /** Only flagged bookings. */
+  flagged?: boolean;
   sort?: AdminBookingSort;
   dir?: "asc" | "desc";
   cursor?: string;
@@ -163,6 +184,7 @@ export function fetchBookings(params: BookingListParams = {}) {
     if (v) q.set(key, v);
   }
   for (const t of params.type ?? []) q.append("type", t);
+  if (params.flagged) q.set("flagged", "1");
   if (params.pageSize) q.set("pageSize", String(params.pageSize));
   const qs = q.toString();
   return apiGet<AdminBookingsResponse>(`/admin/bookings${qs ? `?${qs}` : ""}`);
@@ -171,6 +193,25 @@ export function fetchBookings(params: BookingListParams = {}) {
 /** How many bookings were requested after `since` (an ISO instant). */
 export function fetchNewBookingCount(since: string) {
   return apiGet<{ count: number }>(`/admin/bookings/new-count?since=${encodeURIComponent(since)}`);
+}
+
+const idem = () => ({ headers: { "Idempotency-Key": `adm-${crypto.randomUUID()}` } });
+
+/** The safe actions (2026-12-17): no money moves, nothing the renter or owner sees changes. */
+export function addBookingNote(id: string, body: string) {
+  return apiPost<BookingNote>(`/admin/bookings/${id}/notes`, { body });
+}
+
+export function flagBooking(id: string, reason: string) {
+  return apiPut<{ flag: BookingFlag }>(`/admin/bookings/${id}/flag`, { reason });
+}
+
+export function unflagBooking(id: string) {
+  return apiDelete<{ flag: null }>(`/admin/bookings/${id}/flag`);
+}
+
+export function resendDriverSms(id: string) {
+  return apiPost<{ sent_at: string | null }>(`/admin/bookings/${id}/resend-driver-sms`, undefined, idem());
 }
 
 export function fetchBookingDetail(id: string) {

@@ -72,6 +72,7 @@ const STATUSES: AdminBookingStatus[] = [
 const summary = (over: Partial<AdminBookingSummary> = {}): AdminBookingSummary => ({
   id: "bkg_1",
   ref: "H-4821",
+  flagged: false,
   status: "confirmed",
   type: "self_drive",
   pickup_at: "2026-12-04T22:30:00.000Z",
@@ -117,6 +118,9 @@ const detail = (over: Partial<AdminBookingDetail> = {}): AdminBookingDetail => (
   rating_open_until: null,
   handovers: [],
   condition_photos: [],
+  notes: [],
+  flag: null,
+  can_resend_driver_sms: false,
   vehicle_id: "veh_1",
   driver_id: null,
   pickup_location: "Yaya Centre",

@@ -26,6 +26,7 @@ import { TONE_PILL } from "../lib/queue-view.js";
 import { nairobiDateTime } from "../lib/review-cases.js";
 import { usePageTitle } from "../lib/use-page-title.js";
 import { CaseLoadState, StaleLine } from "../components/console/review/CaseParts.js";
+import { BookingActionBar, BookingFlagLine, BookingNotes } from "../components/console/booking/BookingActions.js";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -185,10 +186,12 @@ export function BookingDetail(): JSX.Element {
             <Tile label="Drop-off" value={pickupRangeWords({ pickup_at: b.dropoff_at, dropoff_at: b.dropoff_at })} note={timeOf(b.dropoff_at)} />
           </dl>
         </div>
-        <p className="mt-4 border-t border-[#F1F2F5] px-6 py-2.5 text-[12px] text-muted-foreground max-md:px-4">
-          Requested {nairobiDateTime(b.created_at)}. Read only here: cancellations, refunds and disputes come later.
-        </p>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#F1F2F5] px-6 py-2.5 max-md:px-4">
+          <p className="m-0 text-[12px] text-muted-foreground">Requested {nairobiDateTime(b.created_at)}. Cancellations, refunds and disputes are not handled from here yet.</p>
+          <BookingActionBar b={b} online={online} />
+        </div>
       </header>
+      <BookingFlagLine b={b} />
 
       <div className="grid grid-cols-12 gap-4 max-lg:grid-cols-1">
         <div className="col-span-7 grid content-start gap-4 max-lg:col-span-1">
@@ -198,6 +201,7 @@ export function BookingDetail(): JSX.Element {
           <Card title="The hire">
             <Facts rows={[{ label: "Dates", value: `${nairobiDateTime(b.pickup_at)} to ${nairobiDateTime(b.dropoff_at)}` }, { label: "Rate", value: rateWords(b) }, ...hire, ...handoverFacts]} />
           </Card>
+          <BookingNotes b={b} online={online} />
           <Card title={`Pickup photos${b.condition_photos.length ? ` (${b.condition_photos.length})` : ""}`}>
             {b.condition_photos.length ? (
               <PhotoGrid photos={b.condition_photos} />
