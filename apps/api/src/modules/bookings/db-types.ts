@@ -63,6 +63,10 @@ export interface BookingRow {
   payment_request_id: string | null;
   /** When the paid job's SMS reached the driver (DR4, 20261127100000). Null until then, and on a car-only booking. */
   driver_sms_sent_at: Date | null;
+  /** The Portal's follow-up flag (2026-12-17): all three set, or all null. */
+  ops_flag_reason: string | null;
+  ops_flagged_at: Date | null;
+  ops_flagged_by: string | null;
   /** "day" | "hour" | "trip" - the vehicle's hiring unit at booking time (owner's call, 2026-09-23). Display only - `gross` was already computed once and never recomputed. */
   rate_unit: string;
   /** Days for a day-unit booking, hours (rounded up) for hour, always 1 for trip. */

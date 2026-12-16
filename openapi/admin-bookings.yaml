@@ -82,6 +82,10 @@ paths:
           in: query
           description: Only bookings requested on or before this Nairobi day (YYYY-MM-DD), inclusive.
           schema: { type: string, format: date }
+        - name: flagged
+          in: query
+          description: "`1`: only bookings Ops flagged for follow-up."
+          schema: { type: string, enum: ["1", "true"] }
         - name: sort
           in: query
           description: What to order by; `requested` is when the booking was made.
@@ -160,6 +164,54 @@ paths:
       responses:
         "200": { description: The image, nosniff, private cache. }
         "404": { description: Not this booking's photo. }
+
+  /admin/bookings/{id}/notes:
+    post:
+      tags: [admin-bookings]
+      summary: Add an internal note (Ops only, audited)
+      operationId: addAdminBookingNote
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [body], properties: { body: { type: string, minLength: 1, maxLength: 2000 } } }
+      responses:
+        "201": { description: The note., content: { application/json: { schema: { $ref: "#/components/schemas/BookingNote" } } } }
+
+  /admin/bookings/{id}/flag:
+    put:
+      tags: [admin-bookings]
+      summary: Flag the booking for follow-up (one flag per booking, audited)
+      operationId: flagAdminBooking
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [reason], properties: { reason: { type: string, minLength: 1, maxLength: 300 } } }
+      responses:
+        "200": { description: "{ flag }", content: { application/json: { schema: { type: object, properties: { flag: { $ref: "#/components/schemas/BookingFlag" } } } } } }
+    delete:
+      tags: [admin-bookings]
+      summary: Clear the follow-up flag (audited)
+      operationId: unflagAdminBooking
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: "{ flag: null }" }
+
+  /admin/bookings/{id}/resend-driver-sms:
+    post:
+      tags: [admin-bookings]
+      summary: Send the driver's job text again (a driver-only booking gets a fresh pickup code)
+      operationId: resendAdminBookingDriverSms
+      description: Only a paid, confirmed booking with a driver that has not started (409 `driver_sms_not_resendable`). Audited.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string } }
+      responses:
+        "200": { description: "{ sent_at }" }
+        "409": { description: "`driver_sms_not_resendable`" }
 
   /admin/bookings/{id}:
     get:
@@ -257,6 +309,7 @@ components:
           description: Make and model, no year. Null on a driver-only booking or when the vehicle is no longer on file.
           example: Toyota Corolla Fielder
         registration: { type: string, nullable: true, example: KDB 107G }
+        flagged: { type: boolean, description: Ops flagged it for follow-up. }
         driver_name: { type: string, nullable: true }
         vehicle_label:
           type: string
@@ -373,6 +426,31 @@ components:
               type: array
               description: The renter's pickup-condition photos.
               items: { $ref: "#/components/schemas/BookingPhoto" }
+            notes:
+              type: array
+              description: Ops' internal notes, newest first. Never shown to a renter or merchant.
+              items: { $ref: "#/components/schemas/BookingNote" }
+            flag:
+              nullable: true
+              $ref: "#/components/schemas/BookingFlag"
+            can_resend_driver_sms: { type: boolean, description: A paid booking with a driver that has not started. }
+
+    BookingNote:
+      type: object
+      required: [id, body, admin_name, created_at]
+      properties:
+        id: { type: string, example: bnt_01J... }
+        body: { type: string }
+        admin_name: { type: string }
+        created_at: { type: string, format: date-time }
+
+    BookingFlag:
+      type: object
+      required: [reason, at, by]
+      properties:
+        reason: { type: string }
+        at: { type: string, format: date-time }
+        by: { type: string, description: The admin's name. }
 
     BookingPhoto:
       type: object

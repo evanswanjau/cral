@@ -8,6 +8,9 @@ import type { PaymentRequestRow } from "../payments/service.js";
 import { RENTER_DOC_KINDS } from "../customer-account/schemas.js";
 import { routeAndLoadOf } from "../../lib/booking-route.js";
 import { quoteOf } from "../../lib/booking-quote.js";
+import { generateId } from "../../lib/ids.js";
+import { writeAuditEntry } from "../../lib/audit.js";
+import { deliverDriverJobSms } from "../../jobs/driver-job-sms.js";
 
 /**
  * Read-only Ops visibility into customer bookings - the same footing as
@@ -44,6 +47,8 @@ export interface ListAdminBookingsQuery {
   pickupTo?: string;
   requestedFrom?: string;
   requestedTo?: string;
+  /** Only bookings Ops flagged for follow-up. */
+  flagged?: boolean;
   sort: BookingSort;
   dir: "asc" | "desc";
   cursor?: string;
@@ -116,6 +121,7 @@ function serializeSummary(b: BookingRow, lookups: NameLookup) {
   return {
     id: b.id,
     ref: b.ref,
+    flagged: b.ops_flagged_at !== null,
     status: b.status,
     type: typeOf(b, v),
     pickup_at: b.pickup_at.toISOString(),
@@ -174,6 +180,7 @@ function narrowed(query: Omit<ListAdminBookingsQuery, "tab" | "sort" | "dir" | "
         w.orWhere((d) => d.whereNull("bookings.driver_id").whereNotNull("bookings.vehicle_id").whereNotIn("bookings.vehicle_id", vehiclesOfType(["truck", "machinery"])));
     });
   }
+    if (query.flagged) qb = qb.whereNotNull("bookings.ops_flagged_at");
   return qb;
 }
 
@@ -225,7 +232,7 @@ export async function getAdminBooking(id: string) {
     throw new ApiError({ status: 404, type: "not_found", code: "booking_not_found", message: "No such booking." });
   }
 
-  const [lookups, hirer, idDocs, payment, vehicle, merchantOwner, driver, handovers, photos, linked] = await Promise.all([
+  const [lookups, hirer, idDocs, payment, vehicle, merchantOwner, driver, handovers, photos, linked, notes, flaggedBy] = await Promise.all([
     lookupsFor([booking]),
     db("users").where({ id: booking.hirer_id }).first("email", "phone"),
     db<DocumentRow>("documents")
@@ -250,6 +257,12 @@ export async function getAdminBooking(id: string) {
       .orderBy("created_at", "asc")
       .select("id", "kind", "original_name", "content_type", "created_at", "booking_id") as Promise<Array<Pick<DocumentRow, "id" | "kind" | "original_name" | "content_type" | "created_at">>>,
     booking.linked_booking_id ? db<BookingRow>("bookings").where({ id: booking.linked_booking_id }).first("id", "ref", "status") : null,
+    db<BookingNoteRow>("booking_notes as n")
+      .join("admin_users as a", "a.id", "n.admin_id")
+      .where("n.booking_id", booking.id)
+      .orderBy("n.created_at", "desc")
+      .select("n.id", "n.body", "n.created_at", "a.full_name as admin_name") as unknown as Promise<Array<{ id: string; body: string; created_at: Date; admin_name: string }>>,
+    booking.ops_flagged_by ? db("admin_users").where({ id: booking.ops_flagged_by }).first("full_name") : null,
   ]);
   const vehiclePhotos = photos.filter((p) => p.kind === "vehicle_photo");
   const conditionPhotos = photos.filter((p) => p.kind === "handover_photo");
@@ -319,6 +332,10 @@ export async function getAdminBooking(id: string) {
     payout: { method: booking.payout_method, detail: booking.payout_detail, account_name: booking.payout_account_name },
     decline_note: booking.decline_note,
     rating_open_until: booking.rating_open_until ? booking.rating_open_until.toISOString() : null,
+    // The Portal's safe actions (2026-12-17): Ops-only, never shown to a renter or merchant.
+    notes: notes.map((n) => ({ id: n.id, body: n.body, admin_name: n.admin_name, created_at: n.created_at.toISOString() })),
+    flag: booking.ops_flagged_at ? { reason: booking.ops_flag_reason ?? "", at: booking.ops_flagged_at.toISOString(), by: flaggedBy?.full_name ?? "" } : null,
+    can_resend_driver_sms: canResendDriverSms(booking),
     handovers: handovers.map((h) => ({
       id: h.id,
       kind: h.kind,
@@ -364,4 +381,105 @@ export async function readBookingPhoto(bookingId: string, documentId: string) {
     throw new ApiError({ status: 404, type: "not_found", code: "document_not_found", message: "That photo isn't on this booking." });
   }
   return readCaseDocument(documentId);
+}
+
+interface BookingNoteRow {
+  id: string;
+  booking_id: string;
+  admin_id: string;
+  body: string;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export interface AdminContextInput {
+  adminId: string;
+  adminName: string;
+  ip: string | null;
+  requestId: string | null;
+}
+
+async function requireBooking(id: string): Promise<BookingRow> {
+  const booking = await db<BookingRow>("bookings").where({ id }).first();
+  if (!booking) throw new ApiError({ status: 404, type: "not_found", code: "booking_not_found", message: "No such booking." });
+  return booking;
+}
+
+/** An internal note: appended, audited, never shown outside Ops. */
+export async function addBookingNote(id: string, body: string, ctx: AdminContextInput) {
+  const booking = await requireBooking(id);
+  const text = body.trim();
+  const note = await db.transaction(async (trx) => {
+    const [row] = await trx<BookingNoteRow>("booking_notes")
+      .insert({ id: generateId("bookingNote"), booking_id: booking.id, admin_id: ctx.adminId, body: text })
+      .returning("*");
+    await writeAuditEntry(trx, {
+      actorId: ctx.adminId,
+      actorType: "admin",
+      action: "booking.note_added",
+      entityType: "booking",
+      entityId: booking.id,
+      after: { note_id: row!.id, length: text.length },
+      requestId: ctx.requestId,
+      ip: ctx.ip,
+    });
+    return row!;
+  });
+  return { id: note.id, body: note.body, admin_name: ctx.adminName, created_at: note.created_at.toISOString() };
+}
+
+/** Flag the booking for follow-up with a reason, or clear it. One flag per booking. */
+export async function setBookingFlag(id: string, reason: string | null, ctx: AdminContextInput) {
+  const booking = await requireBooking(id);
+  const text = reason?.trim() || null;
+  const now = new Date();
+  await db.transaction(async (trx) => {
+    await trx("bookings")
+      .where({ id: booking.id })
+      .update(text ? { ops_flag_reason: text, ops_flagged_at: now, ops_flagged_by: ctx.adminId, updated_at: now } : { ops_flag_reason: null, ops_flagged_at: null, ops_flagged_by: null, updated_at: now });
+    await writeAuditEntry(trx, {
+      actorId: ctx.adminId,
+      actorType: "admin",
+      action: text ? "booking.flagged" : "booking.flag_cleared",
+      entityType: "booking",
+      entityId: booking.id,
+      before: booking.ops_flagged_at ? { reason: booking.ops_flag_reason } : null,
+      after: text ? { reason: text } : null,
+      requestId: ctx.requestId,
+      ip: ctx.ip,
+    });
+  });
+  return text ? { reason: text, at: now.toISOString(), by: ctx.adminName } : null;
+}
+
+/** A driver's job text can be sent again while the job is paid for and not yet under way. */
+function canResendDriverSms(b: BookingRow): boolean {
+  return !!b.driver_id && b.status === "confirmed" && !!b.payment_request_id;
+}
+
+/**
+ * Send the driver's job SMS again. On a driver-only booking that mints a
+ * fresh pickup code and expires the old one (`deliverDriverJobSms`), so
+ * the only valid code is the one in the text that went out.
+ */
+export async function resendDriverJobSms(id: string, ctx: AdminContextInput) {
+  const booking = await requireBooking(id);
+  if (!canResendDriverSms(booking)) {
+    throw new ApiError({ status: 409, type: "conflict", code: "driver_sms_not_resendable", message: "The driver's text can only be sent again on a paid booking with a driver that hasn't started." });
+  }
+  await db.transaction(async (trx) => {
+    await trx("bookings").where({ id: booking.id }).update({ driver_sms_sent_at: null, updated_at: new Date() });
+    await writeAuditEntry(trx, {
+      actorId: ctx.adminId,
+      actorType: "admin",
+      action: "booking.driver_sms_resent",
+      entityType: "booking",
+      entityId: booking.id,
+      requestId: ctx.requestId,
+      ip: ctx.ip,
+    });
+  });
+  await deliverDriverJobSms(booking.id);
+  const sent = await db<BookingRow>("bookings").where({ id: booking.id }).first("driver_sms_sent_at");
+  return { sent_at: sent?.driver_sms_sent_at ? sent.driver_sms_sent_at.toISOString() : null };
 }
