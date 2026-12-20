@@ -100,8 +100,10 @@ merchant review, team, communications or Ops payouts. Plans:
     brief's PR A layout before it shipped): a greeting with the date, then
     up to four tiles, then Money in beside Needs you, then Bookings beside
     This week so far, then the short lists packed into columns. Under
-    1100 px Needs you comes before the charts; on a phone the tiles run two
-    across under the Waiting on you tile. Lists show 4 overdue, 4 due,
+    1100 px Needs you comes before the charts; under 900 the lists do too
+    (Needs you, the lists from Overdue and Due, then the charts) and the
+    tiles run two across under the Waiting on you tile. The date sits under
+    the greeting only where the masthead's clock is hidden (1100 and down). Lists show 4 overdue, 4 due,
     Payout runs 3, Flagged 2, Sign-ups 3; Overdue, Flagged and Sign-ups are
     left out when empty. Colours come from the admin Tailwind theme.
   - **Tiles**: Waiting on you, Bookings requested, Bookings confirmed and
@@ -162,7 +164,12 @@ merchant review, team, communications or Ops payouts. Plans:
     database only: it refuses production, any database but `cral_dev` or
     `cral_test`, a remote host, and a checkout under `/srv/cral/`.
   - **Errors**: one banner ("Some of this page didn't load.", one Try
-    again) when either call fails; whatever loaded stays on screen.
+    again) when either call fails; whatever loaded stays on screen, and a
+    period that fails to load leaves the last one up with its own button
+    pressed. Offline the period buttons and Refresh are off; a page opened
+    offline says what didn't load rather than showing loading blocks (read
+    loading from what is on hand, not `isLoading`: it is false for a paused
+    call). Checked in a browser 2026-12-20 at 1280 and 360.
   - No polling: it reads on open, on window focus and on Refresh.
 - **Inbox counts** (Phase 7 O1, 2026-12-10; the Inbox *page* was removed
   2026-12-17, the endpoint stays and feeds the Dashboard's Needs you list

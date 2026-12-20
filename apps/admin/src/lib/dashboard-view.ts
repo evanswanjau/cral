@@ -60,6 +60,11 @@ export function dueName(h: DueHandover): string {
   return `${what}${h.subject ? ` of ${h.subject}` : ""} for ${h.renter_name}`;
 }
 
+/** Today's Nairobi day ("2026-12-17") by this machine's clock, for the heading when the API hasn't answered. */
+export function nairobiToday(now: Date = new Date()): string {
+  return NAIROBI_DAY.format(now);
+}
+
 /** The day heading: "Wed 17 Dec 2026", Nairobi. */
 export function dayHeading(isoDay: string): string {
   return new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Nairobi", weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(new Date(`${isoDay}T12:00:00+03:00`));

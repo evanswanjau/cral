@@ -38,10 +38,16 @@ interface AdminRecipientRow {
   assigned_queues: string[] | null;
 }
 
-/** The admins who may open a notification of `kind`. */
+/**
+ * The admins who may open a notification of `kind`. Their rows stay locked
+ * against deletion until `trx` ends (a key-share lock, which ordinary
+ * updates pass), and one already being deleted is skipped rather than
+ * waited for: otherwise an admin deleted between this read and the insert
+ * breaks its foreign key and rolls back the booking or payout it reports.
+ */
 export async function recipientsFor(trx: Knex | Knex.Transaction, kind: AdminNotificationKind): Promise<string[]> {
   const access = ADMIN_NOTIFICATION_ACCESS[kind];
-  const admins = (await trx("admin_users").where({ status: "active" }).select("id", "role", "assigned_queues")) as AdminRecipientRow[];
+  const admins = (await trx("admin_users").where({ status: "active" }).select("id", "role", "assigned_queues").forKeyShare().skipLocked()) as AdminRecipientRow[];
   return admins.filter((a) => canOpenOps({ role: a.role, assigned_queues: a.assigned_queues ?? [] }, access)).map((a) => a.id);
 }
 
