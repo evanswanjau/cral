@@ -9,7 +9,7 @@ import casePage from "../../pages/parts-orders/Case.tsx?raw";
 import apiSrc from "../parts-api.ts?raw";
 import viewSrc from "../parts-orders-view.ts?raw";
 import orderPartsSrc from "../../components/console/review/OrderParts.tsx?raw";
-import { opsMenu } from "../../components/console/ops-menu.js";
+import { openLinks } from "../../components/console/ops-menu.js";
 import { CaseLoadState } from "../../components/console/review/CaseParts.js";
 import { FactSection, StoreItemsSection, StoreSettleFields } from "../../components/console/review/OrderParts.js";
 import { QueueList, type QueueListProps } from "../../components/console/review/QueueList.js";
@@ -486,7 +486,7 @@ describe("same calls, body and key as v1", () => {
 
 describe("role scoping (unchanged)", () => {
   const links = (role: "admin_finance" | "admin_support" | "admin_reviewer" | "admin_super") =>
-    opsMenu({ role, assigned_queues: [] }).groups.flatMap((g) => g.links.map((l) => l.to));
+    openLinks({ role, assigned_queues: [] }).map((l) => l.to);
 
   it("support, finance and the owner see parts orders; a reviewer doesn't", () => {
     for (const role of ["admin_support", "admin_finance", "admin_super"] as const) expect(links(role)).toContain("/parts-orders");

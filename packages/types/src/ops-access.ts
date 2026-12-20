@@ -125,3 +125,47 @@ export function countsTowardInboxTotal(me: OpsViewer, key: InboxQueueKey): boole
   if (key === "my_merchants" && me.role === "admin_super") return false;
   return true;
 }
+
+/**
+ * The Bookings pages (`requireAdmin({ role: "admin_support", queue: "bookings" })`
+ * in apps/api/src/modules/admin-bookings/routes.ts). Bookings has no Inbox
+ * queue (nothing "waits" there), so its access lives here on its own.
+ */
+export const BOOKINGS_ACCESS: OpsAccess = { roles: ["admin_support"], queue: "bookings" };
+
+/** The access of an Inbox queue's page, by key. */
+export function queueAccess(key: InboxQueueKey): OpsAccess {
+  return INBOX_QUEUES.find((q) => q.key === key)!.access;
+}
+
+/**
+ * Staff notifications (the Portal bell, 2026-12-17). Each kind goes only
+ * to admins who can open the page it links to: the same access as that
+ * page's API route, so a notification never points at a 403.
+ */
+export const ADMIN_NOTIFICATION_KINDS = [
+  "booking_requested",
+  "booking_cancelled",
+  "booking_flagged",
+  "pickup_overdue",
+  "return_overdue",
+  "renter_document",
+  "merchant_submitted",
+  "service_requested",
+  "payout_run_cut",
+  "payout_failed",
+] as const;
+export type AdminNotificationKind = (typeof ADMIN_NOTIFICATION_KINDS)[number];
+
+export const ADMIN_NOTIFICATION_ACCESS: Record<AdminNotificationKind, OpsAccess> = {
+  booking_requested: BOOKINGS_ACCESS,
+  booking_cancelled: BOOKINGS_ACCESS,
+  booking_flagged: BOOKINGS_ACCESS,
+  pickup_overdue: BOOKINGS_ACCESS,
+  return_overdue: BOOKINGS_ACCESS,
+  renter_document: queueAccess("renters"),
+  merchant_submitted: queueAccess("merchants"),
+  service_requested: queueAccess("services"),
+  payout_run_cut: queueAccess("payouts"),
+  payout_failed: queueAccess("payouts"),
+};

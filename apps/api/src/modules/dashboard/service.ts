@@ -30,20 +30,20 @@ const NAIROBI_OFFSET_MS = 3 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The Nairobi calendar day an instant falls on, as "YYYY-MM-DD". */
-function nairobiDay(instant: Date): string {
+export function nairobiDay(instant: Date): string {
   return new Date(instant.getTime() + NAIROBI_OFFSET_MS).toISOString().slice(0, 10);
 }
 
 /** Midnight Nairobi on `day`, as the UTC instant it corresponds to. */
-function nairobiDayStart(day: string): Date {
+export function nairobiDayStart(day: string): Date {
   return new Date(Date.parse(`${day}T00:00:00.000Z`) - NAIROBI_OFFSET_MS);
 }
 
 /**
- * Monday-to-Sunday around `now`, in Nairobi. Kenya's working week starts on
+ * Monday-to-Sunday around `now`, in Nairobi (the Portal dashboard reads it too). Kenya's working week starts on
  * Monday, and the design's "Bookings this week" is a working-week list.
  */
-function nairobiWeek(now: Date): { from: string; to: string; start: Date; end: Date } {
+export function nairobiWeek(now: Date): { from: string; to: string; start: Date; end: Date } {
   const shifted = new Date(now.getTime() + NAIROBI_OFFSET_MS);
   const dow = (shifted.getUTCDay() + 6) % 7; // 0 = Monday
   const monday = new Date(shifted.getTime() - dow * DAY_MS).toISOString().slice(0, 10);

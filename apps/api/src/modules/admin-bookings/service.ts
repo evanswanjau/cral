@@ -10,6 +10,7 @@ import { routeAndLoadOf } from "../../lib/booking-route.js";
 import { quoteOf } from "../../lib/booking-quote.js";
 import { generateId } from "../../lib/ids.js";
 import { writeAuditEntry } from "../../lib/audit.js";
+import { notifyAdmins } from "../../lib/admin-notifications.js";
 import { deliverDriverJobSms } from "../../jobs/driver-job-sms.js";
 
 /**
@@ -448,6 +449,16 @@ export async function setBookingFlag(id: string, reason: string | null, ctx: Adm
       requestId: ctx.requestId,
       ip: ctx.ip,
     });
+    // A new or changed flag tells the rest of bookings Ops; clearing one doesn't.
+    if (text && text !== booking.ops_flag_reason) {
+      await notifyAdmins(trx, {
+        kind: "booking_flagged",
+        title: `${booking.ref} flagged for follow-up by ${ctx.adminName}`,
+        body: text,
+        href: `/bookings/${booking.id}`,
+        exceptAdminId: ctx.adminId,
+      });
+    }
   });
   return text ? { reason: text, at: now.toISOString(), by: ctx.adminName } : null;
 }

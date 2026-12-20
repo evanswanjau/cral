@@ -5,6 +5,7 @@ import { db } from "../db/client.js";
 import { generateId } from "./ids.js";
 import { writeAuditEntry } from "./audit.js";
 import { notify } from "./notifications.js";
+import { notifyAdmins } from "./admin-notifications.js";
 import { normalizePhone } from "./identifier.js";
 import { sendBlock } from "./refund-room.js";
 import { COOP_BANK_NAME, pesalinkBankCode } from "./bank-codes.js";
@@ -354,6 +355,14 @@ export async function settleDisbursement(
         });
         notifications.merchantId = run.merchant_id;
         notifications.ids.push(notificationId);
+      } else {
+        // The Portal bell (2026-12-17): a payout that failed waits on Finance.
+        await notifyAdmins(trx, {
+          kind: "payout_failed",
+          title: `${run.ref} payout failed`,
+          body: result.failureReason ?? null,
+          href: `/payouts/${run.id}`,
+        });
       }
     }
 

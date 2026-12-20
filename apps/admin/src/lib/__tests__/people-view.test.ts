@@ -9,7 +9,7 @@ import itemsSrc from "../../components/console/review/PeopleItems.tsx?raw";
 import listSrc from "../../components/console/review/QueueList.tsx?raw";
 import merchantsSrc from "../../pages/Merchants.tsx?raw";
 import mineSrc from "../../pages/agents/MyMerchants.tsx?raw";
-import { opsMenu } from "../../components/console/ops-menu.js";
+import { openLinks } from "../../components/console/ops-menu.js";
 import { AgentFilter, AgentMerchantItem, SignupLink } from "../../components/console/review/PeopleItems.js";
 import { QueueList, type QueueListProps } from "../../components/console/review/QueueList.js";
 import { Merchants } from "../../pages/Merchants.js";
@@ -339,7 +339,7 @@ describe("pages by role", () => {
 
   it("the menu is unchanged: Merchants by queue, My merchants for sales", () => {
     const open = (role: "admin_reviewer" | "admin_sales" | "admin_finance", queues: string[]) =>
-      opsMenu({ role, assigned_queues: queues }).groups.flatMap((g) => g.links.map((l) => l.to));
+      openLinks({ role, assigned_queues: queues }).map((l) => l.to);
     expect(open("admin_reviewer", ["merchants"])).toContain("/merchants");
     expect(open("admin_reviewer", [])).not.toContain("/merchants");
     expect(open("admin_sales", [])).toContain("/my-merchants");

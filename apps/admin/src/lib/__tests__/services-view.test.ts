@@ -37,7 +37,7 @@ import {
   serviceTitle,
 } from "../orders-view.js";
 import { emptyView } from "../queue-view.js";
-import { opsMenu } from "../../components/console/ops-menu.js";
+import { openLinks } from "../../components/console/ops-menu.js";
 import { QueueList, type QueueListProps } from "../../components/console/review/QueueList.js";
 import { CaseLoadState } from "../../components/console/review/CaseParts.js";
 import { FactSection } from "../../components/console/review/OrderParts.js";
@@ -468,7 +468,7 @@ describe("the case's facts", () => {
 
 describe("role scoping (unchanged)", () => {
   const links = (role: "admin_finance" | "admin_support" | "admin_reviewer", queues: string[]) =>
-    opsMenu({ role, assigned_queues: queues }).groups.flatMap((g) => g.links.map((l) => l.to));
+    openLinks({ role, assigned_queues: queues }).map((l) => l.to);
 
   it("support or reviewer with the services queue sees Services; finance and no queue don't", () => {
     expect(links("admin_support", ["services"])).toContain("/services");

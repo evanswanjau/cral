@@ -6,7 +6,7 @@ import type { RenterFilter } from "./renters-filter.js";
 import type { RenterQueueRow, RenterQueueStatus } from "./renters-api.js";
 import type { SaleQueueFilter, SaleQueueRow, SaleStatus } from "./sales-api.js";
 import type { BackendVehicleStatus, QueueRow, ReviewBucket } from "./vehicles-api.js";
-import { waited } from "./inbox-view.js";
+import { waited } from "./needs-view.js";
 import { caseOpen, waitingLine } from "./review-view.js";
 
 /**

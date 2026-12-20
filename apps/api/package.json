@@ -24,6 +24,7 @@
     "seed:parts": "tsx src/scripts/seed-parts.ts",
     "seed:ratings": "tsx src/scripts/seed-ratings.ts",
     "seed:sales": "tsx src/scripts/seed-sales.ts",
+    "seed:dashboard": "tsx src/scripts/seed-dashboard.ts",
     "unseed:sample": "tsx src/scripts/unseed-sample.ts",
     "approve:merchant": "tsx src/scripts/approve-merchant.ts",
     "admin:create": "tsx src/scripts/create-admin.ts",

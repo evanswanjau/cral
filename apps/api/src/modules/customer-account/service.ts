@@ -1,6 +1,7 @@
 import { ApiError } from "@cral/types";
 import { db } from "../../db/client.js";
 import { generateId } from "../../lib/ids.js";
+import { notifyAdmins } from "../../lib/admin-notifications.js";
 import { createStorageAdapter } from "../../adapters/storage/index.js";
 import { assertNotPast } from "../../lib/dates.js";
 import type { DocumentRow } from "../merchant/db-types.js";
@@ -90,6 +91,14 @@ export async function uploadRenterDocument(userId: string, input: UploadInput) {
       })
       .returning("*");
     if (!inserted) throw new Error("Failed to record document");
+    // The Portal bell (2026-12-17): reviewers on the renters queue.
+    const renter = (await trx("users").where({ id: userId }).first("full_name")) as { full_name: string | null } | undefined;
+    await notifyAdmins(trx, {
+      kind: "renter_document",
+      title: `${renter?.full_name || "A renter"} uploaded ${input.kind === "national_id" ? "a national ID" : "a driving licence"}`,
+      body: "Waiting on review.",
+      href: `/renters/${userId}`,
+    });
     return inserted;
   });
 
