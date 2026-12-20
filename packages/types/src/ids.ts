@@ -139,6 +139,8 @@ export const ID_PREFIXES = {
   launchInterest: "lin",
   /** An Ops note on a booking (the Portal detail page, 2026-12-17). */
   bookingNote: "bnt",
+  /** A staff notification in the Portal bell (2026-12-17). */
+  adminNotification: "anf",
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIXES;

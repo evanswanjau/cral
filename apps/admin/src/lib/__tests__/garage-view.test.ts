@@ -10,7 +10,7 @@ import casePage from "../../pages/garage-orders/Case.tsx?raw";
 import apiSrc from "../garage-orders-api.ts?raw";
 import viewSrc from "../garage-view.ts?raw";
 import orderPartsSrc from "../../components/console/review/OrderParts.tsx?raw";
-import { opsMenu } from "../../components/console/ops-menu.js";
+import { openLinks } from "../../components/console/ops-menu.js";
 import { CaseLoadState } from "../../components/console/review/CaseParts.js";
 import { FactSection, GarageKindChips, QuoteSection, SettleFields } from "../../components/console/review/OrderParts.js";
 import { QueueList, type QueueListProps } from "../../components/console/review/QueueList.js";
@@ -500,7 +500,7 @@ describe("same calls, body and key as v1", () => {
 
 describe("role scoping (unchanged)", () => {
   const links = (role: "admin_finance" | "admin_support" | "admin_reviewer" | "admin_super") =>
-    opsMenu({ role, assigned_queues: [] }).groups.flatMap((g) => g.links.map((l) => l.to));
+    openLinks({ role, assigned_queues: [] }).map((l) => l.to);
 
   it("support, finance and the owner see garage jobs; a reviewer doesn't", () => {
     for (const role of ["admin_support", "admin_finance", "admin_super"] as const) expect(links(role)).toContain("/garage-orders");

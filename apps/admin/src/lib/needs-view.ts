@@ -1,9 +1,11 @@
 import { INBOX_QUEUES, type AdminRole, type InboxGroup, type InboxQueueKey } from "@cral/types/src/ops-access";
 
 /**
- * The Inbox screen's rules (Phase 7 O1), pure so they are tested without a
- * DOM. The API (`openapi/admin-inbox.yaml`) sends keys, counts and times;
- * labels, groups and routes come from the shared `INBOX_QUEUES` table.
+ * The Dashboard's "Needs you" strip and the menu's counts (2026-12-17; the
+ * Inbox page's rules, O1, moved here when the Dashboard replaced it). Pure,
+ * so they are tested without a DOM. The API (`GET /admin/inbox`,
+ * `openapi/admin-inbox.yaml`) sends keys, counts and times; labels, groups
+ * and routes come from the shared `INBOX_QUEUES` table.
  */
 
 export interface InboxApiRow {
@@ -17,7 +19,7 @@ export interface InboxResponse {
   total: number;
 }
 
-export interface InboxRowView {
+export interface NeedsTile {
   key: InboxQueueKey;
   group: string;
   label: string;
@@ -26,7 +28,7 @@ export interface InboxRowView {
   oldestAt: string | null;
 }
 
-export type InboxView = { kind: "unassigned" } | { kind: "clear" } | { kind: "rows"; rows: InboxRowView[] };
+export type NeedsView = { kind: "unassigned" } | { kind: "clear" } | { kind: "tiles"; tiles: NeedsTile[] };
 
 const GROUP_LABEL: Record<InboxGroup, string> = {
   review: "Review",
@@ -40,10 +42,10 @@ const GROUP_LABEL: Record<InboxGroup, string> = {
  * not "all clear". Otherwise only queues with something waiting show,
  * longest wait first; a queue with no time goes last, in menu order.
  */
-export function inboxView(res: InboxResponse, role: AdminRole): InboxView {
+export function needsView(res: InboxResponse, role: AdminRole): NeedsView {
   if (res.data.length === 0) return { kind: "unassigned" };
   const order = new Map(INBOX_QUEUES.map((q, i) => [q.key, i]));
-  const rows: InboxRowView[] = [];
+  const rows: NeedsTile[] = [];
   for (const r of res.data) {
     const def = INBOX_QUEUES.find((q) => q.key === r.key);
     if (!def || r.count <= 0) continue;
@@ -63,7 +65,7 @@ export function inboxView(res: InboxResponse, role: AdminRole): InboxView {
     if (!a.oldestAt && b.oldestAt) return 1;
     return (order.get(a.key) ?? 0) - (order.get(b.key) ?? 0);
   });
-  return { kind: "rows", rows };
+  return { kind: "tiles", tiles: rows };
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -78,13 +80,30 @@ export function waited(iso: string, now: Date = new Date()): string {
   return plural(Math.floor(hours / 24), "day");
 }
 
-/** The row link's whole name for a screen reader: "Vehicles to review, 7 waiting, oldest 2 days". */
-export function rowName(r: InboxRowView, now: Date = new Date()): string {
+/**
+ * How long a queue's oldest item has waited, as a screen cue for Ops only
+ * (2026-12-18 design brief, the owner's default): amber from 2 days, red
+ * from 7. Never a promise to anyone; drawn with a glyph and the words,
+ * never colour alone.
+ */
+export const AGE_AMBER_DAYS = 2;
+export const AGE_RED_DAYS = 7;
+export type AgeBand = "none" | "amber" | "red";
+
+export function ageBand(iso: string, now: Date = new Date()): AgeBand {
+  const days = (now.getTime() - new Date(iso).getTime()) / 86_400_000;
+  if (days >= AGE_RED_DAYS) return "red";
+  if (days >= AGE_AMBER_DAYS) return "amber";
+  return "none";
+}
+
+/** The tile link's whole name for a screen reader: "Vehicles to review, 7 waiting, oldest 2 days". */
+export function tileName(r: NeedsTile, now: Date = new Date()): string {
   return `${r.label}, ${r.count} waiting${r.oldestAt ? `, oldest ${waited(r.oldestAt, now)}` : ""}`;
 }
 
-/** The nav's counts: the Inbox total, and the renters waiting beside Renters (H5). */
-export function navCounts(res: InboxResponse | undefined): { total: number; renters: number } {
-  if (!res) return { total: 0, renters: 0 };
-  return { total: res.total, renters: res.data.find((r) => r.key === "renters")?.count ?? 0 };
+/** The menu's counts: the total waiting (on Dashboard), and each queue's own count by key (its row's badge). */
+export function navCounts(res: InboxResponse | undefined): { total: number; byKey: Partial<Record<InboxQueueKey, number>> } {
+  if (!res) return { total: 0, byKey: {} };
+  return { total: res.total, byKey: Object.fromEntries(res.data.map((r) => [r.key, r.count])) };
 }

@@ -28,6 +28,8 @@ import { adminOutletsRouter } from "./modules/admin-outlets/routes.js";
 import { adminSaleListingsRouter } from "./modules/admin-sale-listings/routes.js";
 import { adminSearchRouter } from "./modules/admin-search/routes.js";
 import { adminInboxRouter } from "./modules/admin-inbox/routes.js";
+import { adminDashboardRouter } from "./modules/admin-dashboard/routes.js";
+import { adminNotificationsRouter } from "./modules/admin-notifications/routes.js";
 import { merchantRouter } from "./modules/merchant/routes.js";
 import { vehiclesRouter } from "./modules/vehicles/routes.js";
 import { driversRouter } from "./modules/drivers/routes.js";
@@ -153,6 +155,8 @@ export function createApp(): Express {
   app.use(adminSaleListingsRouter);
   app.use(adminSearchRouter);
   app.use(adminInboxRouter);
+  app.use(adminDashboardRouter);
+  app.use(adminNotificationsRouter);
   app.use(adminSettingsRouter);
   app.use(merchantRouter);
   app.use(vehiclesRouter);

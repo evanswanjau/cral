@@ -1,55 +1,53 @@
 import { describe, expect, it } from "vitest";
 import { INBOX_QUEUES } from "@cral/types/src/ops-access";
 import { LEGACY_REDIRECTS } from "../../../lib/legacy-routes.js";
-import { agentMayStay, canSearch, firstLink, landingFor, OPS_MENU, opsMenu, type OpsMe } from "../ops-menu.js";
+import { agentMayStay, canSearch, firstPage, OPS_MENU, opsMenu, openLinks, reviewTarget, rowCount, type OpsMe } from "../ops-menu.js";
 
 /**
- * Phase 7 R6, redesign Review focus 5: Ops staff with a narrow role see
- * only their own menu groups, and no link whose page would answer 403.
- * O1: Inbox is built and open to every role, so it leads every menu.
+ * The Portal menu (2026-12-17): flat rows, one click each. A narrow role
+ * sees only its own rows and no link whose page would answer 403; each
+ * role's first job is the first row after Dashboard.
  */
 
-const REVIEW_QUEUES = ["vehicles", "drivers", "outlets", "sales", "parts", "renters"];
+const REVIEW_QUEUES = ["vehicles", "drivers", "outlets", "sales", "parts"];
 
-const groupIds = (me: OpsMe) => opsMenu(me).groups.map((g) => g.id);
-const links = (me: OpsMe) => opsMenu(me).groups.flatMap((g) => g.links.map((l) => l.to));
+/** The main rows by path; the Review row reads "review". */
+const mainRows = (me: OpsMe) => opsMenu(me).main.map((e) => (e.kind === "link" ? e.link.to : "review"));
+const moreRows = (me: OpsMe) => opsMenu(me).more.map((l) => l.to);
+const reviewQueues = (me: OpsMe) => opsMenu(me).main.flatMap((e) => (e.kind === "review" ? e.group.links.map((l) => l.to) : []));
+const links = (me: OpsMe) => openLinks(me).map((l) => l.to);
 
 describe("opsMenu role scoping", () => {
-  it("shows the owner every built group and the pinned Settings", () => {
+  it("shows the owner every built row, More and the pinned Settings", () => {
     const me: OpsMe = { role: "admin_super", assigned_queues: [] };
-    expect(groupIds(me)).toEqual(["inbox", "review", "orders", "money", "people", "comms"]);
+    expect(mainRows(me)).toEqual(["/", "review", "/bookings", "/services", "/payouts", "/merchants", "/renters"]);
+    expect(reviewQueues(me)).toEqual(["/vehicles", "/drivers", "/outlets", "/sales", "/parts"]);
+    expect(moreRows(me)).toEqual(["/garage-orders", "/parts-orders", "/my-merchants", "/communications"]);
     expect(opsMenu(me).pinned.map((l) => l.to)).toEqual(["/settings"]);
   });
 
-  it("shows a reviewer Review, plus Services and Merchants only with those queues", () => {
+  it("puts Review first for a reviewer, then Services, Merchants and Renters only with those queues", () => {
     const narrow: OpsMe = { role: "admin_reviewer", assigned_queues: REVIEW_QUEUES };
-    expect(groupIds(narrow)).toEqual(["inbox", "review"]);
+    expect(mainRows(narrow)).toEqual(["/", "review"]);
+    expect(moreRows(narrow)).toEqual([]);
     expect(opsMenu(narrow).pinned).toEqual([]);
 
-    const wide: OpsMe = { role: "admin_reviewer", assigned_queues: [...REVIEW_QUEUES, "services", "merchants"] };
-    expect(groupIds(wide)).toEqual(["inbox", "review", "orders", "people"]);
-    expect(links(wide)).toContain("/services");
-    expect(links(wide)).toContain("/merchants");
+    const wide: OpsMe = { role: "admin_reviewer", assigned_queues: [...REVIEW_QUEUES, "services", "merchants", "renters"] };
+    expect(mainRows(wide)).toEqual(["/", "review", "/services", "/merchants", "/renters"]);
     expect(links(wide)).not.toContain("/payouts");
     expect(links(wide)).not.toContain("/communications");
   });
 
-  it("shows a reviewer with one queue only that queue", () => {
+  it("shows a reviewer with one queue only that queue, and no Review row without a review queue", () => {
     const me: OpsMe = { role: "admin_reviewer", assigned_queues: ["renters"] };
-    expect(links(me)).toEqual(["/inbox", "/renters"]);
-    expect(firstLink(me)).toBe("/inbox");
+    expect(mainRows(me)).toEqual(["/", "/renters"]);
+    expect(links(me)).toEqual(["/", "/renters"]);
   });
 
-  it("shows finance Orders and Money, never Review", () => {
-    const me: OpsMe = { role: "admin_finance", assigned_queues: [] };
-    expect(groupIds(me)).toEqual(["inbox", "orders", "money"]);
-    expect(links(me)).toEqual(["/inbox", "/garage-orders", "/parts-orders", "/payouts"]);
-  });
-
-  it("shows a sales agent only My merchants", () => {
-    const me: OpsMe = { role: "admin_sales", assigned_queues: [] };
-    expect(groupIds(me)).toEqual(["inbox", "people"]);
-    expect(links(me)).toEqual(["/inbox", "/my-merchants"]);
+  it("puts Bookings first for support, with the orders pages under More", () => {
+    const me: OpsMe = { role: "admin_support", assigned_queues: ["bookings", "services"] };
+    expect(mainRows(me)).toEqual(["/", "/bookings", "/services"]);
+    expect(moreRows(me)).toEqual(["/garage-orders", "/parts-orders"]);
   });
 
   it("hides Bookings from support without the bookings queue", () => {
@@ -57,37 +55,72 @@ describe("opsMenu role scoping", () => {
     expect(links({ role: "admin_support", assigned_queues: ["bookings"] })).toContain("/bookings");
   });
 
-  it("lands a reviewer with no queues on the Inbox (it says nothing is assigned), not a 403", () => {
+  it("puts Payouts first for Finance, never Review", () => {
+    const me: OpsMe = { role: "admin_finance", assigned_queues: ["vehicles"] };
+    expect(mainRows(me)).toEqual(["/", "/payouts"]);
+    expect(moreRows(me)).toEqual(["/garage-orders", "/parts-orders"]);
+    expect(reviewQueues(me)).toEqual([]);
+  });
+
+  it("moves My merchants up for a sales agent, its whole job", () => {
+    const me: OpsMe = { role: "admin_sales", assigned_queues: [] };
+    expect(mainRows(me)).toEqual(["/", "/my-merchants"]);
+    expect(moreRows(me)).toEqual([]);
+  });
+
+  it("gives a reviewer with no queues the Dashboard only (it says nothing is assigned), not a 403", () => {
     const me: OpsMe = { role: "admin_reviewer", assigned_queues: [] };
-    expect(links(me)).toEqual(["/inbox"]);
-    expect(landingFor(me)).toBe("/inbox");
+    expect(links(me)).toEqual(["/"]);
   });
 
   it("never lists an unbuilt page", () => {
     const all = links({ role: "admin_super", assigned_queues: [] });
     for (const to of ["/disputes", "/invoicing"]) expect(all).not.toContain(to);
   });
+
+  it("keeps each page one click away: no row hides behind another for the owner", () => {
+    const me: OpsMe = { role: "admin_super", assigned_queues: [] };
+    const flat = [...opsMenu(me).main.filter((e) => e.kind === "link").map((e) => (e.kind === "link" ? e.link.to : "")), ...moreRows(me)];
+    for (const to of ["/", "/bookings", "/services", "/payouts", "/merchants", "/renters", "/garage-orders", "/parts-orders", "/my-merchants", "/communications"]) {
+      expect(flat).toContain(to);
+    }
+  });
 });
 
-describe("landing (O1)", () => {
-  it("lands every role but sales on the Inbox", () => {
-    expect(landingFor({ role: "admin_super", assigned_queues: [] })).toBe("/inbox");
-    expect(landingFor({ role: "admin_finance", assigned_queues: [] })).toBe("/inbox");
-    expect(landingFor({ role: "admin_support", assigned_queues: ["bookings"] })).toBe("/inbox");
-    expect(landingFor({ role: "admin_reviewer", assigned_queues: ["vehicles"] })).toBe("/inbox");
+describe("counts and the Review row", () => {
+  const review = OPS_MENU.find((g) => g.id === "review")!.links;
+
+  it("sums a row's queues: car sales with their reports, parts with theirs", () => {
+    const sales = review.find((l) => l.to === "/sales")!;
+    expect(rowCount(sales, { sales: 2, sale_reports: 3, parts: 9 })).toBe(5);
+    expect(rowCount({}, { sales: 2 })).toBe(0);
   });
 
-  it("keeps a sales agent landing on My merchants, with the Inbox reachable", () => {
-    expect(landingFor({ role: "admin_sales", assigned_queues: [] })).toBe("/my-merchants");
-    expect(agentMayStay("/inbox")).toBe(true);
+  it("sends the Review row to the first queue with work waiting, else the first queue", () => {
+    expect(reviewTarget(review, { vehicles: 0, drivers: 0, outlets: 4 })).toBe("/outlets");
+    expect(reviewTarget(review, { parts_reports: 1 })).toBe("/parts");
+    expect(reviewTarget(review, {})).toBe("/vehicles");
+    expect(reviewTarget([], {})).toBeNull();
+  });
+});
+
+describe("landing (2026-12-17)", () => {
+  it("lands every role on the Dashboard", () => {
+    expect(firstPage()).toBe("/");
+  });
+
+  it("keeps a sales agent on the Dashboard, My merchants and Notifications", () => {
+    expect(agentMayStay("/")).toBe(true);
+    expect(agentMayStay("/notifications")).toBe(true);
     expect(agentMayStay("/my-merchants/new")).toBe(true);
-    expect(agentMayStay("/")).toBe(false);
     expect(agentMayStay("/vehicles")).toBe(false);
-    expect(agentMayStay("/inboxes")).toBe(false);
+    expect(agentMayStay("/inbox")).toBe(false);
+    expect(agentMayStay("/my-merchantsx")).toBe(false);
   });
 
-  it("sends the old Dashboard bookmark to the Inbox", () => {
-    expect(LEGACY_REDIRECTS.find((r) => r.path === "dashboard")?.to).toBe("/inbox");
+  it("sends the old Dashboard and Inbox bookmarks to the Dashboard", () => {
+    expect(LEGACY_REDIRECTS.find((r) => r.path === "dashboard")?.to).toBe("/");
+    expect(LEGACY_REDIRECTS.find((r) => r.path === "inbox")?.to).toBe("/");
   });
 
   it("sends the removed sale pages to Car sales (owner, 2026-12-10)", () => {
@@ -134,10 +167,11 @@ describe("Inbox queues match the menu", () => {
     }
   });
 
-  it("puts each queue in its menu link's group", () => {
+  it("puts each queue's count on its menu row, except merchants (the same vehicles and drivers again)", () => {
     for (const q of INBOX_QUEUES) {
-      const group = OPS_MENU.find((g) => g.links.some((l) => l.to === pathOf(q.to)));
-      expect(group?.id, q.key).toBe(q.group);
+      if (q.key === "merchants") continue;
+      const link = menuLinks.find((l) => l.to === pathOf(q.to));
+      expect(link?.counts ?? [], q.key).toContain(q.key);
     }
   });
 });

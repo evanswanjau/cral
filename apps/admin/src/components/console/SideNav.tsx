@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronsLeft, Search, Settings, X } from "lucide-react";
@@ -7,32 +7,32 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { INBOX_QUERY_KEY, useInbox } from "../../lib/inbox-api.js";
-import { navCounts } from "../../lib/inbox-view.js";
+import { navCounts } from "../../lib/needs-view.js";
 import { ROLE_LABEL } from "./styles.js";
-import { opsMenu, type OpsGroup, type OpsLink, type OpsMe } from "./ops-menu.js";
+import { opsMenu, reviewTarget, rowCount, type OpsGroup, type OpsLink, type OpsMe } from "./ops-menu.js";
 
 /**
- * The Portal's side menu (2026-12-14, shadcn/ui on Tailwind): navy
- * #0F1420, 248px wide, or a 64px icon rail with tooltips; a drawer under
- * 900px. Not from a canvas (none exists for this frame).
+ * The Portal's side menu (2026-12-14, flattened 2026-12-17; shadcn/ui on
+ * Tailwind): navy #0F1420, 248px wide, or a 64px icon rail with tooltips;
+ * a drawer under 900px. Not from a canvas (none exists for this frame).
  *
  *   brand     logo, the "Portal" wordmark with the one skewed red rule,
  *             a DEV chip outside production
  *   search    one button that opens Ctrl-K (only for a role with results)
- *   groups    each a collapsible row (icon, label, chevron); its pages
- *             sit under it on a hairline; the open page is white on a
- *             raised tint with a 3px red marker. A one-page group
- *             (Inbox) is a plain row. Counts are mono pills; the Inbox
- *             count is the one red one.
+ *   main      flat rows, one click each (`ops-menu.ts`): Dashboard, Review,
+ *             Bookings, Services, Payouts, Merchants, Renters. The open page
+ *             is white on a raised tint with a 3px red marker. Counts are
+ *             mono pills; the Dashboard's total is the one red one.
+ *   review    one row with the review queues' total; a click goes to the
+ *             first queue with work waiting and unfolds the queues under
+ *             it on a hairline (the chevron folds them without moving)
+ *   more      a small "More" label over flat rows: Garage jobs and parts,
+ *             Parts orders, My merchants, Comms
  *   foot      Settings (owner), the signed-in person, and the collapse
  *             toggle
  *
- * Same groups and role scoping as before (`ops-menu.ts`): each person
- * sees only what their role and queues can open.
+ * Each person sees only what their role and queues can open.
  */
-
-/** A group that is one page of the same name (Inbox) draws as a plain item. */
-const plainLink = (g: OpsGroup): OpsLink | undefined => (g.links.length === 1 && g.links[0]!.label === g.label ? g.links[0] : undefined);
 
 const isActive = (pathname: string, l: OpsLink) => (l.end ? pathname === l.to : pathname === l.to || pathname.startsWith(`${l.to}/`));
 
@@ -64,21 +64,20 @@ export function SideNav({
   onSearch?: (() => void) | undefined;
 }): JSX.Element {
   const { pathname } = useLocation();
-  const [openOverride, setOpenOverride] = useState<Record<string, boolean>>({});
-  const { groups, pinned } = opsMenu(me);
-  // A page reached another way (search, a link) opens its group again.
-  useEffect(() => setOpenOverride({}), [pathname]);
-  // The Inbox total sits on Inbox; renters waiting (H5) on Renters. Both
-  // from `GET /admin/inbox`, which counts only what this person can open.
-  // Refreshed on a page change once 30 s old (no polling, see lib/inbox-api.ts).
+  const { main, more, pinned } = opsMenu(me);
+  // The review queues unfold while one of them is open; the chevron folds
+  // them by hand. A page reached another way (search, a link) resets it.
+  const [reviewOverride, setReviewOverride] = useState<boolean | null>(null);
+  useEffect(() => setReviewOverride(null), [pathname]);
+  // Every count comes from `GET /admin/inbox`, which counts only what this
+  // person can open. Refreshed on a page change once 30 s old (no polling,
+  // see lib/inbox-api.ts).
   const queryClient = useQueryClient();
   const { data: inbox } = useInbox();
   useEffect(() => {
     void queryClient.refetchQueries({ queryKey: INBOX_QUERY_KEY, stale: true }, { cancelRefetch: false });
   }, [pathname, queryClient]);
   const counts = navCounts(inbox);
-  // With one group to open (Inbox aside), it starts open.
-  const folding = groups.filter((g) => !plainLink(g)).length;
   const rail = collapsed;
   const dev = import.meta.env.MODE !== "production";
 
@@ -103,23 +102,74 @@ export function SideNav({
       node
     );
 
-  const kid = (l: OpsLink) => {
-    const label = me.role === "admin_super" && l.superLabel ? l.superLabel : l.label;
+  const labelOf = (l: OpsLink) => (me.role === "admin_super" && l.superLabel ? l.superLabel : l.label);
+
+  /** A top-level row: icon, label, count; in the rail the label is its tooltip. */
+  const row = (l: OpsLink) => {
+    const label = labelOf(l);
+    const n = l.to === "/" ? counts.total : rowCount(l, counts.byKey);
     return (
-      <NavLink
-        key={l.to}
-        to={l.to}
-        end={l.end ?? false}
-        className={({ isActive: on }) =>
-          cn(
-            "relative flex h-9 items-center gap-2 rounded-lg py-0 pl-3 pr-2 text-[13px] font-medium text-[#8C97A8] outline-none transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-[#5B6FE0]",
-            on && "text-white before:absolute before:-left-[13px] before:bottom-2 before:top-2 before:w-[2px] before:rounded before:bg-[#E5383B]",
-          )
-        }
-      >
-        <span className="min-w-0 flex-1 truncate">{label}</span>
-        {l.to === "/renters" && count(counts.renters)}
-      </NavLink>
+      <Fragment key={l.to}>
+        {tip(
+          label,
+          <NavLink to={l.to} end={l.end ?? false} className={({ isActive: on }) => cn(ROW, on && ROW_ON, rail && "min-[900px]:justify-center min-[900px]:px-0")}>
+            <Icon name={l.icon} size={18} />
+            <span className={cn("min-w-0 flex-1 truncate", rail && "min-[900px]:hidden")}>{label}</span>
+            {count(n, l.to === "/")}
+          </NavLink>,
+        )}
+      </Fragment>
+    );
+  };
+
+  /** A review queue under the Review row. */
+  const kid = (l: OpsLink) => (
+    <NavLink
+      key={l.to}
+      to={l.to}
+      end={l.end ?? false}
+      className={({ isActive: on }) =>
+        cn(
+          "relative flex h-9 items-center gap-2 rounded-lg py-0 pl-3 pr-2 text-[13px] font-medium text-[#8C97A8] outline-none transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-[#5B6FE0]",
+          on && "text-white before:absolute before:-left-[13px] before:bottom-2 before:top-2 before:w-[2px] before:rounded before:bg-[#E5383B]",
+        )
+      }
+    >
+      <span className="min-w-0 flex-1 truncate">{labelOf(l)}</span>
+      {count(rowCount(l, counts.byKey))}
+    </NavLink>
+  );
+
+  /** The Review row: one click to the first queue with work waiting; the queues unfold under it. */
+  const review = (g: OpsGroup) => {
+    const childActive = g.links.some((l) => isActive(pathname, l));
+    const total = g.links.reduce((n, l) => n + rowCount(l, counts.byKey), 0);
+    const to = reviewTarget(g.links, counts.byKey) ?? g.links[0]!.to;
+    const isOpen = reviewOverride ?? childActive;
+    const head = tip(
+      `${g.label}${total > 0 ? `, ${total} waiting` : ""}`,
+      <NavLink to={to} className={cn(ROW, childActive && ROW_ON, rail && "min-[900px]:justify-center min-[900px]:px-0", !rail && "pr-9")}>
+        <Icon name={g.icon} size={18} />
+        <span className={cn("min-w-0 flex-1 truncate", rail && "min-[900px]:hidden")}>{g.label}</span>
+        {count(total)}
+      </NavLink>,
+    );
+    if (rail) return <div key={g.id}>{head}</div>;
+    return (
+      <Collapsible key={g.id} open={isOpen} onOpenChange={(o) => setReviewOverride(o)}>
+        <div className="relative">
+          {head}
+          <CollapsibleTrigger
+            className="absolute right-1 top-1 grid h-8 w-8 place-items-center rounded-md text-[#5F6B80] outline-none hover:bg-white/[.06] hover:text-white focus-visible:ring-2 focus-visible:ring-[#5B6FE0]"
+            aria-label={isOpen ? "Hide the review queues" : "Show the review queues"}
+          >
+            <ChevronDown className={cn("h-4 w-4 transition-transform", isOpen && "rotate-180")} />
+          </CollapsibleTrigger>
+        </div>
+        <CollapsibleContent className="data-[state=closed]:animate-out data-[state=open]:animate-in data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0">
+          <div className="my-1 ml-[21px] space-y-px border-l border-[#2A3346] pl-3">{g.links.map(kid)}</div>
+        </CollapsibleContent>
+      </Collapsible>
     );
   };
 
@@ -171,41 +221,16 @@ export function SideNav({
           </div>
         )}
 
-        {/* Groups */}
+        {/* Main, then More */}
         <nav className={cn("flex-1 space-y-0.5 overflow-y-auto px-3 py-3 [scrollbar-width:thin]", rail && "min-[900px]:px-2")} aria-label="Portal">
-          {groups.map((g) => {
-            const only = plainLink(g);
-            const childActive = g.links.some((l) => isActive(pathname, l));
-            if (only || rail) {
-              const to = only ? only.to : g.links[0]!.to;
-              return tip(
-                g.label,
-                <NavLink
-                  key={g.id}
-                  to={to}
-                  end={only?.end ?? false}
-                  className={({ isActive: on }) => cn(ROW, (on || (!only && childActive)) && ROW_ON, rail && "min-[900px]:justify-center min-[900px]:px-0")}
-                >
-                  <Icon name={g.icon} size={18} />
-                  <span className={cn("min-w-0 flex-1 truncate", rail && "min-[900px]:hidden")}>{g.label}</span>
-                  {only?.to === "/inbox" && count(counts.total, true)}
-                </NavLink>,
-              );
-            }
-            const isOpen = openOverride[g.id] ?? (childActive || folding === 1);
-            return (
-              <Collapsible key={g.id} open={isOpen} onOpenChange={(o) => setOpenOverride((cur) => ({ ...cur, [g.id]: o }))}>
-                <CollapsibleTrigger className={cn(ROW, childActive && "text-white", childActive && !isOpen && ROW_ON)}>
-                  <Icon name={g.icon} size={18} />
-                  <span className="min-w-0 flex-1 truncate text-left">{g.label}</span>
-                  <ChevronDown className={cn("h-4 w-4 shrink-0 text-[#5F6B80] transition-transform", isOpen && "rotate-180")} />
-                </CollapsibleTrigger>
-                <CollapsibleContent className="data-[state=closed]:animate-out data-[state=open]:animate-in data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0">
-                  <div className="my-1 ml-[21px] space-y-px border-l border-[#2A3346] pl-3">{g.links.map(kid)}</div>
-                </CollapsibleContent>
-              </Collapsible>
-            );
-          })}
+          {main.map((e) => (e.kind === "review" ? review(e.group) : row(e.link)))}
+          {more.length > 0 && (
+            <>
+              <p className={cn("m-0 px-3 pb-1 pt-4 font-mono text-[10.5px] font-semibold uppercase tracking-[.14em] text-[#5F6B80]", rail && "min-[900px]:hidden")}>More</p>
+              {rail && <div className="mx-2 my-3 hidden h-px bg-[#1F2637] min-[900px]:block" aria-hidden="true" />}
+              {more.map(row)}
+            </>
+          )}
         </nav>
 
         {/* Foot */}

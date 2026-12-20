@@ -30,7 +30,7 @@ import {
   quoteWords,
 } from "../orders-view.js";
 import { emptyView } from "../queue-view.js";
-import { opsMenu } from "../../components/console/ops-menu.js";
+import { openLinks } from "../../components/console/ops-menu.js";
 import { QueueList, type QueueListProps } from "../../components/console/review/QueueList.js";
 import { CaseLoadState } from "../../components/console/review/CaseParts.js";
 import { FactSection } from "../../components/console/review/OrderParts.js";
@@ -381,7 +381,7 @@ describe("booking money", () => {
 
 describe("role scoping (unchanged)", () => {
   const links = (role: "admin_finance" | "admin_support" | "admin_reviewer", queues: string[]) =>
-    opsMenu({ role, assigned_queues: queues }).groups.flatMap((g) => g.links.map((l) => l.to));
+    openLinks({ role, assigned_queues: queues }).map((l) => l.to);
 
   it("finance sees neither Bookings nor Services", () => {
     const l = links("admin_finance", []);

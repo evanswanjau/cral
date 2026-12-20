@@ -2,6 +2,7 @@ import { Queue, Worker } from "bullmq";
 import { redis } from "../lib/redis.js";
 import { sharedWorkerOptions } from "./queue.js";
 import { expireStaleBookingRequests } from "../modules/bookings/service.js";
+import { notifyOverdueHandovers } from "../modules/admin-notifications/service.js";
 
 const QUEUE_NAME = "booking-request-expiry";
 const JOB_NAME = "expire-stale-requests";
@@ -30,6 +31,9 @@ export function startBookingExpiryWorker(): Worker {
     QUEUE_NAME,
     async () => {
       await expireStaleBookingRequests();
+      // The same quarter-hourly pass tells Ops of overdue pickups and
+      // returns (the Portal bell, 2026-12-17); each is said once.
+      await notifyOverdueHandovers();
     },
     { connection: redis, ...sharedWorkerOptions },
   );

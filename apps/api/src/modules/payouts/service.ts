@@ -8,6 +8,7 @@ import { emailAdapter } from "../../lib/adapters.js";
 import { emailHeading, emailLayout, emailMuted, emailParagraph } from "../../lib/email-templates.js";
 import { getOrCreateMerchant, type RequestContext } from "../merchant/service.js";
 import { notify } from "../../lib/notifications.js";
+import { notifyAdmins } from "../../lib/admin-notifications.js";
 import type { BookingRow } from "../bookings/db-types.js";
 import type { OrderRow } from "../garage/orders.js";
 import type { PayoutQueryRow, PayoutRunLineRow, PayoutRunRow } from "./db-types.js";
@@ -322,6 +323,13 @@ export async function cutPayoutRun(
     subjectType: "payout_run",
     subjectId: runId,
     ...(options.markPaid ? { occurredAt: options.markPaid.paidAt } : {}),
+  });
+  // The Portal bell (2026-12-17): Finance hears of every run cut.
+  await notifyAdmins(trx, {
+    kind: "payout_run_cut",
+    title: `${run!.ref} cut for ${destination.accountName}`,
+    body: options.markPaid ? `KES ${formatAmount(net)}, already sent.` : `KES ${formatAmount(net)}, goes out ${weekdayOf(runDate)}.`,
+    href: `/payouts/${runId}`,
   });
 
   const lines = [

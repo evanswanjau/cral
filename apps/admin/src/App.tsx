@@ -3,7 +3,8 @@ import { AppLayout } from "./layouts/AppLayout.js";
 import { RequireAdmin } from "./components/RequireAdmin.js";
 import { SignIn } from "./pages/SignIn.js";
 import { Placeholder } from "./pages/Placeholder.js";
-import { Inbox } from "./pages/Inbox.js";
+import { Dashboard } from "./pages/Dashboard.js";
+import { Notifications, OpenNotification } from "./pages/Notifications.js";
 import { LEGACY_REDIRECTS } from "./lib/legacy-routes.js";
 import { Queue } from "./pages/vehicles/Queue.js";
 import { Case } from "./pages/vehicles/Case.js";
@@ -41,11 +42,11 @@ import { AddMerchant } from "./pages/agents/AddMerchant.js";
 /**
  * Vehicle review, the Merchants lens, the Renters queue, the Bookings
  * directory, Settings (with its Team tab), and Communications are built;
- * the Inbox replaced the Dashboard (O1); Invoicing and Disputes
+ * the Dashboard at `/` is every role's landing page (2026-12-17, it
+ * replaced the Inbox), with Notifications behind the bell; Invoicing and Disputes
  * land as later slices. Those routes still resolve to a
  * placeholder — so a direct URL or a profile-menu link doesn't 404 — but
- * `SideNav` only lists what's built, and `/` lands on the first page the
- * person can open (R6). `/team` redirects into `/settings?tab=team` for the bookmark that
+ * `SideNav` only lists what's built. `/team` redirects into `/settings?tab=team` for the bookmark that
  * briefly existed while Team was its own top-level route.
  */
 const router = createBrowserRouter([
@@ -57,11 +58,12 @@ const router = createBrowserRouter([
         path: "/",
         element: <AppLayout />,
         children: [
-          // `/` lands on the Inbox (a sales agent on My merchants): AppLayout
-          // decides, since it knows the role (R6, O1).
-          { index: true, element: null },
-          { path: "inbox", element: <Inbox /> },
-          // The Inbox replaced the Dashboard (O1) and Team moved into
+          // `/` is the Dashboard for every role (2026-12-17).
+          { index: true, element: <Dashboard /> },
+          { path: "notifications", element: <Notifications /> },
+          // Opening a notification marks it read, then goes to its page.
+          { path: "notifications/:id/open", element: <OpenNotification /> },
+          // The Inbox gave way to the Dashboard and Team moved into
           // Settings; old bookmarks land on the new page.
           ...LEGACY_REDIRECTS.map(({ path, to }) => ({ path, element: <Navigate to={to} replace /> })),
           { path: "vehicles", element: <Queue /> },
