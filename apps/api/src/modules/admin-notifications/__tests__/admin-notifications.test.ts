@@ -68,6 +68,19 @@ describe("fan-out", () => {
     expect(await mine(finance.adminId, href)).toHaveLength(0);
   });
 
+  it("skips an admin being deleted at that moment, and still tells the rest", async () => {
+    const leaving = await newAdmin("admin_super");
+    const owner = await newAdmin("admin_super");
+    const href = `/bookings/bkg_GONE${Date.now()}`;
+    await db.transaction(async (removal) => {
+      await removal("admin_users").where({ id: leaving.adminId }).delete();
+      // The delete is not committed yet: this must neither wait for it nor fail.
+      await db.transaction((trx) => notifyAdmins(trx, { kind: "booking_requested", title: "CB-3 booking request", href }));
+    });
+    expect(await mine(owner.adminId, href)).toHaveLength(1);
+    expect(await mine(leaving.adminId, href)).toHaveLength(0);
+  });
+
   it("leaves the flagger out and tells the rest of bookings Ops", async () => {
     const flagger = await newAdmin("admin_support", ["bookings"]);
     const colleague = await newAdmin("admin_support", ["bookings"]);

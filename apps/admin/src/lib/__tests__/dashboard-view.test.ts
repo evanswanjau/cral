@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DueHandover } from "../dashboard-api.js";
-import { changeWords, dueName, dueWords, runsWords, runWhen, shortDay } from "../dashboard-view.js";
+import { changeWords, dueName, dueWords, nairobiToday, runsWords, runWhen, shortDay } from "../dashboard-view.js";
 
 /**
  * The Dashboard's rules (2026-12-17): figures as the API sent them (money
@@ -43,6 +43,13 @@ describe("handovers", () => {
   it("names what is handed over and to whom", () => {
     expect(dueName(h("2026-12-17T11:30:00.000Z", false))).toBe("Return of KDL 442N for Jane Wanjiru");
     expect(dueName({ ...h("2026-12-17T11:30:00.000Z", false, "pickup"), subject: "" })).toBe("Pickup for Jane Wanjiru");
+  });
+});
+
+describe("nairobiToday", () => {
+  it("is already tomorrow in Nairobi from 21:00 UTC", () => {
+    expect(nairobiToday(new Date("2026-12-17T20:59:00.000Z"))).toBe("2026-12-17");
+    expect(nairobiToday(new Date("2026-12-17T21:00:00.000Z"))).toBe("2026-12-18");
   });
 });
 

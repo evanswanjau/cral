@@ -1,11 +1,11 @@
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import { AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, Banknote, CalendarClock, CheckCircle2, ChevronRight, Clock, Coins, Flag, ListChecks, RefreshCw, UserPlus, Wallet, Wrench } from "lucide-react";
 import { kesFigure, useOnline } from "@cral/ui/v2";
 import { useInbox } from "../lib/inbox-api.js";
 import { ageBand, needsView, tileName, waited, type NeedsTile } from "../lib/needs-view.js";
 import { CHART_DAY_CHOICES, useDashboard, type AdminDashboard, type BookingCounts, type ChartDays, type DueHandover, type ServiceCounts } from "../lib/dashboard-api.js";
-import { changeWords, dayAxis, dayHeading, dayLong, greeting, percentChange, dueName, dueWords, runsWords, runWhen, updatedWords } from "../lib/dashboard-view.js";
+import { changeWords, dayAxis, dayHeading, dayLong, greeting, percentChange, dueName, dueWords, nairobiToday, runsWords, runWhen, updatedWords } from "../lib/dashboard-view.js";
 import { nairobiDateTime } from "../lib/review-cases.js";
 import { usePageTitle } from "../lib/use-page-title.js";
 import { StaleLine } from "../components/console/review/CaseParts.js";
@@ -53,7 +53,18 @@ export function Dashboard(): JSX.Element {
   const inbox = useInbox({ refetchOnMount: "always" });
   const [days, setDays] = useState<ChartDays>(14);
   const dash = useDashboard(days);
-  const d = dash.data;
+  // The last answer that loaded stays on screen when switching the period fails.
+  const [kept, setKept] = useState<AdminDashboard | undefined>(undefined);
+  useEffect(() => {
+    if (dash.data) setKept(dash.data);
+  }, [dash.data]);
+  const d = dash.data ?? kept;
+  // The button pressed is the period being loaded, else the one the charts really show.
+  const shownDays = d && !dash.isFetching ? d.chart_days : days;
+  // `isLoading` is false for a call that is paused (offline, or a retry in a
+  // background tab), so loading is read from what is on hand instead.
+  const dashLoading = online && !d && !dash.isError;
+  const inboxLoading = online && !inbox.data && !inbox.isError;
   const needs = inbox.data && me ? needsView(inbox.data, me.role) : null;
   const refresh = () => {
     void inbox.refetch();
@@ -61,8 +72,8 @@ export function Dashboard(): JSX.Element {
   };
   const fetching = inbox.isFetching || dash.isFetching;
   const nothing = needs?.kind === "unassigned" && d && !d.bookings && !d.services && !d.money && !d.signups;
-  const inboxFailed = inbox.isError && !inbox.data;
-  const showNeeds = inbox.isLoading || inboxFailed || (!!needs && needs.kind !== "unassigned");
+  const inboxFailed = !inbox.data && !inboxLoading;
+  const showNeeds = inboxLoading || inboxFailed || (!!needs && needs.kind !== "unassigned");
   // The signed-in admin's first name, for the greeting (the layout hands the whole `me` answer down).
   const firstName = (me as (OpsMe & { full_name?: string }) | undefined)?.full_name?.trim().split(/\s+/)[0];
   // The charts the viewer has, the first one drawn large beside Needs you.
@@ -79,6 +90,8 @@ export function Dashboard(): JSX.Element {
   if (d?.money) lists.push(<RunsCard key="runs" runs={d.money.runs_waiting} today={d.today} />);
   if (d?.bookings && d.bookings.flagged.total > 0) lists.push(<FlaggedCard key="flagged" flagged={d.bookings.flagged} />);
   if (d?.signups && (d.signups.merchants?.total ?? 0) + (d.signups.renters?.total ?? 0) > 0) lists.push(<SignupsCard key="signups" signups={d.signups} />);
+  // On a phone the rows dissolve (`contents`) so the page can read Needs you, the lists, then the charts.
+  const DISSOLVE = "max-[899px]:contents";
   const SPLIT = "grid grid-cols-1 items-stretch gap-5 min-[1100px]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]";
 
   return (
@@ -86,24 +99,31 @@ export function Dashboard(): JSX.Element {
       <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="m-0 font-display text-[26px] font-semibold leading-tight tracking-[-.015em]">{firstName ? `${greeting()}, ${firstName}` : "Dashboard"}</h1>
-          <p className="m-0 mt-1 text-[14px] text-muted-foreground">
-            {d ? dayHeading(d.today) : "Today"}
-            {inbox.data && needs && needs.kind !== "unassigned" && (inbox.data.total > 0 ? `. ${inbox.data.total} waiting on you.` : ". Nothing is waiting on you.")}
+          <p className="m-0 mt-1 min-h-[21px] text-[14px] text-muted-foreground">
+            {/* The masthead's clock carries the date above 1100 px. */}
+            <span className="min-[1101px]:hidden">{dayHeading(d?.today ?? nairobiToday())}. </span>
+            {inbox.data && needs && needs.kind !== "unassigned" && (inbox.data.total > 0 ? `${inbox.data.total} waiting on you.` : "Nothing is waiting on you.")}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          {d && <span className="font-mono text-[11px] text-muted-foreground">{updatedWords(d.generated_at)}</span>}
-          {(dash.isLoading || d?.bookings || d?.money) && (
+          {d ? (
+            <span className="font-mono text-[11px] text-muted-foreground">{updatedWords(d.generated_at)}</span>
+          ) : (
+            // Holds the line's room while loading, so the header doesn't re-wrap when the time lands.
+            dashLoading && <span aria-hidden="true" className="invisible font-mono text-[11px]">Updated 00:00</span>
+          )}
+          {(dashLoading || d?.bookings || d?.money) && (
             <div role="group" aria-label="How far back the charts go" className="inline-flex rounded-lg border border-border bg-card p-0.5">
               {CHART_DAY_CHOICES.map((n) => (
                 <button
                   key={n}
                   type="button"
-                  aria-pressed={days === n}
-                  onClick={() => setDays(n)}
+                  aria-pressed={shownDays === n}
+                  disabled={!online}
+                  onClick={() => (n === days ? void dash.refetch() : setDays(n))}
                   className={cn(
-                    "rounded-md px-2.5 py-1 text-[12px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring max-[899px]:min-h-[40px] max-[899px]:px-3.5",
-                    days === n ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
+                    "rounded-md px-2.5 py-1 text-[12px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60 max-[899px]:min-h-[44px] max-[899px]:px-3.5",
+                    shownDays === n ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
                   )}
                 >
                   {n} days
@@ -134,33 +154,33 @@ export function Dashboard(): JSX.Element {
         </section>
       ) : (
         <div className="grid gap-5">
-          <Tiles d={d} loading={dash.isLoading || inbox.isLoading} needs={needs} waiting={inbox.data?.total} />
-          {dash.isLoading ? (
-            <div className={SPLIT}>
-              <Skeleton className="h-[400px] rounded-2xl" />
-              <Skeleton className="h-[400px] rounded-2xl" />
+          <Tiles d={d} loading={dashLoading || inboxLoading} needs={needs} waiting={inbox.data?.total} />
+          {dashLoading ? (
+            <div className={SPLIT} aria-busy="true" aria-label="Loading the dashboard">
+              <Skeleton className="h-[507px] rounded-2xl" />
+              <Skeleton className="h-[507px] rounded-2xl" />
             </div>
           ) : (
             <>
               {(charts[0] || showNeeds || !d) && (
-                <div className={cn(charts[0] || !d ? (showNeeds ? SPLIT : "grid") : "grid max-w-[560px]")}>
-                  {charts[0] ?? (!d ? <p className="m-0 self-start rounded-2xl border border-border bg-card px-5 py-4 text-[13px] text-muted-foreground">Figures didn't load.</p> : null)}
+                <div className={cn(DISSOLVE, charts[0] || !d ? (showNeeds ? SPLIT : "grid") : "grid max-w-[560px]")}>
+                  {charts[0] ? <div className="grid min-w-0 max-[899px]:order-3">{charts[0]}</div> : (!d ? <p className="m-0 self-start rounded-2xl border border-border bg-card px-5 py-4 text-[13px] text-muted-foreground max-[899px]:order-3">Figures didn't load.</p> : null)}
                   {/* Under 1100 px the to-do list comes before the chart. */}
                   {showNeeds && (
-                    <div className="grid min-w-0 max-[1099px]:order-first">
-                      <NeedsCard view={needs} total={inbox.data?.total ?? 0} loading={inbox.isLoading} failed={inboxFailed} />
+                    <div className="grid min-w-0 max-[1099px]:order-first max-[899px]:order-1">
+                      <NeedsCard view={needs} total={inbox.data?.total ?? 0} loading={inboxLoading} failed={inboxFailed} />
                     </div>
                   )}
                 </div>
               )}
               {(charts[1] || week) && (
-                <div className={cn(charts[1] && week ? SPLIT : "grid")}>
-                  {charts[1]}
-                  {week}
+                <div className={cn(DISSOLVE, charts[1] && week ? SPLIT : "grid")}>
+                  {charts[1] && <div className="grid min-w-0 max-[899px]:order-3">{charts[1]}</div>}
+                  {week && <div className="grid min-w-0 max-[899px]:order-3">{week}</div>}
                 </div>
               )}
               {lists.length > 0 && (
-                <div className={cn("-mb-5 [column-gap:1.25rem]", lists.length >= 2 && "min-[800px]:columns-2", lists.length >= 3 && "min-[1280px]:columns-3")}>
+                <div className={cn("-mb-5 [column-gap:1.25rem] max-[899px]:order-2", lists.length >= 2 && "min-[800px]:columns-2", lists.length >= 3 && "min-[1280px]:columns-3")}>
                   {lists.map((card) => (
                     <div key={card.key} className="mb-5 break-inside-avoid">
                       {card}
@@ -321,8 +341,8 @@ function Tiles({ d, loading, needs, waiting }: { d: AdminDashboard | undefined; 
   if (loading) {
     return (
       <div className={grid}>
-        {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} className={cn("h-[176px] rounded-2xl", i === 0 && "max-[559px]:col-span-2")} />
+        {["max-[559px]:col-span-2 max-[559px]:h-[212px]", "", "", "max-[559px]:col-span-2 max-[559px]:h-[193px]"].map((phone, i) => (
+          <Skeleton key={i} className={cn("h-[232px] rounded-2xl", phone)} />
         ))}
       </div>
     );
@@ -459,7 +479,7 @@ function MoneyChart({ perDay, today }: { perDay: NonNullable<AdminDashboard["mon
           <Totals
             items={[
               { label: `Taken in ${span}`, value: kesFigure(taken), money: true },
-              { label: `Fee on hires in ${span}`, value: kesFigure(fee), money: true },
+              { label: `CRAL's fee on hires in ${span}`, value: kesFigure(fee), money: true },
             ]}
           />
           <div className="px-5 pb-4">
