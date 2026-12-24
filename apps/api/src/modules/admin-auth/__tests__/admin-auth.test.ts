@@ -16,12 +16,6 @@ const app = createApp();
 const password = "correct horse battery staple ops";
 const createdAdminIds: string[] = [];
 
-function extractCode(message: string): string {
-  const match = message.match(/\b(\d{6})\b/);
-  if (!match) throw new Error(`No 6-digit code in: ${message}`);
-  return match[1] as string;
-}
-
 async function makeAdmin(
   role: AdminRole = "admin_super",
   queues: string[] = [],
@@ -44,47 +38,24 @@ async function makeAdmin(
   return { id, email, phone };
 }
 
-/** Runs the whole login -> 2fa flow and returns the token pair. */
+/** Signs in and returns the token pair. */
 async function signIn(email: string): Promise<{ access_token: string; refresh_token: string }> {
-  const smsSpy = vi.spyOn(smsAdapter, "send");
-  const loginRes = await request(app)
+  const res = await request(app)
     .post("/admin/auth/login")
     .send({ email, password, device_id: "dev_ops_test" });
-  expect(loginRes.status).toBe(200);
-  expect(loginRes.body.next).toBe("2fa");
-  expect(loginRes.body.access_token).toBeUndefined();
-
-  const code = extractCode(smsSpy.mock.calls.at(-1)?.[0]?.body ?? "");
-  smsSpy.mockRestore();
-
-  const twoFaRes = await request(app)
-    .post("/admin/auth/2fa")
-    .send({ challenge_token: loginRes.body.challenge_token, code });
-  expect(twoFaRes.status).toBe(200);
-  expect(twoFaRes.body.access_token).toBeTruthy();
-  return twoFaRes.body;
+  expect(res.status).toBe(200);
+  expect(res.body.access_token).toBeTruthy();
+  return res.body;
 }
 
 afterAll(async () => {
   if (createdAdminIds.length > 0) {
-    await db("admin_users").whereIn("id", createdAdminIds).delete(); // cascades sessions + challenges
+    await db("admin_users").whereIn("id", createdAdminIds).delete(); // cascades sessions
   }
   await db.destroy();
 });
 
-describe("admin sign-in is password then mandatory SMS", () => {
-  it("a correct password alone returns no tokens", async () => {
-    const { email } = await makeAdmin();
-    const res = await request(app)
-      .post("/admin/auth/login")
-      .send({ email, password, device_id: "d" });
-    expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ next: "2fa" });
-    expect(res.body.challenge_token).toBeTruthy();
-    expect(res.body.access_token).toBeUndefined();
-    expect(res.body.refresh_token).toBeUndefined();
-  });
-
+describe("admin sign-in is email and password", () => {
   it("a wrong password is invalid_admin_credentials, not a hint", async () => {
     const { email } = await makeAdmin();
     const res = await request(app)
@@ -94,11 +65,14 @@ describe("admin sign-in is password then mandatory SMS", () => {
     expect(res.body.error.code).toBe("invalid_admin_credentials");
   });
 
-  it("the texted code completes the sign-in and issues an ops token pair", async () => {
-    const { email } = await makeAdmin();
+  it("a right password is a session: a token pair, an audit row, and no text sent", async () => {
+    const { id, email } = await makeAdmin();
+    const smsSpy = vi.spyOn(smsAdapter, "send");
     const pair = await signIn(email);
-    expect(pair.access_token).toBeTruthy();
+    expect(smsSpy).not.toHaveBeenCalled();
+    smsSpy.mockRestore();
     expect(pair.refresh_token).toBeTruthy();
+    expect(pair).not.toHaveProperty("challenge_token");
 
     const me = await request(app)
       .get("/admin/auth/me")
@@ -106,27 +80,29 @@ describe("admin sign-in is password then mandatory SMS", () => {
     expect(me.status).toBe(200);
     expect(me.body.email).toBe(email);
     expect(me.body.role).toBe("admin_super");
+
+    expect(await db("audit_log").where({ actor_id: id, action: "admin.login" })).toHaveLength(1);
+    const row = await db("admin_users").where({ id }).first();
+    expect(row.last_login_at).toBeTruthy();
   });
 
-  it("a wrong code is rejected and does not consume the challenge", async () => {
-    const { email } = await makeAdmin();
-    const smsSpy = vi.spyOn(smsAdapter, "send");
-    const loginRes = await request(app)
+  it("a disabled account gets no session, even with the right password", async () => {
+    const { id, email } = await makeAdmin();
+    await db("admin_users").where({ id }).update({ status: "disabled" });
+    const res = await request(app)
       .post("/admin/auth/login")
       .send({ email, password, device_id: "d" });
-    const code = extractCode(smsSpy.mock.calls.at(-1)?.[0]?.body ?? "");
-    smsSpy.mockRestore();
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe("admin_account_disabled");
+    expect(res.body.access_token).toBeUndefined();
+    expect(await db("admin_sessions").where({ admin_user_id: id })).toHaveLength(0);
+  });
 
-    const bad = await request(app)
+  it("the code step is gone", async () => {
+    const res = await request(app)
       .post("/admin/auth/2fa")
-      .send({ challenge_token: loginRes.body.challenge_token, code: "000000" });
-    expect(bad.status).toBe(401);
-    expect(bad.body.error.code).toBe("admin_two_factor_invalid");
-
-    const good = await request(app)
-      .post("/admin/auth/2fa")
-      .send({ challenge_token: loginRes.body.challenge_token, code });
-    expect(good.status).toBe(200);
+      .send({ challenge_token: "x", code: "000000" });
+    expect(res.status).toBe(404);
   });
 });
 

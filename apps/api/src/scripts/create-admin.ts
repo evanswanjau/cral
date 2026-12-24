@@ -96,7 +96,7 @@ async function main(): Promise<void> {
       "",
       `Admin created: ${id}`,
       `  email:  ${normalizedEmail}`,
-      `  phone:  ${phone}   (the sign-in code is texted here)`,
+      `  phone:  ${phone}`,
       `  role:   ${role}`,
       `  queues: ${queues.length ? queues.join(", ") : "(all — admin_super)"}`,
       "",

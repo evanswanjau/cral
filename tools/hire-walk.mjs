@@ -435,7 +435,6 @@ async function merchantWalk(kind) {
 let opsToken;
 async function opsSignIn() {
   if (opsToken) return opsToken;
-  let from = log.length;
   let l = await call("POST", "/admin/auth/login", {
     body: { email: OPS_EMAIL, password: OPS_PASSWORD, device_id: "hire-walk" },
   });
@@ -449,17 +448,12 @@ async function opsSignIn() {
     if (r.status !== 0) {
       throw new WalkError("ops: create the walk's Ops account", r.status, `${r.stdout}${r.stderr}`.trim());
     }
-    from = log.length;
     l = await call("POST", "/admin/auth/login", {
       body: { email: OPS_EMAIL, password: OPS_PASSWORD, device_id: "hire-walk" },
     });
   }
   if (l.status >= 400) throw new WalkError("ops: sign in", l.status, l.body);
-  const code = await codeFromLog("ops: SMS code", "sms", OPS_PHONE, from);
-  const v = await must("ops: 2FA", "POST", "/admin/auth/2fa", {
-    body: { challenge_token: l.body.challenge_token, code, device_id: "hire-walk" },
-  });
-  opsToken = v.access_token;
+  opsToken = l.body.access_token;
   return opsToken;
 }
 

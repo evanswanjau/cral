@@ -44,7 +44,7 @@ tags:
   - name: account
     description: Credential and contact changes, 2FA, DPA export/erasure
   - name: admin-auth
-    description: Separate admin (Ops) login audience with mandatory 2FA
+    description: Separate admin (Ops) login audience
 
 paths:
   # ---------------------------------------------------------------------
@@ -964,49 +964,22 @@ paths:
                 password: { type: string }
       responses:
         "200":
-          description: Requires a second factor before a usable session exists
+          description: Ops-audience token pair (10 min access token)
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  challenge_token: { type: string }
-                  next: { type: string, enum: [2fa] }
+              schema: { $ref: "#/components/schemas/TokenPair" }
         "401":
           description: Invalid admin credentials
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
 
-  /admin/auth/2fa:
-    post:
-      tags: [admin-auth]
-      summary: Mandatory second factor on every login (no "remember this device")
-      operationId: adminVerify2fa
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [challenge_token, code]
-              properties:
-                challenge_token: { type: string }
-                code: { type: string, pattern: "^[0-9]{6}$" }
-      responses:
-        "200":
-          description: Ops-audience token pair (10 min access token)
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/TokenPair" }
-
   /admin/auth/refresh:
     post:
       tags: [admin-auth]
       summary: >
-        8-hour absolute session cap; 20-minute idle timeout re-prompts for
-        the second factor only.
+        8-hour absolute session cap; 20-minute idle timeout, then a
+        full login.
       operationId: adminRefresh
       security: []
       requestBody:
