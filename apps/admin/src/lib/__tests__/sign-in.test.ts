@@ -8,27 +8,22 @@ import viewsSrc from "../../components/sign-in/SignInViews.tsx?raw";
 import menuSrc from "../../components/console/ProfileMenu.tsx?raw";
 import viewSrc from "../sign-in-view.ts?raw";
 import signedOutSrc from "../signed-out.ts?raw";
-import { CodeStep, PasswordStep, type CodeStepProps, type PasswordStepProps } from "../../components/sign-in/SignInViews.js";
+import { PasswordStep, type PasswordStepProps } from "../../components/sign-in/SignInViews.js";
 import { SignIn } from "../../pages/SignIn.js";
 import { ApiClientError } from "../api.js";
-import { adminLogin, adminLogout, adminVerifyTwoFactor, getAdminMe } from "../auth-api.js";
+import { adminLogin, adminLogout, getAdminMe } from "../auth-api.js";
 import {
-  EXPIRED_WORDS,
   OFFLINE_WORDS,
   SERVER_WORDS,
   TOO_MANY_WORDS,
   UNREACHED_WORDS,
-  codeOutcome,
-  codeSentWords,
-  createAttempts,
   passwordErrorWords,
-  runAttempt,
 } from "../sign-in-view.js";
 import { clearSignedOut, getSignedOut, markSigningOut, noteSignedOut, signedOutWords } from "../signed-out.js";
 
 /**
- * Phase 7 O4b: Ops sign-in on v2. Pins v1's two calls and bodies, the
- * words for every failure, what ends an attempt, and each state's markup.
+ * Phase 7 O4b: Portal sign-in on v2. Pins the one call and its body, the
+ * words for every failure, and each state's markup.
  */
 
 // eslint-disable-next-line no-control-regex -- the test bans control bytes on purpose
@@ -49,26 +44,10 @@ const password = (over: Partial<PasswordStepProps> = {}) =>
       online: true,
       error: null,
       note: null,
-      returned: false,
       onEmail: noop,
       onPassword: noop,
       onReveal: noop,
       onSubmit: noop,
-      ...over,
-    }),
-  );
-const codeStep = (over: Partial<CodeStepProps> = {}) =>
-  html(
-    createElement(CodeStep, {
-      masked: "+254***8903",
-      code: "123456",
-      wrongCode: false,
-      busy: false,
-      online: true,
-      error: null,
-      onCode: noop,
-      onSubmit: noop,
-      onStartOver: noop,
       ...over,
     }),
   );
@@ -98,33 +77,6 @@ describe("what a failed password says", () => {
   });
 });
 
-describe("what a failed code does", () => {
-  it("stays on the code when it is wrong", () => {
-    expect(codeOutcome(err(401, "admin_two_factor_invalid", "That code isn't right."))).toEqual({
-      words: "That code isn't right.",
-      startAgain: false,
-      wrongCode: true,
-    });
-  });
-  it("goes back to the password when it expired or had too many tries: the API has one code for both", () => {
-    expect(codeOutcome(err(400, "admin_challenge_expired"))).toEqual({ words: EXPIRED_WORDS, startAgain: true, wrongCode: false });
-    expect(authService).toMatch(/attempts >= CHALLENGE_MAX_ATTEMPTS\s*\)\s*\{\s*throw challengeGone/);
-  });
-  it("keeps the attempt through a rate limit, a drop and a server error, without calling the code wrong", () => {
-    for (const [e, words] of [
-      [err(429, "rate_limited"), TOO_MANY_WORDS],
-      [new TypeError("x"), UNREACHED_WORDS],
-      [err(503, "x"), SERVER_WORDS],
-    ] as const) {
-      expect(codeOutcome(e)).toEqual({ words, startAgain: false, wrongCode: false });
-    }
-  });
-  it("says 10 minutes because the API does", () => {
-    expect(codeSentWords("+254***8903")).toBe("We texted a 6-digit code to +254***8903. It expires in 10 minutes.");
-    expect(authService).toContain("CHALLENGE_TTL_MINUTES = 10");
-  });
-});
-
 describe("the calls", () => {
   const stub = (status: number, body: unknown) => {
     const fetchMock = vi.fn(async (_url: string, _init: { method: string; headers: unknown; body: string }) => new Response(JSON.stringify(body), { status }));
@@ -136,22 +88,14 @@ describe("the calls", () => {
     return { path: new URL(url).pathname, method: init.method, headers: init.headers, body: JSON.parse(init.body) as unknown };
   };
 
-  it("sends v1's two bodies, with no token", async () => {
-    let f = stub(200, {});
+  it("sends the email, password and device, with no token", async () => {
+    const f = stub(200, {});
     await adminLogin("a@b.co", " pw ", "adm_1");
     expect(sent(f)).toEqual({
       path: "/admin/auth/login",
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: { email: "a@b.co", password: " pw ", device_id: "adm_1" },
-    });
-    f = stub(200, {});
-    await adminVerifyTwoFactor("tok", "123456");
-    expect(sent(f)).toEqual({
-      path: "/admin/auth/2fa",
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: { challenge_token: "tok", code: "123456" },
     });
   });
 
@@ -211,9 +155,8 @@ describe("the calls", () => {
     expect(getSignedOut()).toBe(IDLE);
   });
 
-  it("the page keeps v1's session and landing, with no stored password, code or return path", () => {
+  it("the page keeps v1's session and landing, with no stored password or return path", () => {
     expect(pageSrc).toMatch(/adminLogin\(\s*email\.trim\(\),\s*password,\s*deviceId\(\)\s*\)/);
-    expect(pageSrc).toMatch(/adminVerifyTwoFactor\(\s*challenge\.token,\s*code\.trim\(\)\s*\)/);
     expect(pageSrc).toMatch(/setSession\(pair\);\s*navigate\("\/", \{ replace: true \}\)/);
     expect(pageSrc.match(/navigate\(/g)).toHaveLength(1);
     expect(pageSrc + viewsSrc + viewSrc + signedOutSrc).not.toMatch(/localStorage|sessionStorage|console\.|useSearchParams/);
@@ -246,46 +189,6 @@ describe("why the last session ended", () => {
   });
 });
 
-describe("an abandoned attempt", () => {
-  const run = (attempts: ReturnType<typeof createAttempts>) => {
-    let answer: (v: string) => void = noop;
-    let fail: (e: unknown) => void = noop;
-    const on = { done: vi.fn(), failed: vi.fn(), settled: vi.fn() };
-    const ended = runAttempt(attempts, () => new Promise<string>((res, rej) => ([answer, fail] = [res, rej])), on);
-    return { on, ended, answer: () => answer("pair"), fail: (e: unknown) => fail(e) };
-  };
-  it("one that isn't abandoned answers once and settles", async () => {
-    const ok = run(createAttempts());
-    ok.answer();
-    await ok.ended;
-    expect(ok.on.done.mock.calls).toEqual([["pair"]]);
-    expect(ok.on.settled).toHaveBeenCalledOnce();
-    const bad = run(createAttempts());
-    bad.fail("no");
-    await bad.ended;
-    expect(bad.on.failed.mock.calls).toEqual([["no"]]);
-    expect(bad.on.settled).toHaveBeenCalledOnce();
-  });
-  it("a late yes or no does nothing after Start over, even with a new one running", async () => {
-    for (const late of ["answer", "fail"] as const) {
-      const attempts = createAttempts();
-      const old = run(attempts);
-      attempts.abandon();
-      const next = run(attempts);
-      old[late]("x");
-      await old.ended;
-      for (const f of Object.values(old.on)) expect(f).not.toHaveBeenCalled();
-      next.answer();
-      await next.ended;
-      expect(next.on.done).toHaveBeenCalledOnce();
-    }
-  });
-  it("Start over abandons and frees the page", () => {
-    expect(pageSrc).toMatch(/function startAgain[^}]*attempts\.abandon\(\);\s*setBusy\(false\)/);
-    expect(pageSrc.match(/runAttempt\(attempts,/g)).toHaveLength(2);
-  });
-});
-
 describe("the password step", () => {
   it("is one h1 and two labelled, autofillable fields", () => {
     const m = password();
@@ -298,7 +201,7 @@ describe("the password step", () => {
     expect(inputTag(password({ reveal: true }), "ops-password")).toContain('type="text"');
     expect(m).not.toContain('role="alert"');
   });
-  it("Continue is off until both are filled; offline only adds a line", () => {
+  it("Sign in is off until both are filled; offline only adds a line", () => {
     expect(submitTag(password())).not.toContain("disabled");
     expect(submitTag(password({ email: "" }))).toContain("disabled");
     expect(submitTag(password({ password: "" }))).toContain("disabled");
@@ -308,33 +211,11 @@ describe("the password step", () => {
   });
   it("shows one focusable alert, in place of the idle note", () => {
     expect(password({ note: IDLE })).toContain(IDLE);
-    const m = password({ note: IDLE, error: EXPIRED_WORDS });
+    const m = password({ note: IDLE, error: SERVER_WORDS });
     expect(m.match(/role="alert"/g)).toHaveLength(1);
     expect(m).toMatch(/role="alert" tabindex="-1"/i);
-    expect(m).toContain(EXPIRED_WORDS);
+    expect(m).toContain(SERVER_WORDS);
     expect(m).not.toContain(IDLE);
-  });
-});
-
-describe("the code step", () => {
-  it("is one h1 and a labelled one-time code, focused, with no resend call offered", () => {
-    const m = codeStep();
-    expect(m.match(/<h1/g)).toHaveLength(1);
-    expect(m).toContain('for="ops-code"');
-    expect(inputTag(m, "ops-code")).toMatch(/autocomplete="one-time-code"/i);
-    expect(inputTag(m, "ops-code")).toMatch(/autofocus/i);
-    expect(m).toContain("Start over");
-    expect(m).not.toMatch(/resend/i);
-  });
-  it("Sign in needs six digits; Start over works while a code is checked", () => {
-    expect(submitTag(codeStep())).not.toContain("disabled");
-    expect(submitTag(codeStep({ code: "12345" }))).toContain("disabled");
-    expect(submitTag(codeStep({ online: false }))).not.toContain("disabled");
-    expect(codeStep({ busy: true })).not.toMatch(/<button type="button"[^>]*disabled/);
-  });
-  it("marks the boxes only for a wrong code", () => {
-    expect(codeStep({ wrongCode: true, error: "That code isn't right." })).toContain('aria-invalid="true"');
-    expect(codeStep({ error: SERVER_WORDS })).not.toContain("aria-invalid");
   });
 });
 
@@ -354,6 +235,11 @@ describe("the page", () => {
   });
   it("is plain ASCII with no claim of being secure or verified", () => {
     for (const src of [pageSrc, viewsSrc, viewSrc, signedOutSrc]) expect(src).not.toMatch(BANNED);
-    expect(password() + codeStep()).not.toMatch(/secure|encrypt|verified|trusted/i);
+    expect(password()).not.toMatch(/secure|encrypt|verified|trusted/i);
+  });
+  it("asks for no code: a right password is the session", () => {
+    expect(password()).not.toMatch(/\bcode\b|text(ed)? to/i);
+    expect(pageSrc + viewsSrc).not.toMatch(/CodeInput|challenge/);
+    expect(authService).not.toMatch(/smsAdapter|challenge/);
   });
 });

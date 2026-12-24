@@ -9,7 +9,7 @@ merchant review, team, communications or Ops payouts. Plans:
 
 - **A separate identity store**: `admin_users` / `admin_sessions` /
   `admin_login_challenges`, not `users`/`sessions`. Spec §8 gives Ops a
-  separate cookie domain, mandatory 2FA, a 10-minute access token, an
+  separate cookie domain, a 10-minute access token, an
   8-hour absolute cap and a 20-minute idle timeout, none of which the
   public path has; separate tables mean a public-login compromise can't
   reach Ops and `authenticate()` never branches on audience.
@@ -26,23 +26,21 @@ merchant review, team, communications or Ops payouts. Plans:
   clocks, and `role`/`queue` where asked. `admin_super` clears every role
   and queue check. It bumps `last_seen_at`. Mount it **before**
   `requireIdempotencyKey()`.
-- **2FA is SMS** (TextSMS). `admin_login` returns `{ challenge_token,
-  next: "2fa" }` only; the session is created by `/admin/auth/2fa`. The
-  challenge is addressed by an opaque token (only its hash stored), never
-  a row id. Idle timeout means a full login (`idle_timeout_2fa_required`):
-  stricter than the spec's "second factor only" re-prompt, which is
-  deferred.
-- **The sign-in page is on v2** (Phase 7 O4b, 2026-12-10): v1's two calls,
-  bodies, session and landing (`/`; it keeps no "return to" path). It
-  never says which of email and password was wrong. There is no resend:
-  "Start over" and the password again texts a new code. An expired code
-  and five wrong ones share one API code, so both go back to the password
-  with the same words. When the API refuses a refresh, `lib/signed-out.ts`
-  keeps the reason in memory (never stored, never waited on) so the page
-  can say "You were signed out after 20 minutes idle." Pressing Sign out
-  shows none of that (`markSigningOut`). Start over works while a code is
-  being checked: the late answer is dropped, so it never signs anyone in.
-  (If that code was right, the API's unused session idles out.)
+- **Sign-in is email and password only** (owner's call, 2026-12-24, on
+  production too). `POST /admin/auth/login` returns the token pair;
+  `/admin/auth/2fa` and the texted code are gone. This deviates from spec
+  §8's mandatory second factor. The owner was told the cost: one guessed,
+  stolen or reused staff password is enough to get in. What is left is the
+  rate limit (10 tries per email in 15 minutes), the 8-hour and 20-minute
+  clocks and the `admin.login` audit row. `admin_login_challenges` stays
+  in the database, unused, so the step can come back without a migration.
+  An idle session's error code is still `idle_timeout_2fa_required`.
+- **The sign-in page is on v2** (Phase 7 O4b, 2026-12-10): one step, v1's
+  session and landing (`/`; it keeps no "return to" path). It never says
+  which of email and password was wrong. When the API refuses a refresh,
+  `lib/signed-out.ts` keeps the reason in memory (never stored, never
+  waited on) so the page can say "You were signed out after 20 minutes
+  idle." Pressing Sign out shows none of that (`markSigningOut`).
 - The session pair lives in `sessionStorage` (shared Ops machines), no
   "keep me signed in".
 - **The first admin** comes from `npm run admin:create -w apps/api --

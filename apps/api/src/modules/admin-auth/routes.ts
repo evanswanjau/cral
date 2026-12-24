@@ -6,7 +6,7 @@ import { validateBody } from "../../lib/validate.js";
 import { asyncHandler } from "../../lib/async-handler.js";
 import type { RequestContext } from "./service.js";
 import * as adminAuth from "./service.js";
-import { AdminLoginSchema, AdminRefreshSchema, AdminVerifyTwoFactorSchema } from "./schemas.js";
+import { AdminLoginSchema, AdminRefreshSchema } from "./schemas.js";
 
 export const adminAuthRouter = Router();
 
@@ -35,25 +35,6 @@ adminAuthRouter.post(
       req.body.email,
       req.body.password,
       deviceId,
-      ctxOf(req),
-    );
-    res.status(200).json(result);
-  }),
-);
-
-adminAuthRouter.post(
-  "/admin/auth/2fa",
-  rateLimit({
-    bucket: "admin_2fa",
-    limit: 10,
-    windowSeconds: 900,
-    keyFn: (req) => req.body?.challenge_token ?? req.ip ?? "unknown",
-  }),
-  validateBody(AdminVerifyTwoFactorSchema),
-  asyncHandler(async (req, res) => {
-    const result = await adminAuth.adminVerifyTwoFactor(
-      req.body.challenge_token,
-      req.body.code,
       ctxOf(req),
     );
     res.status(200).json(result);

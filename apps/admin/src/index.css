@@ -2071,15 +2071,6 @@ p.ops-people__wide.ops-people__ok {
   flex: none;
   margin-top: 1px;
 }
-.ops-signin__again {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0 12px;
-  font-size: 14px;
-  color: var(--cr-n600);
-}
 /* The box shows the focus ring; the base `input:focus` shadow would show inside it. */
 .ops-signin .cr-field__input:focus {
   box-shadow: none;
