@@ -63,6 +63,12 @@ merchant review, team, communications or Ops payouts. Plans:
   merchants and Comms (one row: the page's own tabs hold Templates and
   Logs); Settings pinned in the foot. Rail collapse and the narrow-screen
   drawer stay.
+  - **The menu is black** (owner's call, 2026-12-24): `#0A0A0B` with neutral
+    greys, so the two portals tell apart at a glance. The merchant portal
+    takes the navy (`#0F1420`) this menu had until then. The `ink` token
+    (`#0B0F1A`) was not used: beside `#0F1420` it reads as the same navy.
+    Text is 5.8:1 or better, white on the red count 5.1:1 (`#D81E32`), the
+    focus ring 3.7:1 or better.
   - **Each role's first job is the first row after Dashboard**, because
     each person sees only what they open: Review for a reviewer, Bookings
     for support, Payouts for Finance. A sales agent's My merchants (its
