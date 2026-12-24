@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import { TodayView, type TodayViewProps } from "../../components/today/TodayView.js";
+import { TodayView, needRows, type TodayViewProps } from "../../components/today/TodayView.js";
 import type { DashboardNextHandover } from "../dashboard-api.js";
 import { fixList, handoverAction, handoverIsToday, handoverParam, primaryAction, waitingList, whenWords, type FixInput } from "../today.js";
 
@@ -144,10 +144,17 @@ describe("primaryAction", () => {
 
 const render = (p: TodayViewProps) => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(TodayView, p)));
 
+const series = ["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].map((axis, i) => ({ heading: `${axis} 2026`, axis, cents: i * 1_000_000, current: i === 5 }));
+
 const fullDay: TodayViewProps = {
+  heading: "Good morning, Wanjiru",
   dateLine: "Mon 7 Dec",
-  money: { nextPayoutCents: 1_250_000, nextPayoutDay: "Thu 10 Dec", paidThisMonthCents: 4_800_000 },
-  onHireCount: 2,
+  money: { nextPayoutCents: 1_250_000, nextPayoutDay: "Thu 10 Dec", paidThisMonthCents: 4_800_000, paidLastMonthCents: 4_000_000 },
+  months: { series, enough: true },
+  hires: { onHire: 2, under: "5 live vehicles" },
+  forSale: null,
+  week: { count: 1, rows: [{ id: "bkg_01JWEEK", what: "Toyota Axio, KDA 123A", who: "Wanjiru K.", when: "9 - 12 Dec", status: { tone: "review", label: "Request" }, netCents: 900_000 }] },
+  latest: [{ id: "ntf_1", title: "New booking request", when: "7 December 2026, 07:12", to: "/bookings/bkg_01JWEEK", unread: true }],
   reviewLine: null,
   handover: { kind: "pickup", late: false, ref: "H-4F2K", day: "Today", time: "10:00", what: "Toyota Axio · KDA 123A", who: "Wanjiru K.", action: handoverAction(handover()) },
   handoverIsPrimary: true,
@@ -158,8 +165,11 @@ const fullDay: TodayViewProps = {
 };
 const emptyDay: TodayViewProps = {
   ...fullDay,
-  money: { nextPayoutCents: 0, nextPayoutDay: null, paidThisMonthCents: 0 },
-  onHireCount: 0,
+  money: { nextPayoutCents: 0, nextPayoutDay: null, paidThisMonthCents: 0, paidLastMonthCents: 0 },
+  months: { series, enough: false },
+  hires: { onHire: 0, under: "5 live vehicles" },
+  week: { count: 0, rows: [] },
+  latest: [],
   handover: null,
   handoverIsPrimary: false,
   primary: { label: "See bookings", to: "/bookings" },
@@ -181,7 +191,8 @@ describe("TodayView", () => {
     expectSafe(html);
     expect(html).toContain('href="/bookings/bkg_01JTODAY?handover=pickup"');
     expect(html).toContain("Enter pickup code");
-    expect(html).toContain("Next payout - Thu 10 Dec");
+    expect(html).toContain("Next payout");
+    expect(html).toContain("Thu 10 Dec");
     expect(html).toContain("12,500");
     expect(html).toContain("48,000");
     expect(html).toContain("Waiting on you");
@@ -191,16 +202,27 @@ describe("TodayView", () => {
     const html = render(emptyDay);
     expectSafe(html);
     expect(html).toContain("Nothing to hand over");
-    expect(html).toContain("Next payout - nothing waiting yet");
+    expect(html).toContain("Nothing waiting yet");
+    expect(html).toContain("Nothing needs you");
+    expect(html).toContain("payouts in three different months");
     expect(html).toContain("Nothing needs fixing.");
     expect(html).toContain('href="/bookings"');
     expect(html).not.toContain("Waiting on you");
     expect(html).not.toContain("?handover=");
   });
   it("a seller with no payouts gets no money block", () => {
-    const html = render({ ...emptyDay, money: null });
+    const html = render({ ...emptyDay, money: null, months: null, hires: null, week: null, forSale: 3 });
     expect(html).not.toContain("Next payout");
+    expect(html).not.toContain("Paid out");
+    expect(html).not.toContain("Nothing to hand over");
+    expect(html).toContain("Cars for sale");
     expectSafe(html);
+  });
+  it("counts exactly the rows it lists, a due handover first", () => {
+    expect(needRows(fullDay).map((r) => r.id)).toEqual(["handover", "quotes", "owner-docs", "fees"]);
+    expect(needRows({ ...fullDay, handoverIsPrimary: false })).toHaveLength(3);
+    expect(needRows(emptyDay)).toEqual([]);
+    expect(render(fullDay)).toContain("4 to do");
   });
   it("a late pickup is flagged", () => {
     const html = render({ ...fullDay, handover: { ...fullDay.handover!, late: true, day: "Sat 5 Dec" } });

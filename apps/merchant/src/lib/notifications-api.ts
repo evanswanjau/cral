@@ -159,6 +159,15 @@ export function useNotificationUnread() {
   });
 }
 
+/** The bell's list: the latest ten, read when it opens. Under `["notifications"]`, so a mark read refreshes it. */
+export function useLatestNotifications(enabled: boolean) {
+  return useQuery({
+    queryKey: ["notifications", "latest"],
+    queryFn: () => listNotifications("all", 10),
+    enabled,
+  });
+}
+
 function invalidateFeed(queryClient: ReturnType<typeof useQueryClient>) {
   void queryClient.invalidateQueries({ queryKey: ["notifications"] });
   void queryClient.invalidateQueries({ queryKey: ["notifications-unread"] });

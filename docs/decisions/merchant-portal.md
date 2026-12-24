@@ -29,7 +29,7 @@ dashboard or notifications. Bookings and payouts are in
   `support@cral.co.ke`, phone `+254 735 656 066`). Use `whatsappLink()`;
   don't hand-write `wa.me` URLs.
 - Mobile: grids shrink via `min(100%, …)`; table rows use `m-*` classes
-  in `apps/merchant/src/responsive.css`, which also places the R6 rail and
+  in `apps/merchant/src/responsive.css`, which also places the
   bottom tabs.
 - The signed-out landing page and the auth brand panel use photos and
   Phosphor icons.
@@ -108,10 +108,29 @@ dashboard or notifications. Bookings and payouts are in
 
 ## Portal by offering
 
+- **The portal looks like the admin Portal (owner's call, 2026-12-24).** The
+  owner asked for the admin's layout with a different menu colour: admin is
+  black, merchant takes the navy the admin menu had (`#0F1420`, borders
+  `#1F2637`, text `#A9B2C3`). No canvas exists for it: built from
+  `apps/admin` and `tokens.ts`.
+  - **Frame:** `portal/SideNav.tsx` (248px, 64px folded, remembered in
+    `cral.merchant.menu-collapsed`), `portal/AppHeader.tsx` (Help, bell,
+    account), `.mp-*` in `index.css`. The menu's rows come from
+    `tab-bar.ts#sideRows`, the same tabs and More items the phone draws,
+    so the two can't disagree. The "More" label is `#8C97A8`, not the
+    admin's old `#5F6B80`, which was under 4.5:1.
+  - **Phone (under 900px, was 761px): bottom tabs, no drawer.** Tabs are in
+    thumb reach; the bell opens the Notifications page there and a list of
+    the latest ten on a wide screen.
+  - **Copied, not shared.** `components/ui/*`, `lib/utils.ts` and
+    `today/Charts.tsx` are copies of the admin's, since the apps stay
+    separate. The copy is smaller than moving Radix into `packages/ui`,
+    which the customer app also loads.
 - **App shell (Phase 7 R6, 2026-12-06, redesign spec 5.2):** bottom tabs
-  on a phone (under 761px), a slim left rail on a wider screen, both from
+  on a phone, the side menu above on a wider screen (it replaced the slim
+  v2 `Rail` on 2026-12-24), both from
   `components/portal/tab-bar.ts#merchantTabs` and drawn by `AppNav` with
-  the v2 `BottomTabs` / `Rail`. Follows the R5 preview, which the owner
+  the v2 `BottomTabs`. Follows the R5 preview, which the owner
   had not approved when R6 was built.
   - **Shape:** Today, the first two screens of the merchant's offerings,
     Payouts (Fees, `/sales/fees`, when selling is the only offering), More.
@@ -315,9 +334,20 @@ Contract `openapi/merchant-dashboard.yaml`, module
   expire); the handover due today or late; the next waiting item; the
   first fix; "Add your first vehicle" (only once the offering lists have
   loaded, never for driver-, garage- or sells-only); else "See bookings".
-- **Dropped from the old dashboard**: the six-month net chart, the week
-  list, the activity list. Activity lives in Notifications; the chart is
-  for the Payouts tab's own PR. The API still returns them.
+- **Laid out like the admin dashboard since 2026-12-24 (owner's ask).**
+  Tiles (Needs you, Next payout, Paid out this month, On hire now), the
+  six-month chart, This week and Latest are back: M1 had dropped the last
+  three, the API never stopped sending them. No API change.
+  - **"Needs you" counts the rows under it** (`needRows`): a handover due
+    today or late, then what waits, then fixes. Nothing is counted twice or
+    left out of the list.
+  - **The chart is "Payouts by month", never "Paid out"**: its series is
+    every payout run by run date, sent or not (`payoutMonthlyNet`). Only
+    the "Paid out this month" tile counts sent runs, so the two can differ.
+  - **No percentage change on a tile.** The API's last month is a whole
+    month, so a part month against it would always read as a fall.
+  - A garage or parts shop with no vehicles or drivers gets no handover, On
+    hire or This week; a seller gets Cars for sale and no money.
 - Bookings and Vehicles read `?filter=` on first load (known values
   only), so Today's "Answer N booking requests" lands on Requests.
 - Booking mutations invalidate `["dashboard"]` so Today's handover and
