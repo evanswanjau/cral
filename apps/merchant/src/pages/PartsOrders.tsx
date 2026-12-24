@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
-import { Button, Chip, ChipRow, EmptyState, ErrorState, Icon, OfflineState, Skeleton, SlowBar, useOnline } from "@cral/ui/v2";
+import { Button, EmptyState, ErrorState, Icon, OfflineState, Skeleton, SlowBar, useOnline } from "@cral/ui/v2";
+import { ListPage, showing } from "@/components/list/ListPage";
 import { useToast } from "../components/portal/Toast.js";
 import { OrderRows } from "../components/parts-orders/OrderRows.js";
 import { CustomerCard, OrderLines, OrderMast, OrderMoneyCard, ProblemCard, RefundPicks } from "../components/parts-orders/OrderParts.js";
@@ -29,18 +30,15 @@ const GREY = "#8C97A8";
 
 /**
  * "Parts orders" on v2 (Phase 7 M7b, docs/decisions/parts.md PT7, PT8):
- * what customers bought from this shop through the store, filter chips
+ * what customers bought from this shop through the store, filters
  * with the API's whole-set count, every page through the cursor (v1
  * stopped at 50). Money by status only (`lib/parts-orders-view.ts`).
  * Not from a canvas file: v2 tokens.
  */
 export function PartsOrderList(): JSX.Element {
   usePageTitle("Parts orders");
-  const online = useOnline();
   const [filter, setFilter] = useState<ShopOrderFilter>("active");
   const q = useShopOrderPages(filter);
-  const loading = !q.data && q.fetchStatus === "fetching";
-  const slow = useSlow(loading);
 
   // Keep the last whole-set count while a new filter's first page loads, so the chip doesn't blank.
   const lastCounts = useRef(orderPageCounts(q.data?.pages));
@@ -49,65 +47,24 @@ export function PartsOrderList(): JSX.Element {
   const counts = lastCounts.current;
   const rows = q.data?.pages.flatMap((p) => p.data) ?? [];
 
-  let body: JSX.Element;
-  if (!q.data) {
-    if (loading && online) {
-      body = (
-        <>
-          {slow && <SlowBar />}
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} h={88} r={12} />
-          ))}
-        </>
-      );
-    } else if (online && !q.isPending) {
-      body = <ErrorState onRetry={() => void q.refetch()} />;
-    } else {
-      body = <OfflineState onRetry={() => void q.refetch()} />;
-    }
-  } else if (rows.length === 0) {
-    body = <EmptyState title={ORDER_EMPTY[filter].title}>{ORDER_EMPTY[filter].body}</EmptyState>;
-  } else {
-    body = (
-      <>
-        <OrderRows rows={rows} />
-        {q.isFetchNextPageError && (
-          <p className="m-vh__error" role="alert">
-            Couldn't load more. Try again.
-          </p>
-        )}
-        {q.hasNextPage && (
-          <Button variant="secondary" className="m-vh__more" loading={q.isFetchingNextPage} disabled={!online} onClick={() => void q.fetchNextPage()}>
-            Show more
-          </Button>
-        )}
-      </>
-    );
-  }
-
   return (
-    <div className="m-vh" aria-busy={loading || undefined}>
-      <header className="m-vh__head">
-        <div>
-          <h1 className="cr-title m-vh__h">Parts orders</h1>
-          <p className="m-vh__muted">Parts customers bought from your shop. They have paid CRAL before an order shows here.</p>
-        </div>
-      </header>
-      {!online && q.data && (
-        <p className="m-vh__offline" role="status">
-          You're offline. This is what we last saw.
-        </p>
-      )}
-      <ChipRow label="Filter parts orders">
-        {ORDER_FILTERS.map((f) => (
-          <Chip key={f.key} selected={filter === f.key} onClick={() => setFilter(f.key)}>
-            {f.label}
-            {f.key === "to_send" && counts?.to_send ? ` (${counts.to_send})` : ""}
-          </Chip>
-        ))}
-      </ChipRow>
-      {body}
-    </div>
+    <ListPage
+      title="Parts orders"
+      lede="Parts customers bought from your shop. They have paid CRAL before an order shows here."
+      filters={{
+        label: "Filter parts orders",
+        value: filter,
+        onChange: setFilter,
+        options: ORDER_FILTERS.map((f) => ({ key: f.key, label: f.label, count: f.key === "to_send" ? counts?.to_send : undefined })),
+      }}
+      q={q}
+      count={rows.length}
+      noun="orders"
+      empty={{ ...ORDER_EMPTY[filter], filtered: filter !== "all" }}
+      foot={showing(rows.length, undefined, "orders")}
+    >
+      <OrderRows rows={rows} />
+    </ListPage>
   );
 }
 

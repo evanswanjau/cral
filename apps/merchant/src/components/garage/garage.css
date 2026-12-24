@@ -3,17 +3,6 @@
  * a preview screen: v2 tokens, on the shared `m-vh-*` idiom
  * (`components/vehicles/vehicles.css`). No skew.
  */
-.m-gq__money {
-  font: 600 13px/1.3 var(--cr-sans);
-  color: var(--cr-n700);
-  white-space: nowrap;
-}
-.m-gq__clip {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
 .m-gq__desc {
   font-size: 15px;
   line-height: 1.5;

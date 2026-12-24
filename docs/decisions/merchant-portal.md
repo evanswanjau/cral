@@ -353,6 +353,25 @@ Contract `openapi/merchant-dashboard.yaml`, module
 - Booking mutations invalidate `["dashboard"]` so Today's handover and
   counts follow a confirm or handover.
 
+### Lists (2026-12-24)
+
+- **Every merchant list has the admin Portal's table look (owner's ask).**
+  Bookings, vehicles, payouts, drivers, premises, products, parts orders,
+  quote requests, jobs and orders, cars for sale and sale fees share
+  `components/list/ListPage.tsx` (title, actions, filters, one card, its
+  states, "Show more") and `ListTable.tsx`. No canvas exists: built from
+  the admin's tables. This replaces the filter chips and the 880px row
+  lists described per screen below; the rules on what each row may say
+  still hold.
+- **The admin's `DataTable` is not reused.** It needs server sort, totals
+  and page sizes; the merchant API gives a cursor and whole-set counts for
+  some filters. So: no sortable headers, no page numbers, and "Showing 20
+  of 41" only where the API counts that filter.
+- **Under 1280px a row is two or three lines, not a table**, because the
+  side menu leaves too little width; the page never scrolls sideways.
+  Filters slide inside their own strip and are 44px tall on a phone.
+- Both forms are in the page and CSS shows one, as in the admin.
+
 ### Bookings and Jobs on v2 (Phase 7 M2)
 
 `pages/BookingList.tsx` and `pages/BookingDetail.tsx` on `@cral/ui/v2`,
