@@ -698,7 +698,7 @@ function Chip({ on, onClick, children, role = "checkbox" }: { on: boolean; onCli
       aria-checked={on}
       onClick={onClick}
       className={cn(
-        "inline-flex h-7 items-center gap-1.5 rounded-full border border-input bg-card px-2.5 text-[12px] font-medium text-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "inline-flex h-7 items-center gap-1.5 rounded-full border border-input bg-card px-2.5 text-[12px] font-medium max-[899px]:h-11 max-[899px]:px-4 max-[899px]:text-[13px] text-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         on && "border-primary bg-[#EEF1FF] font-semibold text-primary hover:bg-[#E3E8FF]",
       )}
     >
@@ -799,7 +799,7 @@ export function DateRangePanel({
           );
         })}
         <CollapsibleTrigger asChild>
-          <Button type="button" variant="outline" size="sm" className={cn("h-7 gap-1.5 rounded-full text-[12px] font-medium", (custom || pick) && "border-primary bg-[#EEF1FF] font-semibold text-primary")} aria-pressed={pick}>
+          <Button type="button" variant="outline" size="sm" className={cn("h-7 gap-1.5 rounded-full text-[12px] font-medium max-[899px]:h-11 max-[899px]:px-4 max-[899px]:text-[13px]", (custom || pick) && "border-primary bg-[#EEF1FF] font-semibold text-primary")} aria-pressed={pick}>
             <CalendarDays className="h-3.5 w-3.5" />
             {custom ? `${from}${to && to !== from ? ` to ${to}` : ""}` : "Dates"}
             <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", pick && "rotate-180")} />
@@ -810,7 +810,7 @@ export function DateRangePanel({
           <Calendar mode="range" className="mx-auto w-fit" selected={range.from ? { from: range.from, to: range.to } : undefined} onSelect={(r) => setRange({ from: r?.from, to: r?.to })} defaultMonth={range.from ?? new Date()} numberOfMonths={1} />
           <div className="flex items-center justify-between gap-2 px-1 text-[13px] text-muted-foreground">
             <span className="truncate">{a && b && a !== b ? `${a} to ${b}` : a ? `${a} only` : "Click a day; click another for a range"}</span>
-            <Button type="button" size="sm" disabled={!a} onClick={() => onApply(a, b || a)}>
+            <Button type="button" size="sm" className="max-[899px]:h-11 max-[899px]:px-4" disabled={!a} onClick={() => onApply(a, b || a)}>
               Apply
             </Button>
           </div>
