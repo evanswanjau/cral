@@ -2277,6 +2277,8 @@ p.ops-agent__alert {
   .pt-shell.is-collapsed { --pt-side: 0px; }
   .pt-top__menu { display: grid; }
   .pt-top__title { display: block; }
+  /* The bell and the account menu are 44px to tap. */
+  .pt-top__right button { min-width: 44px; min-height: 44px; }
 }
 @media (max-width: 699px) {
   /* The page's own search sits right under it; Ctrl K isn't a phone thing. */

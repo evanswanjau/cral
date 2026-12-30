@@ -372,6 +372,21 @@ Contract `openapi/merchant-dashboard.yaml`, module
   Filters slide inside their own strip and are 44px tall on a phone.
 - Both forms are in the page and CSS shows one, as in the admin.
 
+### Detail pages, forms and settings (2026-12-30)
+
+- **One stylesheet carries the admin Portal's look**:
+  `src/portal-look.css`, scoped to `body:has(.mp-shell)`, so it covers
+  every signed-in page and its sheets and leaves sign-in, onboarding and
+  the landing page on the brand look. It restyles the `m-vh-*`, `m-bk-*`
+  and v2 `cr-*` classes; the pages, their calls and their words did not
+  change. No canvas exists: built from the admin's booking page.
+- A new page on the `m-vh-*` classes gets the look for free. Change it in
+  that file, not per page.
+- Status pills lose their glyph here, to match the lists; the word is
+  always there, so colour never carries the meaning alone.
+- **Phones keep 44px buttons and 48px fields.** The admin's tighter sizes
+  (38px, 32px, 40px) start at 900px.
+
 ### Bookings and Jobs on v2 (Phase 7 M2)
 
 `pages/BookingList.tsx` and `pages/BookingDetail.tsx` on `@cral/ui/v2`,
