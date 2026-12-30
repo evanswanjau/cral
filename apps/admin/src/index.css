@@ -2279,6 +2279,8 @@ p.ops-agent__alert {
   .pt-top__title { display: block; }
   /* The bell and the account menu are 44px to tap. */
   .pt-top__right button { min-width: 44px; min-height: 44px; }
+  /* So is every button on a page. */
+  .pt-main button { min-height: 44px; }
 }
 @media (max-width: 699px) {
   /* The page's own search sits right under it; Ctrl K isn't a phone thing. */

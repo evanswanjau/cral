@@ -283,6 +283,11 @@ merchant review, team, communications or Ops payouts. Plans:
     read and replaces itself with the linked page.
 - The Ops login and the payouts screens aren't from a canvas file (none
   exists); built in the console's own idiom and flagged.
+- **On a phone everything you tap is 44px (2026-12-30).** Under 900px one
+  rule in `index.css` (`.pt-main button`) sets page buttons, and the
+  shared pieces carry their own `max-[899px]` sizes: the menu, the top
+  bar, filter chips and the calendar. Desktop sizes are unchanged. New
+  links that act as buttons need the class themselves.
 
 ## Two gates: the account and each car
 

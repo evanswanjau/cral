@@ -116,7 +116,7 @@ export function BookingDetail(): JSX.Element {
   return (
     <div className="pt-list font-sans text-foreground">
       <nav className="mb-2 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[.12em] text-muted-foreground" aria-label="Breadcrumb">
-        <Link to="/bookings" className="hover:text-foreground">
+        <Link to="/bookings" className="hover:text-foreground max-[899px]:inline-flex max-[899px]:min-h-11 max-[899px]:items-center">
           Bookings
         </Link>
         <ChevronRight className="h-3 w-3" aria-hidden="true" />
@@ -143,7 +143,7 @@ export function BookingDetail(): JSX.Element {
                   <>
                     <p className="m-0 flex items-center gap-2 font-semibold">
                       <span className={plate}>{car.registration}</span>
-                      <Link to={`/vehicles/${car.id}`} className="truncate hover:underline hover:decoration-primary hover:underline-offset-[3px]">
+                      <Link to={`/vehicles/${car.id}`} className="truncate hover:underline hover:decoration-primary hover:underline-offset-[3px] max-[899px]:-my-3.5 max-[899px]:py-3.5">
                         {carName}
                       </Link>
                     </p>
@@ -229,7 +229,7 @@ export function BookingDetail(): JSX.Element {
                     </Badge>
                   ) : (
                     // The shortcut: the renter's file is where the documents are reviewed.
-                    <Link to={`/renters/${b.hirer_id}`} className="inline-flex items-center gap-2 rounded-full border border-[#F3DCA8] bg-[#FFF7E6] py-1 pl-2.5 pr-1.5 text-[12px] font-semibold text-[#8A4B00] hover:border-[#E3B86A]" aria-label="Review the renter's documents">
+                    <Link to={`/renters/${b.hirer_id}`} className="inline-flex items-center gap-2 rounded-full border border-[#F3DCA8] bg-[#FFF7E6] py-1 pl-2.5 pr-1.5 text-[12px] font-semibold text-[#8A4B00] hover:border-[#E3B86A] max-[899px]:min-h-11" aria-label="Review the renter's documents">
                       <ShieldAlert className="h-3 w-3" />
                       {renterDocsWords(b.hirer_documents) ?? "Documents pending"}
                       <span className="rounded-full bg-[#8A4B00] px-2 py-0.5 text-[11px] text-white">Review</span>
@@ -378,7 +378,7 @@ function Person({ role, name, to, phone, email, tag }: { role: string; name: str
       <div className="min-w-0 flex-1">
         <p className="m-0 flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-[.08em] text-muted-foreground">
           {role}
-          <Link to={to} className="inline-flex items-center gap-1 normal-case tracking-normal text-primary hover:underline" aria-label={`Open ${name}'s file`}>
+          <Link to={to} className="inline-flex items-center gap-1 normal-case tracking-normal text-primary hover:underline max-[899px]:-my-3.5 max-[899px]:py-3.5" aria-label={`Open ${name}'s file`}>
             Open file <ExternalLink className="h-3 w-3" />
           </Link>
         </p>
@@ -386,7 +386,7 @@ function Person({ role, name, to, phone, email, tag }: { role: string; name: str
         <p className="m-0 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]">
           {phone ? (
             <>
-              <a href={`tel:${phone}`} className="inline-flex items-center gap-1 text-foreground hover:underline">
+              <a href={`tel:${phone}`} className="inline-flex items-center gap-1 text-foreground hover:underline max-[899px]:min-h-11">
                 <Phone className="h-3 w-3 text-muted-foreground" /> {phone}
               </a>
               <a href={`https://wa.me/${waNumber(phone)}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[#13724A] hover:underline">
@@ -397,7 +397,7 @@ function Person({ role, name, to, phone, email, tag }: { role: string; name: str
             <span className="text-muted-foreground">No phone on file</span>
           )}
           {email && (
-            <a href={`mailto:${email}`} className="inline-flex min-w-0 items-center gap-1 text-muted-foreground hover:text-foreground">
+            <a href={`mailto:${email}`} className="inline-flex min-w-0 items-center gap-1 text-muted-foreground hover:text-foreground max-[899px]:min-h-11">
               <Mail className="h-3 w-3 shrink-0" />
               <span className="truncate">{email}</span>
             </a>
@@ -487,7 +487,7 @@ function CopyRef({ value }: { value: string }): JSX.Element {
   return (
     <button
       type="button"
-      className="inline-grid h-6 w-6 place-items-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="inline-grid h-6 w-6 max-[899px]:-my-2 max-[899px]:w-11 place-items-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       aria-label={copied ? "Copied" : "Copy the booking ref"}
       onClick={() => {
         navigator.clipboard
