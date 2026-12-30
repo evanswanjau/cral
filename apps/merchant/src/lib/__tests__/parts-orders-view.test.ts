@@ -312,7 +312,8 @@ describe("markup", () => {
     expect(html).toContain('href="/parts-orders/ord_1"');
     expect(text(html)).toContain("You keep KES 4,761.14");
     expect(text(html)).toContain("1 x Front brake discs, 2 x Oil filter");
-    expect(text(html).match(/You keep/g)).toHaveLength(1);
+    // Once in the table and once in the phone row; the refunded order has neither.
+    expect(text(html).match(/You keep/g)).toHaveLength(2);
     expectClean(html);
   });
 

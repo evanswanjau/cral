@@ -3,28 +3,13 @@
  * a preview screen: v2 tokens, on the shared `m-vh-*` idiom
  * (`components/vehicles/vehicles.css`). No skew.
  */
-.m-pd__price {
-  font: 600 13px/1.3 var(--cr-sans);
-  color: var(--cr-n700);
-  white-space: nowrap;
-}
-.m-pd-search {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 8px;
-}
-.m-pd-search > .cr-field {
-  flex: 1 1 240px;
-  min-width: 0;
-}
 .m-pd-overview {
   display: grid;
   gap: 8px;
 }
 .m-pd-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
   gap: 10px;
   margin: 0;
   padding: 0;
@@ -34,9 +19,11 @@
   display: grid;
   gap: 4px;
   min-height: 44px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  border: 1px solid var(--cr-n200);
+  height: 100%;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid #e6e9ee;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06);
   background: #fff;
   color: var(--cr-ink);
   text-decoration: none;
@@ -54,7 +41,9 @@ a.m-pd-tile:focus-visible {
   color: var(--cr-n600);
 }
 .m-pd-tile__v {
-  font: 600 20px/1.2 var(--cr-sans);
+  align-self: end;
+  font: 600 20px/1.2 Archivo, sans-serif;
+  font-variant-numeric: tabular-nums;
 }
 .m-pd-moves {
   display: grid;

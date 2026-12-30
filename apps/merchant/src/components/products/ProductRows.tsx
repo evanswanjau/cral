@@ -1,35 +1,44 @@
 import { Link } from "react-router-dom";
-import { StatusBadge, formatKes } from "@cral/ui/v2";
+import { formatKes } from "@cral/ui/v2";
+import { ListTable, StatusPill, WARN, type ListColumn } from "@/components/list/ListTable";
 import { CONDITION_SHORT, type PartsOverview, type Product } from "../../lib/parts-products-api.js";
 import { productStatus, stockWords } from "../../lib/product-view.js";
 import "../vehicles/vehicles.css";
 import "./products.css";
 
 /**
- * A parts seller's products as rows (Phase 7 M7a), props only. Each row is
- * a link. The price is what the customer pays; stock words come from the
- * API's `stock.state`. Not from a canvas file: v2 tokens.
+ * A parts seller's products as the list table, props only. The price is
+ * what the customer pays; stock words come from the API's `stock.state`.
  */
+const pill = (p: Product) => <StatusPill {...productStatus(p.status)} />;
+
+const COLUMNS: ListColumn<Product>[] = [
+  { id: "title", header: "Product", width: 25, title: (p) => p.title, cell: (p) => p.title },
+  { id: "category", header: "Category", width: 14, quiet: true, title: (p) => p.category?.name ?? "", cell: (p) => p.category?.name },
+  { id: "condition", header: "Condition", width: 13, quiet: true, cell: (p) => CONDITION_SHORT[p.condition] },
+  { id: "sku", header: "SKU", width: 11, quiet: true, title: (p) => p.sku ?? "", cell: (p) => p.sku },
+  { id: "stock", header: "Stock", width: 12, cell: (p) => <span className={p.stock.state === "ok" ? undefined : WARN}>{stockWords(p.stock)}</span> },
+  { id: "status", header: "Status", width: 12, cell: pill },
+  { id: "price", header: "Price", width: 13, right: true, strong: true, cell: (p) => formatKes(p.price.amount) },
+];
+
 export function ProductRows({ rows }: { rows: Product[] }): JSX.Element {
   return (
-    <ul className="m-vh__rows">
-      {rows.map((p) => {
-        const s = productStatus(p.status);
-        return (
-          <li key={p.id}>
-            <Link to={`/products/${p.id}`} className="m-vh__row">
-              <span className="m-vh__row-title">{p.title}</span>
-              <span className="m-vh__row-status">
-                <StatusBadge tone={s.tone} label={s.label} />
-                <span className="m-pd__price">{formatKes(p.price.amount)}</span>
-              </span>
-              <span className="m-vh__row-line">{[p.category?.name, CONDITION_SHORT[p.condition], p.sku].filter(Boolean).join(" - ")}</span>
-              <span className={p.stock.state === "ok" ? "m-vh__row-line" : "m-vh__row-line m-vh__row-line--warn"}>{stockWords(p.stock)}</span>
-            </Link>
-          </li>
-        );
+    <ListTable
+      label="Products"
+      columns={COLUMNS}
+      rows={rows}
+      rowKey={(p) => p.id}
+      href={(p) => `/products/${p.id}`}
+      phone={(p) => ({
+        title: p.title,
+        sub: [p.category?.name, CONDITION_SHORT[p.condition], p.sku].filter(Boolean).join(" - "),
+        extra: p.stock.state === "ok" ? stockWords(p.stock) : null,
+        warn: p.stock.state === "ok" ? null : stockWords(p.stock),
+        money: formatKes(p.price.amount),
+        badge: pill(p),
       })}
-    </ul>
+    />
   );
 }
 
