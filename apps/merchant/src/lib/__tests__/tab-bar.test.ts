@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import manifest from "../../../public/manifest.webmanifest?raw";
-import { activeTab, merchantTabs, moreBadge, moreItems, offerings, LOADING_TABS, type TabCounts, type TabInput } from "../../components/portal/tab-bar.js";
+import { activeSide, activeTab, merchantTabs, moreBadge, moreItems, offerings, sideRows, LOADING_TABS, type TabCounts, type TabInput } from "../../components/portal/tab-bar.js";
 
 /**
  * Phase 7 R6, redesign Review focus 4: a merchant who offers several
@@ -127,6 +127,25 @@ describe("activeTab", () => {
     expect(activeTab("/sales/sal_1", tabs)).toBe("sales");
     expect(activeTab("/sales/fees", tabs)).toBe("fees");
     expect(activeTab("/settings", tabs)).toBe("more");
+  });
+});
+
+describe("sideRows: the side menu matches the tabs and More", () => {
+  it("lists every tab and More item once, Settings at the foot", () => {
+    for (const input of [FLEET, DRIVER, SELLER, GARAGE, PARTS]) {
+      const { tabs, more } = merchantTabs(input, NINE);
+      const { main, rest, foot } = sideRows(tabs, more);
+      const paths = [...main, ...rest, ...foot].map((r) => r.to);
+      expect(paths.slice().sort()).toEqual([...tabs.flatMap((t) => (t.to ? [t.to] : [])), ...more.map((m) => m.to)].sort());
+      expect(foot.map((r) => r.to)).toEqual(["/settings"]);
+    }
+  });
+  it("marks one row: the longest path the page sits under", () => {
+    const paths = ["/", "/sales", "/sales/fees", "/bookings"];
+    expect(activeSide("/", paths)).toBe("/");
+    expect(activeSide("/sales/sal_1", paths)).toBe("/sales");
+    expect(activeSide("/sales/fees", paths)).toBe("/sales/fees");
+    expect(activeSide("/nowhere", paths)).toBeNull();
   });
 });
 

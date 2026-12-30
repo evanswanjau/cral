@@ -1,16 +1,16 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { BottomTabs, Icon, Rail, Sheet, type BottomTabItem, type LinkLike } from "@cral/ui/v2";
+import { BottomTabs, Icon, Sheet, type BottomTabItem, type LinkLike } from "@cral/ui/v2";
 import { customerSiteUrl } from "../../lib/customer-site.js";
 import { whatsappLink } from "../../lib/support.js";
-import { activeTab, LOADING_TABS, merchantTabs, moreBadge, moreItems, type TabCounts, type TabInput } from "./tab-bar.js";
+import { SideNav } from "./SideNav.js";
+import { activeSide, activeTab, LOADING_TABS, merchantTabs, moreBadge, moreItems, type TabCounts, type TabInput } from "./tab-bar.js";
 
 /**
- * The merchant app's navigation (Phase 7 R6, spec 5.2): a slim rail on a
- * wide screen, bottom tabs on a phone, both drawn from `merchantTabs`.
- * More opens a sheet with everything else, Help and "Switch to buying".
- * Follows the R5 preview, which the owner has not approved yet: the look
- * lives here and in responsive.css, so it is cheap to change.
+ * The merchant app's navigation: the navy side menu from 900px
+ * (`SideNav`), bottom tabs in thumb reach below that, both drawn from
+ * `merchantTabs`. More opens a sheet with everything else, Help and
+ * "Switch to buying".
  */
 
 const RouterLink: LinkLike = ({ href, children, ...rest }) => (
@@ -19,7 +19,24 @@ const RouterLink: LinkLike = ({ href, children, ...rest }) => (
   </Link>
 );
 
-export function AppNav({ input, counts, ready }: { input: TabInput; counts: TabCounts; ready: boolean }): JSX.Element {
+export function AppNav({
+  input,
+  counts,
+  ready,
+  name,
+  company,
+  rail,
+  onToggleRail,
+}: {
+  input: TabInput;
+  counts: TabCounts;
+  ready: boolean;
+  name: string;
+  company: string | null;
+  /** The side menu is folded to icons. */
+  rail: boolean;
+  onToggleRail: () => void;
+}): JSX.Element {
   const { pathname } = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
   // Until the offering is known, More holds every section, so nothing is
@@ -42,9 +59,15 @@ export function AppNav({ input, counts, ready }: { input: TabInput; counts: TabC
 
   return (
     <>
-      <div className="m-rail">
-        <Rail {...nav} label="Main" />
-      </div>
+      <SideNav
+        tabs={tabs}
+        more={more}
+        active={activeSide(pathname, [...tabs.flatMap((t) => (t.to ? [t.to] : [])), ...more.map((m) => m.to)])}
+        name={name}
+        company={company}
+        rail={rail}
+        onToggle={onToggleRail}
+      />
       <div className="m-bottomtabs">
         <BottomTabs {...nav} label="Main" />
       </div>

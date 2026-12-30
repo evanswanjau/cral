@@ -125,7 +125,9 @@ since Phase 7 C6, still no canvas or preview screen), the towing
 page, the truck route form and quote screens, the Ops login (v2 since O4b), the Ops
 payouts screens, and the review UI's checklist layout (a deliberate
 departure the owner asked for; on v2 tokens since Phase 7 O2a, still no
-canvas or preview screen). The functionality is
+canvas or preview screen), and the merchant portal's frame and Today
+(2026-12-24, built from the admin Portal at the owner's ask,
+`merchant-portal.md`). The functionality is
 real; only the visual fidelity is provisional.
 
 ## Canvas files named as authority

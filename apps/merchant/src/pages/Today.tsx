@@ -1,4 +1,5 @@
-import { ErrorState, OfflineState, Skeleton, SlowBar, useOnline } from "@cral/ui/v2";
+import { ErrorState, OfflineState, SlowBar, useOnline } from "@cral/ui/v2";
+import { Skeleton } from "@/components/ui/skeleton";
 import { usePageTitle } from "../lib/use-page-title.js";
 import { useDashboard } from "../lib/dashboard-api.js";
 import { useOffering } from "../lib/use-offering.js";
@@ -11,14 +12,22 @@ import { useSaleFees, useSaleListingList } from "../lib/sales-api.js";
 import { useOutletList } from "../lib/outlets-api.js";
 import { fixList, handoverAction, handoverIsToday, primaryAction, waitingList, whenWords } from "../lib/today.js";
 import { TodayView, type TodayViewProps } from "../components/today/TodayView.js";
+import { bookingStatus, dateSpan } from "../lib/booking-view.js";
+import { greeting } from "../lib/chart-scale.js";
+import { whenWords as noticeWhen } from "../lib/notifications-view.js";
+import { clean } from "../lib/payout-view.js";
 import { useSlow } from "../lib/use-slow.js";
-import "../components/today/today.css";
+
+/** Fewer months than this with a payout and bars would read as a trend that isn't there. */
+const CHART_MONTHS = 3;
+
+const utcDay = (day: string, opts: Intl.DateTimeFormatOptions) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", ...opts });
 
 /**
- * `/` - the merchant's Today (Phase 7 M1, spec 5.2): money in net
- * shillings, the next pickup or return with its code, one primary action,
- * what's waiting and what needs fixing. Reads `GET /merchant/dashboard`
- * (its `next_handover` is new in M1) and the counts the shell's queries
+ * `/` - the merchant's Today (Phase 7 M1; the admin dashboard's layout
+ * since 2026-12-24): what needs doing, the next pickup or return with its
+ * code, net money, payouts by month, this week and the latest news.
+ * Reads `GET /merchant/dashboard` and the counts the shell's queries
  * already hold. Never a commission percentage, never a hirer's deposit.
  */
 export function Today(): JSX.Element {
@@ -42,16 +51,22 @@ export function Today(): JSX.Element {
   if (!d) {
     if (dash.isPending && dash.fetchStatus !== "paused" && online) {
       return (
-        <div className="m-today" aria-busy="true">
+        <div className="grid gap-5" aria-busy="true" aria-label="Loading Today">
           {slow && <SlowBar />}
-          <Skeleton h={36} w={180} />
-          <Skeleton h={140} r={18} />
-          <Skeleton h={200} r={16} />
-          <Skeleton h={120} r={16} />
+          <Skeleton className="h-[55px] w-64" />
+          <div className="grid grid-cols-2 gap-3 min-[560px]:gap-5 min-[1100px]:grid-cols-4">
+            {["max-[1099px]:col-span-2", "", "", "max-[1099px]:hidden"].map((c, i) => (
+              <Skeleton key={i} className={`h-[200px] rounded-2xl ${c}`} />
+            ))}
+          </div>
+          <div className="grid gap-5 min-[1100px]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <Skeleton className="h-[400px] rounded-2xl" />
+            <Skeleton className="h-[400px] rounded-2xl" />
+          </div>
         </div>
       );
     }
-    return <div className="m-today">{online && !dash.isPending ? <ErrorState onRetry={() => void dash.refetch()} /> : <OfflineState onRetry={() => void dash.refetch()} />}</div>;
+    return <div>{online && !dash.isPending ? <ErrorState onRetry={() => void dash.refetch()} /> : <OfflineState onRetry={() => void dash.refetch()} />}</div>;
   }
 
   const today = d.greeting.today;
@@ -87,19 +102,36 @@ export function Today(): JSX.Element {
   const primary = primaryAction({ handover: h, handoverToday, waiting, fixes, canAddVehicle, fleetOne: offering.fleet.one });
   const sellerOnly = offering.sellsOnly && d.fleet.vehicle_count === 0 && offering.driverCount === 0;
   const status = d.merchant_status;
+  // A garage or parts shop with no vehicles and no drivers hands nothing over.
+  const hiresOut = !sellerOnly && !(offering.garageOnly && d.fleet.vehicle_count === 0 && offering.driverCount === 0);
+  const live = d.tiles.on_hire.live_vehicle_count;
 
   const view: TodayViewProps = {
-    dateLine: new Date(`${today}T12:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }),
+    heading: d.greeting.first_name ? `${greeting()}, ${d.greeting.first_name}` : "Today",
+    dateLine: utcDay(today, { weekday: "short", day: "numeric", month: "short", year: "numeric" }),
     money: sellerOnly
       ? null
       : {
           nextPayoutCents: d.tiles.awaiting_payout.amount.amount,
-          nextPayoutDay: d.tiles.awaiting_payout.date
-            ? new Date(`${d.tiles.awaiting_payout.date}T12:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" })
-            : null,
+          nextPayoutDay: d.tiles.awaiting_payout.date ? utcDay(d.tiles.awaiting_payout.date, { weekday: "short", day: "numeric", month: "short" }) : null,
           paidThisMonthCents: d.tiles.paid_this_month.amount.amount,
+          paidLastMonthCents: d.tiles.paid_this_month.previous_month_amount.amount,
         },
-    onHireCount: d.greeting.on_hire_count,
+    months: sellerOnly
+      ? null
+      : {
+          enough: d.earnings.months_with_data >= CHART_MONTHS,
+          series: d.earnings.series.map((m) => ({
+            heading: utcDay(`${m.month}-01`, { month: "long", year: "numeric" }),
+            axis: utcDay(`${m.month}-01`, { month: "short" }),
+            cents: m.net.amount,
+            current: m.current,
+          })),
+        },
+    hires: hiresOut
+      ? { onHire: d.greeting.on_hire_count, under: offering.driverOnly ? "Right now" : `${live} live ${live === 1 ? offering.fleet.one : offering.fleet.many}` }
+      : null,
+    forSale: salesCounts ? salesCounts.live : null,
     reviewLine: !status.approved && status.documents_complete ? "Your account documents are in review." : null,
     handover: h
       ? {
@@ -114,14 +146,28 @@ export function Today(): JSX.Element {
       : null,
     handoverIsPrimary: primary.kind === "handover",
     primary: primary.kind === "link" ? { label: primary.label, to: primary.to } : null,
-    waiting: waiting.filter((w) => primary.kind !== "link" || w.to !== primary.to),
+    waiting,
     fixes,
+    week: hiresOut
+      ? {
+          count: d.week_bookings.booking_count,
+          rows: d.week_bookings.bookings.map((b) => ({
+            id: b.id,
+            what: clean(b.vehicle_id ? `${b.vehicle_label}, ${b.vehicle_registration}` : b.vehicle_label),
+            who: b.hirer_name,
+            when: dateSpan(b.pickup_at, b.dropoff_at),
+            status: bookingStatus(b.status),
+            netCents: b.merchant_net.amount,
+          })),
+        }
+      : null,
+    latest: d.activity.map((a) => ({ id: a.id, title: clean(a.title).trim(), when: noticeWhen(a.occurred_at), to: a.cta_href ?? "/notifications", unread: !a.read })),
     driverOnly: offering.driverOnly,
   };
 
   return (
     <>
-      {!online && <p className="m-today__offline" role="status">You're offline. This is what we last saw.</p>}
+      {!online && <p className="m-0 mb-4 rounded-xl bg-status-pending-tint px-4 py-3 text-[14px] font-medium text-status-pending-text" role="status">You're offline. This is what we last saw.</p>}
       <TodayView {...view} />
     </>
   );
