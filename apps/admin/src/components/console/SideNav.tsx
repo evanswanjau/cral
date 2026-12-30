@@ -44,7 +44,7 @@ const initialsOf = (name: string) =>
     .map((w) => w[0]!.toUpperCase())
     .join("");
 
-const ROW = "group/row relative flex h-10 w-full items-center gap-3 rounded-lg px-3 text-[13.5px] font-medium text-[#B4B4BB] outline-none transition-colors hover:bg-white/[.06] hover:text-white focus-visible:ring-2 focus-visible:ring-[#5B6FE0]";
+const ROW = "group/row relative flex h-10 w-full items-center gap-3 rounded-lg max-[899px]:h-11 px-3 text-[13.5px] font-medium text-[#B4B4BB] outline-none transition-colors hover:bg-white/[.06] hover:text-white focus-visible:ring-2 focus-visible:ring-[#5B6FE0]";
 const ROW_ON = "bg-white/[.09] text-white before:absolute before:bottom-2 before:left-0 before:top-2 before:w-[3px] before:rounded-r before:bg-[#E5383B]";
 
 export function SideNav({
@@ -130,7 +130,7 @@ export function SideNav({
       end={l.end ?? false}
       className={({ isActive: on }) =>
         cn(
-          "relative flex h-9 items-center gap-2 rounded-lg py-0 pl-3 pr-2 text-[13px] font-medium text-[#9A9AA2] outline-none transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-[#5B6FE0]",
+          "relative flex h-9 items-center gap-2 rounded-lg max-[899px]:h-11 py-0 pl-3 pr-2 text-[13px] font-medium text-[#9A9AA2] outline-none transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-[#5B6FE0]",
           on && "text-white before:absolute before:-left-[13px] before:bottom-2 before:top-2 before:w-[2px] before:rounded before:bg-[#E5383B]",
         )
       }
@@ -148,7 +148,7 @@ export function SideNav({
     const isOpen = reviewOverride ?? childActive;
     const head = tip(
       `${g.label}${total > 0 ? `, ${total} waiting` : ""}`,
-      <NavLink to={to} className={cn(ROW, childActive && ROW_ON, rail && "min-[900px]:justify-center min-[900px]:px-0", !rail && "pr-9")}>
+      <NavLink to={to} className={cn(ROW, childActive && ROW_ON, rail && "min-[900px]:justify-center min-[900px]:px-0", !rail && "pr-9 max-[899px]:pr-12")}>
         <Icon name={g.icon} size={18} />
         <span className={cn("min-w-0 flex-1 truncate", rail && "min-[900px]:hidden")}>{g.label}</span>
         {count(total)}
@@ -160,7 +160,7 @@ export function SideNav({
         <div className="relative">
           {head}
           <CollapsibleTrigger
-            className="absolute right-1 top-1 grid h-8 w-8 place-items-center rounded-md text-[#8A8A92] outline-none hover:bg-white/[.06] hover:text-white focus-visible:ring-2 focus-visible:ring-[#5B6FE0]"
+            className="absolute right-1 top-1 grid h-8 w-8 place-items-center rounded-md max-[899px]:right-0 max-[899px]:top-0 max-[899px]:h-11 max-[899px]:w-11 text-[#8A8A92] outline-none hover:bg-white/[.06] hover:text-white focus-visible:ring-2 focus-visible:ring-[#5B6FE0]"
             aria-label={isOpen ? "Hide the review queues" : "Show the review queues"}
           >
             <ChevronDown className={cn("h-4 w-4 transition-transform", isOpen && "rotate-180")} />
@@ -186,7 +186,7 @@ export function SideNav({
       >
         {/* Brand */}
         <div className={cn("flex h-16 shrink-0 items-center gap-3 border-b border-[#1F1F22] px-4", rail && "justify-center px-0 max-[899px]:justify-start max-[899px]:px-4")}>
-          <NavLink to="/" className={cn("block shrink-0", rail && "max-[899px]:block min-[900px]:hidden")} title="Portal home">
+          <NavLink to="/" className={cn("block shrink-0 max-[899px]:py-1.5", rail && "max-[899px]:block min-[900px]:hidden")} title="Portal home">
             <img src="/logo-white.png" alt="Cruz Ride Auto Limited" className="block h-8 w-auto max-w-[140px] object-contain" />
           </NavLink>
           <span className={cn("flex items-center gap-2 font-display text-[12px] font-semibold uppercase tracking-[.16em] text-white", rail && "min-[900px]:text-[10px] min-[900px]:tracking-[.1em]")}>
@@ -194,7 +194,7 @@ export function SideNav({
             <span className="block h-[5px] w-[18px] -skew-x-[14deg] bg-[#E5383B]" aria-hidden="true" />
           </span>
           {dev && !rail && <span className="rounded border border-[#2E2E33] px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-[#9A9AA2]">DEV</span>}
-          <button type="button" className="ml-auto grid h-10 w-10 place-items-center rounded-lg text-[#9A9AA2] hover:bg-white/[.06] hover:text-white min-[900px]:hidden" onClick={onCloseDrawer} aria-label="Close menu">
+          <button type="button" className="ml-auto grid h-11 w-11 place-items-center rounded-lg text-[#9A9AA2] hover:bg-white/[.06] hover:text-white min-[900px]:hidden" onClick={onCloseDrawer} aria-label="Close menu">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -209,7 +209,7 @@ export function SideNav({
                 onClick={onSearch}
                 aria-keyshortcuts="Control+K Meta+K"
                 className={cn(
-                  "flex h-9 w-full items-center gap-2.5 rounded-lg border border-[#2E2E33] bg-white/[.04] px-3 text-[13px] text-[#9A9AA2] outline-none transition-colors hover:border-[#45454C] hover:text-white focus-visible:ring-2 focus-visible:ring-[#5B6FE0]",
+                  "flex h-9 w-full items-center gap-2.5 rounded-lg max-[899px]:h-11 border border-[#2E2E33] bg-white/[.04] px-3 text-[13px] text-[#9A9AA2] outline-none transition-colors hover:border-[#45454C] hover:text-white focus-visible:ring-2 focus-visible:ring-[#5B6FE0]",
                   rail && "min-[900px]:justify-center min-[900px]:px-0",
                 )}
               >
@@ -235,15 +235,17 @@ export function SideNav({
 
         {/* Foot */}
         <div className={cn("shrink-0 space-y-1 border-t border-[#1F1F22] p-3", rail && "min-[900px]:p-2")}>
-          {pinned.map((l) =>
-            tip(
-              l.label,
-              <NavLink key={l.to} to={l.to} className={({ isActive: on }) => cn(ROW, on && ROW_ON, rail && "min-[900px]:justify-center min-[900px]:px-0")}>
-                <Settings className="h-[18px] w-[18px]" />
-                <span className={cn("min-w-0 flex-1 truncate", rail && "min-[900px]:hidden")}>{l.label}</span>
-              </NavLink>,
-            ),
-          )}
+          {pinned.map((l) => (
+            <Fragment key={l.to}>
+              {tip(
+                l.label,
+                <NavLink to={l.to} className={({ isActive: on }) => cn(ROW, on && ROW_ON, rail && "min-[900px]:justify-center min-[900px]:px-0")}>
+                  <Settings className="h-[18px] w-[18px]" />
+                  <span className={cn("min-w-0 flex-1 truncate", rail && "min-[900px]:hidden")}>{l.label}</span>
+                </NavLink>,
+              )}
+            </Fragment>
+          ))}
           <div className={cn("flex items-center gap-3 rounded-lg px-2 py-2", rail && "min-[900px]:justify-center min-[900px]:px-0")}>
             {tip(
               `${me.full_name}, ${ROLE_LABEL[me.role] ?? me.role}`,

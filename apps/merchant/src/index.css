@@ -1,5 +1,6 @@
 @import "./fonts.css";
 @import "./responsive.css";
+@import "./portal-look.css";
 
 @tailwind base;
 @tailwind components;

@@ -1,0 +1,218 @@
+/*
+ * The admin Portal's look on the pages still built from `@cral/ui/v2` and
+ * the `m-vh-*` / `m-bk-*` classes: detail pages, forms, sheets, settings
+ * and notifications (2026-12-30). One file instead of a restyle per page.
+ *
+ * Everything hangs off `body:has(.mp-shell)`, so it applies only inside the
+ * signed-in portal, its sheets included (they are portalled to the body).
+ * Sign-in, onboarding and the landing page keep the brand look. Phones keep
+ * the 44px controls; the tighter desktop sizes start at 900px, where the
+ * side menu does. No canvas exists for this.
+ */
+body:has(.mp-shell) {
+  --cr-ink: #111827;
+  --cr-blue: #2947da;
+  --cr-blue-50: #edf0fe;
+  --cr-blue-700: #2239b0;
+  --cr-n200: #e6e9ee;
+  --cr-n600: #5b6472;
+  --cr-pending-tint: #fff4e0;
+  --cr-pending-border: #f3dca8;
+  --cr-pending-text: #8a4b00;
+  --cr-review-tint: #e8edff;
+  --cr-review-text: #2239b0;
+  --cr-verified-tint: #e7f5ee;
+  --cr-verified-text: #13724a;
+  --cr-rejected-tint: #fdecec;
+  --cr-rejected-border: #f6cfcb;
+  --cr-rejected-text: #b42318;
+}
+
+/* ---- headings and page width ---- */
+body:has(.mp-shell) :is(.m-vh__h, .m-bk__h) {
+  font: 600 22px/1.25 Archivo, sans-serif;
+  letter-spacing: -0.015em;
+}
+body:has(.mp-shell) :is(.m-vh--detail, .m-bk--detail, .m-nt, .m-set) {
+  max-width: 1280px;
+}
+body:has(.mp-shell) :is(.m-vh__muted, .m-bk__muted) {
+  font-size: 13px;
+}
+body:has(.mp-shell) :is(.m-vh__back, .m-bk__back) {
+  font-size: 13px;
+}
+
+/* ---- cards: white, 12px, a quiet title strip across the top ---- */
+body:has(.mp-shell) :is(.m-vh-card, .m-bk__card, .m-vh-mast) {
+  padding: 16px;
+  border: 1px solid var(--cr-n200);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+body:has(.mp-shell) :is(.m-vh-note, .m-set-note, .m-set-banner, .m-nt-urgent) {
+  border-radius: 10px;
+}
+body:has(.mp-shell) :is(.m-vh-card > .m-vh-card__title:first-child, .m-vh-card > .m-vh-card__head:first-child, .m-bk__card > .m-bk__card-h:first-child) {
+  margin: -16px -16px 4px;
+  padding: 10px 16px;
+  border-bottom: 1px solid #f1f2f5;
+  border-radius: 11px 11px 0 0;
+  background: #fafbfc;
+}
+body:has(.mp-shell) .m-bk__card > .m-bk__card-h:first-child {
+  margin-bottom: 14px;
+}
+body:has(.mp-shell) :is(.m-vh-card__title, .m-bk__card-h) {
+  font: 600 14px/20px var(--cr-sans);
+}
+
+/* ---- label and value rows ---- */
+body:has(.mp-shell) .m-bk__kv {
+  gap: 0;
+}
+body:has(.mp-shell) .m-bk__kv > div {
+  grid-template-columns: minmax(7rem, 32%) minmax(0, 1fr);
+  gap: 4px 16px;
+  padding: 10px 0;
+  border-top: 1px solid #f1f2f5;
+}
+body:has(.mp-shell) .m-bk__kv > div:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+body:has(.mp-shell) :is(.m-bk__kv dt, .m-vh-spec dt) {
+  font: 400 13px/1.45 var(--cr-sans);
+  color: var(--cr-n600);
+}
+body:has(.mp-shell) :is(.m-bk__kv dd, .m-vh-spec dd) {
+  font: 500 14px/1.45 var(--cr-sans);
+}
+
+/* ---- status pills, as in the lists ---- */
+body:has(.mp-shell) .cr-status:not(.cr-status--boosted) {
+  height: auto;
+  padding: 3px 9px;
+  border: 0;
+  font: 600 12px/1.4 var(--cr-sans);
+}
+body:has(.mp-shell) .cr-status:not(.cr-status--boosted) .cr-icon {
+  display: none;
+}
+
+/* ---- the notifications filter: the lists' segmented strip ---- */
+body:has(.mp-shell) .m-nt-chips {
+  min-width: 0;
+}
+body:has(.mp-shell) .m-nt-chips .cr-chiprow {
+  width: fit-content;
+  max-width: 100%;
+}
+body:has(.mp-shell) .m-nt-chips .cr-chiprow__track {
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: #e9ebf0;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+body:has(.mp-shell) .m-nt-chips .cr-chip {
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #4b5563;
+  font-size: 13px;
+}
+body:has(.mp-shell) .m-nt-chips .cr-chip.is-selected {
+  background: #fff;
+  color: var(--cr-ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
+}
+body:has(.mp-shell) .m-nt-chips .cr-chip.is-selected .m-nt-count {
+  color: var(--cr-blue);
+}
+body:has(.mp-shell) .m-nt-chips .cr-chip__slot {
+  display: none;
+}
+
+/* ---- the notifications feed, in cards by day ---- */
+body:has(.mp-shell) .m-nt-group {
+  margin: 0 0 8px;
+}
+body:has(.mp-shell) .m-nt-list {
+  border: 1px solid var(--cr-n200);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+body:has(.mp-shell) .m-nt-row {
+  padding: 14px 16px;
+}
+body:has(.mp-shell) .m-nt-row:first-child {
+  border-top: 0;
+}
+
+/* ---- forms: boxes line up across a row, whatever the hint under them ---- */
+body:has(.mp-shell) .cr-field {
+  align-content: start;
+}
+body:has(.mp-shell) .m-vh-sheet__toggle input {
+  flex: none;
+}
+
+/* ---- empty, error and offline ---- */
+body:has(.mp-shell) .cr-state__title {
+  font: 600 15px/22px var(--cr-sans);
+}
+body:has(.mp-shell) .cr-state__body {
+  max-width: 44ch;
+  font-size: 14px;
+}
+
+/* ---- phones: small buttons are 44px to see, not only to tap ---- */
+@media (max-width: 899px) {
+  body:has(.mp-shell) .cr-btn--sm {
+    height: 44px;
+  }
+  body:has(.mp-shell) .cr-btn--sm::after {
+    content: none;
+  }
+  body:has(.mp-shell) .cr-chip {
+    height: 44px;
+  }
+}
+
+/* ---- desktop: the admin's tighter controls ---- */
+@media (min-width: 900px) {
+  body:has(.mp-shell) :is(.m-vh__h, .m-bk__h) {
+    font-size: 24px;
+  }
+  body:has(.mp-shell) .m-vh-mast {
+    padding: 20px;
+  }
+  body:has(.mp-shell) .m-vh-body {
+    grid-template-columns: minmax(0, 1fr) 360px;
+  }
+  body:has(.mp-shell) .cr-btn--md {
+    height: 38px;
+    padding: 0 16px;
+    font-size: 14px;
+  }
+  body:has(.mp-shell) .cr-btn--sm {
+    height: 32px;
+    padding: 0 12px;
+    font-size: 13px;
+  }
+  body:has(.mp-shell) .cr-field__box {
+    height: 40px;
+  }
+  body:has(.mp-shell) .cr-field__input {
+    font-size: 14px;
+  }
+  body:has(.mp-shell) .cr-sheet {
+    border-radius: 14px;
+  }
+}
