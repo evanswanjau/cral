@@ -8,15 +8,31 @@ export interface RenterQueueRow {
   user_id: string;
   name: string;
   email: string;
+  phone: string | null;
   status: RenterQueueStatus;
   uploaded_at: string;
+  member_since: string;
 }
+
+export type RenterListSort = "waiting" | "uploaded" | "name" | "joined";
 
 export interface RentersResponse {
   data: RenterQueueRow[];
   next_cursor: string | null;
   has_more: boolean;
   total: number;
+  counts: Record<"all" | RenterQueueStatus, number>;
+}
+
+/** The Portal list's params (2026-12-16). `filter` is the older name for `status`. */
+export interface RenterListParams {
+  filter?: string;
+  status?: string;
+  q?: string;
+  sort?: RenterListSort;
+  dir?: "asc" | "desc";
+  cursor?: string;
+  pageSize?: number;
 }
 
 export interface RenterDocument {
@@ -41,10 +57,14 @@ export interface RenterFile {
   member_since: string;
 }
 
-export function fetchRenters(params: { filter?: string; cursor?: string } = {}) {
+export function fetchRenters(params: RenterListParams = {}) {
   const q = new URLSearchParams();
-  if (params.filter && params.filter !== "all") q.set("filter", params.filter);
-  if (params.cursor) q.set("cursor", params.cursor);
+  const status = params.status ?? params.filter;
+  if (status && status !== "all") q.set("status", status);
+  for (const k of ["q", "sort", "dir", "cursor"] as const) {
+    if (params[k]) q.set(k, params[k] as string);
+  }
+  if (params.pageSize) q.set("pageSize", String(params.pageSize));
   const qs = q.toString();
   return apiGet<RentersResponse>(`/admin/renters${qs ? `?${qs}` : ""}`);
 }

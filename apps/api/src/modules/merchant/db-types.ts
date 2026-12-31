@@ -150,6 +150,8 @@ export interface DocumentRow {
   vehicle_id: string | null;
   /** Set for a driver's licence / ID / KRA PIN (20261018090000). */
   driver_id: string | null;
+  /** A pickup-condition photo's booking (`handover_photo`); null on every other kind. */
+  booking_id: string | null;
   kind: DocumentKind;
   storage_key: string;
   original_name: string;

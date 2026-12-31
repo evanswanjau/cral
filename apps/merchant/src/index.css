@@ -1,9 +1,39 @@
 @import "./fonts.css";
 @import "./responsive.css";
+@import "./portal-look.css";
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/*
+ * shadcn/ui theme: the admin Portal's own values (2026-12-24), so tables,
+ * cards and buttons match across the two portals.
+ */
+@layer base {
+  :root {
+    --background: 220 18% 97%;
+    --foreground: 222 47% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 11%;
+    --primary: 230 70% 51%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 225 17% 95%;
+    --secondary-foreground: 222 47% 11%;
+    --muted: 225 17% 95%;
+    --muted-foreground: 220 9% 46%;
+    --accent: 231 100% 99%;
+    --accent-foreground: 222 47% 11%;
+    --destructive: 359 77% 56%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 217 19% 92%;
+    --input: 217 19% 92%;
+    --ring: 230 70% 51%;
+    --radius: 12px;
+  }
+}
 
 /*
  * Base rules lifted verbatim from the design canvas source
@@ -30,4 +60,73 @@ body {
 
 input::placeholder {
   color: #a7aebb;
+}
+
+/*
+ * The portal frame (2026-12-24), the admin Portal's `.pt-*`: a side menu
+ * (`portal/SideNav.tsx`) of 248px, or 64px folded; bottom tabs under
+ * 900px (responsive.css).
+ */
+.mp-shell {
+  --mp-side: 248px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: #f5f6f8;
+  color: #111827;
+  font-family: 'Instrument Sans', sans-serif;
+}
+.mp-shell.is-collapsed { --mp-side: 64px; }
+.mp-frame {
+  margin-left: var(--mp-side);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+  transition: margin-left 160ms cubic-bezier(.2,.8,.25,1);
+}
+.mp-top {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 64px;
+  padding: 0 clamp(16px,3vw,32px);
+  background: #fff;
+  border-bottom: 1px solid #e6e9ee;
+}
+.mp-top__brand { display: none; align-items: center; gap: 10px; min-height: 44px; font: 600 15px/1 Archivo, sans-serif; color: #0b0f1a; text-decoration: none; }
+.mp-top__brand img { display: block; height: 28px; width: auto; }
+.mp-top__right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+.mp-top__help { display: inline-flex; align-items: center; min-height: 44px; padding: 0 6px; font: 600 13px/1 'Instrument Sans', sans-serif; color: #5a6373; text-decoration: none; }
+.mp-top__help:hover { color: #1a1f2b; }
+.mp-top a:focus-visible,
+.mp-account:focus-visible { outline: 2px solid #5b6fe0; outline-offset: 2px; border-radius: 8px; }
+.mp-account__words { display: block; }
+.mp-main {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  max-width: 1600px;
+  padding: clamp(18px,3vw,28px) clamp(16px,3vw,32px) clamp(40px,6vw,64px);
+}
+@media (max-width: 899px) {
+  .mp-shell,
+  .mp-shell.is-collapsed { --mp-side: 0px; }
+  .mp-top { height: 56px; }
+  .mp-top__brand { display: inline-flex; }
+  .mp-top__help { display: none; }
+  .mp-top__right { gap: 4px; }
+  /* Room under the page for the tabs (68px) and the phone's home bar. */
+  .mp-main { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 599px) {
+  .mp-account { padding: 4px !important; justify-content: center; }
+  .mp-account__words,
+  .mp-account > svg { display: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mp-frame { transition: none; }
 }

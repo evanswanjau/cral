@@ -2,6 +2,8 @@ import { ApiError } from "@cral/types";
 import { db } from "../../db/client.js";
 import { writeAuditEntry } from "../../lib/audit.js";
 import { applyCursor, toPaginatedResult } from "../../lib/pagination.js";
+import { countsFor, likeOf, merchantIdsLike, pageWithCounts } from "../../lib/list-page.js";
+
 import { countWaiting, type InboxCount } from "../../lib/inbox-count.js";
 import { notify } from "../../lib/notifications.js";
 import { enqueueNotificationDelivery } from "../../jobs/notification-delivery.js";
@@ -142,21 +144,33 @@ async function saleChecklist(listing: SaleListingRow, files: SaleListingFileRow[
 // Queue
 // ---------------------------------------------------------------------
 
-export async function listSaleQueue(query: { filter: string; cursor?: string | undefined; limit: number }) {
+const SALE_SORTS = { submitted: "submitted_at", price: "asking_price_amount" } as const;
+
+export async function listSaleQueue(query: { filter: string; cursor?: string | undefined; limit: number; q?: string | undefined; sort?: "submitted" | "price" | undefined; dir?: "asc" | "desc" | undefined }) {
   const statuses = FILTER_STATUSES[query.filter] ?? FILTER_STATUSES.all!;
   // Only submitted rows: a row with no submitted_at sorts nowhere under the
-  // cursor, so it would be counted in `total` but never reached by "Show
-  // more" (Phase 7 O2b). Every path out of draft sets it; same rule as parts.
-  const total = Number(
-    (await db("sale_listings").whereIn("status", statuses).whereNotNull("submitted_at").count<{ count: string }[]>("* as count"))[0]?.count ?? 0,
-  );
-  const rows = (await applyCursor(db<SaleListingRow>("sale_listings").whereIn("status", statuses).whereNotNull("submitted_at").select("*"), {
-    sortColumn: "submitted_at",
-    direction: "asc",
+  // cursor, so it would be counted in `total` but never reached (Phase 7
+  // O2b). Every path out of draft sets it; same rule as parts.
+  let wide = db<SaleListingRow>("sale_listings").whereNotNull("submitted_at");
+  if (query.q) {
+    const like = likeOf(query.q);
+    wide = wide.where((w) =>
+      w
+        .whereILike("ref", like)
+        .orWhereILike("registration", like)
+        .orWhereRaw("concat_ws(' ', year, make, model) ILIKE ?", [like])
+        .orWhereILike("county", like)
+        .orWhereIn("merchant_id", merchantIdsLike(like)),
+    );
+  }
+  const paged = await pageWithCounts<SaleListingRow>(wide, wide.clone().whereIn("status", statuses), {
+    sortColumn: SALE_SORTS[query.sort ?? "submitted"],
+    direction: query.dir ?? "asc",
     limit: query.limit,
-    ...(query.cursor ? { cursor: query.cursor } : {}),
-  })) as SaleListingRow[];
-  const paged = toPaginatedResult(rows, query.limit, "submitted_at");
+    cursor: query.cursor,
+  });
+  const total = paged.total;
+  const counts = countsFor(paged.perStatus, FILTER_STATUSES);
   const merchants = await db<MerchantRow>("merchants").whereIn("id", [...new Set(paged.data.map((l) => l.merchant_id))]);
   const names = await adminNames(paged.data.map((l) => l.review_assignee));
   const reports = await openReportCounts(paged.data.map((l) => l.id));
@@ -183,6 +197,7 @@ export async function listSaleQueue(query: { filter: string; cursor?: string | u
     next_cursor: paged.next_cursor,
     has_more: paged.has_more,
     total,
+    counts,
   };
 }
 

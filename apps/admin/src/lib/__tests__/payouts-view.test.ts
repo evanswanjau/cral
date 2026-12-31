@@ -11,7 +11,7 @@ import runPage from "../../pages/payouts/Run.tsx?raw";
 import paySrc from "../payout-pay.ts?raw";
 import viewSrc from "../payouts-view.ts?raw";
 import partsSrc from "../../components/console/review/MoneyParts.tsx?raw";
-import { opsMenu } from "../../components/console/ops-menu.js";
+import { openLinks } from "../../components/console/ops-menu.js";
 import { CaseLoadState } from "../../components/console/review/CaseParts.js";
 import { AttemptsSection, JobsSection, PayFields } from "../../components/console/review/MoneyParts.js";
 import { FactSection } from "../../components/console/review/OrderParts.js";
@@ -143,7 +143,7 @@ describe("list rules", () => {
 
   it("names the API's order for each filter", () => {
     expect((["open", "processing", "paid", "all"] as const).map(payoutOrder)).toEqual(["oldest first", "oldest first", "newest first", "newest first"]);
-    expect(flat(payoutService)).toContain('direction:oldestFirst?"asc":"desc"');
+    expect(flat(payoutService)).toContain('constdirection=query.dir??(oldestFirst?"asc":"desc");');
   });
 
   it("a row shows what Pay would send, never net", () => {
@@ -375,7 +375,7 @@ describe("same calls, body and key as v1", () => {
 
 describe("roles", () => {
   const links = (role: "admin_finance" | "admin_support" | "admin_reviewer" | "admin_sales" | "admin_super") =>
-    opsMenu({ role, assigned_queues: ["merchants", "bookings"] }).groups.flatMap((g) => g.links.map((l) => l.to));
+    openLinks({ role, assigned_queues: ["merchants", "bookings"] }).map((l) => l.to);
 
   it("payouts are for Finance and the owner, as the API's guard", () => {
     for (const r of ["admin_finance", "admin_super"] as const) expect(links(r)).toContain("/payouts");

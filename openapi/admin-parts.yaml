@@ -36,11 +36,16 @@ paths:
       summary: The product queue, oldest submission first
       parameters:
         - { name: filter, in: query, schema: { type: string, enum: [open, changes_sent, live, rejected, removed, all], default: open } }
+        - { name: status, in: query, description: The newer name for `filter` (the Portal list, 2026-12-16); wins when both are sent., schema: { type: string } }
+        - { name: q, in: query, description: "Search; 2-80 characters.", schema: { type: string, minLength: 2, maxLength: 80 } }
+        - { name: dir, in: query, schema: { type: string, enum: [asc, desc] } }
+        - { name: pageSize, in: query, description: The Portal list's page size; `limit` is the older name., schema: { type: integer, minimum: 1, maximum: 50 } }
+        - { name: sort, in: query, schema: { type: string, enum: [submitted, price, title], default: submitted } }
         - { name: cursor, in: query, schema: { type: string } }
         - { name: limit, in: query, schema: { type: integer, default: 25 } }
       responses:
         "200":
-          description: A page of products, with the total for the filter
+          description: A page of products, with the total for the filter and `counts` per filter key under the search
           content:
             application/json:
               schema:
@@ -208,11 +213,15 @@ paths:
     get:
       summary: Parts store orders, problems first (PT8); admin_support or admin_finance
       parameters:
-        - { name: status, in: query, schema: { type: string, enum: [problem, paid, in_progress, ready, completed, refunded, all], default: problem } }
+        - { name: status, in: query, schema: { type: string, enum: [problem, paid, in_progress, ready, completed, cancelled, refunded, all], default: problem } }
+        - { name: q, in: query, description: "Search; 2-80 characters.", schema: { type: string, minLength: 2, maxLength: 80 } }
+        - { name: dir, in: query, schema: { type: string, enum: [asc, desc] } }
+        - { name: pageSize, in: query, description: The Portal list's page size; `limit` is the older name., schema: { type: integer, minimum: 1, maximum: 50 } }
+        - { name: sort, in: query, schema: { type: string, enum: [ordered, total], default: ordered } }
         - { name: cursor, in: query, schema: { type: string } }
         - { name: limit, in: query, schema: { type: integer, default: 25 } }
       responses:
-        "200": { description: "A page of orders with items, the commission, and `waiting_for_shop`" }
+        "200": { description: "A page of orders with items, the commission, and `waiting_for_shop`; `total` under the filters and `counts` per status plus `all` under the search" }
 
   /admin/parts-orders/{orderId}:
     parameters: [{ name: orderId, in: path, required: true, schema: { type: string } }]

@@ -3,6 +3,8 @@ import { ApiError } from "@cral/types";
 import { db } from "../../db/client.js";
 import { generateId } from "../../lib/ids.js";
 import { writeAuditEntry } from "../../lib/audit.js";
+import { notifyAdmins } from "../../lib/admin-notifications.js";
+import { merchantDisplayName } from "../../lib/merchant-display.js";
 import { appendVehicleEvent, nextListingRef } from "../../lib/vehicle-events.js";
 import { rethrowRegistrationConflict } from "../../lib/pg-errors.js";
 import { assertNotPast } from "../../lib/dates.js";
@@ -1260,6 +1262,13 @@ export async function submitOnboarding(userId: string, ctx: RequestContext) {
       after: { onboarding_submitted: true },
       requestId: ctx.requestId,
       ip: ctx.ip,
+    });
+    // The Portal bell (2026-12-17): reviewers on the merchants queue.
+    await notifyAdmins(trx, {
+      kind: "merchant_submitted",
+      title: `${merchantDisplayName(merchant) || "A merchant"} submitted onboarding`,
+      body: vehicles.length > 0 ? `${vehicles.length} ${vehicles.length === 1 ? "vehicle" : "vehicles"} with it.` : null,
+      href: `/merchants/${merchant.id}`,
     });
 
     // Every vehicle built through the wizard is submitted right along with

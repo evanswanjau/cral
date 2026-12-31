@@ -59,10 +59,42 @@ export interface OutletCase {
 }
 
 /** `cursor` (O2b "Show more"): the previous page's `next_cursor`. */
-export function fetchOutletQueue(filter: OutletQueueFilter, cursor?: string) {
-  return apiGet<{ data: OutletQueueRow[]; total: number; has_more: boolean; next_cursor: string | null }>(
-    `/admin/outlets?filter=${filter}&limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
-  );
+export type OutletListSort = "submitted" | "name";
+export interface OutletQueueResponse {
+  data: OutletQueueRow[];
+  total: number;
+  counts: Record<OutletQueueFilter, number>;
+  has_more: boolean;
+  next_cursor: string | null;
+}
+
+/** The Portal list's params (2026-12-16). `filter` is the older name for `status`. */
+export interface OutletListParams {
+  status?: string;
+  filter?: string;
+  q?: string;
+  sort?: OutletListSort;
+  dir?: "asc" | "desc";
+  cursor?: string;
+  pageSize?: number;
+  kind?: "garage" | "parts";
+}
+
+function outletListQuery(p: OutletListParams): string {
+  const q = new URLSearchParams();
+  const status = p.status ?? p.filter;
+  if (status) q.set("status", status);
+  for (const k of ["q", "sort", "dir", "cursor", "kind"] as const) {
+    if (p[k]) q.set(k, p[k] as string);
+  }
+  if (p.pageSize) q.set("pageSize", String(p.pageSize));
+  const qs = q.toString();
+  return qs ? `?${qs}` : "";
+}
+
+export function fetchOutletQueue(params: OutletListParams | OutletQueueFilter, cursor?: string) {
+  const p: OutletListParams = typeof params === "string" ? { status: params, ...(cursor ? { cursor } : {}) } : params;
+  return apiGet<OutletQueueResponse>(`/admin/outlets${outletListQuery(p)}`);
 }
 
 export const fetchOutletCase = (id: string) => apiGet<OutletCase>(`/admin/outlets/${id}`);

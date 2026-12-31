@@ -30,10 +30,28 @@ export interface ServiceRequestCase extends ServiceRequestQueueRow {
   cancel_reason: string | null;
 }
 
+export type ServiceListTab = "open" | "requested" | "quoted" | "accepted" | "declined" | "completed" | "cancelled" | "all";
+export type ServiceListSort = "requested" | "quoted";
+
 export interface ServiceRequestsResponse {
   data: ServiceRequestQueueRow[];
   next_cursor: string | null;
   has_more: boolean;
+  total: number;
+  counts: Record<ServiceListTab, number>;
+}
+
+/** The Portal list's params (2026-12-16). */
+export interface ServiceListParams {
+  status?: string;
+  q?: string;
+  reason?: ServiceRequestReason;
+  requestedFrom?: string;
+  requestedTo?: string;
+  sort?: ServiceListSort;
+  dir?: "asc" | "desc";
+  cursor?: string;
+  pageSize?: number;
 }
 
 /**
@@ -42,15 +60,18 @@ export interface ServiceRequestsResponse {
  * its default is the open set (requested, quoted, accepted). "all" is sent
  * as `status=all`, as v1.
  */
-export function serviceRequestsPath(params: { status?: string; cursor?: string } = {}): string {
+export function serviceRequestsPath(params: ServiceListParams = {}): string {
   const q = new URLSearchParams();
   if (params.status && params.status !== "open") q.set("status", params.status);
-  if (params.cursor) q.set("cursor", params.cursor);
+  for (const k of ["q", "reason", "requestedFrom", "requestedTo", "sort", "dir", "cursor"] as const) {
+    if (params[k]) q.set(k, params[k] as string);
+  }
+  if (params.pageSize) q.set("pageSize", String(params.pageSize));
   const qs = q.toString();
   return `/admin/service-requests${qs ? `?${qs}` : ""}`;
 }
 
-export function fetchServiceRequests(params: { status?: string; cursor?: string } = {}) {
+export function fetchServiceRequests(params: ServiceListParams = {}) {
   return apiGet<ServiceRequestsResponse>(serviceRequestsPath(params));
 }
 

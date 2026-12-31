@@ -9,29 +9,22 @@ info:
     because the admin identity store is deliberately separate from the
     public one (`admin_users` / `admin_sessions`, not `users` / `sessions`).
 
-    Shape of a sign-in:
-
-      1. POST /admin/auth/login — email + password. A correct password
-         returns NO tokens, only a `challenge_token`. There is no "remember
-         this device" shortcut: the second factor is mandatory on every
-         login.
-      2. POST /admin/auth/2fa — the six-digit code, texted to the admin's
-         phone via the TextSMS adapter (consistent with the 2026-08-24
-         "SMS is only ever a 2FA challenge" decision). Only now does a
-         session — and a token pair — exist.
+    Sign-in is one step: POST /admin/auth/login takes email + password and
+    returns the token pair. The texted six-digit code that used to follow,
+    and POST /admin/auth/2fa, were removed on 2026-12-24 (owner's call; a
+    deviation from spec §8, see docs/decisions/admin-ops.md).
 
     Session rules (spec §8), enforced by `admin_sessions`:
 
       - 10-minute access token (`ADMIN_ACCESS_TOKEN_TTL_MINUTES`).
-      - 8-hour absolute cap: `expires_at` is set once at 2FA success and
+      - 8-hour absolute cap: `expires_at` is set once at sign-in and
         never extended, so a session dies 8 hours after sign-in no matter
         how active.
       - 20-minute idle window: `last_seen_at` is bumped on every
         authenticated request; a refresh after 20 minutes of silence is
         rejected with `idle_timeout_2fa_required` and the session is
-        revoked. Re-authenticating today is a full login — the "re-prompt
-        for the second factor only" refinement is deferred, and a full
-        login is stricter, not looser.
+        revoked. The way back in is a full login. The code keeps its old
+        name, though there is no second factor any more.
 
     Every `/admin/*` route (here and in later slices) is gated by
     `requireAdmin()`, which checks the ops token, a live `admin_sessions`
@@ -62,13 +55,13 @@ servers:
 
 tags:
   - name: admin-auth
-    description: Ops console login (mandatory 2FA), refresh, identity, logout, own activity
+    description: Ops console login, refresh, identity, logout, own activity
 
 paths:
   /admin/auth/login:
     post:
       tags: [admin-auth]
-      summary: Email + password. Returns a 2FA challenge, never tokens.
+      summary: Email + password. Creates the session and issues tokens.
       operationId: adminLogin
       security: []
       requestBody:
@@ -86,19 +79,10 @@ paths:
                   description: Optional. A stable per-device id; the server mints one if absent.
       responses:
         "200":
-          description: Password accepted — satisfy the second factor to get a session.
+          description: Signed in. Ops-audience token pair (10-minute access token).
           content:
             application/json:
-              schema:
-                type: object
-                required: [challenge_token, next, masked_destination, expires_in]
-                properties:
-                  challenge_token:
-                    type: string
-                    description: Opaque; the only handle on the pending login. Only its hash is stored.
-                  next: { type: string, enum: ["2fa"] }
-                  masked_destination: { type: string, example: "+2547••••••061" }
-                  expires_in: { type: integer, description: Seconds until the code dies }
+              schema: { $ref: "#/components/schemas/TokenPair" }
         "401":
           description: invalid_admin_credentials
           content:
@@ -106,40 +90,6 @@ paths:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
         "403":
           description: admin_account_disabled
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
-        "429": { $ref: "#/components/responses/RateLimited" }
-
-  /admin/auth/2fa:
-    post:
-      tags: [admin-auth]
-      summary: The texted six-digit code. Creates the session and issues tokens.
-      operationId: adminVerifyTwoFactor
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [challenge_token, code]
-              properties:
-                challenge_token: { type: string }
-                code: { type: string, pattern: "^[0-9]{6}$" }
-      responses:
-        "200":
-          description: Ops-audience token pair (10-minute access token)
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/TokenPair" }
-        "400":
-          description: admin_challenge_expired — expired, consumed, or too many attempts
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
-        "401":
-          description: admin_two_factor_invalid
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }

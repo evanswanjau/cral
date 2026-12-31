@@ -168,7 +168,8 @@ describe("SaleRows", () => {
   it("links each car with its price in shillings", () => {
     const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(SaleRows, { rows: [listing()] })));
     expect(html).toContain('href="/sales/sal_01"');
-    expect(html).toContain("2015 Toyota Premio - KES 1,250,000");
+    expect(html).toContain("2015 Toyota Premio");
+    expect(html).toContain("KES 1,250,000");
     expect(html.replace(/<[^>]+>/g, " ")).not.toMatch(UNBACKED);
   });
 });

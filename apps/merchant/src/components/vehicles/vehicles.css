@@ -36,66 +36,6 @@
   color: var(--cr-pending-text);
   font: 500 14px/1.4 var(--cr-sans);
 }
-.m-vh__alert {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 14px 16px;
-  border-radius: 16px;
-  background: var(--cr-rejected-tint);
-  color: var(--cr-rejected-text);
-  font: 600 15px/1.35 var(--cr-sans);
-}
-.m-vh__rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  border-radius: 16px;
-  background: #fff;
-  border: 1px solid var(--cr-n200);
-  overflow: hidden;
-}
-.m-vh__rows > li + li {
-  border-top: 1px solid var(--cr-n100);
-}
-.m-vh__row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 4px 12px;
-  padding: 14px 16px;
-  min-height: 52px;
-  color: var(--cr-ink);
-  text-decoration: none;
-}
-.m-vh__row:hover {
-  background: var(--cr-n50);
-}
-.m-vh__row:focus-visible {
-  outline: 2px solid var(--cr-blue);
-  outline-offset: -2px;
-}
-.m-vh__row-title {
-  font: 600 15px/1.35 var(--cr-sans);
-  overflow-wrap: anywhere;
-}
-.m-vh__row-status {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  justify-self: end;
-  align-self: start;
-  display: grid;
-  gap: 6px;
-  justify-items: end;
-}
-.m-vh__row-line {
-  grid-column: 1;
-  font-size: 14px;
-  line-height: 1.4;
-  color: var(--cr-n600);
-  overflow-wrap: anywhere;
-}
 .m-vh__row-line--warn {
   color: var(--cr-rejected-text);
 }
@@ -504,11 +444,6 @@
 }
 
 /* ------------------------------------- Sale page sections (Phase 7 M5b) */
-.m-vh-card .m-vh__rows {
-  border: 0;
-  border-radius: 0;
-  overflow: visible;
-}
 .m-vh-tel {
   display: inline-flex;
   align-items: center;

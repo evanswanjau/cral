@@ -141,38 +141,62 @@ async function loadAggregates(): Promise<RenterAggregate[]> {
 // Queue
 // ---------------------------------------------------------------------
 
+export type RenterListSort = "waiting" | "uploaded" | "name" | "joined";
+
 export interface ListRentersQuery {
   filter: "all" | "pending" | "verified" | "rejected";
   cursor?: string;
   limit: number;
+  /** The Portal list (2026-12-16): search over name, email and phone, and the order. */
+  q?: string;
+  sort?: RenterListSort;
+  dir?: "asc" | "desc";
+}
+
+type Ranked = RenterAggregate & { status: "pending" | "verified" | "rejected" };
+const RANK = { pending: 2, rejected: 1, verified: 0 } as const;
+
+/**
+ * The sort key's value for a row; the cursor carries it as `v`. "waiting"
+ * is the queue's own order: pending, then rejected, then verified, each
+ * group newest upload first, as one string that sorts the same way.
+ */
+function sortValue(a: Ranked, sort: RenterListSort): number | string {
+  if (sort === "uploaded") return a.latestUploadAt.getTime();
+  if (sort === "name") return a.name.toLowerCase();
+  if (sort === "joined") return a.createdAt.getTime();
+  return `${RANK[a.status]}:${String(a.latestUploadAt.getTime()).padStart(15, "0")}`;
 }
 
 export async function listRenters(query: ListRentersQuery) {
   const all = await loadAggregates();
-  const withStatus = all.map((a) => ({ ...a, status: statusOf(a.docs) }));
-  const filtered = query.filter === "all" ? withStatus : withStatus.filter((a) => a.status === query.filter);
+  let rows: Ranked[] = all.map((a) => ({ ...a, status: statusOf(a.docs) }));
+  if (query.q) {
+    const needle = query.q.toLowerCase();
+    rows = rows.filter((a) => a.name.toLowerCase().includes(needle) || a.email.toLowerCase().includes(needle) || (a.phone ?? "").includes(needle));
+  }
+  // Counts per status under the search, not the status filter.
+  const counts = { all: rows.length, pending: 0, verified: 0, rejected: 0 };
+  for (const r of rows) counts[r.status] += 1;
+  const filtered = query.filter === "all" ? rows : rows.filter((a) => a.status === query.filter);
 
-  // Most-waiting-first (pending, then rejected, then verified), each
-  // group newest-upload-first, tie-broken by user id - same keyset-over-
-  // a-sorted-array shape as the Merchants lens.
-  const rank = { pending: 2, rejected: 1, verified: 0 } as const;
-  filtered.sort((a, b) => {
-    if (rank[b.status] !== rank[a.status]) return rank[b.status] - rank[a.status];
-    if (b.latestUploadAt.getTime() !== a.latestUploadAt.getTime()) {
-      return b.latestUploadAt.getTime() - a.latestUploadAt.getTime();
-    }
-    return a.userId < b.userId ? 1 : -1;
-  });
+  // Keyset over a sorted array, as the Merchants lens: ties break on the
+  // user id the same way whatever the direction, so a cursor never skips
+  // or repeats a row.
+  const sort = query.sort ?? "waiting";
+  const sign = (query.dir ?? "desc") === "asc" ? 1 : -1;
+  const cmp = (x: number | string, y: number | string) => (x < y ? -1 : x > y ? 1 : 0);
+  filtered.sort((a, b) => sign * cmp(sortValue(a, sort), sortValue(b, sort)) || (a.userId < b.userId ? 1 : -1));
 
   let start = 0;
   if (query.cursor) {
     const decoded = decodeCursor(query.cursor);
-    if (decoded && typeof decoded.v === "string") {
-      const afterKey = decoded.v;
+    if (decoded && (typeof decoded.v === "string" || typeof decoded.v === "number")) {
+      const w = decoded.v;
       const afterId = decoded.id;
       const idx = filtered.findIndex((a) => {
-        const key = `${rank[a.status]}:${a.latestUploadAt.getTime()}`;
-        return key < afterKey || (key === afterKey && a.userId < afterId);
+        const c = sign * cmp(sortValue(a, sort), w);
+        return c > 0 || (c === 0 && a.userId < afterId);
       });
       start = idx === -1 ? filtered.length : idx;
     }
@@ -182,22 +206,22 @@ export async function listRenters(query: ListRentersQuery) {
   const hasMore = slice.length > query.limit;
   const page = hasMore ? slice.slice(0, query.limit) : slice;
   const last = page[page.length - 1];
-  const nextCursor =
-    hasMore && last
-      ? encodeCursor({ v: `${rank[last.status]}:${last.latestUploadAt.getTime()}`, id: last.userId })
-      : null;
+  const nextCursor = hasMore && last ? encodeCursor({ v: sortValue(last, sort), id: last.userId }) : null;
 
   return {
     data: page.map((a) => ({
       user_id: a.userId,
       name: a.name,
       email: a.email,
+      phone: a.phone,
       status: a.status,
       uploaded_at: a.latestUploadAt.toISOString(),
+      member_since: a.createdAt.toISOString(),
     })),
     next_cursor: nextCursor,
     has_more: hasMore,
     total: filtered.length,
+    counts,
   };
 }
 

@@ -3,6 +3,7 @@ import { ApiError, kes, type Money, type PaginatedResult } from "@cral/types";
 import { db } from "../../db/client.js";
 import { generateId } from "../../lib/ids.js";
 import { writeAuditEntry } from "../../lib/audit.js";
+import { notifyAdmins } from "../../lib/admin-notifications.js";
 import { applyCursor, toPaginatedResult } from "../../lib/pagination.js";
 import { emailAdapter } from "../../lib/adapters.js";
 import { emailHeading, emailLayout, emailMuted, emailParagraph } from "../../lib/email-templates.js";
@@ -154,6 +155,13 @@ export async function createServiceRequest(
       after: { reason: input.reason, pickup_location: input.pickup_location },
       requestId: ctx.requestId,
       ip: ctx.ip,
+    });
+    // The Portal bell (2026-12-17): Ops on the services queue.
+    await notifyAdmins(trx, {
+      kind: "service_requested",
+      title: `New towing request: ${REASON_LABEL[input.reason] ?? input.reason}`,
+      body: `From ${input.pickup_location}${input.destination_location ? ` to ${input.destination_location}` : ""}.`,
+      href: `/services/${id}`,
     });
 
     return inserted!;

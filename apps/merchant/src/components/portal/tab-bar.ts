@@ -1,5 +1,5 @@
 import type { IconName } from "@cral/ui/v2";
-import { FLEET_WORDS, fleetKind, isDriverOnly, navSections, type NavCounts, type NavItem, type OfferingInput } from "./nav-sections.js";
+import { FLEET_WORDS, fleetKind, isDriverOnly, navSections, type NavCounts, type NavItem, type NavKey, type OfferingInput } from "./nav-sections.js";
 
 /**
  * The merchant app's bottom tabs (phone) and slim rail (desktop), Phase 7
@@ -142,4 +142,45 @@ export const LOADING_TABS: Tab[] = [
 /** What waits under More, summed, so moving an item there never hides its count. */
 export function moreBadge(more: NavItem[]): number {
   return more.reduce((n, m) => n + (m.count ?? 0), 0);
+}
+
+/** One row of the side menu (`SideNav`, 900px and up). */
+export interface SideRow {
+  to: string;
+  label: string;
+  icon: IconName;
+  count?: number;
+}
+
+const SIDE_ICON: Record<NavKey, IconName> = {
+  dashboard: "home",
+  vehicles: "car",
+  drivers: "driver",
+  premises: "pin",
+  products: "tag",
+  "parts-orders": "box",
+  quotes: "doc",
+  "garage-jobs": "wrench",
+  sales: "key",
+  bookings: "calendar",
+  payouts: "wallet",
+  notifications: "bell",
+  settings: "settings",
+};
+
+/**
+ * The side menu's rows from the same tabs and More items the phone draws,
+ * so the two never disagree: the tabs first, the rest under "More", and
+ * Settings at the foot.
+ */
+export function sideRows(tabs: Tab[], more: NavItem[]): { main: SideRow[]; rest: SideRow[]; foot: SideRow[] } {
+  const main = tabs.flatMap((t): SideRow[] => (t.to ? [{ to: t.to, label: t.label, icon: t.icon, ...(t.badge ? { count: t.badge } : {}) }] : []));
+  const items = more.map((m) => ({ key: m.key, row: { to: m.to, label: m.label, icon: SIDE_ICON[m.key], ...(m.count ? { count: m.count } : {}) } satisfies SideRow }));
+  return { main, rest: items.filter((i) => i.key !== "settings").map((i) => i.row), foot: items.filter((i) => i.key === "settings").map((i) => i.row) };
+}
+
+/** The menu path the page sits under: the longest match, `/` only exactly. */
+export function activeSide(pathname: string, paths: string[]): string | null {
+  const hits = paths.filter((p) => (p === "/" ? pathname === "/" : pathname === p || pathname.startsWith(`${p}/`)));
+  return hits.sort((a, b) => b.length - a.length)[0] ?? null;
 }

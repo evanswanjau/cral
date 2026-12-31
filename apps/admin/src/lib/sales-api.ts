@@ -99,8 +99,32 @@ export const REPORT_REASON_LABELS: Record<string, string> = {
 type Page<T> = { data: T[]; total: number; has_more: boolean; next_cursor: string | null };
 
 /** `cursor` (O2b "Show more"): the previous page's `next_cursor`. */
-export const fetchSaleQueue = (filter: SaleQueueFilter, cursor?: string) =>
-  apiGet<Page<SaleQueueRow>>(`/admin/sale-listings?filter=${filter}&limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+export type SaleListSort = "submitted" | "price";
+export interface SaleListParams {
+  status?: string;
+  q?: string;
+  sort?: SaleListSort;
+  dir?: "asc" | "desc";
+  cursor?: string;
+  pageSize?: number;
+}
+export type SaleQueueResponse = Page<SaleQueueRow> & { total: number; counts: Record<SaleQueueFilter, number> };
+
+function listQuery(p: { status?: string; filter?: string; q?: string; sort?: string; dir?: string; cursor?: string; pageSize?: number; kind?: string }): string {
+  const q = new URLSearchParams();
+  const status = p.status ?? p.filter;
+  if (status) q.set("status", status);
+  for (const k of ["q", "sort", "dir", "cursor", "kind"] as const) {
+    if (p[k]) q.set(k, p[k] as string);
+  }
+  if (p.pageSize) q.set("pageSize", String(p.pageSize));
+  const qs = q.toString();
+  return qs ? `?${qs}` : "";
+}
+
+/** The Portal list (2026-12-16); the older `(filter, cursor)` form still works. */
+export const fetchSaleQueue = (params: SaleListParams | SaleQueueFilter, cursor?: string) =>
+  apiGet<SaleQueueResponse>(`/admin/sale-listings${listQuery(typeof params === "string" ? { status: params, ...(cursor ? { cursor } : {}) } : params)}`);
 export const fetchSaleCase = (id: string) => apiGet<SaleCase>(`/admin/sale-listings/${id}`);
 export const assignSale = (id: string) => apiPost<SaleCase>(`/admin/sale-listings/${id}/assign`);
 export const setSaleCheck = (id: string, body: { item_id: string; result: "pending" | "pass" | "flag"; note?: string | null }) =>

@@ -12,6 +12,7 @@ import { createStorageAdapter } from "../../adapters/storage/index.js";
 import { computeBookingPricing, computeLateCancellationFee } from "../../lib/booking-pricing.js";
 import { getOrCreateMerchant, type RequestContext } from "../merchant/service.js";
 import { notify } from "../../lib/notifications.js";
+import { notifyAdmins } from "../../lib/admin-notifications.js";
 import { executeRefund, recordRefund } from "../../lib/refunds.js";
 import {
   enqueueNotificationDelivery,
@@ -710,6 +711,12 @@ export async function cancelBooking(userId: string, bookingId: string, input: Ca
       after: { status: "cancelled", late: isLate, reason: input.reason },
       requestId: ctx.requestId,
       ip: ctx.ip,
+    });
+    await notifyAdmins(trx, {
+      kind: "booking_cancelled",
+      title: `${booking.ref} cancelled by the owner${isLate ? ", late" : ""}`,
+      body: input.reason,
+      href: `/bookings/${booking.id}`,
     });
     const renterNotificationId = await notify(trx, {
       userId: booking.hirer_id,

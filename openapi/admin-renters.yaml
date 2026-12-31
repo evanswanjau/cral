@@ -51,26 +51,47 @@ paths:
         §2). Requires the `admin_reviewer` role and the `renters` queue
         (or `admin_super`).
       parameters:
+        - name: status
+          in: query
+          description: The newer name for `filter` (the Portal list, 2026-12-16); wins when both are sent.
+          schema:
+            type: string
+            enum: [all, pending, verified, rejected]
+            default: all
         - name: filter
           in: query
           schema:
             type: string
             enum: [all, pending, verified, rejected]
-            default: all
+        - name: q
+          in: query
+          description: Matches the renter's name, email or phone. 2-80 characters.
+          schema: { type: string, minLength: 2, maxLength: 80 }
+        - name: sort
+          in: query
+          description: "`waiting` is the queue's own order: pending, then rejected, then verified, each newest upload first."
+          schema: { type: string, enum: [waiting, uploaded, name, joined], default: waiting }
+        - name: dir
+          in: query
+          schema: { type: string, enum: [asc, desc], default: desc }
         - name: cursor
           in: query
           schema: { type: string }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 25 }
         - name: limit
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+          description: The older name for `pageSize`.
+          schema: { type: integer, minimum: 1, maximum: 100 }
       responses:
         "200":
-          description: A page of the queue.
+          description: A page of the queue, the total under the filters, and the counts per status under the search.
           content:
             application/json:
               schema:
                 type: object
-                required: [data, next_cursor, has_more, total]
+                required: [data, next_cursor, has_more, total, counts]
                 properties:
                   data:
                     type: array
@@ -78,6 +99,14 @@ paths:
                   next_cursor: { type: string, nullable: true }
                   has_more: { type: boolean }
                   total: { type: integer }
+                  counts:
+                    type: object
+                    required: [all, pending, verified, rejected]
+                    properties:
+                      all: { type: integer }
+                      pending: { type: integer }
+                      verified: { type: integer }
+                      rejected: { type: integer }
 
   /admin/renters/{userId}:
     get:
@@ -179,11 +208,13 @@ components:
   schemas:
     RenterQueueRow:
       type: object
-      required: [user_id, name, email, status, uploaded_at]
+      required: [user_id, name, email, phone, status, uploaded_at, member_since]
       properties:
         user_id: { type: string }
         name: { type: string }
         email: { type: string }
+        phone: { type: string, nullable: true }
+        member_since: { type: string, format: date-time, description: When the account was created. }
         status:
           type: string
           enum: [pending, verified, rejected]

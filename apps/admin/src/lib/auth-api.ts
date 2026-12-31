@@ -7,13 +7,6 @@ export interface TokenPair {
   expires_in: number;
 }
 
-export interface TwoFactorRequired {
-  challenge_token: string;
-  next: "2fa";
-  masked_destination: string;
-  expires_in: number;
-}
-
 // One definition, shared with the API (Phase 7 O1).
 export type { AdminRole };
 
@@ -25,20 +18,11 @@ export interface AdminMe {
   assigned_queues: string[];
 }
 
-/** Step 1: email + password. Always returns a 2FA challenge, never tokens. */
+/** Email + password. A right password is a session. */
 export function adminLogin(email: string, password: string, deviceId: string) {
-  return apiPost<TwoFactorRequired>(
+  return apiPost<TokenPair>(
     "/admin/auth/login",
     { email, password, device_id: deviceId },
-    { auth: false },
-  );
-}
-
-/** Step 2: the six-digit code texted to the admin's phone. */
-export function adminVerifyTwoFactor(challengeToken: string, code: string) {
-  return apiPost<TokenPair>(
-    "/admin/auth/2fa",
-    { challenge_token: challengeToken, code },
     { auth: false },
   );
 }

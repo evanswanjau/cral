@@ -1455,10 +1455,6 @@ async function main(): Promise<void> {
   console.log(`  Merchant (not yet approved): merchant.achieng${DOMAIN}`);
   // eslint-disable-next-line no-console
   console.log(`  Renter:                      renter.faith${DOMAIN}`);
-  // eslint-disable-next-line no-console
-  console.log(
-    "\nThe admin console also asks for an SMS code at sign-in - with SMS_ADAPTER=console (the default for\nlocal dev), that code is printed to this API server's own terminal instead of being texted.\n",
-  );
 
   await db.destroy();
 }

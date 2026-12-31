@@ -59,12 +59,31 @@ export interface PayoutRunsResponse {
   data: PayoutRunItem[];
   next_cursor: string | null;
   has_more: boolean;
+  total: number;
   counts: Record<PayoutRunStatus, number>;
 }
 
-export function fetchPayoutRuns(status: string, cursor?: string) {
-  const q = new URLSearchParams({ status });
-  if (cursor) q.set("cursor", cursor);
+export type PayoutListSort = "cut" | "run_date" | "amount";
+
+/** The Portal list's params (2026-12-16). No `dir` means the queue's own order. */
+export interface PayoutListParams {
+  status: string;
+  q?: string;
+  runFrom?: string;
+  runTo?: string;
+  sort?: PayoutListSort;
+  dir?: "asc" | "desc";
+  cursor?: string;
+  pageSize?: number;
+}
+
+export function fetchPayoutRuns(params: PayoutListParams | string, cursor?: string) {
+  const p: PayoutListParams = typeof params === "string" ? { status: params, ...(cursor ? { cursor } : {}) } : params;
+  const q = new URLSearchParams({ status: p.status });
+  for (const k of ["q", "runFrom", "runTo", "sort", "dir", "cursor"] as const) {
+    if (p[k]) q.set(k, p[k] as string);
+  }
+  if (p.pageSize) q.set("pageSize", String(p.pageSize));
   return apiGet<PayoutRunsResponse>(`/admin/payout-runs?${q.toString()}`);
 }
 

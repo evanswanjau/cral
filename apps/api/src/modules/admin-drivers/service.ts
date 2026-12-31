@@ -1,7 +1,8 @@
 import { ApiError } from "@cral/types";
 import { db } from "../../db/client.js";
 import { writeAuditEntry } from "../../lib/audit.js";
-import { applyCursor, toPaginatedResult } from "../../lib/pagination.js";
+import { countsFor, likeOf, merchantIdsLike, pageWithCounts } from "../../lib/list-page.js";
+
 import { countWaiting, type InboxCount } from "../../lib/inbox-count.js";
 import { notify } from "../../lib/notifications.js";
 import { enqueueNotificationDelivery } from "../../jobs/notification-delivery.js";
@@ -64,21 +65,26 @@ async function requireCase(driverId: string): Promise<{ driver: DriverRow; merch
 // Queue
 // ---------------------------------------------------------------------
 
-export async function listDriverQueue(query: { filter: string; cursor?: string | undefined; limit: number }) {
+const DRIVER_SORTS = { submitted: "submitted_at", name: "full_name" } as const;
+
+export async function listDriverQueue(query: { filter: string; cursor?: string | undefined; limit: number; q?: string | undefined; sort?: "submitted" | "name" | undefined; dir?: "asc" | "desc" | undefined }) {
   const statuses = FILTER_STATUSES[query.filter] ?? FILTER_STATUSES.all!;
   // Only submitted rows: a row with no submitted_at sorts nowhere under the
-  // cursor, so it would be counted in `total` but never reached by "Show
-  // more" (Phase 7 O2b). Every path out of draft sets it; same rule as parts.
-  const total = Number(
-    ((await db("drivers").whereIn("status", statuses).whereNotNull("submitted_at").count<{ count: string }[]>("* as count"))[0]?.count) ?? 0,
-  );
-  const rows = (await applyCursor(db<DriverRow>("drivers").whereIn("status", statuses).whereNotNull("submitted_at").select("*"), {
-    sortColumn: "submitted_at",
-    direction: "asc",
+  // cursor, so it would be counted in `total` but never reached (Phase 7
+  // O2b). Every path out of draft sets it; same rule as parts.
+  let wide = db<DriverRow>("drivers").whereNotNull("submitted_at");
+  if (query.q) {
+    const like = likeOf(query.q);
+    wide = wide.where((w) => w.whereILike("full_name", like).orWhereILike("county", like).orWhereIn("merchant_id", merchantIdsLike(like)));
+  }
+  const paged = await pageWithCounts<DriverRow>(wide, wide.clone().whereIn("status", statuses), {
+    sortColumn: DRIVER_SORTS[query.sort ?? "submitted"],
+    direction: query.dir ?? "asc",
     limit: query.limit,
-    ...(query.cursor ? { cursor: query.cursor } : {}),
-  })) as DriverRow[];
-  const paged = toPaginatedResult(rows, query.limit, "submitted_at");
+    cursor: query.cursor,
+  });
+  const total = paged.total;
+  const counts = countsFor(paged.perStatus, FILTER_STATUSES);
   const merchants = await db<MerchantRow>("merchants").whereIn(
     "id",
     [...new Set(paged.data.map((d) => d.merchant_id))],
@@ -105,6 +111,7 @@ export async function listDriverQueue(query: { filter: string; cursor?: string |
     next_cursor: paged.next_cursor,
     has_more: paged.has_more,
     total,
+    counts,
   };
 }
 

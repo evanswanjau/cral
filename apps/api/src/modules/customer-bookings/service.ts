@@ -6,6 +6,7 @@ import { writeAuditEntry } from "../../lib/audit.js";
 import { computeBookingPricing } from "../../lib/booking-pricing.js";
 import { encodeCursor, decodeCursor } from "../../lib/pagination.js";
 import { notify } from "../../lib/notifications.js";
+import { notifyAdmins } from "../../lib/admin-notifications.js";
 import { recordRefund, executeRefund } from "../../lib/refunds.js";
 import {
   earliestPickupDayKey,
@@ -930,6 +931,13 @@ export async function createBooking(
         ip: ctx.ip,
         requestId: ctx.requestId,
       });
+      // The Portal bell (2026-12-17): Ops with the bookings queue hears of it too.
+      await notifyAdmins(trx, {
+        kind: "booking_requested",
+        title: `${inserted.ref} ${part.vehicle && quoted ? "quote request" : "booking request"}`,
+        body: `${hirer?.full_name ?? "A renter"} asked for ${subject.long}.`,
+        href: `/bookings/${inserted.id}`,
+      });
       rows.push({ booking: inserted, notificationId });
     }
     // Point the first at the second too, so either side finds its pair.
@@ -1192,6 +1200,12 @@ export async function cancelMyBooking(
       after: { status: "cancelled", reason: input.reason ?? null },
       ip: ctx.ip,
       requestId: ctx.requestId,
+    });
+    await notifyAdmins(trx, {
+      kind: "booking_cancelled",
+      title: `${booking.ref} ${withdrawable ? "withdrawn by the renter" : "cancelled by the renter"}`,
+      body: input.reason ?? null,
+      href: `/bookings/${booking.id}`,
     });
 
     // A withdrawn request was never paid (`initiatePayment` refuses one

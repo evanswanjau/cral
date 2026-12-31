@@ -6,6 +6,11 @@
 const whole = new Intl.NumberFormat("en-KE", { maximumFractionDigits: 0 });
 const exact = new Intl.NumberFormat("en-KE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+/** The figure alone, no "KES": for a table column whose header names the currency. */
+export function kesFigure(cents: number): string {
+  return formatKes(cents).replace(/^(-?)KES /, "$1");
+}
+
 export function formatKes(cents: number): string {
   const c = Math.round(cents);
   const sign = c < 0 ? "-" : "";

@@ -9,7 +9,7 @@ merchant review, team, communications or Ops payouts. Plans:
 
 - **A separate identity store**: `admin_users` / `admin_sessions` /
   `admin_login_challenges`, not `users`/`sessions`. Spec §8 gives Ops a
-  separate cookie domain, mandatory 2FA, a 10-minute access token, an
+  separate cookie domain, a 10-minute access token, an
   8-hour absolute cap and a 20-minute idle timeout, none of which the
   public path has; separate tables mean a public-login compromise can't
   reach Ops and `authenticate()` never branches on audience.
@@ -26,23 +26,21 @@ merchant review, team, communications or Ops payouts. Plans:
   clocks, and `role`/`queue` where asked. `admin_super` clears every role
   and queue check. It bumps `last_seen_at`. Mount it **before**
   `requireIdempotencyKey()`.
-- **2FA is SMS** (TextSMS). `admin_login` returns `{ challenge_token,
-  next: "2fa" }` only; the session is created by `/admin/auth/2fa`. The
-  challenge is addressed by an opaque token (only its hash stored), never
-  a row id. Idle timeout means a full login (`idle_timeout_2fa_required`):
-  stricter than the spec's "second factor only" re-prompt, which is
-  deferred.
-- **The sign-in page is on v2** (Phase 7 O4b, 2026-12-10): v1's two calls,
-  bodies, session and landing (`/`; it keeps no "return to" path). It
-  never says which of email and password was wrong. There is no resend:
-  "Start over" and the password again texts a new code. An expired code
-  and five wrong ones share one API code, so both go back to the password
-  with the same words. When the API refuses a refresh, `lib/signed-out.ts`
-  keeps the reason in memory (never stored, never waited on) so the page
-  can say "You were signed out after 20 minutes idle." Pressing Sign out
-  shows none of that (`markSigningOut`). Start over works while a code is
-  being checked: the late answer is dropped, so it never signs anyone in.
-  (If that code was right, the API's unused session idles out.)
+- **Sign-in is email and password only** (owner's call, 2026-12-24, on
+  production too). `POST /admin/auth/login` returns the token pair;
+  `/admin/auth/2fa` and the texted code are gone. This deviates from spec
+  §8's mandatory second factor. The owner was told the cost: one guessed,
+  stolen or reused staff password is enough to get in. What is left is the
+  rate limit (10 tries per email in 15 minutes), the 8-hour and 20-minute
+  clocks and the `admin.login` audit row. `admin_login_challenges` stays
+  in the database, unused, so the step can come back without a migration.
+  An idle session's error code is still `idle_timeout_2fa_required`.
+- **The sign-in page is on v2** (Phase 7 O4b, 2026-12-10): one step, v1's
+  session and landing (`/`; it keeps no "return to" path). It never says
+  which of email and password was wrong. When the API refuses a refresh,
+  `lib/signed-out.ts` keeps the reason in memory (never stored, never
+  waited on) so the page can say "You were signed out after 20 minutes
+  idle." Pressing Sign out shows none of that (`markSigningOut`).
 - The session pair lives in `sessionStorage` (shared Ops machines), no
   "keep me signed in".
 - **The first admin** comes from `npm run admin:create -w apps/api --
@@ -58,29 +56,128 @@ merchant review, team, communications or Ops payouts. Plans:
 - Follows the merchant portal's conventions: self-hosted fonts, canvas
   values inlined in `components/console/styles.ts`, `--r-sm/--r/--r-lg`,
   error boundaries, `usePageTitle` (suffix "CRAL Ops").
-- **The menu is six groups plus a pinned Settings** (Phase 7 R6,
-  2026-12-06, redesign spec 5.3): Inbox, Review, Orders, Money, People,
-  Comms, defined in `components/console/ops-menu.ts` and drawn by
-  `SideNav`. It follows the R5 preview, which the owner had not approved
-  when R6 was built.
+- **The menu is flat** (2026-12-17, replaced R6's six folding groups,
+  `components/console/ops-menu.ts`, drawn by `SideNav`): main rows
+  Dashboard, Review, Bookings, Services, Payouts, Merchants, Renters, one
+  click each; a "More" label over Garage jobs and parts, Parts orders, My
+  merchants and Comms (one row: the page's own tabs hold Templates and
+  Logs); Settings pinned in the foot. Rail collapse and the narrow-screen
+  drawer stay.
+  - **The menu is black** (owner's call, 2026-12-24): `#0A0A0B` with neutral
+    greys, so the two portals tell apart at a glance. The merchant portal
+    takes the navy (`#0F1420`) this menu had until then. The `ink` token
+    (`#0B0F1A`) was not used: beside `#0F1420` it reads as the same navy.
+    Text is 5.8:1 or better, white on the red count 5.1:1 (`#D81E32`), the
+    focus ring 3.7:1 or better.
+  - **Each role's first job is the first row after Dashboard**, because
+    each person sees only what they open: Review for a reviewer, Bookings
+    for support, Payouts for Finance. A sales agent's My merchants (its
+    whole console) moves up into main (`PROMOTED`).
+  - **Review is one row** with the review queues' total on it. A click goes
+    to the first queue (menu order) with work waiting (`reviewTarget`) and
+    unfolds the five queues (Vehicles, Drivers, Outlets, Car sales, Parts)
+    under it with their own counts; a chevron folds them without moving.
+  - **Counts** all come from `GET /admin/inbox` (`navCounts`): the red total
+    on Dashboard; each row's own queues on Review, its queues, Services,
+    Payouts, Renters, Garage jobs, Parts orders and My merchants. Merchants
+    carries none (its waiting work is the same vehicles and drivers).
   - **Scoped by role and queue.** Each link carries the role and queue its
-    page's API route requires (`requireAdmin({ role, queue })`), so a
-    narrow role never sees a link that answers 403; a group with no link
-    left is dropped. `admin_super` sees everything. Before R6 the nav
-    checked roles only, so a reviewer without a queue (or support, on
-    Merchants) saw links that 403'd.
+    page's API route requires (`requireAdmin({ role, queue })`), checked by
+    `canOpenOps`, so a narrow role never sees a link that answers 403; the
+    Review row is dropped when no queue under it is open. `admin_super`
+    sees everything. A test pins each Inbox queue's access, and its count,
+    to its menu row.
   - **Only built screens show** (`built` flag). Disputes and Invoicing
     come later; their routes still resolve to `Placeholder` so a direct
     URL doesn't 404.
   - "Add merchant" is the button inside My merchants (spec 5.3), no longer
     a nav item.
-  - `/` lands on the Inbox for every role but sales (`landingFor`, O1);
-    a reviewer with no queues sees "Nothing assigned yet" there instead
-    of a 403. A sales agent still lands on My merchants (owner's call
-    2026-12-10, O1); `/inbox` is one of the agent's paths.
-  - Groups open when a child route is active and can be toggled by hand.
-- **Inbox** (Phase 7 O1, 2026-12-10, replaces the Dashboard):
-  `GET /admin/inbox` (contract `openapi/admin-inbox.yaml`, module
+  - `OPS_MENU` keeps its `{ id, links }[]` shape (`main`, `review`, `more`)
+    because `lib/payouts-view.ts#pageLink` reads links from it.
+- **Dashboard at `/`** (2026-12-17, replaces the Inbox page; owner's brief):
+  every role lands on it (`firstPage`), a sales agent included (its paths
+  are `/`, `/my-merchants`, `/notifications`, `/profile`). `/inbox` and
+  `/dashboard` redirect to `/`. Not from a canvas (none exists); built in
+  Booking detail's card idiom and flagged. No images: every element is a
+  count, a name, a time or money.
+  - **Layout** (redesigned 2026-12-18 on the owner's ask, replacing the
+    brief's PR A layout before it shipped): a greeting with the date, then
+    up to four tiles, then Money in beside Needs you, then Bookings beside
+    This week so far, then the short lists packed into columns. Under
+    1100 px Needs you comes before the charts; under 900 the lists do too
+    (Needs you, the lists from Overdue and Due, then the charts) and the
+    tiles run two across under the Waiting on you tile. The date sits under
+    the greeting only where the masthead's clock is hidden (1100 and down). Lists show 4 overdue, 4 due,
+    Payout runs 3, Flagged 2, Sign-ups 3; Overdue, Flagged and Sign-ups are
+    left out when empty. Colours come from the admin Tailwind theme.
+  - **Tiles**: Waiting on you, Bookings requested, Bookings confirmed and
+    Taken by M-Pesa this week; the fee or Service requests fill a free
+    slot. Each has a percentage change (the one place green and red mark
+    change; elsewhere it is plain ink) and a trace of full days only.
+  - **Needs you**: one row per queue with work waiting, from
+    `GET /admin/inbox` (rules in `lib/needs-view.ts`), longest wait first;
+    each row opens the queue's waiting view. The "Oldest" line turns amber
+    from 2 days and red from 7 (`AGE_AMBER_DAYS`, `AGE_RED_DAYS`,
+    `ageBand`), always with a glyph and the words: a screen cue for Ops,
+    **not a promise** to anyone and not an SLA. A reviewer with no queues
+    and no sections reads "Nothing assigned yet".
+  - **`GET /admin/dashboard`** (contract `openapi/admin-dashboard.yaml`,
+    module `admin-dashboard`): read-only, no audit row, computed per
+    request from existing tables (no dashboard table, no cache). Each
+    section is present only when the viewer can open its pages, and is
+    never queried otherwise: `bookings` (support + bookings queue),
+    `services` (services queue), `money` (Finance), `signups.merchants`
+    and `signups.renters` (reviewer + that queue).
+  - **Periods** are Nairobi days (the merchant dashboard's `nairobiDay` /
+    `nairobiWeek`, now exported): today so far, all of yesterday,
+    this week (from Monday) so far, all of last week, and last week up to
+    this same point. The page compares this week **only with last week at
+    the same point** (`last_week_so_far`), never a part-week with a whole
+    one. Today's and yesterday's counts, and payouts cut and sent, are in
+    the answer but not on the page (the owner removed the Today card).
+  - **Where each figure comes from**: requested = `bookings.created_at`;
+    returned = `returned_at`; confirmed, picked up and cancelled = the
+    `audit_log` rows their services already write (`booking.confirmed` and
+    `booking.quote_accepted`; `booking.activated`; `booking.cancelled`,
+    `booking.cancelled_by_hirer`, `booking.withdrawn`), counted behind the
+    Ops token only, never returned as rows; an index on
+    `audit_log (action, created_at)` keeps that off a full scan. An audit
+    row counts only while its booking still exists. Services:
+    created, and `completed` by `decided_at`. Money taken = successful
+    `payment_requests` of every kind, dated by `created_at` (the row keeps
+    no paid time and nothing maintains its `updated_at`; only a payment
+    across midnight can land a day early). CRAL's fee = commission on
+    hires whose payment succeeded, in shillings, never a percentage; garage
+    and parts fees are **not in it yet**. Payouts cut = runs created, sent
+    = `paid_at`, each with its net.
+  - **Lists**: pickups and returns in two cards, Overdue (in red) and Due
+    in the next 24 hours, the API sending up to 8 of each so a backlog
+    never hides what is coming (Booking detail's rule: a
+    `confirmed` booking past pickup whose hire window is still open; an
+    `active` one past drop-off, not returned), each opening `/bookings/:id`;
+    bookings flagged for follow-up with the reason; merchants who signed up
+    today and aren't approved (submitted first) and renters whose account
+    opened today with an identity paper waiting; payout runs `scheduled` or
+    `failed` (the Payouts queue's own rule), failed first.
+  - **Charts** (`components/console/dashboard/Charts.tsx`, plain SVG, no
+    charting dependency): takings per day with CRAL's fee on hires drawn
+    inside each bar, and bookings requested and confirmed per day, over 7,
+    14 or 30 days (`?days=`, default 14). Today is drawn faint: it is still
+    running. A payout run whose day has passed reads "Was due 12 Oct".
+  - **`seed:dashboard`** fills three weeks of invented activity for a local
+    database only: it refuses production, any database but `cral_dev` or
+    `cral_test`, a remote host, and a checkout under `/srv/cral/`.
+  - **Errors**: one banner ("Some of this page didn't load.", one Try
+    again) when either call fails; whatever loaded stays on screen, and a
+    period that fails to load leaves the last one up with its own button
+    pressed. Offline the period buttons and Refresh are off; a page opened
+    offline says what didn't load rather than showing loading blocks (read
+    loading from what is on hand, not `isLoading`: it is false for a paused
+    call). Checked in a browser 2026-12-20 at 1280 and 360.
+  - No polling: it reads on open, on window focus and on Refresh.
+- **Inbox counts** (Phase 7 O1, 2026-12-10; the Inbox *page* was removed
+  2026-12-17, the endpoint stays and feeds the Dashboard's Needs you list
+  and the menu's counts): `GET /admin/inbox` (contract `openapi/admin-inbox.yaml`, module
   `admin-inbox`) returns `{ data: [{ key, count, oldest_at }], total }`:
   counts and one time per queue, no names, phones, refs or amounts.
   Read-only, no audit row.
@@ -113,8 +210,8 @@ merchant review, team, communications or Ops payouts. Plans:
     themselves (owner, 2026-12-10, `car-sales.md`).
   - **The total** leaves out merchants (the same vehicles and drivers
     again) and, for the owner, agent sign-ups (the agents' work). It
-    sits on the Inbox nav item; the Renters nav count comes from the same
-    answer. Decided 2026-12-10 (O1 review): the merchants row stays
+    sits on the Dashboard menu row; every other row's count comes from the
+    same answer. Decided 2026-12-10 (O1 review): the merchants row stays
     outside the total even for its one unique item, an approved
     merchant's re-uploaded account paper, so the Inbox badge can read 0
     while the Merchants row shows N.
@@ -124,7 +221,7 @@ merchant review, team, communications or Ops payouts. Plans:
     plain list. The other queues open on their waiting view by default.
   - **No polling**: every admin call bumps the session's idle clock, so
     a poll would keep an idle console signed in. It refreshes on window
-    focus, once 30 s old on a page change, and always when the Inbox page
+    focus, once 30 s old on a page change, and always when the Dashboard
     opens.
   - Not in the Inbox yet: Bookings (no "waiting" state), Disputes and
     Invoicing (not built). The O2 promise of parts reviews in the Inbox
@@ -133,8 +230,7 @@ merchant review, team, communications or Ops payouts. Plans:
     `visible`/`removed`), so a queue would need a seen marker (schema and
     contract). The preview's "Recent" table was dropped (no endpoint, and it
     would show names, phones and amounts).
-  - `/dashboard` redirects to `/inbox`. The Inbox is built from the
-    approved R5 preview, not a canvas file.
+  - `/inbox` and `/dashboard` redirect to `/` (the Dashboard).
 - **Ctrl-K search** (R6): `GET /admin/search?q=` (contract
   `openapi/admin-search.yaml`, module `admin-search`) finds a booking by
   its car's `H-` ref or its own `CB-` ref, a car for sale by `S-`, a
@@ -150,12 +246,48 @@ merchant review, team, communications or Ops payouts. Plans:
   a booking, merchant or person from search opens the v2 `SidePanel` over
   the current list (what search knows, plus "Open full page"); a listing
   or car for sale goes straight to its review page.
-- **The masthead bell is inert and badge-less**: it belongs to a
-  staff-facing notification stream (SLA breach, dispute filed, invoice
-  overdue) that has no generators yet. A count of nothing is worse than
-  none.
+- **Staff notifications and the bell** (2026-12-17): `admin_notifications`
+  (`anf_`, migration `20261217120000`): `admin_id`, `kind`, `title`,
+  `body`, `href` (a Portal path), `read_at`, indexed on
+  `(admin_id, read_at, created_at)`. In-app only: never emailed or texted.
+  - **Written in the event's own transaction** by the service that owns
+    it, through `lib/admin-notifications.ts#notifyAdmins`, which fans out
+    to the active admins whose role and queue open the linked page
+    (`ADMIN_NOTIFICATION_ACCESS` in `ops-access.ts`, checked by
+    `canOpenOps`; the Inbox queues' own access where one exists), never to
+    everyone. Kinds: booking requested (customer-bookings), cancelled by
+    the owner or the renter or withdrawn, flagged for follow-up (not to the
+    flagger; clearing a flag says nothing); pickup or return overdue;
+    renter identity paper uploaded; merchant onboarding submitted; service
+    request created; payout run cut (`cutPayoutRun`); payout failed
+    (`settleDisbursement`). No rule of those services is copied.
+  - **Overdue handovers**: no sweep found them before, so the quarter-hourly
+    booking-expiry worker now also runs `notifyOverdueHandovers` (Booking
+    detail's overdue rule), saying each booking and kind once (`once`:
+    skips an admin who already has that kind for that `href`).
+  - **Endpoints** (contract `openapi/admin-notifications.yaml`, module
+    `admin-notifications`): the list (cursor paged on `encodeCursor`, unread
+    first then newest, `status=unread`, `q`), the unread count, mark one
+    read, mark all read. Each touches only the caller's rows (someone
+    else's id is a 404). A mark that changes something writes an audit row
+    in the same transaction (`admin_notification.read`, `.read_all`); no
+    Idempotency-Key (no money moves).
+  - **The bell polls** the unread count every 30 seconds while the tab is
+    visible (the Bookings list's new-count cadence). That endpoint uses
+    `requireAdmin({ touch: false })`: every check runs but `last_seen_at`
+    is left alone, so an open, idle console still signs out after 20
+    minutes. This is the one route that doesn't count as activity.
+  - The popover shows the latest ten, unread first, and links to
+    `/notifications` (DataTable: All and Unread tabs, search, Mark all
+    read). A row opens through `/notifications/:id/open`, which marks it
+    read and replaces itself with the linked page.
 - The Ops login and the payouts screens aren't from a canvas file (none
   exists); built in the console's own idiom and flagged.
+- **On a phone everything you tap is 44px (2026-12-30).** Under 900px one
+  rule in `index.css` (`.pt-main button`) sets page buttons, and the
+  shared pieces carry their own `max-[899px]` sizes: the menu, the top
+  bar, filter chips and the calendar. Desktop sizes are unchanged. New
+  links that act as buttons need the class themselves.
 
 ## Two gates: the account and each car
 
@@ -741,7 +873,10 @@ Migration `20261119100000_assist_sessions`; `lib/assist.ts`,
 
 ## Code anchors
 
-- Inbox: `openapi/admin-inbox.yaml`, `apps/api/src/modules/admin-inbox`, `packages/types/src/ops-access.ts`, `apps/admin/src/pages/Inbox.tsx`, `apps/admin/src/lib/inbox-view.ts`.
+- Inbox counts: `openapi/admin-inbox.yaml`, `apps/api/src/modules/admin-inbox`, `packages/types/src/ops-access.ts`, `apps/admin/src/lib/inbox-api.ts`, `apps/admin/src/lib/needs-view.ts`.
+- Menu: `apps/admin/src/components/console/ops-menu.ts`, `SideNav.tsx`.
+- Dashboard: `openapi/admin-dashboard.yaml`, `apps/api/src/modules/admin-dashboard`, `apps/admin/src/pages/Dashboard.tsx`, `apps/admin/src/lib/dashboard-view.ts`.
+- Notifications: `openapi/admin-notifications.yaml`, `apps/api/src/lib/admin-notifications.ts`, `apps/api/src/modules/admin-notifications`, `apps/admin/src/pages/Notifications.tsx`, `apps/admin/src/components/console/NotificationBell.tsx`.
 - Contract for `/admin/auth/*`: `openapi/admin-identity.yaml`. Team: `GET/POST/PATCH /admin/team`, `.../deactivate`, `.../reactivate`, `.../reset-invite`.
 - Vehicle review: `POST /admin/vehicles/{id}/{assign,documents/{kind}/decision,decision}` and `.../checklist` (`setChecklistItem`); `decideListing`; `serializeCase` returns per-document `documents[].checklist` and `photos_checklist`. Queue rows show a `n/3` car-doc chip; `mine` / `decided_today` stay in the queue response for a future Dashboard. Screens `apps/admin/src/pages/vehicles/{Queue,Case}.tsx`, `pages/{Merchants,MerchantFile}.tsx` (cross-linked: case "Review the business" -> `/merchants/:id`, file -> `/vehicles/:id`; since O2b the queue row is one link to the case, the merchant name is text), `pages/payouts/{Queue,Run}.tsx`.
 - Review kit (v2, O2a): `apps/admin/src/components/console/review/*`, rules `apps/admin/src/lib/review-view.ts`, tests `apps/admin/src/lib/__tests__/review-{view,kit}.test.ts`.

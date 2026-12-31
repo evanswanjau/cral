@@ -2,6 +2,7 @@ import { ApiError, kes, type Money } from "@cral/types";
 import { db } from "../../db/client.js";
 import { writeAuditEntry } from "../../lib/audit.js";
 import { applyCursor, toPaginatedResult } from "../../lib/pagination.js";
+import { likeOf, merchantIdsLike } from "../../lib/list-page.js";
 import { countWaiting, type InboxCount } from "../../lib/inbox-count.js";
 import { appendVehicleEvent, nextListingRef } from "../../lib/vehicle-events.js";
 import { notify } from "../../lib/notifications.js";
@@ -136,6 +137,9 @@ export interface QueueQuery {
   mineOnly?: boolean;
   cursor?: string;
   limit: number;
+  /** The Portal list (2026-12-16): search over the plate, make, model and merchant; the direction. */
+  q?: string;
+  dir?: "asc" | "desc";
 }
 
 export async function listReviewQueue(admin: AdminContextInput, query: QueueQuery) {
@@ -144,13 +148,20 @@ export async function listReviewQueue(admin: AdminContextInput, query: QueueQuer
   let base = db<VehicleRow>("vehicles").whereIn("status", QUEUE_STATUSES);
   if (query.bucket && query.bucket !== "all") base = base.andWhere({ status: BUCKET_TO_STATUS[query.bucket] });
   if (query.mineOnly) base = base.andWhere({ review_assignee: admin.adminId });
+  if (query.q) {
+    const like = likeOf(query.q);
+    base = base.andWhere((w) => w.whereILike("registration", like).orWhereRaw("concat_ws(' ', make, model) ILIKE ?", [like]).orWhereIn("merchant_id", merchantIdsLike(like)));
+  }
 
-  const rows = (await applyCursor(base.clone(), {
-    sortColumn: "submitted_at",
-    direction: "desc",
-    limit: query.limit,
-    ...(query.cursor ? { cursor: query.cursor } : {}),
-  })) as VehicleRow[];
+  const [rows, totalRow] = await Promise.all([
+    applyCursor(base.clone(), {
+      sortColumn: "submitted_at",
+      direction: query.dir ?? "desc",
+      limit: query.limit,
+      ...(query.cursor ? { cursor: query.cursor } : {}),
+    }) as Promise<VehicleRow[]>,
+    base.clone().count<{ count: string }[]>({ count: "*" }).first(),
+  ]);
 
   const page = toPaginatedResult(
     rows.map((r) => ({ ...r, submitted_at: r.submitted_at ?? r.created_at })),
@@ -255,6 +266,7 @@ export async function listReviewQueue(admin: AdminContextInput, query: QueueQuer
     data,
     next_cursor: page.next_cursor,
     has_more: page.has_more,
+    total: Number(totalRow?.count ?? 0),
     counts,
     sla_days: settings.slaDays,
     mine: { assigned_open: Number(mineOpen[0]?.count ?? 0), breached: Number(mineBreached[0]?.count ?? 0) },

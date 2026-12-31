@@ -242,7 +242,7 @@ describe("row names", () => {
     expect(saleItem(sale, NOW).name).toBe(
       "Mazda Demio, S-261210-001, KDB 456B, Mombasa, Sent 1 hour ago, with Akinyi, Merchant Coast Cars, KES 850,000, On hold",
     );
-    const renter: RenterQueueRow = { user_id: "usr_1", name: "Otieno", email: "o@example.com", status: "pending", uploaded_at: "2026-12-09T12:00:00.000Z" };
+    const renter: RenterQueueRow = { user_id: "usr_1", name: "Otieno", email: "o@example.com", phone: null, status: "pending", uploaded_at: "2026-12-09T12:00:00.000Z", member_since: "2026-11-01T00:00:00.000Z" };
     expect(renterItem(renter, NOW)).toMatchObject({ to: "/renters/usr_1", name: "Otieno, o@example.com, Uploaded 1 day ago, Pending" });
   });
 

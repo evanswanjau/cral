@@ -12,11 +12,6 @@ export const AdminLoginSchema = z.object({
   device_id: z.string().optional(),
 });
 
-export const AdminVerifyTwoFactorSchema = z.object({
-  challenge_token: z.string().min(1),
-  code: z.string().regex(/^[0-9]{6}$/),
-});
-
 export const AdminRefreshSchema = z.object({
   refresh_token: z.string().min(1),
 });

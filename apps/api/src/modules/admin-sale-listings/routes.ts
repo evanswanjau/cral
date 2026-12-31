@@ -12,9 +12,15 @@ import * as admin from "./service.js";
 export const adminSaleListingsRouter = Router();
 const guard = requireAdmin({ role: "admin_reviewer", queue: "sales" });
 
+/** The Portal list (2026-12-16): `status` is the newer name for `filter`; `pageSize` for `limit`. */
 const QueueQuerySchema = PaginationQuerySchema.extend({
-  filter: z.enum(admin.SALE_QUEUE_FILTERS as [string, ...string[]]).default("open"),
-});
+  filter: z.enum(admin.SALE_QUEUE_FILTERS as [string, ...string[]]).optional(),
+  status: z.enum(admin.SALE_QUEUE_FILTERS as [string, ...string[]]).optional(),
+  q: z.string().trim().min(2).max(80).optional(),
+  sort: z.enum(["submitted", "price"]).default("submitted"),
+  dir: z.enum(["asc", "desc"]).default("asc"),
+  pageSize: z.coerce.number().int().min(1).max(50).optional(),
+}).transform((v) => ({ ...v, filter: v.status ?? v.filter ?? "open", limit: v.pageSize ?? v.limit }));
 const ReportQuerySchema = PaginationQuerySchema.extend({
   filter: z.enum(admin.REPORT_FILTERS).default("open"),
 });
@@ -43,7 +49,7 @@ adminSaleListingsRouter.get(
   guard,
   asyncHandler(async (req, res) => {
     const q = QueueQuerySchema.parse(req.query);
-    res.status(200).json(await admin.listSaleQueue({ filter: q.filter, cursor: q.cursor, limit: q.limit }));
+    res.status(200).json(await admin.listSaleQueue({ filter: q.filter, cursor: q.cursor, limit: q.limit, q: q.q, sort: q.sort, dir: q.dir }));
   }),
 );
 

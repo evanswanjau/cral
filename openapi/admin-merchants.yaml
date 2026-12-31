@@ -49,9 +49,27 @@ paths:
         - name: cursor
           in: query
           schema: { type: string }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 25 }
         - name: limit
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+          description: The older name for `pageSize`.
+          schema: { type: integer, minimum: 1, maximum: 100 }
+        - name: q
+          in: query
+          description: Matches the merchant's name, contact or a county. 2-80 characters.
+          schema: { type: string, minLength: 2, maxLength: 80 }
+        - name: status
+          in: query
+          description: "`waiting` = something of theirs is in front of Ops; the badges otherwise."
+          schema: { type: string, enum: [all, waiting, new_merchant, changes_requested, verified], default: all }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [waiting, joined, name, fleet], default: waiting }
+        - name: dir
+          in: query
+          schema: { type: string, enum: [asc, desc], default: desc }
         - name: agent
           in: query
           description: >
@@ -74,7 +92,16 @@ paths:
                     items: { $ref: "#/components/schemas/MerchantRow" }
                   next_cursor: { type: string, nullable: true }
                   has_more: { type: boolean }
-                  total: { type: integer, description: Whole-set count of merchants who have submitted }
+                  total: { type: integer, description: Count of merchants under the filters }
+                  counts:
+                    type: object
+                    description: Per status, under every filter but `status`.
+                    properties:
+                      all: { type: integer }
+                      waiting: { type: integer }
+                      new_merchant: { type: integer }
+                      changes_requested: { type: integer }
+                      verified: { type: integer }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
 

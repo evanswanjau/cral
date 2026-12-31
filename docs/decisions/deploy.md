@@ -9,8 +9,7 @@ the Vercel project. Why it works this way:
 | Environment | URL(s) | Runs | Deploys |
 |-------------|--------|------|---------|
 | Production | `cral.co.ke`, `merchant.`, `admin.`, `api.cral.co.ke` | VPS `cral@46.202.128.68`, `/srv/cral`, `origin/main`, API on 4100 (`cral-api`) | `~/redeploy.sh`, started by the `release` agent when the owner says so |
-| Dev API | `dev.api.cral.co.ke` | same VPS, `/srv/cral-dev`, `origin/develop`, port 4200 (`cral-api-dev`), database `cral_dev`, Redis db 1, sandbox Daraja | automatically, within ~2 minutes of a merge to `develop` |
-| Customer demo | `dev-app.cral.co.ke` (planned, replaces `app-cral.vercel.app`) | same VPS, static build of `apps/customer` from `develop`, talks to `dev.api.cral.co.ke` | to be added to `~/redeploy-dev.sh` |
+| Dev | `dev.cral.co.ke`, `dev.merchant.`, `dev.admin.`, `dev.api.cral.co.ke` | same VPS, `/srv/cral-dev`, `origin/develop`, API on 4200 (`cral-api-dev`), database `cral_dev`, Redis db 1, sandbox Daraja; the portals are static builds served by nginx (`cral-dev-customer`, `cral-dev-merchant`, `cral-dev-admin`), `dev.admin` proxies `/api/` to 4200 like production | automatically, within ~2 minutes of a merge to `develop` |
 
 - One box, shared with other apps: nginx vhosts, the API as a native
   systemd unit, Postgres and Redis in the project's own Docker containers.
@@ -120,8 +119,16 @@ not a failure. **The local gate is the only safety net.**
 - Works unattended because the box's GitHub deploy key needs no agent and
   `sudo systemctl restart cral-api-dev` is passwordless for `cral`.
 - Check it: `ssh cral@46.202.128.68 'cat ~/deploy-dev.status'`.
-- `~/redeploy-dev.sh`: fetch, reset to `origin/develop`, `npm ci`, build
-  the API, migrate `cral_dev`, restart `cral-api-dev`, health check.
+- `~/redeploy-dev.sh` (tracked copy: `infra/vps/redeploy-dev.sh`): fetch,
+  reset to `origin/develop`, `npm ci`, build the API and the three portals
+  (each into `dist-next`), migrate `cral_dev`, restart `cral-api-dev`,
+  health check, then swap every `dist-next` in. A failed build leaves the
+  last good sites in place.
+- Installed 2026-12-12. Before that the docs said dev deployed itself but
+  nothing on the box did it; `/srv/cral-dev` sat at #139 for a week.
+- The dev sites send `X-Robots-Tag: noindex` and a `Disallow: /`
+  `robots.txt`: demo data lives there. One certificate,
+  `--cert-name dev.cral.co.ke`, covers all three (certbot renews it).
 
 ## Production deploy
 
@@ -152,8 +159,8 @@ marketing pages carry their own head tags, without running the app
   the hashed asset names are always the current build's. The path is
   logged once ("share: reading the customer shell"). If it can't read the
   file it answers `503`, and nginx serves the static shell instead.
-- **Dev:** `/srv/cral-dev` builds no customer app, so the dev API answers
-  `503` there until `dev-app.cral.co.ke` exists.
+- **Dev:** the dev API reads `/srv/cral-dev/apps/customer/dist/index.html`,
+  the build `~/redeploy-dev.sh` swaps in.
 - **Marketing pages.** `npm run build -w apps/customer` writes Home's tags
   into `dist/index.html` (no canonical: it is every route's fallback) and a
   copy per page, `dist/how-it-works.html`, `dist/about.html` and so on
@@ -225,6 +232,12 @@ is `200` from the static app.
 
 ## Vercel (customer demo) - being retired
 
+**Replaced by `dev.cral.co.ke` (2026-12-12).** The dev API's
+`CORS_ORIGINS` is the three `dev.` portals plus `https://app-cral.vercel.app`
+until the Vercel projects (`app-cral`, `cral-merchant`, `cral-admin`) are
+deleted; the owner deletes them, then drop that origin. The rest of this
+section is history.
+
 **Retired by the one-login change (2026-12-05, `identity-auth.md`).** The
 session is now a cookie on the API's host; `app-cral.vercel.app` is a
 different site from `dev.api.cral.co.ke`, so the browser won't send it and
@@ -255,4 +268,4 @@ below describe the old setup.
 - `apps/customer/vercel.json` is one SPA rewrite (`/(.*) -> /index.html`).
   `apps/customer/deploy-vercel.sh` (prebuilt deploy) is a manual fallback
   only.
-- The dev API's `CORS_ORIGINS` is `https://app-cral.vercel.app` only.
+- (History) the dev API's `CORS_ORIGINS` was `https://app-cral.vercel.app` only.

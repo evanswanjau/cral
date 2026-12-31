@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import request from "supertest";
 import { ulid } from "ulid";
@@ -43,7 +44,7 @@ async function merchantWith(
 ): Promise<{ merchantId: string; userId: string; accessToken: string }> {
   const u = await createVerifiedTestUser();
   userIds.push(u.userId);
-  await db("users").where({ id: u.userId }).update({ phone: `+2547${ulid().slice(-8).replace(/[A-Z]/g, "2")}` });
+  await db("users").where({ id: u.userId }).update({ phone: `+2547${String(randomInt(100_000_000)).padStart(8, "0")}` });
 
   const [m] = await db("merchants")
     .insert({

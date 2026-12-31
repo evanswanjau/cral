@@ -1,5 +1,5 @@
 import { formatKes } from "@cral/ui/v2";
-import type { AdminBookingDetail, AdminBookingStatus, AdminBookingSummary } from "./bookings-api.js";
+import type { AdminBookingDetail, AdminBookingStatus, AdminBookingSummary, AdminBookingTab, AdminBookingType } from "./bookings-api.js";
 import type { ServiceRequestCase, ServiceRequestQueueRow, ServiceRequestReason, ServiceRequestStatus } from "./services-api.js";
 import type { FilterOption, QueueItem, StatusView } from "./queue-view.js";
 import { nairobiDate, nairobiDateTime, nairobiDay } from "./review-cases.js";
@@ -44,9 +44,115 @@ export const BOOKING_STATUS_VIEW: Record<AdminBookingStatus, StatusView> = {
 
 export const BOOKING_NOUN = { one: "booking", many: "bookings" };
 
-/** The list call's params, exactly v1's (`status` only when a filter is picked) plus the cursor. */
-export function bookingListParams(status: BookingFilter, cursor?: string): { status?: string; cursor?: string } {
-  return { ...(status ? { status } : {}), ...(cursor ? { cursor } : {}) };
+/**
+ * The list call's params: `status` only when a filter is picked, `q` only
+ * once the search is 2+ characters (the API's minimum), plus the cursor.
+ */
+export function bookingListParams(status: BookingFilter, cursor?: string, search = ""): { status?: string; q?: string; cursor?: string } {
+  const q = search.trim();
+  return { ...(status ? { status } : {}), ...(q.length >= 2 ? { q } : {}), ...(cursor ? { cursor } : {}) };
+}
+
+/** The list's tabs, in the API's keys and the Portal's words (the API counts each). */
+export const BOOKING_TAB_OPTIONS: Array<{ key: AdminBookingTab; label: string }> = [
+  { key: "all", label: "All" },
+  { key: "pending", label: "Pending" },
+  { key: "confirmed", label: "Confirmed" },
+  { key: "on_hire", label: "On hire" },
+  { key: "completed", label: "Completed" },
+  { key: "cancelled", label: "Cancelled" },
+];
+
+/** What was hired, in words, for the Type column and filter. */
+export const BOOKING_TYPE_WORDS: Record<AdminBookingType, string> = {
+  self_drive: "Self-drive",
+  with_driver: "With driver",
+  driver_only: "Driver only",
+  machine: "Machine",
+  truck: "Truck",
+};
+export const BOOKING_TYPE_OPTIONS = (Object.keys(BOOKING_TYPE_WORDS) as AdminBookingType[]).map((key) => ({ key, label: BOOKING_TYPE_WORDS[key] }));
+
+/** The status pill's colour pair, by status: completed is green (owner's spec); on hire teal; waiting amber; ended grey. */
+export const BOOKING_PILL: Record<AdminBookingStatus, "amber" | "blue" | "teal" | "green" | "red" | "grey"> = {
+  requested: "amber",
+  quote_requested: "amber",
+  quoted: "blue",
+  confirmed: "blue",
+  active: "teal",
+  completed: "green",
+  declined: "red",
+  expired: "grey",
+  cancelled: "grey",
+};
+
+const NAIROBI_DM = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Nairobi", day: "numeric", month: "short" });
+const NAIROBI_D = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Nairobi", day: "numeric" });
+const NAIROBI_YMD = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi", year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** YYYY-MM-DD in Nairobi for an instant (default now): the date filters' presets. */
+export function nairobiYmd(at: Date = new Date()): string {
+  return NAIROBI_YMD.format(at);
+}
+
+/** A Nairobi day moved by `days`: presets like "next 7 days". */
+export function nairobiYmdPlus(days: number, from: Date = new Date()): string {
+  const d = new Date(from);
+  d.setUTCDate(d.getUTCDate() + days);
+  return NAIROBI_YMD.format(d);
+}
+
+/**
+ * One line for the hire days in Nairobi: "25-28 Nov" in one month,
+ * "30 Nov-1 Dec" across two, and one date when pickup and return fall on
+ * the same day.
+ */
+export function pickupRangeWords(b: Pick<AdminBookingSummary, "pickup_at" | "dropoff_at">): string {
+  const a = new Date(b.pickup_at);
+  const z = new Date(b.dropoff_at);
+  const [aDM, zDM] = [NAIROBI_DM.format(a), NAIROBI_DM.format(z)];
+  if (aDM === zDM) return aDM;
+  const sameMonth = aDM.split(" ")[1] === zDM.split(" ")[1];
+  return sameMonth ? `${NAIROBI_D.format(a)}-${zDM}` : `${aDM}-${zDM}`;
+}
+
+/** "just now", "3 hours ago", "yesterday", "10 days ago", "2 months ago": the Requested column, exact date in its title. */
+export function agoWords(iso: string, now: Date = new Date()): string {
+  const s = Math.max(0, Math.round((now.getTime() - new Date(iso).getTime()) / 1000));
+  if (s < 60) return "just now";
+  const m = Math.floor(s / 60);
+  if (m < 60) return m === 1 ? "1 minute ago" : `${m} minutes ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return h === 1 ? "1 hour ago" : `${h} hours ago`;
+  const d = Math.floor(h / 24);
+  if (d === 1) return "yesterday";
+  if (d < 31) return `${d} days ago`;
+  const mo = Math.floor(d / 30);
+  if (mo < 12) return mo === 1 ? "1 month ago" : `${mo} months ago`;
+  const y = Math.floor(d / 365);
+  return y <= 1 ? "1 year ago" : `${y} years ago`;
+}
+
+/** "5 Dec - 8 Dec", "From 5 Dec", "Until 8 Dec", or null with both ends empty: a date filter's tag. */
+export function dayRangeWords(from: string, to: string): string | null {
+  const day = (d: string) => NAIROBI_DM.format(new Date(`${d}T12:00:00+03:00`));
+  if (from && to) return from === to ? day(from) : `${day(from)} - ${day(to)}`;
+  if (from) return `From ${day(from)}`;
+  if (to) return `Until ${day(to)}`;
+  return null;
+}
+
+/**
+ * The API's one vehicle string split for two lines: "Toyota Axio 2019
+ * (KDA 1EY4YN)" reads "Toyota Axio 2019" over "KDA 1EY4YN"; a driver
+ * booking's "... with driver Juma" or "(renter's own car)" goes on the
+ * second line too. A label with no brackets stays whole.
+ */
+export function splitVehicleLabel(label: string): { name: string; detail: string | null } {
+  const m = /^(.+?) \(([^)]+)\)(.*)$/.exec(label);
+  if (!m) return { name: label, detail: null };
+  const rest = m[3]!.trim();
+  return { name: m[1]!, detail: rest ? `${m[2]}, ${rest}` : m[2]! };
 }
 
 /** "5 Dec to 8 Dec" in Nairobi (v1 used the browser's own zone). */
@@ -182,6 +288,125 @@ export function bookingMoneyRows(b: AdminBookingDetail): FactRow[] {
 /** The line under a closed booking's money, or none while it is live. */
 export function bookingMoneyFoot(status: AdminBookingStatus): string | undefined {
   return bookingClosed(status) ? "A closed booking shows what it records after closing." : undefined;
+}
+
+/** Nights between pickup and drop-off in Nairobi days, at least 1: "3 days". */
+export function hireLengthWords(b: Pick<AdminBookingSummary, "pickup_at" | "dropoff_at">): string {
+  const a = new Date(`${nairobiYmd(new Date(b.pickup_at))}T00:00:00Z`).getTime();
+  const z = new Date(`${nairobiYmd(new Date(b.dropoff_at))}T00:00:00Z`).getTime();
+  const days = Math.max(1, Math.round((z - a) / 86_400_000));
+  return `${days} ${days === 1 ? "day" : "days"}`;
+}
+
+export type TimelineState = "done" | "current" | "upcoming" | "skipped" | "overdue";
+
+export interface TimelineStep {
+  key: string;
+  label: string;
+  /** Nairobi date and time, "Due ..." for a planned step, or null when it never will happen. */
+  at: string | null;
+  state: TimelineState;
+  note?: string;
+}
+
+/**
+ * What happened to the booking, in order, from the API's own timestamps
+ * and status: nothing here is guessed. A closed booking ends on its
+ * reason; the steps it never reached are marked skipped.
+ */
+export function bookingTimeline(b: AdminBookingDetail): TimelineStep[] {
+  const s = b.status;
+  const closed = bookingClosed(s);
+  const quoted = !!b.quote;
+  const confirmed = s === "confirmed" || s === "active" || s === "completed";
+  const onHire = s === "active" || s === "completed";
+  const done = s === "completed";
+  const when = (iso: string | null | undefined) => (iso ? nairobiDateTime(iso) : null);
+  const state = (reached: boolean, current: boolean): TimelineState => (reached ? (current ? "current" : "done") : closed ? "skipped" : "upcoming");
+  const pickupHandover = b.handovers?.find((h) => h.kind === "pickup") ?? null;
+  const returnHandover = b.handovers?.find((h) => h.kind === "return") ?? null;
+  const holder = (h: { code_holder: "hirer" | "driver" }) => (h.code_holder === "driver" ? "the driver" : "the renter");
+  const steps: TimelineStep[] = [
+    { key: "requested", label: "Requested", at: when(b.created_at), state: state(true, s === "requested" || s === "quote_requested") },
+  ];
+  if (quoted || s === "quote_requested" || s === "quoted") {
+    steps.push({ key: "quoted", label: "Quoted by the owner", at: when(b.quote?.quoted_at), state: state(quoted, s === "quoted"), ...(b.quote?.note ? { note: b.quote.note } : {}) });
+  }
+  steps.push({ key: "confirmed", label: "Confirmed", at: null, state: state(confirmed, s === "confirmed" && !pickupHandover?.otp_sent_at) });
+  const pickupNote =
+    pickupHandover && !pickupHandover.completed_at && pickupHandover.otp_sent_at
+      ? `Pickup code sent to ${holder(pickupHandover)}, waiting for the handover`
+      : pickupHandover?.condition_notes
+        ? pickupHandover.condition_notes
+        : undefined;
+  const pickupOverdue = s === "confirmed" && new Date(b.pickup_at).getTime() < Date.now();
+  steps.push({
+    key: "pickup",
+    label: onHire ? "Picked up" : "Pickup",
+    at: when(pickupHandover?.completed_at ?? (onHire ? b.pickup_at : null)) ?? (closed ? null : `Due ${nairobiDateTime(b.pickup_at)}`),
+    state: pickupOverdue ? "overdue" : state(onHire, s === "active" || (s === "confirmed" && !!pickupHandover?.otp_sent_at)),
+    ...(pickupNote ? { note: pickupNote } : pickupOverdue ? { note: "Past the agreed pickup and no handover yet" } : {}),
+  });
+  const overdue = s === "active" && !b.returned_at && new Date(b.dropoff_at).getTime() < Date.now();
+  const returnNote =
+    returnHandover && !returnHandover.completed_at && returnHandover.otp_sent_at
+      ? `Return code sent to ${holder(returnHandover)}, waiting for the handover`
+      : overdue
+        ? "Past the agreed drop-off and not returned yet"
+        : returnHandover?.condition_notes
+          ? returnHandover.condition_notes
+          : undefined;
+  steps.push({
+    key: "returned",
+    label: done ? "Returned" : "Return",
+    at: when(b.returned_at ?? (done ? b.dropoff_at : null)) ?? (closed ? null : `Due ${nairobiDateTime(b.dropoff_at)}`),
+    state: done ? "done" : overdue ? "overdue" : closed ? "skipped" : "upcoming",
+    ...(returnNote ? { note: returnNote } : {}),
+  });
+  if (closed) {
+    const label = s === "declined" ? "Declined by the owner" : s === "expired" ? "Expired, no answer in time" : "Cancelled";
+    const note = b.decline_note ?? (b.decline_reason_code ? codeWords(b.decline_reason_code) : b.cancel_reason ? b.cancel_reason : undefined);
+    steps.push({ key: "closed", label, at: when(s === "expired" ? b.response_due_at : null), state: "current", ...(note ? { note } : {}) });
+  }
+  return steps;
+}
+
+/** One line under the status pill: what the booking waits for next. */
+export function bookingNextWords(b: AdminBookingDetail): string | null {
+  const s = b.status;
+  if (s === "requested" || s === "quote_requested") return b.response_due_at ? `Owner to answer by ${nairobiDateTime(b.response_due_at)}` : "Waiting for the owner";
+  if (s === "quoted") return b.quote?.expires_at ? `Renter to accept by ${nairobiDateTime(b.quote.expires_at)}` : "Waiting for the renter";
+  if (s === "confirmed") return new Date(b.pickup_at).getTime() < Date.now() ? "Pickup was due; no handover yet" : "Awaiting pickup";
+  if (s === "active") return new Date(b.dropoff_at).getTime() < Date.now() ? `Return was due ${nairobiDateTime(b.dropoff_at)}` : `Return due ${nairobiDateTime(b.dropoff_at)}`;
+  if (s === "completed" && b.rating_open_until && new Date(b.rating_open_until).getTime() > Date.now()) return `Ratings open until ${nairobiDateTime(b.rating_open_until)}`;
+  return null;
+}
+
+/** "Per day x 3", "Per km x 120": the rate the price was built on. */
+export function rateWords(b: Pick<AdminBookingDetail, "rate_unit" | "rate_quantity">): string {
+  const unit: Record<string, string> = { day: "Per day", hour: "Per hour", km: "Per km", trip: "Per trip", tonne: "Per tonne" };
+  return `${unit[b.rate_unit] ?? codeWords(b.rate_unit)} x ${b.rate_quantity}`;
+}
+
+/** "ID pending, licence missing": the renter's documents that are not accepted, in words; null when all are. */
+export function renterDocsWords(docs: AdminBookingDetail["hirer_documents"]): string | null {
+  const words: Record<string, string> = { national_id: "ID", driving_licence: "licence" };
+  const state: Record<string, string> = { missing: "missing", pending: "pending review", rejected: "rejected" };
+  const open = docs.filter((d) => d.state !== "ok").map((d) => `${words[d.kind] ?? d.kind} ${state[d.state] ?? d.state}`);
+  return open.length ? open.join(", ") : null;
+}
+
+/** The payment pill: its tone and short words; the long sentence stays in `bookingPaymentWords`. */
+export function paymentView(b: Pick<AdminBookingDetail, "status" | "payment_status">): StatusView {
+  const map: Record<AdminBookingDetail["payment_status"], StatusView> = {
+    none: { tone: "neutral", label: "No payment" },
+    pending: { tone: "pending", label: "Waiting on M-Pesa" },
+    success: { tone: "verified", label: "Paid" },
+    failed: { tone: "rejected", label: "Failed" },
+    cancelled: { tone: "neutral", label: "Cancelled" },
+  };
+  if (bookingClosed(b.status) && b.payment_status === "success") return { tone: "neutral", label: "Paid, then closed" };
+  return map[b.payment_status] ?? { tone: "neutral", label: b.payment_status };
 }
 
 // ---------------------------------------------------------------------

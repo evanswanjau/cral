@@ -333,7 +333,7 @@ function AddModal({
         <Field label="Email">
           <input style={S.input} type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="wanjiru@cral.co.ke" />
         </Field>
-        <Field label="Phone (for the SMS sign-in code)">
+        <Field label="Phone">
           <input style={S.input} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0712 345 678" />
         </Field>
         <Field label="Role">

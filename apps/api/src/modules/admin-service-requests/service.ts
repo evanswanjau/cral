@@ -110,21 +110,63 @@ export function countOpenServiceRequests(): Promise<InboxCount> {
   return countWaiting(db("service_requests").whereIn("status", OPEN_SERVICE_STATUSES), "created_at");
 }
 
-export async function listQueue(query: QueueQuery): Promise<PaginatedResult<ServiceRequestQueueItem>> {
-  let q = db<ServiceRequestRow>("service_requests");
-  if (query.status && query.status !== "all") {
+export const SERVICE_SORTS = { requested: "created_at", quoted: "quoted_amount" } as const;
+
+/** Nairobi (UTC+3) day boundaries, as the bookings list. */
+const dayStart = (d: string) => new Date(`${d}T00:00:00+03:00`);
+const dayEnd = (d: string) => new Date(`${d}T23:59:59.999+03:00`);
+
+/** Everything but the status: the search, the reason and the requested-day range. */
+function narrowed(query: QueueQuery) {
+  let qb = db<ServiceRequestRow>("service_requests");
+  if (query.q) {
+    const like = `%${query.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    qb = qb.where((w) =>
+      w
+        .whereILike("pickup_location", like)
+        .orWhereILike("destination_location", like)
+        .orWhereIn("user_id", db("users").select("id").whereILike("full_name", like).orWhereILike("email", like).orWhereILike("phone", like)),
+    );
+  }
+  if (query.reason) qb = qb.where({ reason: query.reason });
+  if (query.requestedFrom) qb = qb.where("created_at", ">=", dayStart(query.requestedFrom));
+  if (query.requestedTo) qb = qb.where("created_at", "<=", dayEnd(query.requestedTo));
+  return qb;
+}
+
+export interface ServiceQueueCounts {
+  all: number;
+  open: number;
+  requested: number;
+  quoted: number;
+  accepted: number;
+  declined: number;
+  completed: number;
+  cancelled: number;
+}
+
+export async function listQueue(
+  query: QueueQuery,
+): Promise<PaginatedResult<ServiceRequestQueueItem> & { total: number; counts: ServiceQueueCounts }> {
+  const base = narrowed(query);
+  let q = base.clone();
+  if (query.status && query.status !== "all" && query.status !== "open") {
     q = q.where({ status: query.status });
-  } else if (!query.status) {
+  } else if (!query.status || query.status === "open") {
     q = q.whereIn("status", OPEN_SERVICE_STATUSES);
   }
-  q = applyCursor(q, {
-    sortColumn: "created_at",
-    direction: "asc",
-    limit: query.limit,
-    ...(query.cursor ? { cursor: query.cursor } : {}),
-  });
-  const rows = await q.select("*");
-  const page = toPaginatedResult(rows, query.limit, "created_at");
+  const sortColumn = SERVICE_SORTS[query.sort];
+  const [rows, totalRow, byStatus] = await Promise.all([
+    applyCursor(q.clone(), {
+      sortColumn,
+      direction: query.dir,
+      limit: query.limit,
+      ...(query.cursor ? { cursor: query.cursor } : {}),
+    }).select("*") as unknown as Promise<ServiceRequestRow[]>,
+    q.clone().count<{ count: string }[]>({ count: "*" }).first(),
+    base.clone().select("status").count<{ status: ServiceRequestStatus; count: string }[]>({ count: "*" }).groupBy("status"),
+  ]);
+  const page = toPaginatedResult(rows, query.limit, sortColumn);
 
   const userIds = [...new Set(page.data.map((r) => r.user_id))];
   const users = userIds.length
@@ -137,7 +179,25 @@ export async function listQueue(query: QueueQuery): Promise<PaginatedResult<Serv
     ]),
   );
 
-  return { ...page, data: page.data.map((row) => toQueueItem(row, requesters.get(row.user_id) ?? { full_name: null, email: "" })) };
+  const per = new Map(byStatus.map((r) => [r.status, Number(r.count)]));
+  const n = (s: ServiceRequestStatus) => per.get(s) ?? 0;
+  const counts: ServiceQueueCounts = {
+    all: [...per.values()].reduce((t, c) => t + c, 0),
+    open: OPEN_SERVICE_STATUSES.reduce((t, s) => t + n(s), 0),
+    requested: n("requested"),
+    quoted: n("quoted"),
+    accepted: n("accepted"),
+    declined: n("declined"),
+    completed: n("completed"),
+    cancelled: n("cancelled"),
+  };
+
+  return {
+    ...page,
+    data: page.data.map((row) => toQueueItem(row, requesters.get(row.user_id) ?? { full_name: null, email: "" })),
+    total: Number(totalRow?.count ?? 0),
+    counts,
+  };
 }
 
 export async function getCase(id: string): Promise<ServiceRequestCase> {

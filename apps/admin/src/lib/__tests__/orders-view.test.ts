@@ -20,6 +20,7 @@ import {
   bookingHireRows,
   bookingItem,
   bookingListParams,
+  splitVehicleLabel,
   bookingMoneyFoot,
   bookingMoneyRows,
   bookingPaymentWords,
@@ -29,7 +30,7 @@ import {
   quoteWords,
 } from "../orders-view.js";
 import { emptyView } from "../queue-view.js";
-import { opsMenu } from "../../components/console/ops-menu.js";
+import { openLinks } from "../../components/console/ops-menu.js";
 import { QueueList, type QueueListProps } from "../../components/console/review/QueueList.js";
 import { CaseLoadState } from "../../components/console/review/CaseParts.js";
 import { FactSection } from "../../components/console/review/OrderParts.js";
@@ -71,12 +72,17 @@ const STATUSES: AdminBookingStatus[] = [
 const summary = (over: Partial<AdminBookingSummary> = {}): AdminBookingSummary => ({
   id: "bkg_1",
   ref: "H-4821",
+  flagged: false,
   status: "confirmed",
+  type: "self_drive",
   pickup_at: "2026-12-04T22:30:00.000Z",
   dropoff_at: "2026-12-08T07:00:00.000Z",
   gross: { amount: 1_250_050, currency: "KES" },
   hirer_name: "Wanjiru Kamau",
   merchant_name: "Kilimani Motors",
+  vehicle_name: "Toyota Axio",
+  registration: "KDA 123A",
+  driver_name: null,
   vehicle_label: "Toyota Axio 2016",
   created_at: "2026-12-01T09:00:00.000Z",
   ...over,
@@ -84,10 +90,37 @@ const summary = (over: Partial<AdminBookingSummary> = {}): AdminBookingSummary =
 
 const detail = (over: Partial<AdminBookingDetail> = {}): AdminBookingDetail => ({
   ...summary(),
+  merchant_name: "Kilimani Motors",
   hirer_id: "usr_1",
   hirer_email: "wanjiru@example.com",
+  hirer_phone: "+254700000001",
+  hirer_documents: [
+    { kind: "national_id", state: "ok" },
+    { kind: "driving_licence", state: "pending" },
+  ],
   hirer_id_verified: false,
   merchant_id: "mer_1",
+  merchant_phone: "+254700000002",
+  merchant_email: "kilimani@example.test",
+  vehicle: null,
+  driver: null,
+  hire_car_details: null,
+  linked_booking: null,
+  rate_unit: "day",
+  rate_quantity: 3,
+  deposit: { amount: 0, currency: "KES" },
+  deposit_release_at: null,
+  deposit_released: false,
+  cancellation_fee: null,
+  refund: null,
+  payout: { method: "mpesa", detail: "+254700000002", account_name: "Kilimani Motors" },
+  decline_note: null,
+  rating_open_until: null,
+  handovers: [],
+  condition_photos: [],
+  notes: [],
+  flag: null,
+  can_resend_driver_sms: false,
   vehicle_id: "veh_1",
   driver_id: null,
   pickup_location: "Yaya Centre",
@@ -113,7 +146,8 @@ describe("booking filters and status words", () => {
   const apiEnum = (/status:\s*z\.enum\(\[([^\]]+)\]\)/.exec(adminBookingsRoutes)?.[1] ?? "").match(/"([a-z_]+)"/g)?.map((s) => s.slice(1, -1));
 
   it("offer every status the API takes, plus All (\"\")", () => {
-    expect(apiEnum).toEqual(STATUSES);
+    // The Portal list (2026-12-16) filters by tab, each a group of statuses.
+    expect(apiEnum).toEqual(["all", "pending", "confirmed", "on_hire", "completed", "cancelled"]);
     expect(BOOKING_FILTERS.map((f) => f.key)).toEqual(["", ...STATUSES]);
   });
 
@@ -155,10 +189,17 @@ describe("the list call", () => {
     expect(bookingListParams("active", "cur_9")).toEqual({ status: "active", cursor: "cur_9" });
   });
 
+  it("sends the search only once it is 2+ characters, trimmed", () => {
+    expect(bookingListParams("", undefined, "k")).toEqual({});
+    expect(bookingListParams("", undefined, "  KDL ")).toEqual({ q: "KDL" });
+    expect(bookingListParams("active", "cur_9", "CB-1")).toEqual({ status: "active", q: "CB-1", cursor: "cur_9" });
+  });
+
   it("keeps v1's key prefix, endpoint and query building", () => {
-    expect(flat(bookingsPage)).toContain('useQueuePages(["admin","bookings","list",status],(cursor)=>fetchBookings(bookingListParams(status,cursor)))');
-    expect(flat(bookingsApiSrc)).toContain('if(params.status)q.set("status",params.status);');
-    expect(flat(bookingsApiSrc)).toContain('if(params.cursor)q.set("cursor",params.cursor);');
+    expect(flat(bookingsPage)).toContain('key:["admin","bookings","list"]');
+    expect(flat(bookingsPage)).toContain("...(after?{cursor:after}:{}),pageSize:size");
+    expect(flat(bookingsApiSrc)).toContain('for(constkeyof["status","q","pickupFrom","pickupTo","requestedFrom","requestedTo","sort","dir","cursor"]asconst)');
+    expect(flat(bookingsApiSrc)).toContain('if(params.pageSize)q.set("pageSize",String(params.pageSize));');
     expect(flat(bookingsApiSrc)).toContain("apiGet<AdminBookingsResponse>(`/admin/bookings${qs?`?${qs}`:\"\"}`)");
   });
 
@@ -175,6 +216,15 @@ describe("the list call", () => {
       emptyView({ filter: "requested", waitingFilter: "requested", filterLabel: "Waiting", noun, allKey: "", waitingBody: "No booking requests are waiting on an owner to accept." }),
     ).toEqual({ kind: "clear", title: "Nothing waiting", body: "No booking requests are waiting on an owner to accept." });
     expect(emptyView({ filter: "expired", waitingFilter: "requested", filterLabel: "Expired", noun, allKey: "" }).body).toBe("No bookings under Expired.");
+  });
+});
+
+describe("the table's vehicle cell", () => {
+  it("puts the registration, or the driver words, on a second line", () => {
+    expect(splitVehicleLabel("Toyota Axio 2019 (KDA 1EY4YN)")).toEqual({ name: "Toyota Axio 2019", detail: "KDA 1EY4YN" });
+    expect(splitVehicleLabel("Toyota Axio 2019 (KDA 1EY4YN) with driver Juma")).toEqual({ name: "Toyota Axio 2019", detail: "KDA 1EY4YN, with driver Juma" });
+    expect(splitVehicleLabel("Driver Juma (renter's own car)")).toEqual({ name: "Driver Juma", detail: "renter's own car" });
+    expect(splitVehicleLabel("(vehicle no longer on file)")).toEqual({ name: "(vehicle no longer on file)", detail: null });
   });
 });
 
@@ -319,15 +369,19 @@ describe("booking money", () => {
       const all = [...bookingHireRows(detail({ status })), ...bookingPeopleRows(detail({ status })), ...bookingMoneyRows(detail({ status }))];
       expect(all.map((r) => `${r.label} ${r.value}`).join(" ")).not.toMatch(/%|deposit/i);
     }
-    for (const src of [ordersViewSrc, bookingDetailPage, bookingsPage]) {
+    // The Ops detail page shows the deposit on purpose (2026-12-17, owner's call): it is the one
+    // place that may. The list and the shared view never touch it, and nothing computes money.
+    for (const src of [ordersViewSrc, bookingsPage]) {
       expect(src).not.toMatch(/\.deposit|deposit_|COMMISSION_RATE|\.reduce\(|\/\s*100\b/);
     }
+    expect(bookingDetailPage).not.toMatch(/COMMISSION_RATE|\.reduce\(|\/\s*100\b/);
+    expect(bookingDetailPage).toContain("The owner never sees the deposit");
   });
 });
 
 describe("role scoping (unchanged)", () => {
   const links = (role: "admin_finance" | "admin_support" | "admin_reviewer", queues: string[]) =>
-    opsMenu({ role, assigned_queues: queues }).groups.flatMap((g) => g.links.map((l) => l.to));
+    openLinks({ role, assigned_queues: queues }).map((l) => l.to);
 
   it("finance sees neither Bookings nor Services", () => {
     const l = links("admin_finance", []);

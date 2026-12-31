@@ -8,16 +8,11 @@ import {
   ADMIN_ACCESS_TOKEN_TTL_SECONDS,
   type AdminAccessTokenClaims,
 } from "../../lib/jwt.js";
-import { generateOtpCode, hashCode } from "../../lib/otp.js";
 import { generateOpaqueToken, hashToken } from "../../lib/tokens.js";
-import { maskIdentifier } from "../../lib/mask.js";
-import { smsAdapter } from "../../lib/adapters.js";
 import { writeAuditEntry } from "../../lib/audit.js";
 import { applyCursor, toPaginatedResult } from "../../lib/pagination.js";
-import type { AdminLoginChallengeRow, AdminSessionRow, AdminUserRow } from "./db-types.js";
+import type { AdminSessionRow, AdminUserRow } from "./db-types.js";
 
-const CHALLENGE_TTL_MINUTES = 10;
-const CHALLENGE_MAX_ATTEMPTS = 5;
 /** Spec §8: a session lives at most 8 hours, no matter how active. */
 const SESSION_ABSOLUTE_HOURS = 8;
 
@@ -37,15 +32,6 @@ function invalidCredentials(): ApiError {
     type: "auth_error",
     code: "invalid_admin_credentials",
     message: "That email and password do not match.",
-  });
-}
-
-function challengeGone(): ApiError {
-  return new ApiError({
-    status: 400,
-    type: "conflict",
-    code: "admin_challenge_expired",
-    message: "That sign-in attempt has expired. Start again.",
   });
 }
 
@@ -91,17 +77,16 @@ function tokenPair(admin: AdminUserRow, session: AdminSessionRow, refreshToken: 
 // ---------------------------------------------------------------------
 
 /**
- * Step 1: email + password. A correct password never returns tokens — the
- * mandatory second factor comes first, with no "remember this device"
- * shortcut. The opaque `challenge_token` (only its hash is stored) is the
- * only thing that identifies the pending login at step 2.
+ * Email + password, and nothing after it: a right password is a session.
+ * The texted code that used to follow was removed on 2026-12-24 (owner's
+ * call, `docs/decisions/admin-ops.md`).
  */
 export async function adminLogin(
   email: string,
   password: string,
   deviceId: string,
-  _ctx: RequestContext,
-): Promise<{ challenge_token: string; next: "2fa"; masked_destination: string; expires_in: number }> {
+  ctx: RequestContext,
+) {
   const admin = await db<AdminUserRow>("admin_users")
     .where({ email: email.trim().toLowerCase() })
     .first();
@@ -120,75 +105,8 @@ export async function adminLogin(
     });
   }
 
-  // Retire any half-finished challenge for this admin before starting a new one.
-  await db<AdminLoginChallengeRow>("admin_login_challenges")
-    .where({ admin_user_id: admin.id, consumed_at: null })
-    .update({ consumed_at: new Date() });
-
-  const challengeToken = generateOpaqueToken();
-  const code = generateOtpCode();
-  await db<AdminLoginChallengeRow>("admin_login_challenges").insert({
-    id: generateId("adminLoginChallenge"),
-    admin_user_id: admin.id,
-    token_hash: hashToken(challengeToken),
-    code_hash: hashCode(code),
-    device_id: deviceId,
-    expires_at: new Date(Date.now() + CHALLENGE_TTL_MINUTES * 60 * 1000),
-  });
-
-  await smsAdapter.send({
-    to: admin.phone,
-    body: `${code} is your CRAL Ops sign-in code. It expires in ${CHALLENGE_TTL_MINUTES} minutes.`,
-  });
-
-  return {
-    challenge_token: challengeToken,
-    next: "2fa",
-    masked_destination: maskIdentifier(admin.phone),
-    expires_in: CHALLENGE_TTL_MINUTES * 60,
-  };
-}
-
-/** Step 2: the texted six-digit code. Only now does a session exist. */
-export async function adminVerifyTwoFactor(
-  challengeToken: string,
-  presented: string,
-  ctx: RequestContext,
-) {
-  const challenge = await db<AdminLoginChallengeRow>("admin_login_challenges")
-    .where({ token_hash: hashToken(challengeToken), consumed_at: null })
-    .first();
-
-  if (
-    !challenge ||
-    challenge.expires_at < new Date() ||
-    challenge.attempts >= CHALLENGE_MAX_ATTEMPTS
-  ) {
-    throw challengeGone();
-  }
-
-  if (hashCode(presented.trim()) !== challenge.code_hash) {
-    await db<AdminLoginChallengeRow>("admin_login_challenges")
-      .where({ id: challenge.id })
-      .update({ attempts: challenge.attempts + 1 });
-    throw new ApiError({
-      status: 401,
-      type: "auth_error",
-      code: "admin_two_factor_invalid",
-      message: "That code isn't right.",
-      field: "code",
-    });
-  }
-
-  const admin = await db<AdminUserRow>("admin_users").where({ id: challenge.admin_user_id }).first();
-  if (!admin || admin.status !== "active") throw challengeGone();
-
-  const pair = await db.transaction(async (trx) => {
-    await trx<AdminLoginChallengeRow>("admin_login_challenges")
-      .where({ id: challenge.id })
-      .update({ consumed_at: new Date() });
-
-    const { session, refreshToken } = await issueSession(trx, admin, challenge.device_id, ctx);
+  return db.transaction(async (trx) => {
+    const { session, refreshToken } = await issueSession(trx, admin, deviceId, ctx);
     await trx<AdminUserRow>("admin_users").where({ id: admin.id }).update({ last_login_at: new Date() });
     await writeAuditEntry(trx, {
       actorId: admin.id,
@@ -201,17 +119,14 @@ export async function adminVerifyTwoFactor(
     });
     return tokenPair(admin, session, refreshToken);
   });
-
-  return pair;
 }
 
 /**
  * Rotates the refresh token. Enforces both §8 clocks:
  *  - the 8-hour absolute cap (`expires_at`, set once and never moved);
  *  - the 20-minute idle window (`last_seen_at`). An idle-expired session is
- *    revoked and the caller must sign in again — the "re-prompt for the
- *    second factor only" path is a later refinement; today it's a full
- *    login, which is stricter, not looser.
+ *    revoked and the caller must sign in again. Its error code keeps the
+ *    name `idle_timeout_2fa_required`: the Portal reads it.
  */
 export async function adminRefresh(presentedToken: string, ctx: RequestContext) {
   const presentedHash = hashToken(presentedToken);

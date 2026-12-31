@@ -1,0 +1,301 @@
+openapi: 3.0.3
+info:
+  title: Cruz Ride Auto - Admin Dashboard API
+  version: "1.0.0"
+  description: >
+    The Portal's landing page (2026-12-17, replaces the Inbox page): how
+    the business is doing today and this week, what is due in the next 24
+    hours, and what waits on the signed-in admin beyond the queue counts.
+    The "Needs you" counts are `GET /admin/inbox` (openapi/admin-inbox.yaml)
+    and are not repeated here.
+
+    Read-only, no audit row, computed per request from existing tables (no
+    dashboard table, no cache). Scoped like the Inbox: each section is
+    present only when the admin's role and queue can open its pages, and a
+    section that is absent was never queried.
+
+    - bookings: `admin_support` + `bookings` queue.
+    - services: `admin_support` or `admin_reviewer` + `services`.
+    - money: `admin_finance`.
+    - signups.merchants: `admin_reviewer` + `merchants`.
+    - signups.renters: `admin_reviewer` + `renters`.
+
+    `admin_super` gets every section. Periods are Nairobi calendar days:
+    `today` (midnight to now) against all of `yesterday`; `week` (Monday
+    midnight to now) against `last_week`, and against `last_week_so_far`
+    (last week up to this same point). Money is integer cents,
+    KES. CRAL's fee is in shillings only, never as a percentage.
+  license:
+    name: Proprietary - Cruz Ride Auto Limited
+servers:
+  - url: https://api.cral.co.ke
+    description: Production
+  - url: https://api.staging.cral.co.ke
+    description: Staging
+
+tags:
+  - name: admin-dashboard
+    description: The Portal's landing page
+
+paths:
+  /admin/dashboard:
+    get:
+      tags: [admin-dashboard]
+      summary: Today, this week, what is due and what waits, for the signed-in admin
+      operationId: adminDashboard
+      parameters:
+        - name: days
+          in: query
+          required: false
+          description: How many days the per-day series cover, today included. Anything else is read as 14.
+          schema: { type: integer, enum: [7, 14, 30], default: 14 }
+      responses:
+        "200":
+          description: The sections this admin can open.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminDashboard" }
+        "401":
+          description: No admin token, the session ended, or the account is not active.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+
+components:
+  schemas:
+    AdminDashboard:
+      type: object
+      required: [generated_at, today, week_from, chart_days]
+      properties:
+        generated_at: { type: string, format: date-time }
+        today: { type: string, format: date, description: The Nairobi day. }
+        week_from: { type: string, format: date, description: The Monday this week started (Nairobi). }
+        chart_days: { type: integer, enum: [7, 14, 30], description: How many days each per_day series covers. }
+        bookings:
+          type: object
+          required: [numbers, per_day, due, flagged]
+          properties:
+            numbers:
+              $ref: "#/components/schemas/Periods"
+              description: >
+                Each period holds BookingCounts. requested: bookings created.
+                confirmed: a merchant accepting a request or a renter
+                accepting a quote. picked_up: the pickup handover completing.
+                returned: `returned_at`. cancelled: cancelled by the owner,
+                by the renter, or a request the renter withdrew. The three
+                state moves `bookings` keeps no time for are counted from
+                the audit rows their services write.
+            per_day:
+              type: array
+              description: >
+                Bookings requested and confirmed per Nairobi day, the last
+                `chart_days` days including today, oldest first. confirmed is counted the
+                way `numbers.*.confirmed` is.
+              maxItems: 30
+              items:
+                type: object
+                required: [day, requested, confirmed]
+                properties:
+                  day: { type: string, format: date }
+                  requested: { type: integer, minimum: 0 }
+                  confirmed: { type: integer, minimum: 0 }
+            due:
+              type: object
+              required: [items, total, overdue, upcoming]
+              description: >
+                Pickups and returns due in the next 24 hours, and every one
+                already overdue: a `confirmed` booking past its pickup whose
+                hire window is still open; an `active` one past its drop-off
+                and not returned. Overdue first, then soonest; at most 8 overdue
+                and at most 8 upcoming. overdue + upcoming = total.
+              properties:
+                total: { type: integer, minimum: 0 }
+                overdue: { type: integer, minimum: 0 }
+                upcoming: { type: integer, minimum: 0, description: Due in the next 24 hours and not yet late. }
+                items:
+                  type: array
+                  maxItems: 16
+                  items: { $ref: "#/components/schemas/DueHandover" }
+            flagged:
+              type: object
+              required: [items, total]
+              description: Bookings flagged for follow-up, newest flag first; at most 8.
+              properties:
+                total: { type: integer, minimum: 0 }
+                items:
+                  type: array
+                  maxItems: 8
+                  items:
+                    type: object
+                    required: [booking_id, ref, status, reason, flagged_at, flagged_by]
+                    properties:
+                      booking_id: { type: string }
+                      ref: { type: string }
+                      status: { type: string }
+                      reason: { type: string }
+                      flagged_at: { type: string, format: date-time }
+                      flagged_by: { type: string }
+        services:
+          type: object
+          required: [numbers]
+          properties:
+            numbers:
+              $ref: "#/components/schemas/Periods"
+              description: "Each period holds { requested, done }: requests created, and requests marked completed."
+        money:
+          type: object
+          required: [numbers, per_day, runs_waiting]
+          properties:
+            per_day:
+              type: array
+              description: >
+                taken and fee per Nairobi day, the last `chart_days` days
+                including today, oldest first, by the same rules as `numbers`.
+              maxItems: 30
+              items:
+                type: object
+                required: [day, taken, fee]
+                properties:
+                  day: { type: string, format: date }
+                  taken: { $ref: "#/components/schemas/Money" }
+                  fee: { $ref: "#/components/schemas/Money" }
+            numbers:
+              $ref: "#/components/schemas/Periods"
+              description: >
+                Each period holds MoneyCounts. taken: every M-Pesa payment
+                that succeeded (hires, garage jobs, parts, sale invoices),
+                dated when its prompt went out. fee: CRAL's commission on
+                hires whose payment succeeded (garage and parts fees not
+                included yet). payouts_cut: runs created, with their net.
+                payouts_sent: runs paid, with their net.
+            runs_waiting:
+              type: object
+              required: [total, net, items]
+              description: Payout runs `scheduled` or `failed` (the Payouts queue's open rule). Failed first, then oldest; at most 8.
+              properties:
+                total: { type: integer, minimum: 0 }
+                net: { $ref: "#/components/schemas/Money" }
+                items:
+                  type: array
+                  maxItems: 8
+                  items:
+                    type: object
+                    required: [id, ref, status, run_date, net, merchant_name, created_at]
+                    properties:
+                      id: { type: string }
+                      ref: { type: string }
+                      status: { type: string, enum: [scheduled, failed] }
+                      run_date: { type: string, format: date }
+                      net: { $ref: "#/components/schemas/Money" }
+                      merchant_name: { type: string }
+                      created_at: { type: string, format: date-time }
+        signups:
+          type: object
+          properties:
+            merchants:
+              type: object
+              required: [total, items]
+              description: Merchants who signed up today (Nairobi) and are not approved; submitted ones first. At most 8.
+              properties:
+                total: { type: integer, minimum: 0 }
+                items:
+                  type: array
+                  maxItems: 8
+                  items:
+                    type: object
+                    required: [id, name, submitted, created_at]
+                    properties:
+                      id: { type: string }
+                      name: { type: string }
+                      submitted: { type: boolean, description: Onboarding sent for review. }
+                      created_at: { type: string, format: date-time }
+            renters:
+              type: object
+              required: [total, items]
+              description: Renters whose account opened today with an identity paper waiting on review. At most 8.
+              properties:
+                total: { type: integer, minimum: 0 }
+                items:
+                  type: array
+                  maxItems: 8
+                  items:
+                    type: object
+                    required: [user_id, name, created_at]
+                    properties:
+                      user_id: { type: string }
+                      name: { type: string }
+                      created_at: { type: string, format: date-time }
+
+    Periods:
+      type: object
+      required: [today, yesterday, week, last_week, last_week_so_far]
+      properties:
+        today: { type: object, description: Today so far. }
+        yesterday: { type: object, description: All of yesterday. }
+        week: { type: object, description: This week so far, from Monday. }
+        last_week: { type: object, description: All of last week. }
+        last_week_so_far: { type: object, description: "Last week up to this same point: what `week` is fairly compared with." }
+
+    BookingCounts:
+      type: object
+      required: [requested, confirmed, picked_up, returned, cancelled]
+      properties:
+        requested: { type: integer, minimum: 0 }
+        confirmed: { type: integer, minimum: 0 }
+        picked_up: { type: integer, minimum: 0 }
+        returned: { type: integer, minimum: 0 }
+        cancelled: { type: integer, minimum: 0 }
+
+    MoneyCounts:
+      type: object
+      required: [taken, fee, payouts_cut, payouts_sent]
+      properties:
+        taken: { $ref: "#/components/schemas/Money" }
+        fee: { $ref: "#/components/schemas/Money" }
+        payouts_cut:
+          type: object
+          required: [count, net]
+          properties:
+            count: { type: integer, minimum: 0 }
+            net: { $ref: "#/components/schemas/Money" }
+        payouts_sent:
+          type: object
+          required: [count, net]
+          properties:
+            count: { type: integer, minimum: 0 }
+            net: { $ref: "#/components/schemas/Money" }
+
+    DueHandover:
+      type: object
+      required: [booking_id, ref, kind, at, overdue, renter_name, subject, place]
+      properties:
+        booking_id: { type: string }
+        ref: { type: string }
+        kind: { type: string, enum: [pickup, return] }
+        at: { type: string, format: date-time }
+        overdue: { type: boolean }
+        renter_name: { type: string }
+        subject: { type: string, description: The plate, or the driver for a driver-only booking. }
+        place: { type: string }
+
+    Money:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount: { type: integer, description: Integer cents. }
+        currency: { type: string, enum: [KES] }
+
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [type, code, message, request_id]
+          properties:
+            type: { type: string }
+            code: { type: string }
+            message: { type: string }
+            field: { type: string }
+            doc_url: { type: string }
+            request_id: { type: string }

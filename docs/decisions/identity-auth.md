@@ -24,7 +24,8 @@ decisions below, so it is the source of truth again).
   take a `token` and nothing else. `/reset-password` only works from the
   link's `?token=`. A renter's link opens on the customer site, a
   merchant's on the merchant portal.
-- One-time codes are entered as one box per digit, in all three portals.
+- One-time codes are entered as one box per digit, wherever one is asked
+  for. Portal sign-in no longer asks for one (`admin-ops.md`).
 
 ## What SMS is for
 
@@ -36,7 +37,7 @@ reset, passwordless login or sign-up. It is used for:
 2. one-time proof of the payout phone at onboarding (below);
 3. notifications, per the merchant's channel preferences
    (`merchant-portal.md`);
-4. Ops 2FA and Ops bulk SMS (`admin-ops.md`).
+4. Ops bulk SMS (`admin-ops.md`).
 
 Everything else goes by email.
 

@@ -1,0 +1,207 @@
+openapi: 3.0.3
+info:
+  title: Cruz Ride Auto - Admin Notifications API
+  version: "1.0.0"
+  description: >
+    The Portal bell (2026-12-17): a staff notification stream, in-app only
+    (never emailed or texted). Rows are written by the service that owns
+    the event, in the same transaction, one per admin whose role and queue
+    can open the page the notification links to
+    (`ADMIN_NOTIFICATION_ACCESS` in `packages/types/src/ops-access.ts`).
+    Every endpoint reads or changes only the signed-in admin's own rows; an
+    id that belongs to someone else answers 404.
+
+    Kinds and who receives them:
+
+    - booking_requested, booking_cancelled, booking_flagged (not to the
+      admin who flagged it), pickup_overdue, return_overdue:
+      `admin_support` + `bookings` queue. The overdue pair is raised by
+      the quarter-hourly booking sweep, once per booking and kind.
+    - renter_document: `admin_reviewer` + `renters`.
+    - merchant_submitted: `admin_reviewer` + `merchants`.
+    - service_requested: `admin_support` or `admin_reviewer` + `services`.
+    - payout_run_cut, payout_failed: `admin_finance`.
+
+    `admin_super` receives every kind.
+  license:
+    name: Proprietary - Cruz Ride Auto Limited
+servers:
+  - url: https://api.cral.co.ke
+    description: Production
+  - url: https://api.staging.cral.co.ke
+    description: Staging
+
+tags:
+  - name: admin-notifications
+    description: The signed-in admin's own notifications
+
+paths:
+  /admin/notifications:
+    get:
+      tags: [admin-notifications]
+      summary: The admin's notifications, unread first, then newest first
+      operationId: adminListNotifications
+      description: >
+        Cursor paged (never offset). Read-only, no audit row. Order: every
+        unread row first, newest first; then every read row, newest first.
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [unread, all], default: all }
+        - name: unread
+          in: query
+          description: "`true` is the same as `status=unread`."
+          schema: { type: string, enum: ["true", "false"] }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 12 }
+        - name: cursor
+          in: query
+          description: The `next_cursor` of the previous page, as given.
+          schema: { type: string, maxLength: 500 }
+        - name: q
+          in: query
+          description: Words in the title or body (case ignored). `total` and `counts` count the matches.
+          schema: { type: string, minLength: 2, maxLength: 80 }
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total, counts, next_cursor, has_more]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/AdminNotification" }
+                  total:
+                    type: integer
+                    minimum: 0
+                    description: How many rows the asked status holds in all.
+                  counts:
+                    type: object
+                    required: [unread, all]
+                    properties:
+                      unread: { type: integer, minimum: 0 }
+                      all: { type: integer, minimum: 0 }
+                  next_cursor: { type: string, nullable: true }
+                  has_more: { type: boolean }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+
+  /admin/notifications/unread-count:
+    get:
+      tags: [admin-notifications]
+      summary: How many of the admin's notifications are unread
+      operationId: adminUnreadNotificationCount
+      description: >
+        What the bell polls (every 30 seconds while the Portal tab is
+        visible). It does not count as activity: it leaves the session's
+        idle clock alone, so an open, idle console still signs out after
+        20 minutes. Read-only, no audit row.
+      responses:
+        "200":
+          description: The count.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [count]
+                properties:
+                  count: { type: integer, minimum: 0 }
+        "401": { $ref: "#/components/responses/Error" }
+
+  /admin/notifications/{id}/read:
+    post:
+      tags: [admin-notifications]
+      summary: Mark one notification read
+      operationId: adminReadNotification
+      description: >
+        Idempotent: a row already read comes back unchanged. A change
+        writes an `admin_notification.read` audit row in the same
+        transaction. Moves no money, so no Idempotency-Key.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, pattern: "^anf_[0-9A-HJKMNP-TV-Z]{26}$" }
+      responses:
+        "200":
+          description: The notification, read.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminNotification" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /admin/notifications/read-all:
+    post:
+      tags: [admin-notifications]
+      summary: Mark every unread notification read
+      operationId: adminReadAllNotifications
+      description: >
+        One `admin_notification.read_all` audit row with how many changed
+        (none when nothing was unread). Moves no money, so no
+        Idempotency-Key.
+      responses:
+        "200":
+          description: How many were marked.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [updated]
+                properties:
+                  updated: { type: integer, minimum: 0 }
+        "401": { $ref: "#/components/responses/Error" }
+
+components:
+  responses:
+    Error:
+      description: The error envelope.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+
+  schemas:
+    AdminNotification:
+      type: object
+      required: [id, kind, title, body, href, read_at, created_at]
+      properties:
+        id: { type: string, example: anf_01JF2ZQ8V6T3R9M4K7W1X5Y0BC }
+        kind:
+          type: string
+          enum:
+            - booking_requested
+            - booking_cancelled
+            - booking_flagged
+            - pickup_overdue
+            - return_overdue
+            - renter_document
+            - merchant_submitted
+            - service_requested
+            - payout_run_cut
+            - payout_failed
+        title: { type: string, maxLength: 200 }
+        body: { type: string, nullable: true }
+        href:
+          type: string
+          description: A Portal path, e.g. `/bookings/bkg_...`; never a full URL.
+        read_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [type, code, message, request_id]
+          properties:
+            type: { type: string }
+            code: { type: string }
+            message: { type: string }
+            field: { type: string }
+            doc_url: { type: string }
+            request_id: { type: string }

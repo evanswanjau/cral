@@ -31,6 +31,7 @@ export interface QueueResponse {
   data: QueueRow[];
   next_cursor: string | null;
   has_more: boolean;
+  total: number;
   counts: Record<ReviewBucket | "all", number>;
   sla_days: number;
   mine: { assigned_open: number; breached: number };
@@ -172,10 +173,14 @@ export interface ReviewCase {
 
 const API_BASE_URL = import.meta.env.VITE_API_URL ?? "http://localhost:4000";
 
-export function fetchQueue(params: { bucket?: ReviewBucket | "all"; mine?: boolean; cursor?: string }) {
+/** The Portal list (2026-12-16) adds `q`, `dir` and `pageSize`. */
+export function fetchQueue(params: { bucket?: ReviewBucket | "all"; mine?: boolean; cursor?: string; q?: string; dir?: "asc" | "desc"; pageSize?: number }) {
   const q = new URLSearchParams();
   if (params.bucket && params.bucket !== "all") q.set("bucket", params.bucket);
   if (params.mine) q.set("mine", "true");
+  if (params.q) q.set("q", params.q);
+  if (params.dir) q.set("dir", params.dir);
+  if (params.pageSize) q.set("pageSize", String(params.pageSize));
   if (params.cursor) q.set("cursor", params.cursor);
   const qs = q.toString();
   return apiGet<QueueResponse>(`/admin/vehicles${qs ? `?${qs}` : ""}`);

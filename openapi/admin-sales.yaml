@@ -50,11 +50,16 @@ paths:
         - name: filter
           in: query
           schema: { type: string, enum: [open, changes_sent, live, rejected, closed, all], default: open }
+        - { name: status, in: query, description: The newer name for `filter` (the Portal list, 2026-12-16); wins when both are sent., schema: { type: string } }
+        - { name: q, in: query, description: "Search; 2-80 characters.", schema: { type: string, minLength: 2, maxLength: 80 } }
+        - { name: dir, in: query, schema: { type: string, enum: [asc, desc] } }
+        - { name: pageSize, in: query, description: The Portal list's page size; `limit` is the older name., schema: { type: integer, minimum: 1, maximum: 50 } }
+        - { name: sort, in: query, schema: { type: string, enum: [submitted, price], default: submitted } }
         - { name: cursor, in: query, schema: { type: string } }
         - { name: limit, in: query, schema: { type: integer, default: 25 } }
       responses:
         "200":
-          description: A page of listings. `total` is whole-set for the filter, submitted rows only, so the cursor reaches every row it counts.
+          description: A page of listings. `counts` is per filter key under the search. `total` is whole-set for the filter, submitted rows only, so the cursor reaches every row it counts.
           content:
             application/json:
               schema:

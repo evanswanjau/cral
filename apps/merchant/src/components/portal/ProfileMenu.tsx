@@ -13,7 +13,7 @@ import { RatingBadge } from "./RatingBadge.js";
  * than Tailwind so this matches the canvas exactly.
  */
 const M = {
-  trigger: { display: "flex", alignItems: "center", gap: 9, padding: "4px 8px 4px 4px", background: "none", border: "1px solid transparent", borderRadius: 999, cursor: "pointer", textAlign: "left" } satisfies CSSProperties,
+  trigger: { display: "flex", alignItems: "center", gap: 9, minHeight: 44, minWidth: 44, padding: "4px 8px 4px 4px", background: "none", border: "1px solid transparent", borderRadius: 999, cursor: "pointer", textAlign: "left" } satisfies CSSProperties,
   avatar: (size: number): CSSProperties => ({ width: size, height: size, borderRadius: 999, background: "#EDEFFC", color: "#0F23A8", font: `600 ${size === 30 ? 12 : 14}px/${size}px 'IBM Plex Mono',monospace`, textAlign: "center", flex: "none" }),
   triggerName: { display: "block", font: "600 13px/1.2 'Instrument Sans',sans-serif", color: "#0B0F1A" } satisfies CSSProperties,
   triggerCompany: { display: "block", font: "400 11px/1.3 'Instrument Sans',sans-serif", color: "#838C9B" } satisfies CSSProperties,
@@ -32,6 +32,7 @@ const M = {
     alignItems: "center",
     gap: 9,
     width: "100%",
+    minHeight: 44,
     padding: 10,
     background: "none",
     border: "none",
@@ -42,13 +43,13 @@ const M = {
     color: "#1A1F2B",
   } satisfies CSSProperties,
   logoutWrap: { padding: 6, borderTop: "1px solid #F1F3F6" } satisfies CSSProperties,
-  logoutBtn: { display: "flex", alignItems: "center", gap: 9, width: "100%", padding: 10, background: "none", border: "none", borderRadius: "var(--r)", cursor: "pointer", textAlign: "left", font: "600 13px/1.3 'Instrument Sans',sans-serif", color: "#D81E32" } satisfies CSSProperties,
+  logoutBtn: { display: "flex", alignItems: "center", gap: 9, width: "100%", minHeight: 44, padding: 10, background: "none", border: "none", borderRadius: "var(--r)", cursor: "pointer", textAlign: "left", font: "600 13px/1.3 'Instrument Sans',sans-serif", color: "#D81E32" } satisfies CSSProperties,
   confirmWrap: { padding: "15px 16px 16px" } satisfies CSSProperties,
   confirmTitle: { font: "600 14px/1.35 'Instrument Sans',sans-serif", color: "#0B0F1A", marginBottom: 5 } satisfies CSSProperties,
   confirmBody: { margin: "0 0 14px", font: "400 12px/1.55 'Instrument Sans',sans-serif", color: "#5A6373", textWrap: "pretty" } satisfies CSSProperties,
   confirmStack: { display: "grid", gap: 8 } satisfies CSSProperties,
-  confirmYes: { height: 42, background: "#D81E32", color: "#FFFFFF", border: "none", borderRadius: "var(--r)", font: "600 13px/1 'Instrument Sans',sans-serif", cursor: "pointer" } satisfies CSSProperties,
-  confirmNo: { height: 42, background: "#FFFFFF", color: "#1A1F2B", border: "1px solid #CDD2DA", borderRadius: "var(--r)", font: "600 13px/1 'Instrument Sans',sans-serif", cursor: "pointer" } satisfies CSSProperties,
+  confirmYes: { height: 44, background: "#D81E32", color: "#FFFFFF", border: "none", borderRadius: "var(--r)", font: "600 13px/1 'Instrument Sans',sans-serif", cursor: "pointer" } satisfies CSSProperties,
+  confirmNo: { height: 44, background: "#FFFFFF", color: "#1A1F2B", border: "1px solid #CDD2DA", borderRadius: "var(--r)", font: "600 13px/1 'Instrument Sans',sans-serif", cursor: "pointer" } satisfies CSSProperties,
 };
 
 function initialsOf(name: string): string {
@@ -113,11 +114,11 @@ export function ProfileMenu({
 
   return (
     <div ref={rootRef} style={{ position: "relative", fontFamily: "'Instrument Sans',sans-serif" }}>
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" style={M.trigger}>
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label={`Account, ${name || email}`} className="mp-account" style={M.trigger}>
         <span style={M.avatar(30)}>{initials}</span>
-        <span style={{ display: "block" }}>
+        <span className="mp-account__words">
           <span style={M.triggerName}>{name || email}</span>
-          <span style={M.triggerCompany}>{company ?? " - "}</span>
+          <span style={M.triggerCompany}>{company ?? "Merchant"}</span>
         </span>
         <svg width="10" height="7" viewBox="0 0 10 7" aria-hidden="true" style={{ flex: "none", display: "block", marginLeft: 1 }}>
           <path d="M1 1.5 5 5.5 9 1.5" fill="none" stroke="#838C9B" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />

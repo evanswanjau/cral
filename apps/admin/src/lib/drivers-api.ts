@@ -57,10 +57,41 @@ export interface DriverCase {
 }
 
 /** `cursor` (O2b "Show more"): the previous page's `next_cursor`. */
-export function fetchDriverQueue(filter: DriverQueueFilter, cursor?: string) {
-  return apiGet<{ data: DriverQueueRow[]; total: number; has_more: boolean; next_cursor: string | null }>(
-    `/admin/drivers?filter=${filter}&limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
-  );
+export type DriverListSort = "submitted" | "name";
+export interface DriverQueueResponse {
+  data: DriverQueueRow[];
+  total: number;
+  counts: Record<DriverQueueFilter, number>;
+  has_more: boolean;
+  next_cursor: string | null;
+}
+
+/** The Portal list's params (2026-12-16). `filter` is the older name for `status`. */
+export interface DriverListParams {
+  status?: string;
+  filter?: string;
+  q?: string;
+  sort?: DriverListSort;
+  dir?: "asc" | "desc";
+  cursor?: string;
+  pageSize?: number;
+}
+
+function driverListQuery(p: DriverListParams): string {
+  const q = new URLSearchParams();
+  const status = p.status ?? p.filter;
+  if (status) q.set("status", status);
+  for (const k of ["q", "sort", "dir", "cursor"] as const) {
+    if (p[k]) q.set(k, p[k] as string);
+  }
+  if (p.pageSize) q.set("pageSize", String(p.pageSize));
+  const qs = q.toString();
+  return qs ? `?${qs}` : "";
+}
+
+export function fetchDriverQueue(params: DriverListParams | DriverQueueFilter, cursor?: string) {
+  const p: DriverListParams = typeof params === "string" ? { status: params, ...(cursor ? { cursor } : {}) } : params;
+  return apiGet<DriverQueueResponse>(`/admin/drivers${driverListQuery(p)}`);
 }
 
 export function fetchDriverCase(id: string) {

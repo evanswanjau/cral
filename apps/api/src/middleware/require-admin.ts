@@ -43,6 +43,12 @@ interface RequireAdminOptions {
   role?: AdminRole | AdminRole[];
   /** A queue slug the admin must be assigned. `admin_super` bypasses this. */
   queue?: string;
+  /**
+   * `false` leaves `last_seen_at` alone, for a background poll (the bell's
+   * unread count, 2026-12-17): a console left open must still idle out
+   * after 20 minutes. Default `true`. Every check above still runs.
+   */
+  touch?: boolean;
 }
 
 /**
@@ -125,9 +131,11 @@ export function requireAdmin(options: RequireAdminOptions = {}) {
           return;
         }
 
-        await db<AdminSessionRow>("admin_sessions")
-          .where({ id: session.id })
-          .update({ last_seen_at: now });
+        if (options.touch !== false) {
+          await db<AdminSessionRow>("admin_sessions")
+            .where({ id: session.id })
+            .update({ last_seen_at: now });
+        }
 
         req.admin = {
           id: admin.id,
