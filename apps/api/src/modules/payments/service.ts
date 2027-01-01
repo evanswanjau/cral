@@ -8,7 +8,7 @@ import { writeAuditEntry } from "../../lib/audit.js";
 import { paymentAdapter } from "../../lib/adapters.js";
 import type { ParsedCallback } from "../../adapters/payment/index.js";
 import type { BookingRow } from "../bookings/db-types.js";
-import { executeRefund } from "../../lib/refunds.js";
+import { executeRefund, recordBookingPaymentRefund } from "../../lib/refunds.js";
 import { bookingPapers } from "../../lib/renter-papers.js";
 import { enqueueDriverJobSms, enqueueNotificationDelivery } from "../../jobs/notification-delivery.js";
 import { applyOrderPayment, orderRefFor } from "../garage/order-settlement.js";
@@ -316,6 +316,9 @@ export async function handleCallback(
   await applySettlement(parsed, rawBody, ctx);
 }
 
+/** A booking that can still take its payment. A `completed` hire was used, so its money is owed. */
+const PAYMENT_APPLIES: ReadonlyArray<BookingRow["status"]> = ["confirmed", "active", "completed"];
+
 /**
  * The settle rules themselves - one copy, independent of any provider's
  * wire format. `handleCallback` reaches here once the adapter has
@@ -336,9 +339,10 @@ export async function applySettlement(
   /** Who decided, for the audit row: the provider's callback, or our own status lookup. */
   via: "callback" | "status-query" = "callback",
 ): Promise<void> {
-  // Money that arrived for an order that can no longer take it (paid twice,
-  // or cancelled while the prompt was open) goes back after commit.
-  const refundsToSend: Array<{ refundId: string; ref: string }> = [];
+  // Money that arrived for something that can no longer take it (paid twice,
+  // or cancelled while the prompt was open) goes back after commit. `ref` is
+  // the refund's narration; an order's is looked up once we're out of here.
+  const refundsToSend: Array<{ refundId: string; ref: string } | { refundId: string; orderId: string }> = [];
   const merchantNotices: Array<{ merchantId: string; id: string }> = [];
   // Bookings with a driver whose payment just landed: the driver is texted
   // after commit (DR4, `jobs/driver-job-sms.ts`).
@@ -390,18 +394,39 @@ export async function applySettlement(
       });
 
     if (succeeded && existing.booking_id) {
-      await trx<BookingRow>("bookings")
+      // Locked, so a cancel at the same moment either commits first (and this
+      // money goes back below) or waits and finds the payment to refund (HS1).
+      // The payment row is locked above: payment first, then booking.
+      const booking = await trx<BookingRow>("bookings")
         .where({ id: existing.booking_id })
-        .update({ payment_request_id: existing.id });
-      const paid = await trx<BookingRow>("bookings").where({ id: existing.booking_id }).first("driver_id");
-      if (paid?.driver_id) driverJobs.push(existing.booking_id);
+        .forUpdate()
+        .first("id", "ref", "status", "driver_id", "payment_request_id");
+      if (!booking) throw new Error(`Payment ${existing.id} has no booking`);
+      const unusable = booking.payment_request_id
+        ? ("booking_duplicate" as const)
+        : PAYMENT_APPLIES.includes(booking.status)
+          ? null
+          : ("booking_closed" as const);
+      if (unusable) {
+        const refundId = await recordBookingPaymentRefund(trx, {
+          bookingId: booking.id,
+          paymentRequestId: existing.id,
+          reason: unusable,
+          requestId: ctx.requestId,
+          ip: ctx.ip,
+        });
+        if (refundId) refundsToSend.push({ refundId, ref: booking.ref });
+      } else {
+        await trx<BookingRow>("bookings").where({ id: booking.id }).update({ payment_request_id: existing.id });
+        if (booking.driver_id) driverJobs.push(booking.id);
+      }
     }
     // A garage order's money (Phase 4 GS3): the order's own state moves in
     // this same transaction. The rules above (match, amount, idempotency)
     // are not repeated there.
     if (succeeded && existing.order_id) {
       const outcome = await applyOrderPayment(trx, existing, ctx);
-      if (outcome.refundId) refundsToSend.push({ refundId: outcome.refundId, ref: existing.order_id });
+      if (outcome.refundId) refundsToSend.push({ refundId: outcome.refundId, orderId: existing.order_id });
       if (outcome.merchantNotice) merchantNotices.push(outcome.merchantNotice);
     }
     // A parts checkout's money (Phase 5 PT7): it splits into one part order
@@ -415,7 +440,7 @@ export async function applySettlement(
     }
     if (succeeded && existing.checkout_id) {
       const outcome = await applyCheckoutPayment(trx, existing, ctx);
-      for (const r of outcome.refundIds) refundsToSend.push({ refundId: r, ref: `checkout:${existing.checkout_id}` });
+      for (const r of outcome.refundIds) refundsToSend.push({ refundId: r, ref: "Parts order" });
       merchantNotices.push(...outcome.merchantNotices);
     }
 
@@ -445,7 +470,7 @@ export async function applySettlement(
   for (const n of merchantNotices) await enqueueNotificationDelivery(n.merchantId, [n.id]);
   await enqueueDriverJobSms(driverJobs);
   for (const r of refundsToSend) {
-    await executeRefund(r.refundId, r.ref.startsWith("checkout:") ? "Parts order" : await orderRefFor(r.ref));
+    await executeRefund(r.refundId, "orderId" in r ? await orderRefFor(r.orderId) : r.ref);
   }
 }
 

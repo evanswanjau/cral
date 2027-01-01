@@ -266,7 +266,10 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/BookingDetail" }
         "409":
-          description: No open quote, or it has lapsed.
+          description: >
+            `no_quote_to_accept`, `quote_expired`, or `dates_unavailable` -
+            another hire was accepted first for some of these dates. The
+            quote stays open until it lapses.
   /bookings/{id}/driver-code:
     post:
       tags: [bookings]
@@ -340,7 +343,8 @@ paths:
         can be cancelled up to the pickup moment; after that it is the
         merchant's cancellation path, not the renter's. Requires an
         `Idempotency-Key` because a confirmed cancellation can move money
-        once a payment rail is live.
+        once a payment rail is live. Any open handover session on the
+        booking is closed with it.
       parameters:
         - name: id
           in: path

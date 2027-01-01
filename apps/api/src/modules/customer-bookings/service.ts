@@ -27,6 +27,8 @@ import type { BookingRow, BookingStatus, HandoverRow } from "../bookings/db-type
 import type { CancelBookingInput, CreateBookingInput, EnterDriverCodeInput, ListMyBookingsQuery } from "./schemas.js";
 import { hashCode } from "../../lib/otp.js";
 import { assertNotSample } from "../../lib/sample-listings.js";
+import { findDateClash, lockAndAssertDatesFree } from "../../lib/hire-dates.js";
+import { closeOpenHandovers } from "../../lib/booking-closed.js";
 import { OTP_MAX_ATTEMPTS } from "../../lib/handover-codes.js";
 
 /**
@@ -780,39 +782,24 @@ export async function createBooking(
   // Only a confirmed or active hire holds dates. A renter's own pending
   // requests deliberately do not - the design allows requesting two cars
   // for the same dates, since only one of them can ever be confirmed.
-  const clash = vehicle
-    ? await db<BookingRow>("bookings")
-        .where({ vehicle_id: vehicle.id })
-        .whereIn("status", ["confirmed", "active"])
-        .where("pickup_at", "<", dropoffAt)
-        .where("dropoff_at", ">", pickupAt)
-        .first()
-    : null;
+  // Same rule for the driver: one driver, one job at a time. Nothing is
+  // locked here, since a request holds nothing; accepting is what does.
+  const clash = await findDateClash(db, {
+    vehicle_id: vehicle?.id ?? null,
+    driver_id: driver?.id ?? null,
+    pickup_at: pickupAt,
+    dropoff_at: dropoffAt,
+  });
   if (clash) {
     throw new ApiError({
       status: 409,
       type: "conflict",
-      code: "dates_unavailable",
-      message: "That car is already booked for those dates.",
+      code: clash.kind === "vehicle" ? "dates_unavailable" : "driver_unavailable",
+      message:
+        clash.kind === "vehicle"
+          ? "That car is already booked for those dates."
+          : "That driver is already booked for those dates.",
     });
-  }
-
-  // Same rule for the driver: one driver, one job at a time.
-  if (driver) {
-    const driverClash = await db<BookingRow>("bookings")
-      .where({ driver_id: driver.id })
-      .whereIn("status", ["confirmed", "active"])
-      .where("pickup_at", "<", dropoffAt)
-      .where("dropoff_at", ">", pickupAt)
-      .first();
-    if (driverClash) {
-      throw new ApiError({
-        status: 409,
-        type: "conflict",
-        code: "driver_unavailable",
-        message: "That driver is already booked for those dates.",
-      });
-    }
   }
 
   const hirer = await db("users").where({ id: userId }).first("full_name", "phone");
@@ -1189,6 +1176,7 @@ export async function cancelMyBooking(
         message: "This booking was just answered - reload to see where it stands.",
       });
     }
+    await closeOpenHandovers(trx, booking.id);
 
     await writeAuditEntry(trx, {
       actorType: "user",
@@ -1272,6 +1260,8 @@ export async function acceptQuote(userId: string, bookingId: string, ctx: Reques
 
   const hirer = await db("users").where({ id: userId }).first("full_name");
   const { row, notificationId } = await db.transaction(async (trx) => {
+    // First accepted holds the dates. Losing leaves the quote open.
+    await lockAndAssertDatesFree(trx, booking);
     const [updated] = await trx<BookingRow>("bookings")
       .where({ id: booking.id, status: "quoted" })
       .where("quote_expires_at", ">", new Date())
@@ -1395,7 +1385,7 @@ export async function enterDriverCode(userId: string, bookingId: string, input: 
   if (handover.otp_code_hash !== hashCode(input.code)) {
     const attempts = handover.otp_attempts + 1;
     await db<HandoverRow>("handovers")
-      .where({ id: handover.id })
+      .where({ id: handover.id, state: "otp_sent" })
       .update({ otp_attempts: attempts, state: attempts >= OTP_MAX_ATTEMPTS ? "failed" : "otp_sent" });
     throw new ApiError({
       status: 422,
