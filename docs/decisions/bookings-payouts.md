@@ -27,8 +27,36 @@ server-side.
   booking may be a car, a driver, or both). Don't add another "booking has
   a car" read.
 
+### Holding dates and changing status (hire safety HS1, 2027-01-01)
+
+Design `docs/superpowers/specs/2026-12-30-hire-safety-design.md`; HS2 to HS5
+are in the roadmap.
+
+- **The first request accepted holds the dates.** Accept and accept-quote
+  call `lib/hire-dates.ts#lockAndAssertDatesFree` first in their
+  transaction: it locks the vehicle row, then the driver row, then looks for
+  an overlapping `confirmed` or `active` booking (409 `dates_unavailable`).
+  `createBooking` uses the same `findDateClash` without the locks. Don't
+  write a second overlap query, and call the lock from anything new that
+  confirms a booking.
+- **No database exclusion constraint**: existing rows may already overlap
+  and would block the migration.
+- **Every status change is conditional on the status that was read.** Zero
+  rows is a 409, never a silent overwrite.
+- **Lock order: the booking, then its handovers.** A cancel and a
+  completing pickup then queue instead of deadlocking.
+- **Cancelling closes open handovers** (`lib/booking-closed.ts`), and
+  completing one moves the booking only `confirmed` to `active` or `active`
+  to `completed` (409 `booking_changed`), so a cancelled booking can't come
+  back.
+- An unpaid pickup is still allowed until HS3.
+
 ### Handover
 
+- **The pickup code can't be skipped** (HS1): the condition step needs a
+  verified code (409 `code_not_verified`). It also accepts a `confirmed`
+  session, because the merchant's sheet runs condition, confirm and complete
+  again when the last one was refused, for the hirer's papers say.
 - **The pickup code is a separate secret from the booking ref.** The ref
   (`CB-260922-001`) is public and read aloud by both sides; the code is a
   one-time secret the hirer reads to the merchant to prove presence.

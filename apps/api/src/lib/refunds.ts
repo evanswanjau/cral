@@ -25,7 +25,22 @@ import { limitRefund } from "./refund-room.js";
  * payout-query email and the notification-delivery enqueue.
  */
 
-export type RefundReason = "declined" | "expired" | "merchant_cancelled" | "hirer_cancelled";
+/**
+ * Why a booking's payment goes back. The first four end the booking and
+ * are owed once per booking. The last two are money that could not be
+ * applied, owed once per payment (HS1): `booking_closed` - it arrived after
+ * the booking had ended; `booking_duplicate` - the booking was already paid.
+ */
+export type RefundReason =
+  | "declined"
+  | "expired"
+  | "merchant_cancelled"
+  | "hirer_cancelled"
+  | "booking_closed"
+  | "booking_duplicate";
+
+/** The reasons that are about one payment, not the booking's ending. */
+export type BookingPaymentRefundReason = Extract<RefundReason, "booking_closed" | "booking_duplicate">;
 
 /**
  * Why a garage order's payment goes back (Phase 4 GS3):
@@ -56,6 +71,12 @@ export interface RefundRow {
  * nothing to refund - an unpaid booking is the normal case for a request
  * the owner turned down inside the window, and must not create a row.
  *
+ * The payment is the one that paid for the booking
+ * (`bookings.payment_request_id`), never just the newest success: that
+ * could be a duplicate which has already gone back (HS1). Callers update
+ * the booking first, so its row is locked and a payment landing at the same
+ * moment is either seen here or refunded as `booking_closed`.
+ *
  * Idempotent on `(booking_id, reason)`, by the unique index. Across
  * reasons, `limitRefund` keeps the payment from going back twice.
  */
@@ -63,7 +84,7 @@ export async function recordRefund(
   trx: Knex.Transaction,
   input: {
     bookingId: string;
-    reason: RefundReason;
+    reason: Exclude<RefundReason, BookingPaymentRefundReason>;
     actorId: string | null;
     requestId: string | null;
     ip: string | null;
@@ -78,7 +99,7 @@ export async function recordRefund(
 ): Promise<string | null> {
   const payment = (await trx("payment_requests")
     .where({ booking_id: input.bookingId, status: "success" })
-    .orderBy("created_at", "desc")
+    .where("id", trx("bookings").where({ id: input.bookingId }).select("payment_request_id"))
     .first()) as
     | { id: string; amount_amount: number; amount_currency: string; phone: string; provider: string }
     | undefined;
@@ -116,7 +137,10 @@ export async function recordRefund(
       status: "pending",
       provider: payment.provider,
     })
-    .onConflict(["booking_id", "reason"])
+    // Names the partial index (20261230090000), predicate and all.
+    .onConflict(
+      trx.raw("(booking_id, reason) WHERE booking_id IS NOT NULL AND reason NOT IN ('booking_closed', 'booking_duplicate')"),
+    )
     .ignore()
     .returning("id")) as Array<{ id: string }>;
 
@@ -136,6 +160,82 @@ export async function recordRefund(
     ip: input.ip,
   });
 
+  return id;
+}
+
+/**
+ * A booking payment that could not be applied, sent back whole (HS1), in
+ * `applySettlement`'s transaction. Per payment, not per booking: two late
+ * payments for one closed booking are two refunds. Returns the refund id
+ * for `executeRefund` after commit, or null when this payment has nothing
+ * left to give back.
+ */
+export async function recordBookingPaymentRefund(
+  trx: Knex.Transaction,
+  input: {
+    bookingId: string;
+    paymentRequestId: string;
+    reason: BookingPaymentRefundReason;
+    requestId: string | null;
+    ip: string | null;
+  },
+): Promise<string | null> {
+  const payment = (await trx("payment_requests")
+    .where({ id: input.paymentRequestId, booking_id: input.bookingId, status: "success" })
+    .first()) as
+    | { id: string; amount_amount: number; amount_currency: string; phone: string; provider: string }
+    | undefined;
+  if (!payment) return null;
+
+  // Already refunded for this reason: nothing more owed, nothing to log.
+  const replay = await trx("refunds")
+    .where({ payment_request_id: payment.id, reason: input.reason })
+    .whereNotNull("booking_id")
+    .first("id");
+  if (replay) return null;
+  const amount = await limitRefund(trx, {
+    paymentRequestId: payment.id,
+    asked: payment.amount_amount,
+    reason: input.reason,
+    entityType: "booking",
+    entityId: input.bookingId,
+    actorId: null,
+    actorType: "system",
+    requestId: input.requestId,
+    ip: input.ip,
+  });
+  if (amount === 0) return null;
+
+  const id = generateId("refund");
+  const [row] = (await trx("refunds")
+    .insert({
+      id,
+      booking_id: input.bookingId,
+      payment_request_id: payment.id,
+      amount_amount: amount,
+      amount_currency: payment.amount_currency,
+      phone: payment.phone,
+      reason: input.reason,
+      status: "pending",
+      provider: payment.provider,
+    })
+    .onConflict(
+      trx.raw("(payment_request_id, reason) WHERE booking_id IS NOT NULL AND reason IN ('booking_closed', 'booking_duplicate')"),
+    )
+    .ignore()
+    .returning("id")) as Array<{ id: string }>;
+  if (!row) return null;
+
+  await writeAuditEntry(trx, {
+    actorId: null,
+    actorType: "system",
+    action: "refund.recorded",
+    entityType: "booking",
+    entityId: input.bookingId,
+    after: { refund_id: id, reason: input.reason, amount, payment_request_id: payment.id },
+    requestId: input.requestId,
+    ip: input.ip,
+  });
   return id;
 }
 

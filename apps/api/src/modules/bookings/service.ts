@@ -43,6 +43,8 @@ import { routeAndLoadOf } from "../../lib/booking-route.js";
 import { QUOTE_VALID_HOURS, quoteOf } from "../../lib/booking-quote.js";
 import { bookingPapers } from "../../lib/renter-papers.js";
 import { OTP_MAX_ATTEMPTS, PICKUP_CODE_DIGITS } from "../../lib/handover-codes.js";
+import { lockAndAssertDatesFree } from "../../lib/hire-dates.js";
+import { closeOpenHandovers } from "../../lib/booking-closed.js";
 
 const RESPONSE_WINDOW_HOURS = 12;
 const HANDOVER_SESSION_MINUTES = 20;
@@ -64,6 +66,14 @@ function getStorageAdapter(): ReturnType<typeof createStorageAdapter> {
 }
 
 const HANDOVER_TERMINAL_STATES = ["completed", "expired", "failed", "offline_pending", "reconciled"];
+
+/**
+ * Where the condition step is allowed: once the code is verified.
+ * `confirmed` is included because the merchant's sheet runs condition,
+ * confirm and complete again when the last of them was refused (the
+ * hirer's papers, say), and that session's code was verified already.
+ */
+const CONDITION_STATES: HandoverRow["state"][] = ["otp_verified", "condition_logged", "confirmed"];
 
 /**
  * Enforces the 20-minute session window (`handovers.expires_at`) that was
@@ -206,13 +216,13 @@ function serializeEvent(e: BookingEventRow) {
  * exist, and after acceptance an STK push can fail or sit pending. A
  * merchant must be told which of those it actually is.
  */
-async function paymentStateFor(bookingId: string): Promise<"paid" | "pending" | "unpaid"> {
+async function paymentStateFor(booking: BookingRow): Promise<"paid" | "pending" | "unpaid"> {
+  // Not "any success": a late or duplicate payment succeeded too, and went back (HS1).
+  if (booking.payment_request_id) return "paid";
   const rows = (await db("payment_requests")
-    .where({ booking_id: bookingId })
-    .whereIn("status", ["pending", "success"])
-    .select("status", "expires_at")) as Array<{ status: string; expires_at: Date }>;
-  if (rows.some((r) => r.status === "success")) return "paid";
-  if (rows.some((r) => r.status === "pending" && r.expires_at.getTime() > Date.now())) return "pending";
+    .where({ booking_id: booking.id, status: "pending" })
+    .select("expires_at")) as Array<{ expires_at: Date }>;
+  if (rows.some((r) => r.expires_at.getTime() > Date.now())) return "pending";
   return "unpaid";
 }
 
@@ -220,7 +230,7 @@ async function serializeDetail(booking: BookingRow, subject: BookingSubject, hir
   const [events, hirerRating, paymentState] = await Promise.all([
     db<BookingEventRow>("booking_events").where({ booking_id: booking.id }).orderBy("occurred_at", "desc"),
     ratingSummary(booking.hirer_id, "hirer"),
-    paymentStateFor(booking.id),
+    paymentStateFor(booking),
   ]);
 
   return {
@@ -384,11 +394,13 @@ export async function confirmBooking(userId: string, bookingId: string, ctx: Req
   const [subject, hirer] = await Promise.all([subjectOf(booking), hirerInfoOf(booking.hirer_id)]);
 
   const { row: updated, renterNotificationId } = await db.transaction(async (trx) => {
+    // First accepted holds the dates: a second accept waits here, then 409s.
+    await lockAndAssertDatesFree(trx, booking);
     const [row] = await trx<BookingRow>("bookings")
-      .where({ id: booking.id })
+      .where({ id: booking.id, status: booking.status })
       .update({ status: "confirmed", response_due_at: null })
       .returning("*");
-    if (!row) throw new Error("Failed to confirm booking");
+    if (!row) conflict("already_answered", "This request has just changed. Reload to see where it stands.");
 
     await appendBookingEvent(trx, {
       bookingId: booking.id,
@@ -570,7 +582,7 @@ export async function declineBooking(userId: string, bookingId: string, input: D
 
   const { row: updated, renterNotificationId, refundId } = await db.transaction(async (trx) => {
     const [row] = await trx<BookingRow>("bookings")
-      .where({ id: booking.id })
+      .where({ id: booking.id, status: booking.status })
       .update({
         status: "declined",
         response_due_at: null,
@@ -582,7 +594,7 @@ export async function declineBooking(userId: string, bookingId: string, input: D
         merchant_net_amount: 0,
       })
       .returning("*");
-    if (!row) throw new Error("Failed to decline booking");
+    if (!row) conflict("already_answered", "This request has just changed. Reload to see where it stands.");
 
     await appendBookingEvent(trx, {
       bookingId: booking.id,
@@ -689,8 +701,12 @@ export async function cancelBooking(userId: string, bookingId: string, input: Ca
   }
 
   const { row: updated, renterNotificationId, refundId } = await db.transaction(async (trx) => {
-    const [row] = await trx<BookingRow>("bookings").where({ id: booking.id }).update(update).returning("*");
-    if (!row) throw new Error("Failed to cancel booking");
+    const [row] = await trx<BookingRow>("bookings")
+      .where({ id: booking.id, status: booking.status })
+      .update(update)
+      .returning("*");
+    if (!row) conflict("booking_not_cancellable", "This booking has just changed. Reload to see where it stands.");
+    await closeOpenHandovers(trx, booking.id);
 
     await appendBookingEvent(trx, {
       bookingId: booking.id,
@@ -918,15 +934,19 @@ export async function verifyHandoverOtp(userId: string, handoverId: string, inpu
   const matches = handover.otp_code_hash === hashCode(input.code.trim());
   if (!matches) {
     const attempts = handover.otp_attempts + 1;
+    // Only while it still waits on a code: a session closed meanwhile stays closed.
     await db<HandoverRow>("handovers")
-      .where({ id: handover.id })
+      .where({ id: handover.id, state: "otp_sent" })
       .update({ otp_attempts: attempts, state: attempts >= OTP_MAX_ATTEMPTS ? "failed" : "otp_sent" });
     unprocessable("otp_incorrect", "That code doesn't match.");
   }
 
   const updated = await db.transaction(async (trx) => {
-    const [row] = await trx<HandoverRow>("handovers").where({ id: handover.id }).update({ state: "otp_verified" }).returning("*");
-    if (!row) throw new Error("Failed to verify handover code");
+    const [row] = await trx<HandoverRow>("handovers")
+      .where({ id: handover.id, state: "otp_sent" })
+      .update({ state: "otp_verified" })
+      .returning("*");
+    if (!row) conflict("session_not_awaiting_otp", "This session isn't waiting on a code right now.");
     await appendBookingEvent(trx, {
       bookingId: booking.id,
       merchantId: merchant.id,
@@ -956,6 +976,10 @@ export async function logHandoverCondition(userId: string, handoverId: string, i
   if (HANDOVER_TERMINAL_STATES.includes(handover.state)) {
     conflict("session_closed", "This handover session is already closed.");
   }
+  // The pickup code can't be stepped over (HS1). A return opens verified.
+  if (!CONDITION_STATES.includes(handover.state)) {
+    conflict("code_not_verified", "Enter the hirer's code before checking the vehicle over.");
+  }
 
   const update: Partial<HandoverRow> = { state: "condition_logged" };
   if (input.odometer_km !== undefined) update.odometer_km = input.odometer_km;
@@ -963,8 +987,12 @@ export async function logHandoverCondition(userId: string, handoverId: string, i
   if (input.notes !== undefined) update.condition_notes = input.notes;
 
   const updated = await db.transaction(async (trx) => {
-    const [row] = await trx<HandoverRow>("handovers").where({ id: handover.id }).update(update).returning("*");
-    if (!row) throw new Error("Failed to log condition");
+    const [row] = await trx<HandoverRow>("handovers")
+      .where({ id: handover.id })
+      .whereIn("state", CONDITION_STATES)
+      .update(update)
+      .returning("*");
+    if (!row) conflict("session_closed", "This handover session is already closed.");
 
     if (handover.kind === "pickup" && input.photo_document_ids?.length) {
       await trx("bookings").where({ id: booking.id }).update({ has_pickup_condition_photos: true });
@@ -1000,9 +1028,10 @@ export async function confirmHandover(userId: string, handoverId: string, ctx: R
   const updated = await db.transaction(async (trx) => {
     const [row] = await trx<HandoverRow>("handovers")
       .where({ id: handover.id })
+      .whereIn("state", ["otp_verified", "condition_logged"])
       .update({ state: "confirmed", confirmed_at: new Date() })
       .returning("*");
-    if (!row) throw new Error("Failed to confirm handover");
+    if (!row) conflict("session_closed", "This handover session is already closed.");
     await appendBookingEvent(trx, {
       bookingId: booking.id,
       merchantId: merchant.id,
@@ -1065,11 +1094,20 @@ export async function completeHandover(userId: string, handoverId: string, ctx: 
 
   const notificationIds: string[] = [];
   const [updatedBooking, updatedHandover] = await db.transaction(async (trx) => {
+    // Only from the status this step expects, so a booking cancelled
+    // meanwhile stays cancelled (HS1). The booking is taken before the
+    // handover, the same order as a cancel, so the two queue.
+    const [bookingRow] = await trx<BookingRow>("bookings")
+      .where({ id: booking.id, status: handover.kind === "pickup" ? "confirmed" : "active" })
+      .update(bookingUpdate)
+      .returning("*");
+    if (!bookingRow) conflict("booking_changed", "This booking has changed since you opened the handover. Reload to see where it stands.");
+
     const [handoverRow] = await trx<HandoverRow>("handovers")
-      .where({ id: handover.id })
+      .where({ id: handover.id, state: "confirmed" })
       .update({ state: "completed", completed_at: now })
       .returning("*");
-    if (!handoverRow) throw new Error("Failed to complete handover");
+    if (!handoverRow) conflict("booking_changed", "This handover has changed since you opened it. Reload to see where it stands.");
     // A driver-only job's code texted to the driver (DR4) is moot once the
     // owner has run the pickup themselves.
     if (handover.kind === "pickup") {
@@ -1077,9 +1115,6 @@ export async function completeHandover(userId: string, handoverId: string, ctx: 
         .where({ booking_id: booking.id, kind: "pickup", code_holder: "driver", state: "otp_sent" })
         .update({ state: "expired" });
     }
-
-    const [bookingRow] = await trx<BookingRow>("bookings").where({ id: booking.id }).update(bookingUpdate).returning("*");
-    if (!bookingRow) throw new Error("Failed to update booking");
 
     await appendBookingEvent(trx, {
       bookingId: booking.id,
