@@ -744,6 +744,25 @@ async function seedBooking(
   if (!booking) return null;
   const b = booking as { id: string };
 
+  // A hire that left the yard was paid for; only a paid one is ever payable
+  // to its owner (`payouts/service.ts#wherePayableHire`).
+  if (["active", "completed"].includes(spec.status)) {
+    const paymentId = generateId("payment");
+    await db("payment_requests").insert({
+      id: paymentId,
+      booking_id: b.id,
+      purpose: "full",
+      amount_amount: pricing.gross.amount,
+      // Not a real line: no prompt is sent, the row is written already succeeded.
+      phone: "+254700000000",
+      status: "success",
+      provider: "console",
+      provider_receipt: `DEMO${b.id.slice(-8).toUpperCase()}`,
+      expires_at: pickupAt,
+    });
+    await db("bookings").where({ id: b.id }).update({ payment_request_id: paymentId });
+  }
+
   await db("booking_events").insert({
     id: generateId("bookingEvent"),
     booking_id: b.id,
@@ -1237,7 +1256,8 @@ async function main(): Promise<void> {
   await cutFor("D", ["bk13"]);
   // bk10 (A) and bk16 (D) stay uncut - bk10 is payable-but-not-yet-cut (the
   // dashboard's "Next payout" also counts these, not just scheduled runs);
-  // bk16 is still inside its 24h deposit hold, so it is not payable at all.
+  // bk16's deposit hold has not been released yet; the booking sweep releases
+  // it on its next pass, and it becomes payable then.
 
   // eslint-disable-next-line no-console
   console.log("Seeding notifications...");

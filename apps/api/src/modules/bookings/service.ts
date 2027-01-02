@@ -1259,7 +1259,13 @@ export async function createBookingReport(userId: string, bookingId: string, inp
 
     if (input.kind === "claim" && booking.returned_at) {
       const extendedRelease = new Date(booking.returned_at.getTime() + CLAIM_DEPOSIT_HOLD_HOURS * 60 * 60 * 1000);
-      await trx<BookingRow>("bookings").where({ id: booking.id }).update({ deposit_release_at: extendedRelease });
+      // Not once the sweep has released it: the owner may already be on a run (HS2).
+      const held = await trx<BookingRow>("bookings")
+        .where({ id: booking.id, deposit_released: false })
+        .update({ deposit_release_at: extendedRelease });
+      if (held === 0) {
+        conflict("claim_window_closed", "The window to file a cost claim for this hire has closed. You can still file a conduct report.");
+      }
       await appendBookingEvent(trx, {
         bookingId: booking.id,
         merchantId: merchant.id,
@@ -1466,6 +1472,50 @@ export async function expireStaleBookingRequests(): Promise<number> {
     if (refundId) await executeRefund(refundId, booking.ref);
   }
   return stale.length;
+}
+
+// ---------------------------------------------------------------------
+// Background: end the deposit hold after a return (hire safety HS2)
+// ---------------------------------------------------------------------
+
+/**
+ * Releases the deposit hold on returned hires once `deposit_release_at` has
+ * passed: 24 h after return, or 48 h when a claim moved it. This is what
+ * lets a paid hire reach a payout run (`payouts/service.ts#wherePayableHire`);
+ * it moves no money. Paid and unpaid hires are both released.
+ *
+ * A null `deposit_release_at` stays out: only seeded rows have one.
+ * Returns how many were released.
+ */
+export async function releaseEndedDepositHolds(now: Date = new Date()): Promise<number> {
+  const ended = (await db<BookingRow>("bookings")
+    .where({ status: "completed", deposit_released: false })
+    .where("deposit_release_at", "<=", now)
+    .pluck("id")) as string[];
+
+  let released = 0;
+  for (const id of ended) {
+    released += await db.transaction(async (trx) => {
+      // Asked again here: a claim may have moved the date since the scan.
+      const [row] = await trx<BookingRow>("bookings")
+        .where({ id, status: "completed", deposit_released: false })
+        .where("deposit_release_at", "<=", now)
+        .update({ deposit_released: true })
+        .returning("*");
+      if (!row) return 0;
+      await writeAuditEntry(trx, {
+        actorId: null,
+        actorType: "system",
+        action: "booking.deposit_hold_released",
+        entityType: "booking",
+        entityId: id,
+        before: { deposit_released: false },
+        after: { deposit_released: true, deposit_release_at: row.deposit_release_at },
+      });
+      return 1;
+    });
+  }
+  return released;
 }
 
 export { RESPONSE_WINDOW_HOURS };

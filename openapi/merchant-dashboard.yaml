@@ -466,8 +466,8 @@ components:
         clearing:
           type: array
           description: >
-            Bookings whose money is not payable yet — still on hire, or
-            returned with the hold not lapsed. The design greys these and
+            Paid bookings whose money is not payable yet — still on hire, or
+            returned with the hold not lapsed. An unpaid hire is not listed. The design greys these and
             marks them "Next run".
           items: { $ref: "#/components/schemas/PayoutProjectionLine" }
 

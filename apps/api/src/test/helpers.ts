@@ -255,6 +255,27 @@ export async function accessTokenFor(userId: string): Promise<string> {
   return signAccessToken({ sub: userId, sid: session.id, roles: user.roles });
 }
 
+/** Pays a booking in full, the way a settled prompt leaves it. Returns the payment id. */
+export async function markBookingPaid(bookingId: string): Promise<string> {
+  const booking = await db("bookings").where({ id: bookingId }).first("gross_amount", "gross_currency");
+  if (!booking) throw new Error(`No booking ${bookingId}`);
+  const id = generateId("payment");
+  await db("payment_requests").insert({
+    id,
+    booking_id: bookingId,
+    purpose: "full",
+    amount_amount: booking.gross_amount,
+    amount_currency: booking.gross_currency,
+    phone: "+254712345678",
+    status: "success",
+    provider: "console",
+    provider_receipt: `T${id.slice(-9)}`,
+    expires_at: new Date(Date.now() + 5 * 60_000),
+  });
+  await db("bookings").where({ id: bookingId }).update({ payment_request_id: id });
+  return id;
+}
+
 /** A second booking like `bookingId`, with its own id and ref. */
 export async function copyTestBooking(bookingId: string, overrides: Record<string, unknown> = {}): Promise<string> {
   const row = await db("bookings").where({ id: bookingId }).first();

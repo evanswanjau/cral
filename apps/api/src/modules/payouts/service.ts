@@ -185,18 +185,43 @@ function composeFootnote(run: PayoutRunRow, lineCount: number): string {
 // ---------------------------------------------------------------------
 
 /**
- * Bookings that are payable but not yet on any run: completed, and the
- * deposit hold has been released so nothing can still be claimed against
- * them. The `payout_run_lines` left join is what makes a booking pay out
- * exactly once; the unique index on `booking_id` is what makes that true
- * under concurrency rather than just usually.
+ * A hire the renter paid for in full (hire safety HS2). `payment_request_id`
+ * names the payment that paid for the booking; a late or duplicate one goes
+ * back and never sets it. The pay endpoint also takes the 15% deposit alone,
+ * which sets it too, so the purpose is checked: the owner is never owed a
+ * whole hire for a deposit (owner's call, 2027-01-02).
+ */
+function wherePaidHire(qb: Knex.QueryBuilder, alias: string): void {
+  qb.whereExists(function paidInFull() {
+    this.select(db.raw("1"))
+      .from("payment_requests as paid")
+      .whereRaw("paid.id = ??", [`${alias}.payment_request_id`])
+      .where("paid.purpose", "full");
+  });
+}
+
+/**
+ * The one rule for a hire CRAL owes its owner for: returned, the deposit
+ * hold over so nothing can still be claimed against it, and paid in full by
+ * the renter. An unpaid pickup is still possible until HS3, so a completed hire
+ * can be unpaid; it is released like any other and never payable.
+ */
+export function wherePayableHire(qb: Knex.QueryBuilder, alias: string): void {
+  qb.where(`${alias}.status`, "completed").where(`${alias}.deposit_released`, true);
+  wherePaidHire(qb, alias);
+}
+
+/**
+ * Bookings that are payable (`wherePayableHire`) but not yet on any run.
+ * The `payout_run_lines` left join is what makes a booking pay out exactly
+ * once; the unique index on `booking_id` is what makes that true under
+ * concurrency rather than just usually.
  */
 export async function payableBookings(trx: Knex.Transaction | Knex, merchantId: string): Promise<BookingRow[]> {
   return trx<BookingRow>("bookings")
     .leftJoin("payout_run_lines", "payout_run_lines.booking_id", "bookings.id")
     .where("bookings.merchant_id", merchantId)
-    .where("bookings.status", "completed")
-    .where("bookings.deposit_released", true)
+    .modify((q) => wherePayableHire(q, "bookings"))
     .whereNull("payout_run_lines.id")
     .orderBy("bookings.dropoff_at", "asc")
     .select("bookings.*");
@@ -399,9 +424,9 @@ async function lineCounts(runIds: string[]): Promise<Map<string, number>> {
 export interface PayoutPosition {
   /** Runs cut and waiting to go out. */
   pendingRuns: PayoutRunRow[];
-  /** Completed, deposit released, not yet on any run - the next run's contents. */
+  /** Completed, paid, deposit released, not yet on any run - the next run's contents. */
   payable: BookingRow[];
-  /** Still on hire, or returned with the deposit hold not yet lapsed. */
+  /** Paid, and still on hire or returned with the deposit hold not yet lapsed. */
   clearing: BookingRow[];
   /** Garage orders completed and not yet on a run (Phase 4 GS3). */
   payableOrders: OrderRow[];
@@ -411,7 +436,7 @@ export interface PayoutPosition {
   nextPayoutAmount: number;
   /** Sum of `clearing`. */
   clearingAmount: number;
-  /** Bookings in `clearing` that are out on hire right now. */
+  /** Bookings out on hire right now, paid or not: the car is out either way. */
   onHireCount: number;
   /** Hires the next payout covers - payable bookings plus pending run lines. */
   nextHires: number;
@@ -451,16 +476,18 @@ export async function payoutPosition(merchantId: string, now: Date = new Date())
     pendingRuns.reduce((sum, r) => sum + r.net_amount, 0);
 
   // Money that will become payable but isn't yet: the hire is still running,
-  // or it finished and the deposit hold hasn't lapsed.
-  const clearing = await db<BookingRow>("bookings")
+  // or it finished and the deposit hold hasn't lapsed. Paid hires only: an
+  // unpaid one never becomes payable, so it must not be promised here.
+  const clearing = (await db<BookingRow>("bookings")
     .where({ merchant_id: merchantId })
+    .modify((q) => wherePaidHire(q, "bookings"))
     .where((q) =>
       q
         .whereIn("status", ["confirmed", "active"])
         .orWhere((inner) => inner.where("status", "completed").where("deposit_released", false)),
     )
     .orderBy("dropoff_at", "asc")
-    .select("*");
+    .select("*")) as BookingRow[];
   const ordersClearing = await db<OrderRow>("orders")
     .where({ merchant_id: merchantId })
     .whereIn("status", ["paid", "in_progress", "ready", "problem"])
@@ -469,7 +496,10 @@ export async function payoutPosition(merchantId: string, now: Date = new Date())
   const clearingAmount =
     clearing.reduce((sum, b) => sum + b.merchant_net_amount, 0) +
     ordersClearing.reduce((sum, o) => sum + o.merchant_net_amount, 0);
-  const onHireCount = clearing.filter((b) => b.status === "active").length;
+  const onHire = await db("bookings")
+    .where({ merchant_id: merchantId, status: "active" })
+    .count<{ count: string }[]>("id as count");
+  const onHireCount = Number(onHire[0]?.count ?? 0);
 
   const monthStart = nairobiDayStart(`${nairobiDay(now).slice(0, 7)}-01`);
   const paidRuns = await db<PayoutRunRow>("payout_runs")

@@ -4,7 +4,7 @@ import { db } from "../../db/client.js";
 import { merchantDisplayName } from "../../lib/merchant-display.js";
 import { enqueueNotificationDelivery } from "../../jobs/notification-delivery.js";
 import type { MerchantRow } from "../merchant/db-types.js";
-import { cutPayoutRun, nairobiDay, payableBookings, payableOrders } from "./service.js";
+import { cutPayoutRun, nairobiDay, payableBookings, payableOrders, wherePayableHire } from "./service.js";
 import type { PayoutRunRow } from "./db-types.js";
 
 /**
@@ -138,8 +138,7 @@ export async function cutDuePayoutRuns(
             .from("bookings as b")
             .leftJoin("payout_run_lines as l", "l.booking_id", "b.id")
             .whereRaw("b.merchant_id = m.id")
-            .where("b.status", "completed")
-            .where("b.deposit_released", true)
+            .modify((q) => wherePayableHire(q, "b"))
             .whereNull("l.id");
         })
         // A confirmed garage job (Phase 4 GS3).

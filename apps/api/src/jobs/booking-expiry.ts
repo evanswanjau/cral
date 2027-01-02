@@ -1,7 +1,7 @@
 import { Queue, Worker } from "bullmq";
 import { redis } from "../lib/redis.js";
 import { sharedWorkerOptions } from "./queue.js";
-import { expireStaleBookingRequests } from "../modules/bookings/service.js";
+import { expireStaleBookingRequests, releaseEndedDepositHolds } from "../modules/bookings/service.js";
 import { notifyOverdueHandovers } from "../modules/admin-notifications/service.js";
 
 const QUEUE_NAME = "booking-request-expiry";
@@ -31,6 +31,9 @@ export function startBookingExpiryWorker(): Worker {
     QUEUE_NAME,
     async () => {
       await expireStaleBookingRequests();
+      // Returned hires whose deposit hold has ended, so paid ones can join
+      // their owner's next payout run (hire safety HS2).
+      await releaseEndedDepositHolds();
       // The same quarter-hourly pass tells Ops of overdue pickups and
       // returns (the Portal bell, 2026-12-17); each is said once.
       await notifyOverdueHandovers();

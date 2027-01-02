@@ -49,7 +49,8 @@ are in the roadmap.
   completing one moves the booking only `confirmed` to `active` or `active`
   to `completed` (409 `booking_changed`), so a cancelled booking can't come
   back.
-- An unpaid pickup is still allowed until HS3.
+- An unpaid pickup is still allowed until HS3, so a completed hire can be
+  unpaid. It is released but never payable (Payouts, below).
 
 ### Handover
 
@@ -93,6 +94,13 @@ are in the roadmap.
 - **The deposit hold is two clocks, not a bug**: 24h after return
   normally; filing a claim extends it to 48h from `bookings.returned_at`
   (`CLAIM_DEPOSIT_HOLD_HOURS`) while CRAL reviews.
+- **The booking sweep ends the hold** (HS2, 2027-01-02;
+  `bookings/service.ts#releaseEndedDepositHolds`, every 15 minutes): a
+  `completed` booking past its `deposit_release_at` gets `deposit_released`
+  and one `booking.deposit_hold_released` audit row. Nothing set it before,
+  so no hire was ever payable. It moves no money, and runs for unpaid hires
+  too. A null `deposit_release_at` (seeded rows) stays out. A claim can't
+  extend a hold that has been released (409 `claim_window_closed`).
 - **Reports are `claim` (money) or `conduct` (no money).** A claim is
   capped at the deposit held; anything above escalates to a dispute
   (`dsp_`, no disputes table yet) instead of being dropped. All of this is
@@ -194,6 +202,17 @@ for Ops); code `modules/payouts/`, `modules/admin-payouts/`,
   `payout_run.pay`), which goes out through `lib/disbursements.ts`
   (`payments.md`). `POST /admin/payout-runs {merchant_id}` cuts one now
   (API only).
+- **A hire is payable when it is completed, released and paid in full** (HS2):
+  `payouts/service.ts#wherePayableHire` is the one copy, read by
+  `payableBookings` and the daily cut's `EXISTS`. Paid means
+  `bookings.payment_request_id` names a payment whose `purpose` is `full`; a
+  late or duplicate payment never sets it. `POST /bookings/{id}/pay` also
+  accepts `deposit` (15%), and a hire with only that paid is never payable
+  and not "clearing" (owner's call, 2027-01-02: "Full payment only"). Hires completed before HS2 follow the same rule: the paid ones
+  become payable at the first sweep, the unpaid ones never do. A payable
+  fixture needs `test/helpers.ts#markBookingPaid`.
+- **"Clearing" counts hires paid in full only**, on Payouts and the dashboard. "On
+  hire" still counts every active booking, paid or not.
 - **`cutPayoutRun` is the single place that decides what a run
   contains.** A second copy of those rules is how a merchant gets paid
   twice.
