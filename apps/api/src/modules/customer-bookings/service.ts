@@ -13,7 +13,11 @@ import {
   inclusiveHireDays,
   nairobiDayKey,
 } from "../../lib/dates.js";
-import { enqueueNotificationDelivery } from "../../jobs/notification-delivery.js";
+import {
+  enqueueClosedNotices,
+  enqueueNotificationDelivery,
+  enqueueRenterNotificationDelivery,
+} from "../../jobs/notification-delivery.js";
 import { baseCatalogQuery } from "../catalog/service.js";
 import { basePublicDriverQuery, requirePublicDriver } from "../catalog/drivers.js";
 import { driverFirstName, subjectOf } from "../../lib/booking-subject.js";
@@ -28,7 +32,12 @@ import type { CancelBookingInput, CreateBookingInput, EnterDriverCodeInput, List
 import { hashCode } from "../../lib/otp.js";
 import { assertNotSample } from "../../lib/sample-listings.js";
 import { findDateClash, lockAndAssertDatesFree } from "../../lib/hire-dates.js";
-import { closeOpenHandovers } from "../../lib/booking-closed.js";
+import { onBookingClosed } from "../../lib/booking-closed.js";
+import { canRenterCancel } from "../../lib/booking-cancel.js";
+import { holdOf, startHold } from "../../lib/booking-hold.js";
+import { isPaidInFull } from "../../lib/booking-paid.js";
+import { pickupPlace } from "../../lib/pickup-address.js";
+import { noticeAccepted, noticeRenterCancelled } from "../../lib/booking-notices.js";
 import { OTP_MAX_ATTEMPTS } from "../../lib/handover-codes.js";
 
 /**
@@ -434,6 +443,9 @@ function serializeDetail(
     response_due_at: b.response_due_at ? b.response_due_at.toISOString() : null,
     decline_reason_code: b.decline_reason_code,
     cancel_reason: b.cancel_reason,
+    // Hire safety HS4: how long the dates are held, and why they were released.
+    hold: holdOf(b),
+    close_reason: b.close_reason,
     handovers,
   };
 }
@@ -448,15 +460,44 @@ function hireNoun(vehicle: PublicVehicleForBooking | null): string {
   return "a car";
 }
 
+const CLOSED: readonly BookingStatus[] = ["declined", "expired", "cancelled"];
+
+/**
+ * Where a closed booking's money is, so the page never says "nothing was
+ * charged" over a payment. The worst news first when there are several.
+ */
+async function moneyBackOf(b: BookingRow): Promise<"none" | "checking" | "on_its_way" | "sent" | "problem"> {
+  if (!CLOSED.includes(b.status)) return "none";
+  const states = (await db("refunds").where({ booking_id: b.id }).pluck("status")) as string[];
+  if (states.includes("failed")) return "problem";
+  if (states.includes("pending")) return "on_its_way";
+  // A prompt nobody has answered for yet: it may still turn out paid.
+  if (await db("payment_requests").where({ booking_id: b.id, status: "pending" }).first("id")) return "checking";
+  if (states.length > 0) return "sent";
+  // Paid and closed with no refund on record: a person has to look at it.
+  return (await db("payment_requests").where({ booking_id: b.id, status: "success" }).first("id")) ? "problem" : "none";
+}
+
+/** The exact place, for a paid hire that hasn't been called off (spec: never before payment). */
+async function pickupAddressOf(b: BookingRow): Promise<string | null> {
+  if (CLOSED.includes(b.status) || !(await isPaidInFull(b))) return null;
+  return (await pickupPlace(b))?.address ?? null;
+}
+
 async function detailOf(b: BookingRow) {
   const linked = b.linked_booking_id
     ? await db<BookingRow>("bookings").where({ id: b.linked_booking_id }).first("id", "ref", "status", "gross_amount")
     : undefined;
-  const [facts, drivers, handovers, documents] = await Promise.all([
+  const waiting = (OPEN_REQUEST_STATUSES as readonly string[]).includes(b.status);
+  const [facts, drivers, handovers, documents, clash, canCancel, pickupAddress, moneyBack] = await Promise.all([
     vehicleFactsFor(b.vehicle_id ? [b.vehicle_id] : []),
     driverFactsFor([b.driver_id]),
     handoversForHirer(b.id),
     bookingPapers(b),
+    waiting ? findDateClash(db, b) : null,
+    canRenterCancel(b),
+    pickupAddressOf(b),
+    moneyBackOf(b),
   ]);
   return {
     ...serializeDetail(
@@ -472,6 +513,11 @@ async function detailOf(b: BookingRow) {
     // The papers this hire needs and whether Ops has cleared them (H5) -
     // Trip detail shows "being checked" in place of Pay until they are.
     documents,
+    // Someone else has these dates; never who.
+    dates_held: clash !== null,
+    can_cancel: canCancel,
+    pickup_address: pickupAddress,
+    money_back: moneyBack,
   };
 }
 
@@ -1151,8 +1197,9 @@ export async function cancelMyBooking(
   // Anything still waiting on an answer - a request, a quote request, or a
   // quote the renter is saying "no thanks" to (PR T3) - is a withdrawal.
   const withdrawable = (OPEN_REQUEST_STATUSES as readonly string[]).includes(booking.status);
-  const cancellable = booking.status === "confirmed" && Date.now() < booking.pickup_at.getTime();
-  if (!withdrawable && !cancellable) {
+  // An accepted hire until its pickup time, and after it when a paid hire
+  // can't start through no fault of the renter's (`lib/booking-cancel.ts`).
+  if (!(await canRenterCancel(booking))) {
     throw new ApiError({
       status: 409,
       type: "conflict",
@@ -1164,11 +1211,11 @@ export async function cancelMyBooking(
     });
   }
 
-  const { row: updated, refundId } = await db.transaction(async (trx) => {
-    const changed = await trx<BookingRow>("bookings")
-      .where({ id: booking.id, status: booking.status })
-      .update({ status: "cancelled", cancel_reason: input.reason ?? null });
-    if (changed === 0) {
+  const { row: updated, refundId, closed } = await db.transaction(async (trx) => {
+    // Locked and asked again, so a paper cleared at this moment can't let a
+    // hire that could start be cancelled late.
+    const current = await trx<BookingRow>("bookings").where({ id: booking.id }).forUpdate().first();
+    if (!current || current.status !== booking.status || !(await canRenterCancel(current, trx))) {
       throw new ApiError({
         status: 409,
         type: "conflict",
@@ -1176,7 +1223,18 @@ export async function cancelMyBooking(
         message: "This booking was just answered - reload to see where it stands.",
       });
     }
-    await closeOpenHandovers(trx, booking.id);
+    await trx<BookingRow>("bookings")
+      .where({ id: booking.id })
+      .update({ status: "cancelled", cancel_reason: input.reason ?? null });
+    const closed = await onBookingClosed(trx, current, new Date());
+    // The owner had set the dates aside for an accepted hire; a request they
+    // hadn't answered just leaves their list.
+    if (!withdrawable) {
+      closed.merchant.push({
+        merchantId: booking.merchant_id,
+        id: await noticeRenterCancelled(trx, current, input.reason ?? null),
+      });
+    }
 
     await writeAuditEntry(trx, {
       actorType: "user",
@@ -1198,11 +1256,9 @@ export async function cancelMyBooking(
 
     // A withdrawn request was never paid (`initiatePayment` refuses one
     // that isn't `confirmed`/`active`), so `recordRefund` finds no
-    // `success` payment and returns null - only the `cancellable` branch
-    // (always before pickup, per the guard above) can ever have one to
-    // give back. Full refund always: this path has no late-cancellation
-    // fee, unlike the merchant's own cancel - a renter cancelling their
-    // own hire before pickup owes nothing either way.
+    // `success` payment and returns null - only an accepted hire can have
+    // one to give back. Full refund always: a renter can cancel only before
+    // pickup, or when the hire can't start, and owes nothing either way.
     const refundId = await recordRefund(trx, {
       bookingId: booking.id,
       reason: "hirer_cancelled",
@@ -1212,11 +1268,12 @@ export async function cancelMyBooking(
     });
 
     const row = await trx<BookingRow>("bookings").where({ id: booking.id }).first();
-    return { row: row as BookingRow, refundId };
+    return { row: row as BookingRow, refundId, closed };
   });
 
   // Post-commit, same rule as every other refund in this codebase - a
   // failed send must not roll back the cancellation itself.
+  await enqueueClosedNotices(closed);
   if (refundId) await executeRefund(refundId, booking.ref);
 
   return detailOf(updated);
@@ -1259,15 +1316,15 @@ export async function acceptQuote(userId: string, bookingId: string, ctx: Reques
   }
 
   const hirer = await db("users").where({ id: userId }).first("full_name");
-  const { row, notificationId } = await db.transaction(async (trx) => {
+  const { row, notificationId, renterNotificationId } = await db.transaction(async (trx) => {
     // First accepted holds the dates. Losing leaves the quote open.
     await lockAndAssertDatesFree(trx, booking);
-    const [updated] = await trx<BookingRow>("bookings")
+    const [accepted] = await trx<BookingRow>("bookings")
       .where({ id: booking.id, status: "quoted" })
       .where("quote_expires_at", ">", new Date())
       .update({ status: "confirmed", quote_expires_at: null })
       .returning("*");
-    if (!updated) {
+    if (!accepted) {
       throw new ApiError({
         status: 409,
         type: "conflict",
@@ -1275,6 +1332,7 @@ export async function acceptQuote(userId: string, bookingId: string, ctx: Reques
         message: "This quote just changed - reload to see where it stands.",
       });
     }
+    const updated = await startHold(trx, accepted, new Date());
     await trx("booking_events").insert({
       id: generateId("bookingEvent"),
       booking_id: booking.id,
@@ -1307,11 +1365,14 @@ export async function acceptQuote(userId: string, bookingId: string, ctx: Reques
       subjectType: "booking",
       subjectId: booking.id,
     });
-    return { row: updated, notificationId };
+    // They said yes themselves, so only a deadline is news to them.
+    const renterNotificationId = updated.hold_step ? await noticeAccepted(trx, updated) : null;
+    return { row: updated, notificationId, renterNotificationId };
   });
 
   // After the commit, never inside it - same rule as createBooking.
   await enqueueNotificationDelivery(row.merchant_id, [notificationId]);
+  if (renterNotificationId) await enqueueRenterNotificationDelivery([renterNotificationId]);
   return detailOf(row);
 }
 

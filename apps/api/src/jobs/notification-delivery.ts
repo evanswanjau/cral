@@ -124,6 +124,15 @@ export async function enqueueRenterNotificationDelivery(notificationIds: string[
   }
 }
 
+/** What `lib/booking-closed.ts#onBookingClosed` wrote, for both sides. Same post-commit rule. */
+export async function enqueueClosedNotices(notices: {
+  merchant: Array<{ merchantId: string; id: string }>;
+  renter: string[];
+}): Promise<void> {
+  for (const n of notices.merchant) await enqueueNotificationDelivery(n.merchantId, [n.id]);
+  await enqueueRenterNotificationDelivery(notices.renter);
+}
+
 async function resolvePreference(
   merchantId: string,
   category: NotificationRow["category"],

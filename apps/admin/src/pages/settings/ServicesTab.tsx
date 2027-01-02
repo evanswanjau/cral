@@ -1,9 +1,11 @@
-import { useState, type CSSProperties } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiClientError } from "../../lib/api.js";
 import { getAdminClaims } from "../../lib/auth.js";
 import { fetchLaunch, fetchLaunchInterest, saveLaunch, type LaunchServices } from "../../lib/launch-api.js";
+import { HirePaymentCard } from "./HirePaymentCard.js";
 import { LaunchSendForm } from "./LaunchSendForm.js";
+import { S } from "./services-styles.js";
 
 /**
  * Settings -> Services: the launch switch (Phase 7 R2,
@@ -26,7 +28,17 @@ const ROWS: Array<{ key: keyof LaunchServices; label: string; note: string }> = 
   { key: "towing", label: "Towing", note: "New tow requests." },
 ];
 
+/** The launch switch, then the hire payment switch (HS5): each loads and fails on its own. */
 export function ServicesTab(): JSX.Element {
+  return (
+    <div style={{ display: "grid", gap: 16 }}>
+      <LaunchCard />
+      <HirePaymentCard />
+    </div>
+  );
+}
+
+function LaunchCard(): JSX.Element {
   const qc = useQueryClient();
   const isOwner = getAdminClaims()?.role === "admin_super";
   const q = useQuery({ queryKey: ["admin", "launch"], queryFn: fetchLaunch });
@@ -128,31 +140,3 @@ export function ServicesTab(): JSX.Element {
     </div>
   );
 }
-
-const S = {
-  card: { background: "#FFFFFF", border: "1px solid #E4E7EC", borderRadius: 12, padding: "20px 22px" },
-  h2: { margin: "0 0 6px", font: "600 18px/1.25 Archivo,sans-serif", color: "#1A1F2B" },
-  lede: { margin: 0, font: "400 14px/1.55 'Instrument Sans',sans-serif", color: "#5A6373", maxWidth: 680 },
-  row: {
-    display: "flex",
-    alignItems: "center",
-    gap: 16,
-    flexWrap: "wrap",
-    padding: "12px 14px",
-    border: "1px solid #E4E7EC",
-    borderRadius: 10,
-  },
-  label: { font: "600 15px/1.3 'Instrument Sans',sans-serif", color: "#1A1F2B" },
-  note: { font: "400 13px/1.45 'Instrument Sans',sans-serif", color: "#5A6373" },
-  state: { marginLeft: "auto", font: "600 13px/1 'Instrument Sans',sans-serif", whiteSpace: "nowrap" },
-  button: {
-    minHeight: 44,
-    padding: "0 16px",
-    border: "1px solid #0F23A8",
-    borderRadius: "var(--r)",
-    background: "#FFFFFF",
-    color: "#0F23A8",
-    font: "600 13px/1 'Instrument Sans',sans-serif",
-    cursor: "pointer",
-  },
-} satisfies Record<string, CSSProperties>;

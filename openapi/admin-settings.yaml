@@ -3,8 +3,9 @@ info:
   title: Cruz Ride Auto - Admin Settings API
   version: "1.0.0"
   description: >
-    Ops Settings that are not owned by one vertical. First entry: the
-    launch switch (Phase 7 R2, openapi/launch.yaml for what it closes).
+    Ops Settings that are not owned by one vertical: the launch switch
+    (Phase 7 R2, openapi/launch.yaml for what it closes) and the hire
+    payment switch (hire safety HS3).
 
     Any active Ops role can read it. Only the owner (`admin_super`) can
     change it; the change and an `audit_log` row
@@ -56,8 +57,52 @@ paths:
         "403": { description: Not the owner (`admin_super`) }
         "422": { description: "`services` is not exactly three booleans" }
 
+  /admin/settings/hire:
+    get:
+      tags: [settings]
+      summary: Require payment to hold and start a hire
+      operationId: adminGetHireSettings
+      responses:
+        "200":
+          description: The switch.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HireSettings" }
+        "401": { description: No or expired admin token }
+    put:
+      tags: [settings]
+      summary: Turn the hire payment switch on or off (owner only)
+      description: >
+        On: an accepted hire must be paid within its deadline or its dates
+        are released, and a pickup needs a payment. Off: no deadlines, and
+        a pickup does not look at payment. A change either way clears every
+        running deadline; turning it on gives each unpaid accepted hire a
+        fresh one within minutes. Audited as
+        `settings.hire_payment_required_updated`.
+      operationId: adminPutHireSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/HireSettings" }
+      responses:
+        "200":
+          description: The saved switch.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HireSettings" }
+        "401": { description: No or expired admin token }
+        "403": { description: Not the owner (`admin_super`) }
+        "422": { description: "`payment_required` is not a boolean" }
+
 components:
   schemas:
+    HireSettings:
+      type: object
+      additionalProperties: false
+      required: [payment_required]
+      properties:
+        payment_required: { type: boolean }
     LaunchSettings:
       type: object
       additionalProperties: false

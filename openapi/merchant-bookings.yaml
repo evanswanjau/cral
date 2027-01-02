@@ -275,6 +275,9 @@ paths:
         — see the top-level description) if cancelled at or after the
         pickup time; free before it. Response reports the exact fee/refund
         before it is executed, per spec §14's "no surprise number" rule.
+        No fee on a hire the hirer hasn't paid for in full, nor on a paid
+        one that can't start (CRAL withdrew a paper, or the linked car or
+        driver fell through): that one is refunded whole.
         Any open handover session on the booking is closed with it.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -335,7 +338,10 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Handover" }
         "409":
-          description: Booking is not in a state that allows this handover kind
+          description: >
+            Booking is not in a state that allows this handover kind, or
+            `booking_not_paid` - a pickup needs the whole price paid while
+            "Require payment" is on (`admin-settings.yaml`).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
@@ -522,7 +528,8 @@ paths:
             `not_confirmed`, `session_expired`, or `booking_changed` - the
             booking is no longer `confirmed` (pickup) or `active` (return),
             because it was cancelled or this handover was already completed.
-            Nothing is changed.
+            `booking_not_paid` on a pickup, as when opening it. Nothing is
+            changed.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
@@ -959,6 +966,47 @@ components:
                 is ever charged before the merchant accepts. A merchant
                 deciding whether to accept must not be told their money
                 is banked when it is not.
+            payment_required:
+              type: boolean
+              description: >
+                Whether a pickup needs the hire paid in full (the Ops
+                switch "Require payment"). While true, an unpaid
+                `confirmed` booking can't be started.
+            hold:
+              type: object
+              nullable: true
+              required: [step, due_at]
+              description: >
+                How long this accepted, unpaid booking keeps its dates.
+                `papers`: CRAL is clearing the renter's papers. `pay`: the
+                renter has until `due_at` to pay. Null otherwise.
+              properties:
+                step: { type: string, enum: [papers, pay] }
+                due_at: { type: string, format: date-time }
+            dates_held:
+              type: object
+              nullable: true
+              required: [until]
+              description: >
+                On an open request: another renter has these dates, so it
+                can't be accepted yet (it can be declined). Never says who.
+              properties:
+                until:
+                  type: string
+                  format: date-time
+                  nullable: true
+                  description: When those dates are released if the other renter doesn't pay. Null when they have no deadline.
+            close_reason:
+              type: string
+              nullable: true
+              enum: [papers_not_cleared, not_paid, null]
+              description: Why an accepted booking was released (`expired`).
+            late_fee_applies:
+              type: boolean
+              description: >
+                Whether cancelling at or after the pickup time costs the
+                late fee. False while the hire is unpaid, or paid but unable
+                to start.
             gross: { $ref: "#/components/schemas/Money" }
             commission: { $ref: "#/components/schemas/Money" }
             merchant_net: { $ref: "#/components/schemas/Money" }

@@ -15,6 +15,7 @@ import { notify } from "../../lib/notifications.js";
 import { notifyAdmins } from "../../lib/admin-notifications.js";
 import { executeRefund, recordRefund } from "../../lib/refunds.js";
 import {
+  enqueueClosedNotices,
   enqueueNotificationDelivery,
   enqueueRenterNotificationDelivery,
 } from "../../jobs/notification-delivery.js";
@@ -40,11 +41,16 @@ import type {
   VerifyHandoverOtpInput,
 } from "./schemas.js";
 import { routeAndLoadOf } from "../../lib/booking-route.js";
-import { QUOTE_VALID_HOURS, quoteOf } from "../../lib/booking-quote.js";
+import { OPEN_REQUEST_STATUSES, QUOTE_VALID_HOURS, quoteOf } from "../../lib/booking-quote.js";
 import { bookingPapers } from "../../lib/renter-papers.js";
 import { OTP_MAX_ATTEMPTS, PICKUP_CODE_DIGITS } from "../../lib/handover-codes.js";
-import { lockAndAssertDatesFree } from "../../lib/hire-dates.js";
-import { closeOpenHandovers } from "../../lib/booking-closed.js";
+import { findDateClash, lockAndAssertDatesFree } from "../../lib/hire-dates.js";
+import { onBookingClosed } from "../../lib/booking-closed.js";
+import { holdOf, startHold } from "../../lib/booking-hold.js";
+import { holdStepLine, noticeAccepted } from "../../lib/booking-notices.js";
+import { isPaidInFull } from "../../lib/booking-paid.js";
+import { isStuckHire } from "../../lib/booking-cancel.js";
+import { isHirePaymentRequired } from "../../lib/hire-settings.js";
 
 const RESPONSE_WINDOW_HOURS = 12;
 const HANDOVER_SESSION_MINUTES = 20;
@@ -217,8 +223,9 @@ function serializeEvent(e: BookingEventRow) {
  * merchant must be told which of those it actually is.
  */
 async function paymentStateFor(booking: BookingRow): Promise<"paid" | "pending" | "unpaid"> {
-  // Not "any success": a late or duplicate payment succeeded too, and went back (HS1).
-  if (booking.payment_request_id) return "paid";
+  // Not "any success": a late or duplicate payment succeeded too, and went
+  // back (HS1), and a deposit alone doesn't start the hire (HS3).
+  if (await isPaidInFull(booking)) return "paid";
   const rows = (await db("payment_requests")
     .where({ booking_id: booking.id, status: "pending" })
     .select("expires_at")) as Array<{ expires_at: Date }>;
@@ -226,16 +233,33 @@ async function paymentStateFor(booking: BookingRow): Promise<"paid" | "pending" 
   return "unpaid";
 }
 
+/** On an open request: another renter has these dates, and until when if they haven't paid. Never who. */
+async function datesHeldFor(booking: BookingRow): Promise<{ until: string | null } | null> {
+  if (!(OPEN_REQUEST_STATUSES as readonly string[]).includes(booking.status)) return null;
+  const clash = await findDateClash(db, booking);
+  return clash ? { until: holdOf(clash.booking)?.due_at ?? null } : null;
+}
+
 async function serializeDetail(booking: BookingRow, subject: BookingSubject, hirer: HirerInfo) {
-  const [events, hirerRating, paymentState] = await Promise.all([
+  const [events, hirerRating, paymentState, paymentRequired, datesHeld, stuck] = await Promise.all([
     db<BookingEventRow>("booking_events").where({ booking_id: booking.id }).orderBy("occurred_at", "desc"),
     ratingSummary(booking.hirer_id, "hirer"),
     paymentStateFor(booking),
+    isHirePaymentRequired(),
+    datesHeldFor(booking),
+    isStuckHire(booking),
   ]);
 
   return {
     ...serializeSummary(booking, subject, hirer, hirerRating),
     payment_state: paymentState,
+    // Hire safety HS5: why the hire can or can't start, and how long the dates are held.
+    payment_required: paymentRequired,
+    hold: holdOf(booking),
+    dates_held: datesHeld,
+    close_reason: booking.close_reason,
+    // The same rule as `ownerCancelTerms`, so the cancel sheet can't threaten a fee nobody charges.
+    late_fee_applies: (booking.status === "confirmed" || booking.status === "active") && paymentState === "paid" && !stuck,
     gross: kes(booking.gross_amount),
     // The driver's share of `gross`, when a driver is on the booking.
     driver_amount: money(booking.driver_amount, booking.driver_currency),
@@ -396,11 +420,12 @@ export async function confirmBooking(userId: string, bookingId: string, ctx: Req
   const { row: updated, renterNotificationId } = await db.transaction(async (trx) => {
     // First accepted holds the dates: a second accept waits here, then 409s.
     await lockAndAssertDatesFree(trx, booking);
-    const [row] = await trx<BookingRow>("bookings")
+    const [accepted] = await trx<BookingRow>("bookings")
       .where({ id: booking.id, status: booking.status })
       .update({ status: "confirmed", response_due_at: null })
       .returning("*");
-    if (!row) conflict("already_answered", "This request has just changed. Reload to see where it stands.");
+    if (!accepted) conflict("already_answered", "This request has just changed. Reload to see where it stands.");
+    const row = await startHold(trx, accepted, new Date());
 
     await appendBookingEvent(trx, {
       bookingId: booking.id,
@@ -408,7 +433,7 @@ export async function confirmBooking(userId: string, bookingId: string, ctx: Req
       kind: "confirmed",
       tone: "blue",
       label: "You accepted the booking",
-      body: `Pick-up details sent to ${hirer.full_name}.`,
+      body: `${hirer.full_name} has been told. They get the pick-up address once they've paid.`,
       actorType: "merchant",
     });
     await writeAuditEntry(trx, {
@@ -427,15 +452,7 @@ export async function confirmBooking(userId: string, bookingId: string, ctx: Req
     // sent separately, post-commit; renter notifications don't go through
     // notification-delivery.ts's merchant-scoped preference/quiet-hours
     // pipeline, since there's no renter Settings screen to configure it.
-    const renterNotificationId = await notify(trx, {
-      userId: booking.hirer_id,
-      category: "booking",
-      title: `${booking.ref} accepted`,
-      body: `${subject.forRenter.long}. Open the booking to pay by M-Pesa and lock in your dates.`,
-      ref: booking.ref,
-      subjectType: "booking",
-      subjectId: booking.id,
-    });
+    const renterNotificationId = await noticeAccepted(trx, row);
     return { row, renterNotificationId };
   });
 
@@ -452,10 +469,11 @@ export async function confirmBooking(userId: string, bookingId: string, ctx: Req
         bodyHtml: [
           emailHeading("Your booking is confirmed"),
           emailParagraph(`${booking.ref} · ${subject.forRenter.long}`),
+          emailParagraph(holdStepLine(updated)),
           emailMuted("You'll get a pickup code closer to your pickup time."),
         ].join(""),
       }),
-      text: `${booking.ref} confirmed · ${subject.forRenter.long}`,
+      text: `${booking.ref} confirmed · ${subject.forRenter.long}\n\n${holdStepLine(updated)}`,
     });
   }
 
@@ -580,7 +598,7 @@ export async function declineBooking(userId: string, bookingId: string, input: D
 
   const [subject, hirer] = await Promise.all([subjectOf(booking), hirerInfoOf(booking.hirer_id)]);
 
-  const { row: updated, renterNotificationId, refundId } = await db.transaction(async (trx) => {
+  const { row: updated, renterNotificationId, refundId, closed } = await db.transaction(async (trx) => {
     const [row] = await trx<BookingRow>("bookings")
       .where({ id: booking.id, status: booking.status })
       .update({
@@ -595,6 +613,7 @@ export async function declineBooking(userId: string, bookingId: string, input: D
       })
       .returning("*");
     if (!row) conflict("already_answered", "This request has just changed. Reload to see where it stands.");
+    const closed = await onBookingClosed(trx, booking, new Date());
 
     await appendBookingEvent(trx, {
       bookingId: booking.id,
@@ -642,12 +661,13 @@ export async function declineBooking(userId: string, bookingId: string, input: D
       requestId: ctx.requestId,
       ip: ctx.ip,
     });
-    return { row, renterNotificationId, refundId };
+    return { row, renterNotificationId, refundId, closed };
   });
 
   // Post-commit, same rule as the merchant side: a failed enqueue costs a
   // text, never the notification row itself.
   await enqueueRenterNotificationDelivery([renterNotificationId]);
+  await enqueueClosedNotices(closed);
   if (refundId) await executeRefund(refundId, booking.ref);
 
   if (hirer.email) {
@@ -670,6 +690,63 @@ export async function declineBooking(userId: string, bookingId: string, input: D
   return serializeDetail(updated, subject, hirer);
 }
 
+/**
+ * What an owner's cancellation costs. The 25% fee is only for a late one on
+ * a hire that is paid in full and could have started (hire safety HS3): an
+ * unpaid booking has nothing to take it from, and a stuck one is nobody's
+ * late change of mind, so the renter gets everything back.
+ */
+async function ownerCancelTerms(
+  trx: Knex.Transaction,
+  booking: BookingRow,
+): Promise<{ update: Partial<BookingRow>; late: boolean; eventBody: string }> {
+  const late = Date.now() >= booking.pickup_at.getTime();
+  const free: Partial<BookingRow> = {
+    cancellation_fee_amount: null,
+    cancellation_fee_currency: null,
+    commission_amount: 0,
+    merchant_net_amount: 0,
+    refund_amount: booking.gross_amount,
+    refund_currency: booking.gross_currency,
+  };
+  if (!late) {
+    return { update: free, late, eventBody: "Cancelled before pick-up — free for the hirer, nothing owed either way." };
+  }
+  if (!(await isPaidInFull(booking, trx))) {
+    return {
+      update: { ...free, refund_amount: null, refund_currency: null },
+      late: false,
+      eventBody: "Cancelled before the hirer paid. No fee, nothing owed either way.",
+    };
+  }
+  if (await isStuckHire(booking, trx)) {
+    return {
+      update: free,
+      late: false,
+      eventBody: "The hire couldn't start, so the hirer gets a full refund and there is no fee.",
+    };
+  }
+  const { fee, commission, merchantKeeps, refund } = computeLateCancellationFee(booking.gross_amount);
+  return {
+    update: {
+      cancellation_fee_amount: fee.amount,
+      cancellation_fee_currency: fee.currency,
+      commission_amount: commission.amount,
+      merchant_net_amount: merchantKeeps.amount,
+      refund_amount: refund.amount,
+      refund_currency: refund.currency,
+    },
+    late,
+    eventBody: "Cancelled late, at or after pick-up — the 25% fee applies.",
+  };
+}
+
+/** A pickup needs the whole price paid, while "Require payment" is on (hire safety HS3). */
+async function assertPaidForPickup(booking: BookingRow): Promise<void> {
+  if ((await isPaidInFull(booking)) || !(await isHirePaymentRequired())) return;
+  conflict("booking_not_paid", "The renter hasn't paid for this hire yet. You can start it once they have.");
+}
+
 export async function cancelBooking(userId: string, bookingId: string, input: CancelBookingInput, ctx: RequestContext) {
   const { merchant, booking } = await requireOwnBooking(userId, bookingId);
   if (booking.status !== "confirmed" && booking.status !== "active") {
@@ -677,43 +754,28 @@ export async function cancelBooking(userId: string, bookingId: string, input: Ca
   }
 
   const [subject, hirer] = await Promise.all([subjectOf(booking), hirerInfoOf(booking.hirer_id)]);
-  const isLate = Date.now() >= booking.pickup_at.getTime();
 
-  const update: Partial<BookingRow> = { status: "cancelled", cancel_reason: input.reason };
-  let eventBody: string;
-  if (isLate) {
-    const { fee, commission, merchantKeeps, refund } = computeLateCancellationFee(booking.gross_amount);
-    update.cancellation_fee_amount = fee.amount;
-    update.cancellation_fee_currency = fee.currency;
-    update.commission_amount = commission.amount;
-    update.merchant_net_amount = merchantKeeps.amount;
-    update.refund_amount = refund.amount;
-    update.refund_currency = refund.currency;
-    eventBody = "Cancelled late, at or after pick-up — the 25% fee applies.";
-  } else {
-    update.cancellation_fee_amount = null;
-    update.cancellation_fee_currency = null;
-    update.commission_amount = 0;
-    update.merchant_net_amount = 0;
-    update.refund_amount = booking.gross_amount;
-    update.refund_currency = booking.gross_currency;
-    eventBody = "Cancelled before pick-up — free for the hirer, nothing owed either way.";
-  }
-
-  const { row: updated, renterNotificationId, refundId } = await db.transaction(async (trx) => {
+  const { row: updated, renterNotificationId, refundId, closed } = await db.transaction(async (trx) => {
+    // Locked before the fee is worked out, so a payment or a paper decision
+    // landing now is either counted here or waits.
+    const current = await trx<BookingRow>("bookings").where({ id: booking.id }).forUpdate().first();
+    if (!current || current.status !== booking.status) {
+      conflict("booking_not_cancellable", "This booking has just changed. Reload to see where it stands.");
+    }
+    const { update, late, eventBody } = await ownerCancelTerms(trx, current);
     const [row] = await trx<BookingRow>("bookings")
       .where({ id: booking.id, status: booking.status })
-      .update(update)
+      .update({ ...update, status: "cancelled", cancel_reason: input.reason })
       .returning("*");
     if (!row) conflict("booking_not_cancellable", "This booking has just changed. Reload to see where it stands.");
-    await closeOpenHandovers(trx, booking.id);
+    const closed = await onBookingClosed(trx, current, new Date());
 
     await appendBookingEvent(trx, {
       bookingId: booking.id,
       merchantId: merchant.id,
       kind: "cancelled",
-      tone: isLate ? "red" : "grey",
-      label: isLate ? "Cancelled late by you" : "Cancelled by you",
+      tone: late ? "red" : "grey",
+      label: late ? "Cancelled late by you" : "Cancelled by you",
       body: eventBody,
       actorType: "merchant",
     });
@@ -724,13 +786,13 @@ export async function cancelBooking(userId: string, bookingId: string, input: Ca
       entityType: "booking",
       entityId: booking.id,
       before: { status: booking.status },
-      after: { status: "cancelled", late: isLate, reason: input.reason },
+      after: { status: "cancelled", late, reason: input.reason },
       requestId: ctx.requestId,
       ip: ctx.ip,
     });
     await notifyAdmins(trx, {
       kind: "booking_cancelled",
-      title: `${booking.ref} cancelled by the owner${isLate ? ", late" : ""}`,
+      title: `${booking.ref} cancelled by the owner${late ? ", late" : ""}`,
       body: input.reason,
       href: `/bookings/${booking.id}`,
     });
@@ -758,12 +820,13 @@ export async function cancelBooking(userId: string, bookingId: string, input: Ca
         ? {}
         : { amountCents: update.refund_amount }),
     });
-    return { row, renterNotificationId, refundId };
+    return { row, renterNotificationId, refundId, closed };
   });
 
   // Post-commit, same rule as the merchant side: a failed enqueue costs a
   // text, never the notification row itself.
   await enqueueRenterNotificationDelivery([renterNotificationId]);
+  await enqueueClosedNotices(closed);
   if (refundId) await executeRefund(refundId, booking.ref);
 
   if (hirer.email) {
@@ -794,6 +857,7 @@ export async function createHandover(userId: string, bookingId: string, input: C
   if (input.kind === "pickup" && booking.status !== "confirmed") {
     conflict("booking_not_confirmed", "This booking must be confirmed before pickup can start.");
   }
+  if (input.kind === "pickup") await assertPaidForPickup(booking);
   if (input.kind === "return" && booking.status !== "active") {
     conflict("booking_not_active", "This booking must be active before a return can be logged.");
   }
@@ -1079,7 +1143,11 @@ export async function completeHandover(userId: string, handoverId: string, ctx: 
   const { merchant, booking, handover } = await requireOwnHandover(userId, handoverId);
   await requireHandoverNotExpired(handover);
   if (handover.state !== "confirmed") conflict("not_confirmed", "Confirm the handover before completing it.");
-  if (handover.kind === "pickup") await assertHirerDocumentsAccepted(booking);
+  if (handover.kind === "pickup") {
+    // Checked again here: Ops may have turned the switch on meanwhile.
+    await assertPaidForPickup(booking);
+    await assertHirerDocumentsAccepted(booking);
+  }
 
   const now = new Date();
   const bookingUpdate: Partial<BookingRow> =
@@ -1259,7 +1327,13 @@ export async function createBookingReport(userId: string, bookingId: string, inp
 
     if (input.kind === "claim" && booking.returned_at) {
       const extendedRelease = new Date(booking.returned_at.getTime() + CLAIM_DEPOSIT_HOLD_HOURS * 60 * 60 * 1000);
-      await trx<BookingRow>("bookings").where({ id: booking.id }).update({ deposit_release_at: extendedRelease });
+      // Not once the sweep has released it: the owner may already be on a run (HS2).
+      const held = await trx<BookingRow>("bookings")
+        .where({ id: booking.id, deposit_released: false })
+        .update({ deposit_release_at: extendedRelease });
+      if (held === 0) {
+        conflict("claim_window_closed", "The window to file a cost claim for this hire has closed. You can still file a conduct report.");
+      }
       await appendBookingEvent(trx, {
         bookingId: booking.id,
         merchantId: merchant.id,
@@ -1388,23 +1462,49 @@ export async function rateHirer(userId: string, bookingId: string, input: RateHi
 // Background: expire unanswered requests (spec §14's 12h response window)
 // ---------------------------------------------------------------------
 
-export async function expireStaleBookingRequests(): Promise<number> {
-  const now = new Date();
-  // Unanswered requests and quote requests lapse on the 12-hour response
-  // window; a sent quote lapses on its own 48-hour clock (PR T3).
-  const stale = await db<BookingRow>("bookings")
-    .where((q) =>
-      q
-        .where((w) =>
-          w.whereIn("status", ["requested", "quote_requested"]).whereNotNull("response_due_at").where("response_due_at", "<", now),
-        )
-        .orWhere((w) => w.where({ status: "quoted" }).whereNotNull("quote_expires_at").where("quote_expires_at", "<", now)),
-    );
+/**
+ * Requests whose clock has run out. Unanswered requests and quote requests
+ * lapse on the 12-hour response window; a sent quote on its own 48-hour
+ * clock (PR T3). Neither runs while another booking holds the dates on a
+ * deadline, because the owner can't say yes then (hire safety HS3); the
+ * request still ends when its own pickup time passes.
+ */
+function whereRequestLapsed(qb: Knex.QueryBuilder, now: Date): void {
+  qb.where((q) =>
+    q
+      .where((w) =>
+        w.whereIn("bookings.status", ["requested", "quote_requested"]).where("bookings.response_due_at", "<", now),
+      )
+      .orWhere((w) => w.where("bookings.status", "quoted").where("bookings.quote_expires_at", "<", now)),
+  ).where((q) =>
+    q.where("bookings.pickup_at", "<=", now).orWhereNotExists(function liveHold() {
+      // `hold_due_at` is set only on an accepted, unpaid booking.
+      this.select(db.raw("1"))
+        .from("bookings as held")
+        .where("held.status", "confirmed")
+        .whereNotNull("held.hold_due_at")
+        .whereRaw("held.pickup_at < bookings.dropoff_at AND held.dropoff_at > bookings.pickup_at")
+        .whereRaw("(held.vehicle_id = bookings.vehicle_id OR held.driver_id = bookings.driver_id)");
+    }),
+  );
+}
+
+export async function expireStaleBookingRequests(
+  now: Date = new Date(),
+  /** Tests only: leave other files' bookings alone. */
+  onlyBookingIds?: string[],
+): Promise<number> {
+  const stale = (await db("bookings").modify((q) => {
+    whereRequestLapsed(q, now);
+    if (onlyBookingIds) q.whereIn("id", onlyBookingIds);
+  })) as BookingRow[];
 
   for (const booking of stale) {
-    const refundId = await db.transaction(async (trx) => {
+    const done = await db.transaction(async (trx) => {
       const updatedRows = await trx<BookingRow>("bookings")
         .where({ id: booking.id, status: booking.status }) // re-check status inside the txn in case it was just answered
+        // and its clock, in case a released hold has just given it a fresh one
+        .modify((q) => whereRequestLapsed(q, now))
         .update({
           status: "expired",
           refund_amount: booking.gross_amount,
@@ -1418,6 +1518,7 @@ export async function expireStaleBookingRequests(): Promise<number> {
       // permanently show a false "Request expired" on a booking that was
       // in fact accepted or declined in time.
       if (updatedRows === 0) return null;
+      const closed = await onBookingClosed(trx, booking, now);
       /**
        * Recorded before the timeline event, so the event can say what
        * actually happened. `recordRefund` returns null when there was
@@ -1461,11 +1562,57 @@ export async function expireStaleBookingRequests(): Promise<number> {
       });
       // Sent after commit by the caller - a provider timeout must not
       // roll back the expiry that caused it.
-      return refundId;
+      return { refundId, closed };
     });
-    if (refundId) await executeRefund(refundId, booking.ref);
+    if (!done) continue;
+    await enqueueClosedNotices(done.closed);
+    if (done.refundId) await executeRefund(done.refundId, booking.ref);
   }
   return stale.length;
+}
+
+// ---------------------------------------------------------------------
+// Background: end the deposit hold after a return (hire safety HS2)
+// ---------------------------------------------------------------------
+
+/**
+ * Releases the deposit hold on returned hires once `deposit_release_at` has
+ * passed: 24 h after return, or 48 h when a claim moved it. This is what
+ * lets a paid hire reach a payout run (`payouts/service.ts#wherePayableHire`);
+ * it moves no money. Paid and unpaid hires are both released.
+ *
+ * A null `deposit_release_at` stays out: only seeded rows have one.
+ * Returns how many were released.
+ */
+export async function releaseEndedDepositHolds(now: Date = new Date()): Promise<number> {
+  const ended = (await db<BookingRow>("bookings")
+    .where({ status: "completed", deposit_released: false })
+    .where("deposit_release_at", "<=", now)
+    .pluck("id")) as string[];
+
+  let released = 0;
+  for (const id of ended) {
+    released += await db.transaction(async (trx) => {
+      // Asked again here: a claim may have moved the date since the scan.
+      const [row] = await trx<BookingRow>("bookings")
+        .where({ id, status: "completed", deposit_released: false })
+        .where("deposit_release_at", "<=", now)
+        .update({ deposit_released: true })
+        .returning("*");
+      if (!row) return 0;
+      await writeAuditEntry(trx, {
+        actorId: null,
+        actorType: "system",
+        action: "booking.deposit_hold_released",
+        entityType: "booking",
+        entityId: id,
+        before: { deposit_released: false },
+        after: { deposit_released: true, deposit_release_at: row.deposit_release_at },
+      });
+      return 1;
+    });
+  }
+  return released;
 }
 
 export { RESPONSE_WINDOW_HOURS };

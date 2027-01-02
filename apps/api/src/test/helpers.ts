@@ -255,6 +255,30 @@ export async function accessTokenFor(userId: string): Promise<string> {
   return signAccessToken({ sub: userId, sid: session.id, roles: user.roles });
 }
 
+/** Pays a booking in full, the way a settled prompt leaves it. Returns the payment id. */
+export async function markBookingPaid(bookingId: string): Promise<string> {
+  const booking = await db("bookings").where({ id: bookingId }).first("gross_amount", "gross_currency");
+  if (!booking) throw new Error(`No booking ${bookingId}`);
+  const id = generateId("payment");
+  await db("payment_requests").insert({
+    id,
+    booking_id: bookingId,
+    purpose: "full",
+    amount_amount: booking.gross_amount,
+    amount_currency: booking.gross_currency,
+    phone: "+254712345678",
+    status: "success",
+    provider: "console",
+    provider_receipt: `T${id.slice(-9)}`,
+    expires_at: new Date(Date.now() + 5 * 60_000),
+  });
+  // Paying ends the hold, as `applySettlement` does.
+  await db("bookings")
+    .where({ id: bookingId })
+    .update({ payment_request_id: id, hold_step: null, hold_due_at: null, hold_reminded_at: null });
+  return id;
+}
+
 /** A second booking like `bookingId`, with its own id and ref. */
 export async function copyTestBooking(bookingId: string, overrides: Record<string, unknown> = {}): Promise<string> {
   const row = await db("bookings").where({ id: bookingId }).first();
@@ -309,4 +333,47 @@ export async function deleteTestHires(userIds: string[]): Promise<void> {
   await db("payment_requests").whereIn("booking_id", bookingIds).delete();
   await db("bookings").whereIn("id", bookingIds).delete();
   await db("users").whereIn("id", userIds).delete();
+}
+
+export type TestPapers = Partial<Record<"national_id" | "driving_licence", "ok" | "pending" | "rejected">>;
+export const CLEARED_PAPERS: TestPapers = { national_id: "ok", driving_licence: "ok" };
+
+/** The renter's papers, each in the given review state. */
+export async function addTestPapers(userId: string, papers: TestPapers): Promise<void> {
+  for (const [kind, state] of Object.entries(papers)) {
+    await db("documents").insert({
+      id: generateId("document"),
+      merchant_id: null,
+      user_id: userId,
+      vehicle_id: null,
+      kind,
+      storage_key: `test/${userId}/${kind}`,
+      original_name: `${kind}.pdf`,
+      size_bytes: 1024,
+      content_type: "application/pdf",
+      review_state: state,
+    });
+  }
+}
+
+/**
+ * `createTestBooking` with its renter, their papers and both sides' tokens.
+ * Pickup is 2 days away unless overridden. Adds both users to `userIds`,
+ * for `deleteTestHires`.
+ */
+export async function createTestHire(
+  userIds: string[],
+  overrides: Record<string, unknown> = {},
+  papers: TestPapers = CLEARED_PAPERS,
+) {
+  const hirer = await createVerifiedTestUser();
+  const day = 86_400_000;
+  const b = await createTestBooking(hirer.userId, {
+    pickup_at: new Date(Date.now() + 2 * day),
+    dropoff_at: new Date(Date.now() + 4 * day),
+    ...overrides,
+  });
+  userIds.push(hirer.userId, b.ownerUserId);
+  await addTestPapers(hirer.userId, papers);
+  return { ...b, hirerId: hirer.userId, hirerToken: hirer.accessToken, ownerToken: await accessTokenFor(b.ownerUserId) };
 }

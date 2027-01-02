@@ -4,7 +4,7 @@ import { ulid } from "ulid";
 import { randomInt } from "node:crypto";
 import { createApp } from "../../../app.js";
 import { db } from "../../../db/client.js";
-import { createVerifiedTestUser } from "../../../test/helpers.js";
+import { createVerifiedTestUser, markBookingPaid } from "../../../test/helpers.js";
 import { generateId } from "../../../lib/ids.js";
 import { hashPassword } from "../../../lib/password.js";
 import { computeBookingPricing } from "../../../lib/booking-pricing.js";
@@ -132,10 +132,10 @@ async function newBooking(
   return booking;
 }
 
-/** A completed booking whose deposit hold has lapsed — i.e. payable. */
+/** A paid, completed booking whose deposit hold has lapsed — i.e. payable. */
 async function payableBooking(merchantId: string, vehicleId: string, hirerId: string, days = 3) {
   const dropoffAt = new Date(Date.now() - 5 * DAY_MS);
-  return newBooking(merchantId, vehicleId, hirerId, {
+  const booking = await newBooking(merchantId, vehicleId, hirerId, {
     pickupAt: new Date(dropoffAt.getTime() - days * DAY_MS),
     dropoffAt,
     status: "completed",
@@ -144,6 +144,8 @@ async function payableBooking(merchantId: string, vehicleId: string, hirerId: st
     deposit_release_at: new Date(dropoffAt.getTime() + DAY_MS),
     deposit_released: true,
   });
+  await markBookingPaid(booking.id);
+  return booking;
 }
 
 /** Monday 00:00 Nairobi of the week `now` falls in, as a UTC instant. */
@@ -244,14 +246,15 @@ describe("merchant dashboard", () => {
     const vehicle = await newVehicle(merchant.merchantId);
     const hirer = await newHirer();
     const dropoffAt = new Date(Date.now() - DAY_MS);
-    await newBooking(merchant.merchantId, vehicle.id, hirer.id, {
+    const clearing = await newBooking(merchant.merchantId, vehicle.id, hirer.id, {
       pickupAt: new Date(dropoffAt.getTime() - 2 * DAY_MS),
       dropoffAt,
       status: "completed",
       returned_at: dropoffAt,
-      deposit_release_at: new Date(dropoffAt.getTime() + DAY_MS),
+      deposit_release_at: new Date(dropoffAt.getTime() + 2 * DAY_MS),
       deposit_released: false,
     });
+    await markBookingPaid(clearing.id);
 
     const res = await request(app).get("/merchant/dashboard").set(auth(merchant.accessToken));
 

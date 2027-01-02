@@ -10,13 +10,14 @@ import {
   createTestBooking,
   createVerifiedTestUser,
   deleteTestHires,
+  markBookingPaid,
   whileBookingChanges,
 } from "../../../test/helpers.js";
 
 /**
  * The pickup code can't be stepped over, and a cancelled booking can't be
- * brought back by a pickup that was already open (hire safety HS1). An
- * unpaid pickup is still allowed here: that gate is HS3's.
+ * brought back by a pickup that was already open (hire safety HS1). Every
+ * hire here is paid: the payment gate is `paid-pickup.test.ts`.
  */
 
 const app = createApp();
@@ -39,6 +40,7 @@ async function hire(opts: { status?: string; papers?: boolean } = {}) {
     dropoff_at: new Date(Date.now() + 3 * DAY),
   });
   userIds.push(hirer.userId, b.ownerUserId);
+  await markBookingPaid(b.bookingId);
   if (opts.papers !== false) await clearPapers(hirer.userId);
   return { ...b, hirerId: hirer.userId, hirerToken: hirer.accessToken, ownerToken: await accessTokenFor(b.ownerUserId) };
 }

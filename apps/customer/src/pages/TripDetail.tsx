@@ -10,10 +10,11 @@ import { acceptQuote, bookingTitle, cancelMyBooking, getMyBooking, ownerName } f
 import { getPaymentState } from "../lib/payments-api.js";
 import { cancelCopy, tripPollMs, tripStage } from "../lib/trip-status.js";
 import { listingBase, vehicleNoun } from "../lib/vehicle-categories.js";
+import { holdView, pickupLine } from "../lib/hold-view.js";
 import { PayPanel } from "../components/booking/PayPanel.js";
 import { TripRoad } from "../components/booking/TripRoad.js";
 import { PapersBeingChecked } from "../components/hire/RenterPapers.js";
-import { ClosedNote, HandoverBlock, QuoteBlock, TripSummary, WaitingBlock, firstName } from "../components/trip/TripBlocks.js";
+import { ClosedNote, HandoverBlock, HoldBlock, QuoteBlock, TripSummary, WaitingBlock, firstName } from "../components/trip/TripBlocks.js";
 import { DriverCode } from "../components/trip/DriverCode.js";
 import "../components/trip/trip.css";
 
@@ -85,6 +86,29 @@ export function TripDetail(): JSX.Element {
     </Link>
   );
 
+  // The deadline passes on screen without a tap: read the booking again then.
+  const dueAt = booking?.hold?.due_at ?? null;
+  const [, setDuePassed] = useState<string | null>(null);
+  useEffect(() => {
+    if (!dueAt) return;
+    const left = Date.parse(dueAt) - Date.now();
+    if (left <= 0) return;
+    const t = window.setTimeout(() => {
+      setDuePassed(dueAt);
+      void queryClient.invalidateQueries({ queryKey: ["bookings", id] });
+    }, left + 1000);
+    return () => window.clearTimeout(t);
+  }, [dueAt, id, queryClient]);
+  // Money landing changes the booking too: the hold ends and the address shows.
+  const landed = payment.data?.status === "success";
+  const wasLanded = useRef<boolean | null>(null);
+  const paymentRead = !!payment.data;
+  useEffect(() => {
+    if (!paymentRead) return;
+    if (wasLanded.current === false && landed) void queryClient.invalidateQueries({ queryKey: ["bookings", id], exact: true });
+    wasLanded.current = landed;
+  }, [landed, paymentRead, id, queryClient]);
+
   if (screen !== "ready" || !booking) {
     const retry = () => void bq.refetch();
     return (
@@ -130,7 +154,21 @@ export function TripDetail(): JSX.Element {
   const owner = ownerName(booking);
   const ownerFirst = firstName(owner, "the owner");
   const here = `/bookings/${booking.id}`;
-  const cancel = cancelCopy(booking.status, paidKnown, formatKes(booking.total_due.amount));
+  const cancel = booking.can_cancel ? cancelCopy(booking.status, paidKnown, formatKes(booking.total_due.amount)) : null;
+  const hold = paid && booking.hold ? null : holdView(booking, new Date());
+  const released = hold !== null && (booking.status === "expired" || booking.status === "declined");
+  const again = !released
+    ? null
+    : booking.vehicle
+      ? `${listingBase(booking.vehicle.category)}/${booking.vehicle.id}`
+      : booking.driver
+        ? `/drivers/${booking.driver.id}`
+        : null;
+  // Past the deadline there is nothing to pay, but a prompt already on the
+  // phone still gets its answer here.
+  const payable = !hold || hold.canPay || payment.data?.status === "pending";
+  const collectAt = booking.status === "confirmed" ? pickupLine(booking, paid) : null;
+  const halfGone = booking.linked_booking && ["declined", "expired", "cancelled"].includes(booking.linked_booking.status);
 
   const accept = async () => {
     if (accepting) return;
@@ -176,8 +214,18 @@ export function TripDetail(): JSX.Element {
 
       {booking.linked_booking && (
         <Link to={`/bookings/${booking.linked_booking.id}`} className="cral-trip__linked">
-          Booked with {booking.linked_booking.ref} ({booking.vehicle ? "your driver" : "the car"}), which is accepted and paid on
-          its own. <strong>Open it</strong>
+          {halfGone ? (
+            <>
+              {booking.vehicle ? "The driver" : "The car"} on {booking.linked_booking.ref} fell through.
+              {booking.can_cancel ? " You can keep this booking, or cancel it below. " : " "}
+            </>
+          ) : (
+            <>
+              Booked with {booking.linked_booking.ref} ({booking.vehicle ? "your driver" : "the car"}), which is accepted and paid
+              on its own.{" "}
+            </>
+          )}
+          <strong>Open it</strong>
         </Link>
       )}
 
@@ -186,18 +234,21 @@ export function TripDetail(): JSX.Element {
 
       <div className="cral-trip__grid">
         <div className="cral-trip__main">
-          {stage.now === "wait" && <WaitingBlock owner={ownerFirst} dueAt={booking.response_due_at} />}
-          {stage.now === "quote" && <QuoteBlock owner={ownerFirst} booking={booking} accepting={accepting} error={acceptError} onAccept={() => void accept()} />}
+          {hold && <HoldBlock view={hold} again={again} />}
+          {/* While someone else has the dates, the owner can't answer and the clock is stopped. */}
+          {stage.now === "wait" && !booking.dates_held && <WaitingBlock owner={ownerFirst} dueAt={booking.response_due_at} />}
+          {stage.now === "quote" && !booking.dates_held && <QuoteBlock owner={ownerFirst} booking={booking} accepting={accepting} error={acceptError} onAccept={() => void accept()} />}
           {/* While the owner decides, which papers are still being read (H5). */}
           {stage.papersWhileOpen && <PapersBeingChecked items={booking.documents.items} accepted={false} ownerName={owner} here={here} />}
-          {stage.now === "pay" && <PayPanel booking={booking} />}
+          {stage.now === "pay" && payable && <PayPanel booking={booking} />}
+          {collectAt && <ClosedNote title="Where to pick it up" text={collectAt} />}
           {/* No Pay until CRAL clears the papers: the API refuses `papers_not_cleared` anyway. */}
           {stage.now === "papers" && <PapersBeingChecked items={booking.documents.items} accepted ownerName={owner} here={here} />}
           {stage.driverCode && <DriverCode booking={booking} onChanged={refresh} />}
 
           <HandoverBlock handovers={booking.handovers} />
 
-          {booking.status === "declined" && declineText && <ClosedNote title="The owner declined" text={declineText} />}
+          {booking.status === "declined" && !hold && declineText && <ClosedNote title="The owner declined" text={declineText} />}
           {booking.cancel_reason && <ClosedNote title="Cancelled" text={booking.cancel_reason} />}
 
           {cancel && confirmingCancel ? (
@@ -243,7 +294,7 @@ export function TripDetail(): JSX.Element {
             </div>
           )}
         </div>
-        <TripSummary booking={booking} />
+        <TripSummary booking={booking} paid={paid} />
       </div>
     </div>
   );

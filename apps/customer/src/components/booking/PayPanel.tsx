@@ -145,7 +145,7 @@ export function PayPanel({ booking }: { booking: BookingDetail }): JSX.Element {
         } else if (e.code === "invalid_phone") {
           setPhoneError(e.message);
           setEditing(true);
-        } else if (e.code === "already_paid" || e.code === "booking_not_payable" || e.code === "papers_not_cleared") {
+        } else if (e.code === "already_paid" || e.code === "booking_not_payable" || e.code === "hold_ended" || e.code === "papers_not_cleared") {
           if (e.code !== "already_paid") setError(e.message);
           refreshAll();
         } else if (e.status >= 400 && e.status < 500 && e.status !== 429) {

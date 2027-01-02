@@ -31,6 +31,11 @@ What shipped: [`docs/plans/drivers.md`](../plans/drivers.md). Contracts
   each accepted, paid and paid out on its own, so **a booking always has
   exactly one payee**. Don't "simplify" this into one booking with two
   payees.
+- **One half falling through doesn't cancel the other** (hire safety HS3).
+  The renter is told and decides. A driver half that is declined, cancelled
+  or expired no longer counts as a driver (`lib/renter-papers.ts`), so a
+  self-drive car then needs the renter's licence; a paid half left like that
+  can be cancelled for a full refund at any time (`bookings-payouts.md`).
 - **Renters see the driver's first name only** (owner's call, 2026-12-10;
   it was the full name) - never the surname, ID, KRA PIN, licence number
   or phone. The API cuts it, not the screen: `driverFirstName`

@@ -119,7 +119,9 @@ paths:
         "409":
           description: >
             `booking_not_payable` (the owner hasn't accepted, or nobody
-            holds these dates) or `already_paid`.
+            holds these dates), `already_paid`, or `hold_ended` (the time to
+            pay for these dates has passed; only while "Require payment" is
+            on).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }

@@ -78,6 +78,10 @@ export interface AdminBookingDetail extends Omit<AdminBookingSummary, "merchant_
   response_due_at: string | null;
   decline_reason_code: string | null;
   cancel_reason: string | null;
+  /** How long an accepted, unpaid booking keeps its dates (HS5). */
+  hold: { step: "papers" | "pay"; due_at: string } | null;
+  /** Why an accepted booking was released. */
+  close_reason: "papers_not_cleared" | "not_paid" | null;
   returned_at: string | null;
   // The Portal detail page (2026-12-17): the car, the people's phones, the handovers and the rest of the record.
   hirer_phone: string | null;

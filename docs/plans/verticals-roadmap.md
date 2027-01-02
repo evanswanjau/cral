@@ -328,10 +328,10 @@ Build plan, one PR per fresh session, in order:
 | PR | What | Model |
 |----|------|-------|
 | HS1 | Always on: one renter per car or driver, no skipped pickup code, no revived booking, late and duplicate payments refunded. **Built** ([`bookings-payouts.md`](../decisions/bookings-payouts.md), [`payments.md`](../decisions/payments.md)) | Opus |
-| HS2 | Owners are paid for paid hires: `deposit_released` is set by the sweep, and only a paid booking is payable | Opus |
-| HS3 | The hold: papers and pay deadlines, releases, payment needed at pickup, behind one Ops switch (off in production) | Opus |
-| HS4 | What the renter sees: deadlines, released trips, the pickup address once paid | Opus |
-| HS5 | What owners and Ops see: the hold on the booking page, papers that are holding a car | Opus |
+| HS2 | Owners are paid for paid hires: `deposit_released` is set by the sweep, and only a paid booking is payable. **Built** ([`bookings-payouts.md`](../decisions/bookings-payouts.md)) | Opus |
+| HS3 | The hold: papers and pay deadlines, releases, payment needed at pickup, behind one Ops switch (off in production). "Paid" is the full price everywhere, as in HS2 (owner's decision, pickup included). **Built** ([`bookings-payouts.md`](../decisions/bookings-payouts.md)) | Opus |
+| HS4 | What the renter sees: deadlines, released trips, the pickup address once paid. **Built** ([`customer-portal.md`](../decisions/customer-portal.md)) | Opus |
+| HS5 | What owners and Ops see: the hold on the booking page, papers that are holding a car. **Built** ([`merchant-portal.md`](../decisions/merchant-portal.md), [`admin-ops.md`](../decisions/admin-ops.md)). The owner turns the switch on: [`bookings-payouts.md`](../decisions/bookings-payouts.md), "Before turning it on" | Opus |
 
 ---
 

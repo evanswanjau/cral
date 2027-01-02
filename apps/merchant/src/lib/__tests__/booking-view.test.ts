@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { BookingRows } from "../../components/bookings/BookingRows.js";
 import { PayCard } from "../../components/bookings/PayCard.js";
 import type { BookingDetail, BookingSummary } from "../bookings-api.js";
-import { answerBy, bookingStatus, canRate, dateSpan, handoverStep, nextAction, papersLine, payLines, payoutMethodLabel, ratingWords, rowSubject } from "../booking-view.js";
+import { answerBy, bookingStatus, canRate, dateSpan, handoverStep, holdLine, nextAction, papersLine, payLines, payoutMethodLabel, ratingWords, rowSubject } from "../booking-view.js";
 
 /**
  * Phase 7 M2, the merchant's Bookings and Jobs on v2: shilling amounts
@@ -46,6 +46,11 @@ const summary = (over: Partial<BookingSummary> = {}): BookingSummary => ({
 const detail = (over: Partial<BookingDetail> = {}): BookingDetail => ({
   ...summary(),
   payment_state: "paid",
+  payment_required: true,
+  hold: null,
+  dates_held: null,
+  close_reason: null,
+  late_fee_applies: true,
   gross: kes(1_250_000),
   commission: kes(187_500),
   cancellation_fee: null,
@@ -116,6 +121,39 @@ describe("nextAction", () => {
     expect(nextAction(open, NOW)?.kind).toBe("rate");
     expect(canRate({ ...open, events: [{ kind: "rated", label: "Rated", body: null, tone: "grey", actor_type: "merchant", occurred_at: "2026-12-06T00:00:00Z" }] }, NOW)).toBe(false);
     expect(canRate({ ...open, rating_open_until: "2026-12-01T00:00:00Z" }, NOW)).toBe(false);
+  });
+});
+
+describe("holding the dates (HS5)", () => {
+  // Wednesday 6 January 2027, 3 pm in Nairobi.
+  const now = new Date("2027-01-06T12:00:00Z");
+  const papers = detail({ payment_state: "unpaid", hold: { step: "papers", due_at: "2027-01-07T06:00:00Z" } });
+  const pay = detail({ payment_state: "unpaid", hold: { step: "pay", due_at: "2027-01-07T15:40:00Z" } });
+  const paid = detail();
+  const waiting = detail({ status: "requested", payment_state: "unpaid", dates_held: { until: "2027-01-07T15:40:00Z" } });
+  const confirmedUnpaid = detail({ payment_state: "unpaid" });
+
+  it("says where the dates and the money stand", () => {
+    expect(holdLine(papers, now)).toBe("Dates held. CRAL is checking the renter's papers (until Thu 9:00 am).");
+    expect(holdLine(pay, now)).toBe("Waiting for payment until Thu 6:40 pm.");
+    expect(holdLine(paid, now)).toBe("Paid.");
+    expect(holdLine(waiting, now)).toBe("Held for another renter until Thu 6:40 pm.");
+    expect(holdLine({ ...waiting, dates_held: { until: null } }, now)).toBe("Another renter has these dates.");
+    expect(holdLine(pay, new Date("2027-01-07T15:40:00Z"))).toBe("The time is up. The dates are being released.");
+    expect(holdLine({ ...confirmedUnpaid, payment_required: false }, now)).toBe("Not paid yet.");
+    expect(holdLine(detail({ status: "expired", payment_state: "unpaid", close_reason: "not_paid" }), now)).toMatch(/didn't pay in time/);
+    expect(holdLine(detail({ status: "requested", payment_state: "unpaid" }), now)).toBeNull();
+    expect(holdLine(detail({ status: "completed" }), now)).toBeNull();
+  });
+  it("starts a hire only once it is paid, unless payment isn't required", () => {
+    expect(nextAction(confirmedUnpaid, now)).toBeNull();
+    expect(nextAction({ ...confirmedUnpaid, payment_state: "pending" }, now)).toBeNull();
+    expect(nextAction(paid, now)).toEqual({ kind: "pickup", label: "Start the hire" });
+    expect(nextAction({ ...confirmedUnpaid, payment_required: false }, now)).toEqual({ kind: "pickup", label: "Start the hire" });
+  });
+  it("has nothing to accept or price while another renter has the dates", () => {
+    expect(nextAction(waiting, now)).toBeNull();
+    expect(nextAction({ ...waiting, status: "quote_requested" }, now)).toBeNull();
   });
 });
 

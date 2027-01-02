@@ -23,8 +23,10 @@ import {
   splitVehicleLabel,
   bookingMoneyFoot,
   bookingMoneyRows,
+  bookingNextWords,
   bookingPaymentWords,
   bookingPeopleRows,
+  bookingTimeline,
   codeWords,
   loadWords,
   quoteWords,
@@ -135,6 +137,8 @@ const detail = (over: Partial<AdminBookingDetail> = {}): AdminBookingDetail => (
   response_due_at: null,
   decline_reason_code: null,
   cancel_reason: null,
+  hold: null,
+  close_reason: null,
   returned_at: null,
   ...over,
 });
@@ -290,6 +294,30 @@ describe("booking detail rows", () => {
   it("say Renter ID verified only from the API's hirer_id_verified", () => {
     expect(valueOf(bookingPeopleRows(detail()), "Renter ID verified")).toBe("Not yet");
     expect(valueOf(bookingPeopleRows(detail({ hirer_id_verified: true })), "Renter ID verified")).toBe("Yes, both documents accepted");
+  });
+});
+
+describe("the hold (HS5)", () => {
+  const due = "2027-01-07T15:40:00.000Z";
+  it("says what the dates wait on, and until when", () => {
+    const papers = detail({ hold: { step: "papers", due_at: due } });
+    const pay = detail({ hold: { step: "pay", due_at: due } });
+    expect(bookingNextWords(papers)).toMatch(/^Papers to clear by .*18:40, or the dates are released$/);
+    expect(bookingNextWords(pay)).toMatch(/^Renter to pay by .*18:40, or the dates are released$/);
+    expect(labels(bookingHireRows(papers))).toContain("Papers due");
+    expect(labels(bookingHireRows(pay))).toContain("Payment due");
+    expect(labels(bookingHireRows(detail()))).not.toContain("Payment due");
+  });
+  it("says why it was released, and when another renter took the dates", () => {
+    const end = (over: Partial<AdminBookingDetail>) => bookingTimeline(detail(over)).at(-1);
+    expect(end({ status: "expired", close_reason: "not_paid", response_due_at: due })).toMatchObject({ label: "Released, not paid in time", at: null });
+    expect(end({ status: "expired", close_reason: "papers_not_cleared" })?.label).toBe("Released, papers not cleared in time");
+    expect(end({ status: "expired" })?.label).toBe("Expired, no answer in time");
+    expect(end({ status: "declined", decline_reason_code: "dates_taken" })).toMatchObject({
+      label: "Declined, dates taken",
+      note: "Another renter paid for these dates first",
+    });
+    expect(codeWords("dates_taken")).toBe("Another renter paid for these dates first");
   });
 });
 
