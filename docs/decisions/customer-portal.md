@@ -32,6 +32,18 @@ portals.
   merchant's `id_verified`. The booking carries a `documents` block, and
   Trip detail shows "Papers being checked - pay once cleared" in place of
   Pay. The Ops nav shows how many renters are waiting.
+- **Trip detail says how long the dates are held** (hire safety HS4,
+  2027-01-02; the rules are in `bookings-payouts.md`). The words are
+  `apps/customer/src/lib/hold-view.ts`; the facts are the API's (`hold`,
+  `dates_held`, `close_reason`, `can_cancel`, `money_back`). "Nothing was
+  charged" shows on a released trip only when `money_back` is `none`. A
+  request waiting behind another renter never says who. Deadlines are
+  written by `@cral/types#nairobiDeadline`, the same as in the messages.
+  Not from a canvas: v2 trip cards.
+- **The exact pickup address shows once the hire is paid in full**, not when
+  it is confirmed, and is read live. Null for a truck (its route shows), a
+  driver alone, and a booking that was called off. An owner who set none:
+  the county and "Contact CRAL support for the exact place."
 - **The pickup code is never shown in the customer app**: only a hash
   exists and the code goes out by email; trip detail shows the handover's
   state. For a booking with no car of the merchant's (a driver alone),

@@ -1,7 +1,7 @@
 import type { Knex } from "knex";
+import { nairobiDeadline } from "@cral/types";
 import type { BookingRow } from "../modules/bookings/db-types.js";
 import { subjectOf } from "./booking-subject.js";
-import { nairobiDeadline } from "./dates.js";
 import { notify } from "./notifications.js";
 import { pickupPlace } from "./pickup-address.js";
 

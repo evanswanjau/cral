@@ -1,7 +1,7 @@
+import { nairobiDeadline } from "@cral/types";
 import { describe, expect, it } from "vitest";
 import type { BookingRow } from "../../modules/bookings/db-types.js";
 import { holdOf, papersDeadline, payDeadline } from "../booking-hold.js";
-import { nairobiDeadline } from "../dates.js";
 
 /** How long a hold lasts (hire safety HS3). Times are UTC. */
 

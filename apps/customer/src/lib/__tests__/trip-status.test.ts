@@ -132,4 +132,12 @@ describe("tripPollMs", () => {
     expect(tripPollMs({ ...base, status: "completed" })).toBe(false);
     expect(tripPollMs(undefined)).toBe(false);
   });
+  it("asks again once the time to pay is up, and while money is on its way back", () => {
+    const now = Date.parse("2027-01-07T12:00:00Z");
+    const hold = (due_at: string) => ({ ...base, hold: { step: "pay" as const, due_at } });
+    expect(tripPollMs(hold("2027-01-07T12:01:00Z"), now)).toBe(false);
+    expect(tripPollMs(hold("2027-01-07T12:00:00Z"), now)).toBe(15000);
+    expect(tripPollMs({ ...base, status: "expired", money_back: "checking" }, now)).toBe(30000);
+    expect(tripPollMs({ ...base, status: "expired", money_back: "sent" }, now)).toBe(false);
+  });
 });

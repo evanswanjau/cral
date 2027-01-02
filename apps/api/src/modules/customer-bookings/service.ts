@@ -34,7 +34,9 @@ import { assertNotSample } from "../../lib/sample-listings.js";
 import { findDateClash, lockAndAssertDatesFree } from "../../lib/hire-dates.js";
 import { onBookingClosed } from "../../lib/booking-closed.js";
 import { canRenterCancel } from "../../lib/booking-cancel.js";
-import { startHold } from "../../lib/booking-hold.js";
+import { holdOf, startHold } from "../../lib/booking-hold.js";
+import { isPaidInFull } from "../../lib/booking-paid.js";
+import { pickupPlace } from "../../lib/pickup-address.js";
 import { noticeAccepted, noticeRenterCancelled } from "../../lib/booking-notices.js";
 import { OTP_MAX_ATTEMPTS } from "../../lib/handover-codes.js";
 
@@ -441,6 +443,9 @@ function serializeDetail(
     response_due_at: b.response_due_at ? b.response_due_at.toISOString() : null,
     decline_reason_code: b.decline_reason_code,
     cancel_reason: b.cancel_reason,
+    // Hire safety HS4: how long the dates are held, and why they were released.
+    hold: holdOf(b),
+    close_reason: b.close_reason,
     handovers,
   };
 }
@@ -455,15 +460,44 @@ function hireNoun(vehicle: PublicVehicleForBooking | null): string {
   return "a car";
 }
 
+const CLOSED: readonly BookingStatus[] = ["declined", "expired", "cancelled"];
+
+/**
+ * Where a closed booking's money is, so the page never says "nothing was
+ * charged" over a payment. The worst news first when there are several.
+ */
+async function moneyBackOf(b: BookingRow): Promise<"none" | "checking" | "on_its_way" | "sent" | "problem"> {
+  if (!CLOSED.includes(b.status)) return "none";
+  const states = (await db("refunds").where({ booking_id: b.id }).pluck("status")) as string[];
+  if (states.includes("failed")) return "problem";
+  if (states.includes("pending")) return "on_its_way";
+  // A prompt nobody has answered for yet: it may still turn out paid.
+  if (await db("payment_requests").where({ booking_id: b.id, status: "pending" }).first("id")) return "checking";
+  if (states.length > 0) return "sent";
+  // Paid and closed with no refund on record: a person has to look at it.
+  return (await db("payment_requests").where({ booking_id: b.id, status: "success" }).first("id")) ? "problem" : "none";
+}
+
+/** The exact place, for a paid hire that hasn't been called off (spec: never before payment). */
+async function pickupAddressOf(b: BookingRow): Promise<string | null> {
+  if (CLOSED.includes(b.status) || !(await isPaidInFull(b))) return null;
+  return (await pickupPlace(b))?.address ?? null;
+}
+
 async function detailOf(b: BookingRow) {
   const linked = b.linked_booking_id
     ? await db<BookingRow>("bookings").where({ id: b.linked_booking_id }).first("id", "ref", "status", "gross_amount")
     : undefined;
-  const [facts, drivers, handovers, documents] = await Promise.all([
+  const waiting = (OPEN_REQUEST_STATUSES as readonly string[]).includes(b.status);
+  const [facts, drivers, handovers, documents, clash, canCancel, pickupAddress, moneyBack] = await Promise.all([
     vehicleFactsFor(b.vehicle_id ? [b.vehicle_id] : []),
     driverFactsFor([b.driver_id]),
     handoversForHirer(b.id),
     bookingPapers(b),
+    waiting ? findDateClash(db, b) : null,
+    canRenterCancel(b),
+    pickupAddressOf(b),
+    moneyBackOf(b),
   ]);
   return {
     ...serializeDetail(
@@ -479,6 +513,11 @@ async function detailOf(b: BookingRow) {
     // The papers this hire needs and whether Ops has cleared them (H5) -
     // Trip detail shows "being checked" in place of Pay until they are.
     documents,
+    // Someone else has these dates; never who.
+    dates_held: clash !== null,
+    can_cancel: canCancel,
+    pickup_address: pickupAddress,
+    money_back: moneyBack,
   };
 }
 

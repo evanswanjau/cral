@@ -92,12 +92,3 @@ export function inclusiveHireDays(pickup: Date, dropoff: Date): number {
   const to = Date.parse(`${nairobiDayKey(dropoff)}T00:00:00.000Z`);
   return Math.max(1, Math.round((to - from) / (24 * 60 * 60 * 1000)) + 1);
 }
-
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
-
-/** A deadline within the next day or so, in Nairobi time: "Thu 6:40 pm". */
-export function nairobiDeadline(instant: Date): string {
-  const n = new Date(instant.getTime() + NAIROBI_OFFSET_MS);
-  const h = n.getUTCHours();
-  return `${WEEKDAYS[n.getUTCDay()]} ${h % 12 || 12}:${String(n.getUTCMinutes()).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
-}

@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { Button, Icon, StatusBadge, formatKes } from "@cral/ui/v2";
 import { bookingTitle, ownerName, type BookingDetail, type HandoverStatus } from "../../lib/bookings-api.js";
 import { photoSrc } from "../../lib/catalog-api.js";
+import { pickupLine, type HoldView } from "../../lib/hold-view.js";
 import { handoverLine, tripStatus } from "../../lib/trip-status.js";
 import { VEHICLE_CATEGORY_LABEL, crewNote, formatPayload, isCarCategory } from "../../lib/vehicle-categories.js";
 import "./trip.css";
@@ -33,6 +35,24 @@ export function Countdown({ dueAt, label }: { dueAt: string; label: string }): J
         {pad(Math.floor(left / 3_600_000))}:{pad(Math.floor((left % 3_600_000) / 60_000))}:{pad(Math.floor((left % 60_000) / 1000))}
       </span>
     </div>
+  );
+}
+
+/** Where the dates stand: held for the hirer, behind someone else, or released (HS4). */
+export function HoldBlock({ view, again }: { view: HoldView; again: string | null }): JSX.Element {
+  return (
+    <section className="cral-trip__card" aria-labelledby="trip-hold">
+      <h2 id="trip-hold" className="cral-trip__card-h">
+        {view.title}
+      </h2>
+      <p className="cral-trip__text">{view.body}</p>
+      {again && (
+        <Link to={again} className="cral-trip__link">
+          Request again
+          <Icon name="arrow-right" size={18} />
+        </Link>
+      )}
+    </section>
   );
 }
 
@@ -160,7 +180,7 @@ function Row({ label, value, total }: { label: string; value: string; total?: bo
 }
 
 /** The car or driver, and the booking's facts and total, beside the steps. */
-export function TripSummary({ booking }: { booking: BookingDetail }): JSX.Element {
+export function TripSummary({ booking, paid = false }: { booking: BookingDetail; paid?: boolean }): JSX.Element {
   const title = bookingTitle(booking);
   const s = tripStatus(booking.status);
   const v = booking.vehicle;
@@ -212,7 +232,7 @@ export function TripSummary({ booking }: { booking: BookingDetail }): JSX.Elemen
             <Row label="To" value={`${booking.route.to}, ${booking.route.to_county}`} />
           </>
         ) : (
-          <Row label="Where" value={booking.pickup_location} />
+          <Row label="Where" value={pickupLine(booking, paid) ?? booking.pickup_location} />
         )}
         {booking.cargo && (
           <Row label="Load" value={booking.cargo.kg ? `${booking.cargo.description} · ${formatPayload(booking.cargo.kg)}` : booking.cargo.description} />
