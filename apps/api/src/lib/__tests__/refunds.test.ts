@@ -4,7 +4,7 @@ import { ulid } from "ulid";
 import { db } from "../../db/client.js";
 import { generateId } from "../ids.js";
 import { createTestBooking, createVerifiedTestUser } from "../../test/helpers.js";
-import { executeRefund, recordRefund, type RefundReason } from "../refunds.js";
+import { executeRefund, recordRefund } from "../refunds.js";
 
 /**
  * The one limit on money going back: the refunds on a payment never total
@@ -14,6 +14,8 @@ import { executeRefund, recordRefund, type RefundReason } from "../refunds.js";
  * yet" and "failed" are written onto the rows here rather than driven
  * through it.
  */
+
+type RefundReason = Parameters<typeof recordRefund>[1]["reason"];
 
 const PAID = 500_000;
 let hirerId = "";
@@ -54,6 +56,8 @@ beforeEach(async () => {
     provider_request_id: ulid(),
     expires_at: new Date(),
   });
+  // A cancellation refunds the payment that paid for the booking (HS1).
+  await db("bookings").where({ id: bookingId }).update({ payment_request_id: paymentId });
 });
 
 afterAll(async () => {

@@ -158,6 +158,17 @@ export interface BookingDetail extends BookingSummary {
   response_due_at: string | null;
   decline_reason_code: string | null;
   cancel_reason: string | null;
+  /** How long an accepted, unpaid booking keeps its dates (HS4). Null once paid. */
+  hold: { step: "papers" | "pay"; due_at: string } | null;
+  /** On an open request: someone else has these dates for now. */
+  dates_held: boolean;
+  /** Why an accepted booking was released. */
+  close_reason: "papers_not_cleared" | "not_paid" | null;
+  can_cancel: boolean;
+  /** The exact place to collect it, once paid in full. */
+  pickup_address: string | null;
+  /** Where a closed booking's money is. */
+  money_back: "none" | "checking" | "on_its_way" | "sent" | "problem";
   handovers: HandoverStatus[];
   /** The other half of a car + another owner's driver request - accepted and paid on its own. */
   linked_booking: { id: string; ref: string; status: BookingStatus; gross: Money } | null;

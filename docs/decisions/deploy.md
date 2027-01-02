@@ -39,6 +39,10 @@ the Vercel project. Why it works this way:
   (dev runs `NODE_ENV=production`, so it would otherwise start with
   garage, parts and towing closed); unset in `/srv/cral/.env`, so
   production starts closed until the owner flips each in Ops.
+- `HIRE_PAYMENT_REQUIRED_DEFAULT` (hire safety HS3): `on` in
+  `/srv/cral-dev/.env`, for the same reason; unset in `/srv/cral/.env`, so
+  production starts with "Require payment" off until the owner turns it on
+  (`bookings-payouts.md`).
 
 ## How a PR ships
 
@@ -168,6 +172,14 @@ marketing pages carry their own head tags, without running the app
 - **Vercel gets no previews.** `apps/customer/vercel.json` sends every
   path to `/index.html`, so `app-cral.vercel.app` keeps the plain shell.
   It is being retired (below); no work goes into it.
+- **Merchant pages (2027-01-02).** `npm run build -w apps/merchant` writes
+  `dist/join/drivers.html` with its own title, description and 1200x630
+  image (`apps/merchant/src/lib/share-pages.ts`; add a route there for
+  another page). The card's source and render script are in
+  `docs/brand/share-cards/`; keep the JPEG under 300 KB. Until the
+  `merchant.cral.co.ke` server block's `location /` reads
+  `try_files $uri $uri.html /index.html;`, the link gets the general tags
+  in `index.html`, with no image.
 - **Photos:** `og:image` is the listing's first photo at its original
   size (`PUBLIC_API_URL` + the photo path). WhatsApp may skip very large
   images; a resized preview image is not built (open item).

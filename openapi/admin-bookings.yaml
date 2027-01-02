@@ -345,7 +345,26 @@ components:
                 "none" when no payment_requests row exists yet - there is
                 no payment rail live for most bookings today.
             response_due_at: { type: string, format: date-time, nullable: true }
-            decline_reason_code: { type: string, nullable: true }
+            decline_reason_code:
+              type: string
+              nullable: true
+              description: The owner's reason, or `dates_taken` when another renter paid for the dates first.
+            hold:
+              type: object
+              nullable: true
+              required: [step, due_at]
+              description: >
+                How long an accepted, unpaid booking keeps its dates.
+                `papers`: waiting on Ops to clear the renter's papers.
+                `pay`: waiting on the renter's payment.
+              properties:
+                step: { type: string, enum: [papers, pay] }
+                due_at: { type: string, format: date-time }
+            close_reason:
+              type: string
+              nullable: true
+              enum: [papers_not_cleared, not_paid, null]
+              description: Why an accepted booking was released (`expired`).
             cancel_reason: { type: string, nullable: true }
             returned_at: { type: string, format: date-time, nullable: true }
             hirer_phone: { type: string, nullable: true }

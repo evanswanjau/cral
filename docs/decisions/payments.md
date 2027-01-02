@@ -42,6 +42,23 @@ owner/Co-op blockers).
   refuses to boot in production without them. **Co-op's is not
   authenticated** (Co-op sends no credentials) and so is trusted for
   nothing - see the callback bullet below.
+- **A booking's late or duplicate payment goes back** (HS1, 2027-01-01;
+  closes open item B for bookings). `applySettlement` locks the payment row,
+  then the booking. Booking already paid: refund the new payment in full,
+  `booking_duplicate`. `confirmed`, `active` or `completed`: apply it (a
+  completed hire was used, so the money is owed). Any other status: refund in
+  full, `booking_closed`, and `payment_request_id` stays null. These two
+  reasons are one refund **per payment** (`refunds_booking_payment_reason`);
+  the others stay one per booking and reason (`refunds_booking_reason`).
+- **"Paid" means `bookings.payment_request_id` names a `full` payment**
+  (`lib/booking-paid.ts`), never "some payment succeeded": a payment that
+  went back also reads `success`, and the 15% deposit alone doesn't pay for
+  a hire. A full payment also ends the booking's hold, declines overlapping
+  requests and tells both sides (HS3, `bookings-payouts.md`).
+- **A booking past its pay deadline can't be paid** (409 `hold_ended`, HS3).
+  A prompt sent in time and answered late is refunded as `booking_closed` if
+  the dates have been released by then.
+  `recordRefund` refunds that payment, not the newest one.
 - **Garage orders pay through the same path** (Phase 4 GS3,
   `garage.md`): `startStkPush` writes the row before the push for a
   booking or an order, and `applySettlement` hands an order's settled row
@@ -242,8 +259,8 @@ SELECT created_at, action, entity_type, entity_id, after
 - **A.** A `failed` refund Ops settles by hand is recorded nowhere, so a
   later refund of the same payment could pay it again. Needs a "settled by
   hand" mark.
-- **B.** A booking or a merchant invoice paid twice: the second payment is
-  never sent back.
+- **B.** A merchant invoice paid twice: the second payment is never sent
+  back. (Bookings: fixed in HS1.)
 - **C.** Co-op's adapter reads any answer of 400 or above as refused, 5xx
   included, though the money may have moved; and `settleDisbursement`
   drops a success that arrives after a `failed`. Refunds now count such a

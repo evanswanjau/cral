@@ -64,6 +64,9 @@ paths:
         Moves money, so `Idempotency-Key` is required (spec §2). An
         in-flight prompt that hasn't expired is returned as-is rather than
         pushing a second one at the same phone.
+
+        A payment that succeeds after the booking has ended, or after
+        another payment already paid for it, is sent back in full.
       operationId: payForBooking
       security: [{ bearerAuth: [] }]
       parameters:
@@ -116,7 +119,9 @@ paths:
         "409":
           description: >
             `booking_not_payable` (the owner hasn't accepted, or nobody
-            holds these dates) or `already_paid`.
+            holds these dates), `already_paid`, or `hold_ended` (the time to
+            pay for these dates has passed; only while "Require payment" is
+            on).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }

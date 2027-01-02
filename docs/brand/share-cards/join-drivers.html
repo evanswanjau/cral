@@ -1,0 +1,38 @@
+<!doctype html>
+<!--
+  Link-preview card for merchant.cral.co.ke/join/drivers (og:image), 1200x630. Render with render.sh.
+  Not from a canvas: built from packages/ui/src/tokens.ts and the hiring banner's look.
+  Photo: photo-keys.jpg by Antoni Shkraba,
+  https://www.pexels.com/photo/woman-in-black-blazer-holding-car-keys-smiling-7144186/ (Pexels licence).
+  Crop and scale only. The licence forbids implying endorsement: no quote, name or caption that makes
+  her a CRAL driver. Wants a real photo of a CRAL driver.
+  WhatsApp shows this about 300px wide, so: few words, all of them large.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CRAL - Drive with CRAL share card</title>
+<style>
+@font-face{font-family:"Archivo";font-weight:100 900;font-stretch:62% 125%;
+  src:url("../../../node_modules/@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2") format("woff2-variations");}
+@font-face{font-family:"Instrument Sans";font-weight:400 700;
+  src:url("../../../node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2") format("woff2-variations");}
+*{box-sizing:border-box;margin:0;padding:0}
+body{position:relative;width:1200px;height:630px;overflow:hidden;background:#0F23A8;color:#fff;font-family:"Instrument Sans",sans-serif}
+body>*{position:absolute}
+.photo{left:660px;top:0;width:540px;height:630px;background:url("photo-keys.jpg") no-repeat;background-size:1130px auto;background-position:-325px -5px}
+.logo{left:56px;top:44px;width:271px;height:83px;overflow:hidden}
+.logo img{position:absolute;left:-32px;top:-52px;width:333px;height:172px}
+h1{left:52px;top:168px;font:800 104px/.95 "Archivo",sans-serif;font-stretch:110%;letter-spacing:-.035em;white-space:nowrap}
+p{left:56px;top:396px;font-size:38px;font-weight:600;line-height:1.25;white-space:nowrap}
+.cta{left:56px;top:520px;height:70px;padding:0 32px;display:flex;align-items:center;border-radius:14px;background:#fff;color:#0F23A8;font-size:34px;font-weight:700}
+</style>
+</head>
+<body>
+<div class="photo"></div>
+<div class="logo"><img src="../../../apps/merchant/public/logo-white.png" alt=""></div>
+<h1>Get paid<br>to drive</h1>
+<p>You set your rate and your days.<br>No car needed.</p>
+<div class="cta">Sign up to drive</div>
+</body>
+</html>

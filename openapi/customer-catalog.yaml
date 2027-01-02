@@ -25,7 +25,7 @@ info:
     ID, KRA PIN, payout details, uploaded documents or any reviewer note -
     those columns are not selected, so a serializer bug cannot leak them.
     `pickup_address` (the exact collection point) is deliberately withheld
-    until a booking is confirmed; only `county` is public.
+    until a booking is paid in full; only `county` is public.
 
     **Numbers, not prose.** Money is the `{ amount, currency }` integer
     pair (spec §2); formatting, the "KES 4,200 / day" and "3 cars listed"

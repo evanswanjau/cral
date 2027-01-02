@@ -317,6 +317,24 @@ and a buyer's enquiry reaches the seller.
 
 ---
 
+## Hire safety (HS1 to HS5)
+
+Approved by the owner 2026-12-30, after a review found that hire could
+double-book a car, skip the pickup code and keep stray money. Design:
+[`2026-12-30-hire-safety-design.md`](../superpowers/specs/2026-12-30-hire-safety-design.md).
+Build plan, one PR per fresh session, in order:
+[`2026-12-30-hire-safety.md`](../superpowers/plans/2026-12-30-hire-safety.md).
+
+| PR | What | Model |
+|----|------|-------|
+| HS1 | Always on: one renter per car or driver, no skipped pickup code, no revived booking, late and duplicate payments refunded. **Built** ([`bookings-payouts.md`](../decisions/bookings-payouts.md), [`payments.md`](../decisions/payments.md)) | Opus |
+| HS2 | Owners are paid for paid hires: `deposit_released` is set by the sweep, and only a paid booking is payable. **Built** ([`bookings-payouts.md`](../decisions/bookings-payouts.md)) | Opus |
+| HS3 | The hold: papers and pay deadlines, releases, payment needed at pickup, behind one Ops switch (off in production). "Paid" is the full price everywhere, as in HS2 (owner's decision, pickup included). **Built** ([`bookings-payouts.md`](../decisions/bookings-payouts.md)) | Opus |
+| HS4 | What the renter sees: deadlines, released trips, the pickup address once paid. **Built** ([`customer-portal.md`](../decisions/customer-portal.md)) | Opus |
+| HS5 | What owners and Ops see: the hold on the booking page, papers that are holding a car. **Built** ([`merchant-portal.md`](../decisions/merchant-portal.md), [`admin-ops.md`](../decisions/admin-ops.md)). The owner turns the switch on: [`bookings-payouts.md`](../decisions/bookings-payouts.md), "Before turning it on" | Opus |
+
+---
+
 ## Owner decisions on record (2026-11-15)
 
 1. **Order:** trucks first, then the rest (re-ordered 2026-11-18 to put the

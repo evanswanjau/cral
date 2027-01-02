@@ -4,6 +4,9 @@ import { encodeCursor, decodeCursor } from "../../lib/pagination.js";
 import type { InboxCount } from "../../lib/inbox-count.js";
 import { writeAuditEntry } from "../../lib/audit.js";
 import { emailAdapter } from "../../lib/adapters.js";
+import { returnToPapers, startPayClockIfCleared } from "../../lib/booking-hold.js";
+import { noticePayNow } from "../../lib/booking-notices.js";
+import { enqueueRenterNotificationDelivery } from "../../jobs/notification-delivery.js";
 import { emailHeading, emailLayout, emailMuted, emailParagraph } from "../../lib/email-templates.js";
 import { createStorageAdapter } from "../../adapters/storage/index.js";
 import { RENTER_DOC_KINDS, type RenterDocKind } from "../customer-account/schemas.js";
@@ -44,6 +47,8 @@ interface RenterAggregate {
   createdAt: Date;
   docs: DocumentRow[];
   latestUploadAt: Date;
+  /** The soonest deadline of a hire waiting on this renter's papers. */
+  holdingUntil: Date | null;
 }
 
 /**
@@ -123,6 +128,15 @@ async function loadAggregates(): Promise<RenterAggregate[]> {
     byUser.set(d.user_id as string, list);
   }
 
+  // Accepted hires whose dates are held while Ops reads these papers (HS5).
+  const holds = (await db("bookings")
+    .whereIn("hirer_id", userIds)
+    .where({ status: "confirmed", hold_step: "papers" })
+    .whereNotNull("hold_due_at")
+    .groupBy("hirer_id")
+    .select("hirer_id", db.raw("min(hold_due_at) as due"))) as unknown as Array<{ hirer_id: string; due: Date }>;
+  const holdingUntil = new Map(holds.map((h) => [h.hirer_id, h.due]));
+
   return users.map((u) => {
     const userDocs = byUser.get(u.id) ?? [];
     return {
@@ -133,6 +147,7 @@ async function loadAggregates(): Promise<RenterAggregate[]> {
       createdAt: u.created_at,
       docs: userDocs,
       latestUploadAt: new Date(Math.max(...userDocs.map((d) => d.created_at.getTime()))),
+      holdingUntil: holdingUntil.get(u.id) ?? null,
     };
   });
 }
@@ -155,16 +170,24 @@ export interface ListRentersQuery {
 
 type Ranked = RenterAggregate & { status: "pending" | "verified" | "rejected" };
 const RANK = { pending: 2, rejected: 1, verified: 0 } as const;
+/** Above every `RANK`: waiting on Ops, and a car's dates are running out. */
+const HOLDING_RANK = 3;
+const MAX_15_DIGITS = 999_999_999_999_999;
 
 /**
  * The sort key's value for a row; the cursor carries it as `v`. "waiting"
  * is the queue's own order: pending, then rejected, then verified, each
  * group newest upload first, as one string that sorts the same way.
+ * Before them all, pending renters whose papers hold a car (HS5), soonest
+ * deadline first: the deadline is inverted, since this sorts downwards.
  */
 function sortValue(a: Ranked, sort: RenterListSort): number | string {
   if (sort === "uploaded") return a.latestUploadAt.getTime();
   if (sort === "name") return a.name.toLowerCase();
   if (sort === "joined") return a.createdAt.getTime();
+  if (a.status === "pending" && a.holdingUntil) {
+    return `${HOLDING_RANK}:${String(MAX_15_DIGITS - a.holdingUntil.getTime()).padStart(15, "0")}`;
+  }
   return `${RANK[a.status]}:${String(a.latestUploadAt.getTime()).padStart(15, "0")}`;
 }
 
@@ -217,6 +240,7 @@ export async function listRenters(query: ListRentersQuery) {
       status: a.status,
       uploaded_at: a.latestUploadAt.toISOString(),
       member_since: a.createdAt.toISOString(),
+      holding_until: a.holdingUntil ? a.holdingUntil.toISOString() : null,
     })),
     next_cursor: nextCursor,
     has_more: hasMore,
@@ -357,6 +381,7 @@ export async function decideRenterDocument(
   }
 
   const nextState = decision === "accept" ? "ok" : "rejected";
+  const renterNotices: string[] = [];
   await db.transaction(async (trx) => {
     await trx<DocumentRow>("documents")
       .where({ id: doc.id })
@@ -377,7 +402,28 @@ export async function decideRenterDocument(
       requestId: admin.requestId,
       ip: admin.ip,
     });
+
+    // Accepted hires waiting on this renter (hire safety HS3): clearing the
+    // last paper starts the clock to pay; withdrawing a cleared one sends
+    // the hire back to waiting. Rejecting one that wasn't cleared moves
+    // nothing, so the deadline stands.
+    const now = new Date();
+    if (decision === "reject" && doc.review_state !== "ok") return;
+    const waiting = (await trx("bookings")
+      .where({ hirer_id: userId, status: "confirmed" })
+      .whereNotNull("hold_step")
+      .orderBy("id")
+      .pluck("id")) as string[];
+    for (const bookingId of waiting) {
+      if (decision === "reject") {
+        await returnToPapers(trx, bookingId, now);
+        continue;
+      }
+      const started = await startPayClockIfCleared(trx, bookingId, now);
+      if (started) renterNotices.push(await noticePayNow(trx, started));
+    }
   });
+  await enqueueRenterNotificationDelivery(renterNotices);
 
   // After the commit, deliberately - a renter has no in-app notification
   // channel yet (notifications.merchant_id is NOT NULL; that's Migration B

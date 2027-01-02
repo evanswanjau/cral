@@ -190,8 +190,13 @@ export interface FactRow {
   value: string;
 }
 
+/** Codes the API sets itself, where the bare words would read wrong. */
+const CODE_WORDS: Record<string, string> = { dates_taken: "Another renter paid for these dates first" };
+
 /** v1's `replace(/_/g, " ")`, in sentence case. */
 export function codeWords(code: string): string {
+  const known = CODE_WORDS[code];
+  if (known) return known;
   const s = code.replace(/_/g, " ");
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
@@ -220,6 +225,7 @@ export function bookingHireRows(b: AdminBookingDetail): FactRow[] {
   if (b.cargo) rows.push({ label: "Load", value: loadWords(b.cargo) });
   if (b.note_from_hirer) rows.push({ label: "Renter's note", value: b.note_from_hirer });
   if (b.response_due_at) rows.push({ label: "Response due", value: nairobiDateTime(b.response_due_at) });
+  if (b.hold) rows.push({ label: b.hold.step === "papers" ? "Papers due" : "Payment due", value: nairobiDateTime(b.hold.due_at) });
   if (b.decline_reason_code) rows.push({ label: "Decline reason", value: codeWords(b.decline_reason_code) });
   if (b.cancel_reason) rows.push({ label: "Cancel reason", value: b.cancel_reason });
   if (b.returned_at) rows.push({ label: "Returned", value: nairobiDateTime(b.returned_at) });
@@ -298,6 +304,12 @@ export function hireLengthWords(b: Pick<AdminBookingSummary, "pickup_at" | "drop
   return `${days} ${days === 1 ? "day" : "days"}`;
 }
 
+/** How an accepted booking was released (HS5). */
+const RELEASED_WORDS: Record<NonNullable<AdminBookingDetail["close_reason"]>, string> = {
+  not_paid: "Released, not paid in time",
+  papers_not_cleared: "Released, papers not cleared in time",
+};
+
 export type TimelineState = "done" | "current" | "upcoming" | "skipped" | "overdue";
 
 export interface TimelineStep {
@@ -364,9 +376,11 @@ export function bookingTimeline(b: AdminBookingDetail): TimelineStep[] {
     ...(returnNote ? { note: returnNote } : {}),
   });
   if (closed) {
-    const label = s === "declined" ? "Declined by the owner" : s === "expired" ? "Expired, no answer in time" : "Cancelled";
+    const taken = b.decline_reason_code === "dates_taken";
+    const label =
+      s === "declined" ? (taken ? "Declined, dates taken" : "Declined by the owner") : s === "expired" ? (b.close_reason ? RELEASED_WORDS[b.close_reason] : "Expired, no answer in time") : "Cancelled";
     const note = b.decline_note ?? (b.decline_reason_code ? codeWords(b.decline_reason_code) : b.cancel_reason ? b.cancel_reason : undefined);
-    steps.push({ key: "closed", label, at: when(s === "expired" ? b.response_due_at : null), state: "current", ...(note ? { note } : {}) });
+    steps.push({ key: "closed", label, at: when(s === "expired" && !b.close_reason ? b.response_due_at : null), state: "current", ...(note ? { note } : {}) });
   }
   return steps;
 }
@@ -376,6 +390,7 @@ export function bookingNextWords(b: AdminBookingDetail): string | null {
   const s = b.status;
   if (s === "requested" || s === "quote_requested") return b.response_due_at ? `Owner to answer by ${nairobiDateTime(b.response_due_at)}` : "Waiting for the owner";
   if (s === "quoted") return b.quote?.expires_at ? `Renter to accept by ${nairobiDateTime(b.quote.expires_at)}` : "Waiting for the renter";
+  if (b.hold) return b.hold.step === "papers" ? `Papers to clear by ${nairobiDateTime(b.hold.due_at)}, or the dates are released` : `Renter to pay by ${nairobiDateTime(b.hold.due_at)}, or the dates are released`;
   if (s === "confirmed") return new Date(b.pickup_at).getTime() < Date.now() ? "Pickup was due; no handover yet" : "Awaiting pickup";
   if (s === "active") return new Date(b.dropoff_at).getTime() < Date.now() ? `Return was due ${nairobiDateTime(b.dropoff_at)}` : `Return due ${nairobiDateTime(b.dropoff_at)}`;
   if (s === "completed" && b.rating_open_until && new Date(b.rating_open_until).getTime() > Date.now()) return `Ratings open until ${nairobiDateTime(b.rating_open_until)}`;

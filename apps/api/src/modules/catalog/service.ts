@@ -21,7 +21,7 @@ import { HIRE_GROUPS, HIRE_GROUP_KEYS, type HireGroup } from "../vehicles/catego
  * never does `vehicles.*` or `merchants.*`. Owner phone, email, national
  * ID, KRA PIN, payout details, documents and reviewer notes are not
  * selected, so a serializer bug cannot leak them. The exact
- * `pickup_address` is withheld until a booking is confirmed - only
+ * `pickup_address` is withheld until a booking is paid in full - only
  * `county` is public.
  */
 

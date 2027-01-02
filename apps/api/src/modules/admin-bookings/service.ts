@@ -1,5 +1,6 @@
 import { ApiError, kes, type Money } from "@cral/types";
 import { db } from "../../db/client.js";
+import { holdOf } from "../../lib/booking-hold.js";
 import { applyCursor, toPaginatedResult } from "../../lib/pagination.js";
 import type { BookingRow, BookingStatus, HandoverRow } from "../bookings/db-types.js";
 import { readCaseDocument } from "../admin-vehicles/service.js";
@@ -10,6 +11,7 @@ import { routeAndLoadOf } from "../../lib/booking-route.js";
 import { quoteOf } from "../../lib/booking-quote.js";
 import { generateId } from "../../lib/ids.js";
 import { writeAuditEntry } from "../../lib/audit.js";
+import { isPaidInFull } from "../../lib/booking-paid.js";
 import { notifyAdmins } from "../../lib/admin-notifications.js";
 import { deliverDriverJobSms } from "../../jobs/driver-job-sms.js";
 
@@ -321,6 +323,9 @@ export async function getAdminBooking(id: string) {
       ? { id: driver.id, full_name: driver.full_name, phone: driver.phone, county: driver.county, status: driver.status, has_photo: !!driver.photo_id }
       : null,
     hire_car_details: booking.hire_car_details,
+    // How long the dates are held, and why they were released (HS5).
+    hold: holdOf(booking),
+    close_reason: booking.close_reason,
     linked_booking: linked ? { id: linked.id, ref: linked.ref, status: linked.status } : null,
     rate_unit: booking.rate_unit,
     rate_quantity: booking.rate_quantity,
@@ -336,7 +341,7 @@ export async function getAdminBooking(id: string) {
     // The Portal's safe actions (2026-12-17): Ops-only, never shown to a renter or merchant.
     notes: notes.map((n) => ({ id: n.id, body: n.body, admin_name: n.admin_name, created_at: n.created_at.toISOString() })),
     flag: booking.ops_flagged_at ? { reason: booking.ops_flag_reason ?? "", at: booking.ops_flagged_at.toISOString(), by: flaggedBy?.full_name ?? "" } : null,
-    can_resend_driver_sms: canResendDriverSms(booking),
+    can_resend_driver_sms: await canResendDriverSms(booking),
     handovers: handovers.map((h) => ({
       id: h.id,
       kind: h.kind,
@@ -464,8 +469,8 @@ export async function setBookingFlag(id: string, reason: string | null, ctx: Adm
 }
 
 /** A driver's job text can be sent again while the job is paid for and not yet under way. */
-function canResendDriverSms(b: BookingRow): boolean {
-  return !!b.driver_id && b.status === "confirmed" && !!b.payment_request_id;
+async function canResendDriverSms(b: BookingRow): Promise<boolean> {
+  return !!b.driver_id && b.status === "confirmed" && (await isPaidInFull(b));
 }
 
 /**
@@ -475,7 +480,7 @@ function canResendDriverSms(b: BookingRow): boolean {
  */
 export async function resendDriverJobSms(id: string, ctx: AdminContextInput) {
   const booking = await requireBooking(id);
-  if (!canResendDriverSms(booking)) {
+  if (!(await canResendDriverSms(booking))) {
     throw new ApiError({ status: 409, type: "conflict", code: "driver_sms_not_resendable", message: "The driver's text can only be sent again on a paid booking with a driver that hasn't started." });
   }
   await db.transaction(async (trx) => {

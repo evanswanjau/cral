@@ -31,6 +31,8 @@ export default defineConfig({
       // local .env with LAUNCH_SERVICES_DEFAULT=off can't close garage,
       // parts and towing under their own suites.
       LAUNCH_SERVICES_DEFAULT: "on",
+      // Same reasoning for the hire payment switch (HS3).
+      HIRE_PAYMENT_REQUIRED_DEFAULT: "on",
     },
     setupFiles: ["./src/lib/load-env.ts"],
     globalSetup: ["./src/test/global-setup.ts"],

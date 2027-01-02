@@ -73,7 +73,13 @@ export function AcceptSheet({ b, onClose }: SheetBase): JSX.Element {
       open
       onClose={onClose}
       title="Accept this booking?"
-      description="The dates lock on your calendar and the hirer gets your pickup details."
+      description={
+        !b.vehicle_registration
+          ? "The dates lock on your driver's calendar."
+          : b.route
+            ? "The dates lock on your calendar."
+            : "The dates lock on your calendar. The hirer sees your pickup address once they've paid."
+      }
       footer={
         <Foot onClose={onClose}>
           <Button
@@ -82,7 +88,7 @@ export function AcceptSheet({ b, onClose }: SheetBase): JSX.Element {
               confirm.mutate(undefined, {
                 onSuccess: () => {
                   onClose();
-                  flash("Booking accepted. Pickup details sent to the hirer.");
+                  flash("Booking accepted. We've told the hirer.");
                 },
                 onError: (err) => flash(errText(err, "Couldn't accept. Try again."), RED),
               })
@@ -277,13 +283,14 @@ export function CancelSheet({ b, onClose }: SheetBase): JSX.Element {
   const flash = useToast();
   const cancel = useCancelBooking(b.id);
   const [reason, setReason] = useState("");
-  const isLate = Date.now() >= new Date(b.pickup_at).getTime();
+  const pastPickup = Date.now() >= new Date(b.pickup_at).getTime();
+  const isLate = pastPickup && b.late_fee_applies;
   return (
     <Sheet
       open
       onClose={onClose}
       title="Cancel this booking?"
-      description={isLate ? "It's at or after pickup time, so the late fee applies." : "Free for the hirer, since it's before pickup time."}
+      description={isLate ? "It's at or after pickup time, so the late fee applies." : pastPickup ? "No fee applies to this one." : "Free for the hirer, since it's before pickup time."}
       footer={
         <Foot onClose={onClose}>
           <Button
@@ -310,7 +317,9 @@ export function CancelSheet({ b, onClose }: SheetBase): JSX.Element {
         <p className={isLate ? "m-bk-sheet__note m-bk-sheet__note--warn" : "m-bk-sheet__note"}>
           {isLate
             ? "A 25% cancellation fee is charged on the booking value. CRAL takes its commission from that fee and the rest is yours. The hirer is refunded the balance."
-            : "The hirer is refunded in full and nothing is owed either way."}
+            : b.payment_state === "paid"
+              ? "The hirer is refunded in full and nothing is owed either way."
+              : "The hirer hasn't paid, so there is nothing to refund and nothing is owed either way."}
         </p>
         <TextBox label="Why are you cancelling?" value={reason} onChange={setReason} />
       </div>

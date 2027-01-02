@@ -121,10 +121,17 @@ export function tripStage(
  * How often the trip page asks again: while someone else has to answer
  * (8 s), while CRAL reads the papers of an accepted booking (30 s), and
  * while a paid driver-only job waits for the driver's code to be texted
- * (10 s). Otherwise not at all.
+ * (10 s). Once the time to pay is up it asks until the dates are released
+ * (15 s), and a released booking asks while its money is still moving
+ * (30 s). Otherwise not at all.
  */
-export function tripPollMs(b: Pick<BookingDetail, "status" | "documents" | "vehicle" | "driver" | "handovers"> | undefined): number | false {
+export function tripPollMs(
+  b: (Pick<BookingDetail, "status" | "documents" | "vehicle" | "driver" | "handovers"> & Partial<Pick<BookingDetail, "hold" | "money_back">>) | undefined,
+  now: number = Date.now(),
+): number | false {
   if (!b) return false;
+  if (b.hold && Date.parse(b.hold.due_at) <= now) return 15000;
+  if (b.money_back === "checking" || b.money_back === "on_its_way") return 30000;
   if (b.status === "requested" || b.status === "quote_requested" || b.status === "quoted") return 8000;
   if (b.status === "confirmed" && !b.documents.cleared) return 30000;
   if (b.status === "confirmed" && !b.vehicle && b.driver && !b.handovers.some((h) => h.code_holder === "driver")) return 10000;

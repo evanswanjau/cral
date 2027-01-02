@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { nairobiDeadline } from "@cral/types";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { fetchRenters, type RenterListSort, type RenterQueueRow } from "../lib/renters-api.js";
 import { renterFilterFrom, type RenterFilter } from "../lib/renters-filter.js";
@@ -47,13 +48,19 @@ function Pill({ r }: { r: RenterQueueRow }): JSX.Element {
   return <Badge variant={TONE_PILL[view.tone]}>{view.label}</Badge>;
 }
 
+/** An accepted hire's dates run out then unless these papers are cleared (HS5). */
+function Holding({ r }: { r: RenterQueueRow }): JSX.Element | null {
+  return r.holding_until ? <Badge variant="amber">{nairobiDeadline(r.holding_until)}</Badge> : null;
+}
+
 const COLUMNS: ColumnDef<RenterQueueRow, unknown>[] = [
-  { id: "name", header: "Renter", cell: ({ row }) => <span className="font-semibold">{row.original.name}</span>, meta: { width: 24, sortKey: "name", title: (r) => r.name, skel: 70 } },
-  { id: "email", header: "Email", cell: ({ row }) => row.original.email, meta: { width: 26, quiet: true, title: (r) => r.email } },
+  { id: "name", header: "Renter", cell: ({ row }) => <span className="font-semibold">{row.original.name}</span>, meta: { width: 20, sortKey: "name", title: (r) => r.name, skel: 70 } },
+  { id: "email", header: "Email", cell: ({ row }) => row.original.email, meta: { width: 22, quiet: true, title: (r) => r.email } },
   { id: "phone", header: "Phone", cell: ({ row }) => row.original.phone ?? <span className="text-muted-foreground">Not on file</span>, meta: { width: 14, quiet: true, title: (r) => r.phone ?? "Not on file" } },
   { id: "uploaded", header: "Last upload", cell: ({ row }) => agoWords(row.original.uploaded_at), meta: { width: 12, sortKey: "uploaded", quiet: true, title: (r) => nairobiDateTime(r.uploaded_at) } },
-  { id: "joined", header: "Joined", cell: ({ row }) => nairobiDate(row.original.member_since), meta: { width: 12, sortKey: "joined", quiet: true, title: (r) => nairobiDateTime(r.member_since) } },
-  { id: "status", header: "Status", cell: ({ row }) => <Pill r={row.original} />, meta: { width: 12, noClip: true, skel: 70 } },
+  { id: "joined", header: "Joined", cell: ({ row }) => nairobiDate(row.original.member_since), meta: { width: 10, sortKey: "joined", quiet: true, title: (r) => nairobiDateTime(r.member_since) } },
+  { id: "holding", header: "Holding a car until", cell: ({ row }) => <Holding r={row.original} />, meta: { width: 14, noClip: true, title: (r) => (r.holding_until ? nairobiDateTime(r.holding_until) : "") } },
+  { id: "status", header: "Status", cell: ({ row }) => <Pill r={row.original} />, meta: { width: 10, noClip: true, skel: 70 } },
 ];
 
 const SORT_OPTIONS: Array<{ key: RenterListSort; dir: "asc" | "desc"; label: string }> = [
@@ -78,7 +85,7 @@ const phoneRow = (r: RenterQueueRow) => (
     <span className="min-w-0 max-w-[10rem] truncate text-[13px] text-muted-foreground">{r.email}</span>
     <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[13px] text-muted-foreground">
       <span className={`h-1.5 w-1.5 shrink-0 rounded-full bg-current ${TONE_DOT[RENTER_STATUS_VIEW[r.status].tone]}`} aria-label={RENTER_STATUS_VIEW[r.status].label} role="img" />
-      {agoWords(r.uploaded_at)}
+      {r.holding_until ? `Holds a car until ${nairobiDeadline(r.holding_until)}` : agoWords(r.uploaded_at)}
     </span>
   </>
 );
@@ -132,7 +139,7 @@ export function Renters(): JSX.Element {
       {...state}
       eyebrow="People"
       title="Renters"
-      lede="Everyone who has uploaded an ID or licence. A renter can send a booking request the moment both are uploaded - only the pickup handover waits on you."
+      lede="Everyone who has uploaded an ID or licence. A renter can send a booking request the moment both are uploaded, but can't pay until you clear them. Renters whose papers are holding a car come first."
       toggleableColumns={TOGGLEABLE}
       defaultHidden={DEFAULT_HIDDEN}
       columnsKey="renters"
@@ -151,7 +158,7 @@ export function Renters(): JSX.Element {
       rows={rows}
       rowKey={(r) => r.user_id}
       rowHref={(r) => `/renters/${r.user_id}`}
-      rowLabel={(r) => `${r.name}, ${r.email}, uploaded ${agoWords(r.uploaded_at)}, ${RENTER_STATUS_VIEW[r.status].label}`}
+      rowLabel={(r) => `${r.name}, ${r.email}, uploaded ${agoWords(r.uploaded_at)}, ${r.holding_until ? `holding a car until ${nairobiDeadline(r.holding_until)}, ` : ""}${RENTER_STATUS_VIEW[r.status].label}`}
       phoneRow={phoneRow}
       noun="renters"
       emptyTitle="No renters yet"

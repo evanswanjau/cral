@@ -3,7 +3,7 @@ import request from "supertest";
 import { ulid } from "ulid";
 import { createApp } from "../../../app.js";
 import { db } from "../../../db/client.js";
-import { createTestAdmin, createTestBooking, createVerifiedTestUser } from "../../../test/helpers.js";
+import { createTestAdmin, createTestBooking, createVerifiedTestUser, markBookingPaid } from "../../../test/helpers.js";
 import { cutDuePayoutRuns, payoutDueOn } from "../../payouts/schedule.js";
 
 /**
@@ -38,7 +38,7 @@ afterAll(async () => {
 // suites generate against the same database.
 let phoneSeed = 10_000_000 + Math.floor(Math.random() * 89_000_000);
 
-/** A merchant with one completed, cleared KES 4,500 hire waiting to be paid. */
+/** A merchant with one paid, completed, cleared KES 4,500 hire waiting to be paid. */
 async function merchantOwed(options: { verifiedPhone?: boolean; schedule?: string } = {}) {
   const hirer = await createVerifiedTestUser();
   const booking = await createTestBooking(
@@ -49,6 +49,7 @@ async function merchantOwed(options: { verifiedPhone?: boolean; schedule?: strin
   userIds.push(hirer.userId, booking.ownerUserId);
   merchantIds.push(booking.merchantId);
   bookingIds.push(booking.bookingId);
+  await markBookingPaid(booking.bookingId);
   phoneSeed += 1;
   await db("users")
     .where({ id: booking.ownerUserId })

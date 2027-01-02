@@ -266,7 +266,10 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/BookingDetail" }
         "409":
-          description: No open quote, or it has lapsed.
+          description: >
+            `no_quote_to_accept`, `quote_expired`, or `dates_unavailable` -
+            another hire was accepted first for some of these dates. The
+            quote stays open until it lapses.
   /bookings/{id}/driver-code:
     post:
       tags: [bookings]
@@ -337,10 +340,14 @@ paths:
       operationId: cancelMyBooking
       description: >
         A `requested` booking can be withdrawn freely. A `confirmed` one
-        can be cancelled up to the pickup moment; after that it is the
-        merchant's cancellation path, not the renter's. Requires an
+        can be cancelled up to the pickup moment. After that it is the
+        merchant's cancellation path, not the renter's, except for a paid
+        hire that can't start (CRAL withdrew a paper, or the linked car or
+        driver fell through): the renter can cancel that one at any time.
+        Whatever was paid goes back in full. Requires an
         `Idempotency-Key` because a confirmed cancellation can move money
-        once a payment rail is live.
+        once a payment rail is live. Any open handover session on the
+        booking is closed with it.
       parameters:
         - name: id
           in: path
@@ -476,7 +483,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/BookingSummary"
         - type: object
-          required: [deposit, pickup_location, dropoff_location, documents]
+          required: [deposit, pickup_location, dropoff_location, documents, hold, dates_held, close_reason, can_cancel, pickup_address, money_back]
           properties:
             documents:
               type: object
@@ -535,8 +542,53 @@ components:
                 When an unanswered request lapses. The design renders this
                 as the "REQUEST LAPSES IN" countdown; the background
                 sweep in `jobs/booking-expiry` is what actually expires it.
-            decline_reason_code: { type: string, nullable: true }
+            decline_reason_code:
+              type: string
+              nullable: true
+              description: The owner's reason, or `dates_taken` when another renter paid for the dates first.
             cancel_reason: { type: string, nullable: true }
+            hold:
+              type: object
+              nullable: true
+              required: [step, due_at]
+              description: >
+                How long an accepted, unpaid booking keeps its dates.
+                `papers`: CRAL is clearing the renter's papers. `pay`: the
+                renter can pay until `due_at`. Null once paid, in every
+                other status, and while "Require payment" is off.
+              properties:
+                step: { type: string, enum: [papers, pay] }
+                due_at: { type: string, format: date-time }
+            dates_held:
+              type: boolean
+              description: >
+                On an open request: another renter holds these dates for
+                now, so the owner can't accept and the request's own clock
+                is stopped. Never says who.
+            close_reason:
+              type: string
+              nullable: true
+              enum: [papers_not_cleared, not_paid, null]
+              description: Why an accepted booking was released (`expired`).
+            can_cancel:
+              type: boolean
+              description: Whether `POST /bookings/{id}/cancel` would be accepted now.
+            pickup_address:
+              type: string
+              nullable: true
+              description: >
+                Where to collect the vehicle, read live. Only once the
+                booking is paid in full. Null before that, when the owner
+                has set none, for a truck (see `route`) and for a driver
+                alone.
+            money_back:
+              type: string
+              enum: [none, checking, on_its_way, sent, problem]
+              description: >
+                Where a closed booking's money is. `checking`: a payment
+                prompt is still undecided. `problem`: a refund failed, or is
+                missing, and CRAL has to settle it. `none`: no money is involved, or the
+                booking isn't closed.
             handovers:
               type: array
               description: >

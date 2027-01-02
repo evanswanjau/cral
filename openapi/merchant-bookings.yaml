@@ -158,8 +158,11 @@ paths:
       operationId: confirmBooking
       description: >
         Must happen inside the response window (default 12h, spec §14) or
-        the request has already moved to `expired`. Locks the vehicle for
-        these dates; money is already with CRAL from the request.
+        the request has already moved to `expired`. The first request
+        accepted holds the dates: accepting another `requested` booking or
+        quote that overlaps it, for the same vehicle or the same driver, is
+        409 `dates_unavailable`. Hires may be back to back. The hirer pays
+        after this.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       responses:
@@ -169,7 +172,11 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/BookingDetail" }
         "409":
-          description: Already answered, or the response window has closed
+          description: >
+            `already_answered` (also when it changed while this was being
+            sent), `response_window_closed`, `quote_required`, or
+            `dates_unavailable` - a confirmed or active hire already holds
+            the vehicle or the driver for some of these dates.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
@@ -247,6 +254,11 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/BookingDetail" }
+        "409":
+          description: "`already_answered` - also when it changed while this was being sent."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
 
   /merchant/bookings/{bookingId}/cancel:
     parameters:
@@ -263,6 +275,10 @@ paths:
         — see the top-level description) if cancelled at or after the
         pickup time; free before it. Response reports the exact fee/refund
         before it is executed, per spec §14's "no surprise number" rule.
+        No fee on a hire the hirer hasn't paid for in full, nor on a paid
+        one that can't start (CRAL withdrew a paper, or the linked car or
+        driver fell through): that one is refunded whole.
+        Any open handover session on the booking is closed with it.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -280,6 +296,11 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/BookingDetail" }
+        "409":
+          description: "`booking_not_cancellable` - also when it changed while this was being sent."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
 
   # ---------------------------------------------------------------------
   # §15 Handover — reduced proof set this phase (see top-level description)
@@ -317,7 +338,10 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Handover" }
         "409":
-          description: Booking is not in a state that allows this handover kind
+          description: >
+            Booking is not in a state that allows this handover kind, or
+            `booking_not_paid` - a pickup needs the whole price paid while
+            "Require payment" is on (`admin-settings.yaml`).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
@@ -428,7 +452,9 @@ paths:
         Optional this phase (spec has it required from the merchant at
         pickup and both sides at return) — but a damage report against
         this booking's pickup can only be filed if pickup condition
-        photos are on file. Moves the session to `condition_logged`.
+        photos are on file. Moves the session to `condition_logged`. On a
+        pickup the hirer's code must be verified first; a return has no
+        code. May be sent again until the handover is completed.
       requestBody:
         required: true
         content:
@@ -440,6 +466,13 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Handover" }
+        "409":
+          description: >
+            `code_not_verified` (a pickup still waiting on its code),
+            `session_closed` or `session_expired`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
 
   /merchant/handovers/{handoverId}/confirm:
     parameters:
@@ -490,6 +523,16 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Handover" }
+        "409":
+          description: >
+            `not_confirmed`, `session_expired`, or `booking_changed` - the
+            booking is no longer `confirmed` (pickup) or `active` (return),
+            because it was cancelled or this handover was already completed.
+            `booking_not_paid` on a pickup, as when opening it. Nothing is
+            changed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
 
   # ---------------------------------------------------------------------
   # §19 Reports (a cost claim, settled server-side, or a no-money conduct report)
@@ -912,7 +955,8 @@ components:
               enum: [paid, pending, unpaid]
               description: >
                 Whether the hirer's money has actually arrived.
-                `paid` = a successful payment request exists; `pending` =
+                `paid` = a payment has paid for this booking (one that came
+                late and was sent back doesn't count); `pending` =
                 one is in flight and unexpired; `unpaid` = neither.
 
                 Reported, never assumed. The accept modal used to state
@@ -922,6 +966,47 @@ components:
                 is ever charged before the merchant accepts. A merchant
                 deciding whether to accept must not be told their money
                 is banked when it is not.
+            payment_required:
+              type: boolean
+              description: >
+                Whether a pickup needs the hire paid in full (the Ops
+                switch "Require payment"). While true, an unpaid
+                `confirmed` booking can't be started.
+            hold:
+              type: object
+              nullable: true
+              required: [step, due_at]
+              description: >
+                How long this accepted, unpaid booking keeps its dates.
+                `papers`: CRAL is clearing the renter's papers. `pay`: the
+                renter has until `due_at` to pay. Null otherwise.
+              properties:
+                step: { type: string, enum: [papers, pay] }
+                due_at: { type: string, format: date-time }
+            dates_held:
+              type: object
+              nullable: true
+              required: [until]
+              description: >
+                On an open request: another renter has these dates, so it
+                can't be accepted yet (it can be declined). Never says who.
+              properties:
+                until:
+                  type: string
+                  format: date-time
+                  nullable: true
+                  description: When those dates are released if the other renter doesn't pay. Null when they have no deadline.
+            close_reason:
+              type: string
+              nullable: true
+              enum: [papers_not_cleared, not_paid, null]
+              description: Why an accepted booking was released (`expired`).
+            late_fee_applies:
+              type: boolean
+              description: >
+                Whether cancelling at or after the pickup time costs the
+                late fee. False while the hire is unpaid, or paid but unable
+                to start.
             gross: { $ref: "#/components/schemas/Money" }
             commission: { $ref: "#/components/schemas/Money" }
             merchant_net: { $ref: "#/components/schemas/Money" }

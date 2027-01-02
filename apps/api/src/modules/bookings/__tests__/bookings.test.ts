@@ -5,7 +5,7 @@ import { randomInt } from "node:crypto";
 import { createApp } from "../../../app.js";
 import { db } from "../../../db/client.js";
 import { emailAdapter } from "../../../lib/adapters.js";
-import { createVerifiedTestUser } from "../../../test/helpers.js";
+import { createVerifiedTestUser, deleteTestHires, markBookingPaid } from "../../../test/helpers.js";
 import { generateId } from "../../../lib/ids.js";
 import { hashPassword } from "../../../lib/password.js";
 import { signAccessToken } from "../../../lib/jwt.js";
@@ -16,18 +16,10 @@ const app = createApp();
 const createdUserIds: string[] = [];
 
 afterAll(async () => {
-  if (createdUserIds.length > 0) {
-    // bookings.hirer_id is ON DELETE RESTRICT by design (a hirer isn't
-    // supposed to vanish out from under their own booking history), so
-    // test cleanup has to remove bookings before the users — a merchant
-    // user's cascade (merchants -> vehicles) would otherwise hit the same
-    // RESTRICT via bookings.vehicle_id if any booking outlived it.
-    const merchantIds = (await db("merchants").whereIn("user_id", createdUserIds).select("id")).map((m) => m.id);
-    await db("bookings")
-      .where((b) => b.whereIn("merchant_id", merchantIds).orWhereIn("hirer_id", createdUserIds))
-      .delete();
-    await db("users").whereIn("id", createdUserIds).delete();
-  }
+  // bookings.hirer_id is ON DELETE RESTRICT by design (a hirer isn't
+  // supposed to vanish out from under their own booking history), so
+  // bookings go before the users, and their payments before them.
+  await deleteTestHires(createdUserIds);
   await db.destroy();
 });
 
@@ -302,6 +294,7 @@ describe("bookings — cancel", () => {
       status: "active",
       pickup_at: new Date(Date.now() - 60 * 60 * 1000),
     });
+    await markBookingPaid(booking.id);
 
     const res = await request(app)
       .post(`/merchant/bookings/${booking.id}/cancel`)
@@ -392,6 +385,7 @@ describe("bookings — handover", () => {
     const hirer = await newHirer("Test Hirer", { verifiedDocs: true });
     const merchant = await db("merchants").where({ user_id: userId }).first();
     const booking = await insertBooking(merchant.id, vehicle.id, hirer.id, { status: "confirmed" });
+    await markBookingPaid(booking.id);
 
     const emailSpy = vi.spyOn(emailAdapter, "send");
 
@@ -487,6 +481,7 @@ describe("bookings — handover", () => {
     const hirer = await newHirer(); // no documents at all
     const merchant = await db("merchants").where({ user_id: userId }).first();
     const booking = await insertBooking(merchant.id, vehicle.id, hirer.id, { status: "confirmed" });
+    await markBookingPaid(booking.id);
 
     const emailSpy = vi.spyOn(emailAdapter, "send");
     const open = await request(app)
@@ -558,6 +553,7 @@ describe("bookings — handover", () => {
     });
     const merchant = await db("merchants").where({ user_id: userId }).first();
     const booking = await insertBooking(merchant.id, vehicle.id, hirer.id, { status: "confirmed" });
+    await markBookingPaid(booking.id);
 
     const emailSpy = vi.spyOn(emailAdapter, "send");
     const open = await request(app)
@@ -599,6 +595,7 @@ describe("bookings — handover", () => {
     const hirer = await newHirer();
     const merchant = await db("merchants").where({ user_id: userId }).first();
     const booking = await insertBooking(merchant.id, vehicle.id, hirer.id, { status: "confirmed" });
+    await markBookingPaid(booking.id);
 
     const emailSpy = vi.spyOn(emailAdapter, "send");
     const open = await request(app).post(`/merchant/bookings/${booking.id}/handovers`).set(auth(accessToken)).send({ kind: "pickup" });
@@ -621,6 +618,7 @@ describe("bookings — handover", () => {
     const hirer = await newHirer();
     const merchant = await db("merchants").where({ user_id: userId }).first();
     const booking = await insertBooking(merchant.id, vehicle.id, hirer.id, { status: "confirmed" });
+    await markBookingPaid(booking.id);
 
     const emailSpy = vi.spyOn(emailAdapter, "send");
     const open = await request(app).post(`/merchant/bookings/${booking.id}/handovers`).set(auth(accessToken)).send({ kind: "pickup" });

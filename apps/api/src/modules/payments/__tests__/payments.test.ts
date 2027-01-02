@@ -374,6 +374,7 @@ describe("refunds", () => {
     await db<PaymentRequestRow>("payment_requests")
       .where({ id: payment_request_id })
       .update({ status: "success", provider_receipt: "TEST_RECEIPT" });
+    await db("bookings").where({ id: booking.id }).update({ payment_request_id });
     return booking;
   }
 

@@ -413,6 +413,15 @@ screen: v2 tokens.
   expiry). Removed as unbacked: "counts against your response record",
   "frequent declines push your listings down", and the decline toast's
   "the hirer has been refunded" (a request is unpaid).
+- **The booking page says where the dates and the money stand** (hire
+  safety HS5, 2027-01-02; `holdLine`, rules in `bookings-payouts.md`).
+  "Start the hire" needs the hire paid in full while "Require payment" is
+  on, from `/bookings/:id?handover=pickup` too. A request whose dates
+  another renter holds has no Accept or Send a price, only Turn it down,
+  and never names that renter. The cancel sheet warns of the late fee only
+  when the API's `late_fee_applies` says it would be charged. Accepting no
+  longer claims the hirer got the pickup details: they see the address once
+  they have paid.
 - **Omissions, flagged not faked**: Export CSV, Booking sheet and Download
   receipt were "coming soon" toasts; they went.
 - **Every page**: the list reads every page through the cursor ("Show

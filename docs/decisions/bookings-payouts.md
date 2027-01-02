@@ -27,8 +27,138 @@ server-side.
   booking may be a car, a driver, or both). Don't add another "booking has
   a car" read.
 
+### Holding dates and changing status (hire safety HS1, 2027-01-01)
+
+Design `docs/superpowers/specs/2026-12-30-hire-safety-design.md`; HS2 to HS5
+are in the roadmap.
+
+- **The first request accepted holds the dates.** Accept and accept-quote
+  call `lib/hire-dates.ts#lockAndAssertDatesFree` first in their
+  transaction: it locks the vehicle row, then the driver row, then looks for
+  an overlapping `confirmed` or `active` booking (409 `dates_unavailable`).
+  `createBooking` uses the same `findDateClash` without the locks. Don't
+  write a second overlap query, and call the lock from anything new that
+  confirms a booking.
+- **No database exclusion constraint**: existing rows may already overlap
+  and would block the migration.
+- **Every status change is conditional on the status that was read.** Zero
+  rows is a 409, never a silent overwrite.
+- **Lock order: the booking, then its handovers.** A cancel and a
+  completing pickup then queue instead of deadlocking.
+- **Cancelling closes open handovers** (`lib/booking-closed.ts`), and
+  completing one moves the booking only `confirmed` to `active` or `active`
+  to `completed` (409 `booking_changed`), so a cancelled booking can't come
+  back.
+- A completed hire can still be unpaid: those from before HS3, and any
+  started while "Require payment" is off. It is released but never payable
+  (Payouts, below).
+
+### The hold: papers, pay, release (hire safety HS3, 2027-01-02)
+
+- **One Ops switch, "Require payment to hold and start a hire"**
+  (`lib/hire-settings.ts`, `platform_settings` key `hire.payment_required`,
+  `GET`/`PUT /admin/settings/hire`; `admin_super` writes, audited). No row:
+  `HIRE_PAYMENT_REQUIRED_DEFAULT=on|off`, else off in production and on
+  elsewhere. No cache, unlike the launch switch: money rules read the
+  current value. **Off**: no deadlines, and a pickup ignores payment. The
+  overlap check, the pickup code, refunds of stray payments, `dates_taken`,
+  the stuck-hire rule and the payout rules don't read it.
+- **Any change of the switch clears every running deadline**, both ways, so
+  one written weeks ago can't release a booking when it is turned on again.
+  The next sweep gives each unpaid accepted hire a fresh one.
+- **A held booking stays `confirmed`.** `bookings.hold_step` (`papers` or
+  `pay`) and `hold_due_at` say where it is; both null when it is paid.
+  `lib/booking-hold.ts` is the only writer. Papers: 24 hours, or the end of
+  the hire. Pay: 12 hours, or the pickup, but never under 1 hour. It starts
+  at pay when the papers are already cleared; accepting a quote counts.
+- **Ops clearing the last paper starts the pay clock** in the decision's own
+  transaction, on every waiting booking of that renter. Withdrawing a
+  cleared one goes back to papers with a fresh 24 hours, once per booking
+  (`hold_restarted`). The renter replacing their own paper moves nothing, so
+  nobody can extend their own hold.
+- **"Paid" means the full price** (`lib/booking-paid.ts`, one copy, used by
+  holds, pickup, cancellation, the driver's SMS and payouts). A 15% deposit
+  paid alone doesn't stop the clock or start a hire; it goes back if the
+  booking is released. Owner's decision, for payouts ("Full payment only")
+  and for pickup (2027-01-02).
+- **Paying after the deadline is 409 `hold_ended`**, even before the sweep.
+- **The sweep** (`bookings/hold-sweep.ts`, every 5 minutes) gives a deadline
+  to accepted bookings without one (not if the hire is over), starts a missed
+  pay clock, reminds once with 2 hours left when the window was over 3, and
+  releases: `expired` with `close_reason` `not_paid` or `papers_not_cleared`.
+  It waits while a payment prompt under 15 minutes old is undecided.
+  `scheduleBookingExpirySweep` removes the old 15-minute repeat from Redis.
+- **Other requests for held dates wait.** Their answer clocks stop while a
+  deadline is running, though each still ends at its own pickup time. When
+  the dates come free they get a fresh 12 hours (48 for a quote). When the
+  hire is paid they are declined with `dates_taken`, in the settlement.
+- **Everything that closes a booking calls
+  `lib/booking-closed.ts#onBookingClosed`** in its transaction: it closes
+  handovers, reopens waiting requests, and tells the renter about a linked
+  half. Call it from anything new that closes one.
+- **A stuck hire goes back whole** (owner's decision, 2026-12-30;
+  `lib/booking-cancel.ts`): paid, not picked up, and its papers aren't
+  cleared or its linked half fell through. The renter can cancel at any time
+  and the owner pays no fee. Every other late owner cancellation of a paid
+  hire keeps the 25%; an unpaid one never has a fee.
+- Messages are in `lib/booking-notices.ts`, deadlines in Nairobi time as
+  "Thu 6:40 pm" (`@cral/types#nairobiDeadline`, shared with the screens).
+
+#### Before turning it on (production, owner)
+
+In this order:
+
+1. Payments work on production.
+2. One real payment has gone through, and one real refund has come back.
+3. Run both queries below and settle what they show, by hand.
+4. Ops -> Settings -> Services -> "Hire payments", turn it on. Every
+   accepted, unpaid hire that isn't over gets a 24-hour deadline at the next
+   sweep, so clear waiting papers that day.
+
+Both queries only read. `/100.0` is for reading only. Times are UTC.
+
+Accepted hires that overlap on one car or one driver, from before HS1
+stopped it. One of each pair has to be moved or cancelled:
+
+```sql
+SELECT CASE WHEN a.vehicle_id = b.vehicle_id THEN 'vehicle ' || a.vehicle_id
+            ELSE 'driver ' || a.driver_id END AS shared,
+       a.ref AS ref_a, a.status AS status_a, a.pickup_at AS pickup_a, a.dropoff_at AS dropoff_a,
+       a.gross_amount / 100.0 AS kes_a, a.payment_request_id IS NOT NULL AS has_payment_a,
+       b.ref AS ref_b, b.status AS status_b, b.pickup_at AS pickup_b, b.dropoff_at AS dropoff_b,
+       b.gross_amount / 100.0 AS kes_b, b.payment_request_id IS NOT NULL AS has_payment_b
+  FROM bookings a
+  JOIN bookings b
+    ON a.id < b.id
+   AND (a.vehicle_id = b.vehicle_id OR a.driver_id = b.driver_id)
+   AND a.pickup_at < b.dropoff_at
+   AND b.pickup_at < a.dropoff_at
+ WHERE a.status IN ('confirmed', 'active')
+   AND b.status IN ('confirmed', 'active')
+ ORDER BY a.pickup_at;
+```
+
+Hires that started or finished with no payment on them. They are never paid
+out (see Payouts), so a person decides what the renter and the owner owe:
+
+```sql
+SELECT ref, status, pickup_at, dropoff_at,
+       gross_amount / 100.0 AS amount_kes,
+       merchant_net_amount / 100.0 AS owner_kes
+  FROM bookings
+ WHERE status IN ('active', 'completed')
+   AND payment_request_id IS NULL
+ ORDER BY pickup_at;
+```
+
 ### Handover
 
+- **A pickup needs the full price paid** to open and to complete (HS3, 409
+  `booking_not_paid`), while "Require payment" is on.
+- **The pickup code can't be skipped** (HS1): the condition step needs a
+  verified code (409 `code_not_verified`). It also accepts a `confirmed`
+  session, because the merchant's sheet runs condition, confirm and complete
+  again when the last one was refused, for the hirer's papers say.
 - **The pickup code is a separate secret from the booking ref.** The ref
   (`CB-260922-001`) is public and read aloud by both sides; the code is a
   one-time secret the hirer reads to the merchant to prove presence.
@@ -65,6 +195,13 @@ server-side.
 - **The deposit hold is two clocks, not a bug**: 24h after return
   normally; filing a claim extends it to 48h from `bookings.returned_at`
   (`CLAIM_DEPOSIT_HOLD_HOURS`) while CRAL reviews.
+- **The booking sweep ends the hold** (HS2, 2027-01-02;
+  `bookings/service.ts#releaseEndedDepositHolds`, every 5 minutes): a
+  `completed` booking past its `deposit_release_at` gets `deposit_released`
+  and one `booking.deposit_hold_released` audit row. Nothing set it before,
+  so no hire was ever payable. It moves no money, and runs for unpaid hires
+  too. A null `deposit_release_at` (seeded rows) stays out. A claim can't
+  extend a hold that has been released (409 `claim_window_closed`).
 - **Reports are `claim` (money) or `conduct` (no money).** A claim is
   capped at the deposit held; anything above escalates to a dispute
   (`dsp_`, no disputes table yet) instead of being dropped. All of this is
@@ -166,6 +303,17 @@ for Ops); code `modules/payouts/`, `modules/admin-payouts/`,
   `payout_run.pay`), which goes out through `lib/disbursements.ts`
   (`payments.md`). `POST /admin/payout-runs {merchant_id}` cuts one now
   (API only).
+- **A hire is payable when it is completed, released and paid in full** (HS2):
+  `payouts/service.ts#wherePayableHire` is the one copy, read by
+  `payableBookings` and the daily cut's `EXISTS`. Paid means
+  `bookings.payment_request_id` names a payment whose `purpose` is `full`; a
+  late or duplicate payment never sets it. `POST /bookings/{id}/pay` also
+  accepts `deposit` (15%), and a hire with only that paid is never payable
+  and not "clearing" (owner's call, 2027-01-02: "Full payment only"). Hires completed before HS2 follow the same rule: the paid ones
+  become payable at the first sweep, the unpaid ones never do. A payable
+  fixture needs `test/helpers.ts#markBookingPaid`.
+- **"Clearing" counts hires paid in full only**, on Payouts and the dashboard. "On
+  hire" still counts every active booking, paid or not.
 - **`cutPayoutRun` is the single place that decides what a run
   contains.** A second copy of those rules is how a merchant gets paid
   twice.

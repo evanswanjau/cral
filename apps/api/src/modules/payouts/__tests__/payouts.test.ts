@@ -4,7 +4,7 @@ import { ulid } from "ulid";
 import { randomInt } from "node:crypto";
 import { createApp } from "../../../app.js";
 import { db } from "../../../db/client.js";
-import { createVerifiedTestUser } from "../../../test/helpers.js";
+import { createVerifiedTestUser, markBookingPaid } from "../../../test/helpers.js";
 import { generateId } from "../../../lib/ids.js";
 import { hashPassword } from "../../../lib/password.js";
 import { computeBookingPricing } from "../../../lib/booking-pricing.js";
@@ -102,7 +102,7 @@ async function newVehicle(merchantId: string) {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** A completed booking whose deposit hold has lapsed — i.e. payable. */
+/** A paid, completed booking whose deposit hold has lapsed — i.e. payable. */
 async function payableBooking(merchantId: string, vehicleId: string, hirerId: string, days = 3) {
   const pricing = computeBookingPricing(420000, days);
   const dropoffAt = new Date(Date.now() - 5 * DAY_MS);
@@ -133,6 +133,7 @@ async function payableBooking(merchantId: string, vehicleId: string, hirerId: st
     })
     .returning("*");
   if (!booking) throw new Error("Failed to create payable booking");
+  await markBookingPaid(booking.id);
   return booking;
 }
 
@@ -187,7 +188,7 @@ describe("merchant payouts", () => {
     const vehicle = await newVehicle(merchant.merchantId);
     const hirer = await newHirer();
     const booking = await payableBooking(merchant.merchantId, vehicle.id, hirer.id);
-    await db("bookings").where({ id: booking.id }).update({ deposit_released: false });
+    await db("bookings").where({ id: booking.id }).update({ deposit_released: false, deposit_release_at: new Date(Date.now() + DAY_MS) });
 
     expect(await cut(merchant.merchantId)).toBeNull();
   });

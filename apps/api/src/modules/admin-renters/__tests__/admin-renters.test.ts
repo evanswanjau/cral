@@ -4,7 +4,7 @@ import { ulid } from "ulid";
 import { createApp } from "../../../app.js";
 import { db } from "../../../db/client.js";
 import { generateId } from "../../../lib/ids.js";
-import { createTestAdmin, createVerifiedTestUser } from "../../../test/helpers.js";
+import { createTestAdmin, createTestHire, createVerifiedTestUser, deleteTestHires, markBookingPaid, type TestPapers } from "../../../test/helpers.js";
 import { emailAdapter } from "../../../lib/adapters.js";
 
 /**
@@ -16,8 +16,10 @@ import { emailAdapter } from "../../../lib/adapters.js";
 const app = createApp();
 const userIds: string[] = [];
 const adminIds: string[] = [];
+const hireUserIds: string[] = [];
 
 afterAll(async () => {
+  await deleteTestHires(hireUserIds);
   if (userIds.length) {
     await db("documents").whereIn("user_id", userIds).delete();
     await db("sessions").whereIn("user_id", userIds).delete();
@@ -107,6 +109,72 @@ describe("a missing licence is not work for Ops (H5)", () => {
 
     const pending = await request(app).get("/admin/renters").query({ filter: "pending" }).set(bearer(admin.token));
     expect(pending.body.data.map((r: { user_id: string }) => r.user_id)).toContain(renter.userId);
+  });
+});
+
+describe("papers that are holding a car (HS5)", () => {
+  const HOUR = 60 * 60 * 1000;
+  const PENDING: TestPapers = { national_id: "pending", driving_licence: "pending" };
+  const at = (hours: number) => new Date(Date.now() + hours * HOUR);
+
+  /** A renter found by `tag`, whose papers were uploaded `uploadedHoursAgo`. */
+  async function renter(tag: string, name: string, uploadedHoursAgo: number, booking: Record<string, unknown>, papers = PENDING) {
+    const h = await createTestHire(hireUserIds, booking, papers);
+    await db("users").where({ id: h.hirerId }).update({ full_name: `${tag} ${name}` });
+    await db("documents").where({ user_id: h.hirerId }).update({ created_at: at(-uploadedHoursAgo) });
+    return h;
+  }
+  const list = async (token: string, query: Record<string, unknown>) => {
+    const res = await request(app).get("/admin/renters").query(query).set(bearer(token));
+    expect(res.status).toBe(200);
+    return res.body as { data: Array<{ name: string; holding_until: string | null }>; next_cursor: string | null; has_more: boolean };
+  };
+
+  it("waiting sort puts them first, soonest deadline first, then today's order; a page of one neither skips nor repeats", async () => {
+    const admin = await newAdmin();
+    const tag = `Hold${ulid().slice(-8)}`;
+    const soon = at(2);
+    await renter(tag, "rejected", 1, {}, { national_id: "rejected" });
+    await renter(tag, "newest", 1, {});
+    await renter(tag, "later", 2, { hold_step: "papers", hold_due_at: at(20) });
+    await renter(tag, "older", 9, {});
+    await renter(tag, "soonest", 30, { hold_step: "papers", hold_due_at: soon });
+    const expected = ["soonest", "later", "newest", "older", "rejected"].map((n) => `${tag} ${n}`);
+
+    const all = await list(admin.token, { q: tag });
+    expect(all.data.map((r) => r.name)).toEqual(expected);
+    expect(all.data[0]!.holding_until).toBe(soon.toISOString());
+    expect(all.data[2]!.holding_until).toBeNull();
+
+    const walked: string[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < 10; page++) {
+      const one = await list(admin.token, { q: tag, pageSize: 1, ...(cursor ? { cursor } : {}) });
+      walked.push(...one.data.map((r) => r.name));
+      cursor = one.next_cursor;
+      if (!cursor) break;
+    }
+    expect(walked).toEqual(expected);
+  });
+
+  it("holding_until is the soonest, and null once the hold moves to pay, is paid or is released", async () => {
+    const admin = await newAdmin();
+    const tag = `Hold${ulid().slice(-8)}`;
+    const due = at(6);
+    const h = await renter(tag, "one", 1, { hold_step: "papers", hold_due_at: due });
+    const read = async () => (await list(admin.token, { q: tag })).data[0]!.holding_until;
+    const set = (values: Record<string, unknown>) => db("bookings").where({ id: h.bookingId }).update(values);
+    expect(await read()).toBe(due.toISOString());
+
+    await set({ hold_step: "pay" });
+    expect(await read()).toBeNull();
+
+    await set({ hold_step: "papers", hold_due_at: due });
+    await markBookingPaid(h.bookingId);
+    expect(await read()).toBeNull();
+
+    await set({ hold_step: "papers", hold_due_at: due, status: "expired", close_reason: "papers_not_cleared" });
+    expect(await read()).toBeNull();
   });
 });
 

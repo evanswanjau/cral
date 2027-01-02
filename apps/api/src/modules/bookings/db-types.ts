@@ -83,6 +83,13 @@ export interface BookingRow {
   quoted_at: Date | null;
   quote_note: string | null;
   quote_expires_at: Date | null;
+  /** Hire safety HS3 (20261230100000), written by `lib/booking-hold.ts` only. Null when paid, or with the switch off. */
+  hold_step: "papers" | "pay" | null;
+  hold_due_at: Date | null;
+  hold_restarted: boolean;
+  hold_reminded_at: Date | null;
+  /** Why the sweep released an accepted booking. */
+  close_reason: "papers_not_cleared" | "not_paid" | null;
   created_at: Date;
   updated_at: Date;
 }
