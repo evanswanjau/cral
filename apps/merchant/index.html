@@ -7,8 +7,15 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <!-- Installable to the home screen (R6). No service worker: offline is the app's own "you're offline" state. -->
     <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- cral:head (replaced per shared page at build time: src/lib/share-pages.ts; no canonical here, this file is every route's fallback) -->
     <title>Merchant · CRAL</title>
     <meta name="description" content="List your car, van, truck or machinery on CRAL and earn on the days you're not using it. Every listing checked by a person, payouts to M-Pesa." />
+    <meta property="og:site_name" content="CRAL" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Earn with CRAL" />
+    <meta property="og:description" content="List your car, van, truck or machinery on CRAL and earn on the days you're not using it. Every listing checked by a person, payouts to M-Pesa." />
+    <meta name="twitter:card" content="summary" />
+    <!-- /cral:head -->
     <meta name="theme-color" content="#0F23A8" />
     <!-- Brand fonts are self-hosted, not loaded from the Google Fonts CDN — see src/fonts.css -->
   </head>
