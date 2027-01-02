@@ -12,7 +12,7 @@ import { hirePaymentRequiredDefault, isHirePaymentRequired, setHireSettingsKeyFo
  */
 
 const app = createApp();
-const KEY = `hire.payment_required.t-${ulid().slice(-12).toLowerCase()}`;
+const KEY = `hire.payment_required.t-${ulid().slice(-8).toLowerCase()}`;
 const adminIds: string[] = [];
 const userIds: string[] = [];
 
