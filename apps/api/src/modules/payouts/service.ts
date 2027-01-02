@@ -8,6 +8,7 @@ import { emailAdapter } from "../../lib/adapters.js";
 import { emailHeading, emailLayout, emailMuted, emailParagraph } from "../../lib/email-templates.js";
 import { getOrCreateMerchant, type RequestContext } from "../merchant/service.js";
 import { notify } from "../../lib/notifications.js";
+import { wherePaidInFull } from "../../lib/booking-paid.js";
 import { notifyAdmins } from "../../lib/admin-notifications.js";
 import type { BookingRow } from "../bookings/db-types.js";
 import type { OrderRow } from "../garage/orders.js";
@@ -185,22 +186,6 @@ function composeFootnote(run: PayoutRunRow, lineCount: number): string {
 // ---------------------------------------------------------------------
 
 /**
- * A hire the renter paid for in full (hire safety HS2). `payment_request_id`
- * names the payment that paid for the booking; a late or duplicate one goes
- * back and never sets it. The pay endpoint also takes the 15% deposit alone,
- * which sets it too, so the purpose is checked: the owner is never owed a
- * whole hire for a deposit (owner's call, 2027-01-02).
- */
-function wherePaidHire(qb: Knex.QueryBuilder, alias: string): void {
-  qb.whereExists(function paidInFull() {
-    this.select(db.raw("1"))
-      .from("payment_requests as paid")
-      .whereRaw("paid.id = ??", [`${alias}.payment_request_id`])
-      .where("paid.purpose", "full");
-  });
-}
-
-/**
  * The one rule for a hire CRAL owes its owner for: returned, the deposit
  * hold over so nothing can still be claimed against it, and paid in full by
  * the renter. An unpaid pickup is still possible until HS3, so a completed hire
@@ -208,7 +193,7 @@ function wherePaidHire(qb: Knex.QueryBuilder, alias: string): void {
  */
 export function wherePayableHire(qb: Knex.QueryBuilder, alias: string): void {
   qb.where(`${alias}.status`, "completed").where(`${alias}.deposit_released`, true);
-  wherePaidHire(qb, alias);
+  wherePaidInFull(qb, alias);
 }
 
 /**
@@ -480,7 +465,7 @@ export async function payoutPosition(merchantId: string, now: Date = new Date())
   // unpaid one never becomes payable, so it must not be promised here.
   const clearing = (await db<BookingRow>("bookings")
     .where({ merchant_id: merchantId })
-    .modify((q) => wherePaidHire(q, "bookings"))
+    .modify((q) => wherePaidInFull(q, "bookings"))
     .where((q) =>
       q
         .whereIn("status", ["confirmed", "active"])

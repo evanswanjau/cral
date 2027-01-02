@@ -4,6 +4,9 @@ import { encodeCursor, decodeCursor } from "../../lib/pagination.js";
 import type { InboxCount } from "../../lib/inbox-count.js";
 import { writeAuditEntry } from "../../lib/audit.js";
 import { emailAdapter } from "../../lib/adapters.js";
+import { returnToPapers, startPayClockIfCleared } from "../../lib/booking-hold.js";
+import { noticePayNow } from "../../lib/booking-notices.js";
+import { enqueueRenterNotificationDelivery } from "../../jobs/notification-delivery.js";
 import { emailHeading, emailLayout, emailMuted, emailParagraph } from "../../lib/email-templates.js";
 import { createStorageAdapter } from "../../adapters/storage/index.js";
 import { RENTER_DOC_KINDS, type RenterDocKind } from "../customer-account/schemas.js";
@@ -357,6 +360,7 @@ export async function decideRenterDocument(
   }
 
   const nextState = decision === "accept" ? "ok" : "rejected";
+  const renterNotices: string[] = [];
   await db.transaction(async (trx) => {
     await trx<DocumentRow>("documents")
       .where({ id: doc.id })
@@ -377,7 +381,28 @@ export async function decideRenterDocument(
       requestId: admin.requestId,
       ip: admin.ip,
     });
+
+    // Accepted hires waiting on this renter (hire safety HS3): clearing the
+    // last paper starts the clock to pay; withdrawing a cleared one sends
+    // the hire back to waiting. Rejecting one that wasn't cleared moves
+    // nothing, so the deadline stands.
+    const now = new Date();
+    if (decision === "reject" && doc.review_state !== "ok") return;
+    const waiting = (await trx("bookings")
+      .where({ hirer_id: userId, status: "confirmed" })
+      .whereNotNull("hold_step")
+      .orderBy("id")
+      .pluck("id")) as string[];
+    for (const bookingId of waiting) {
+      if (decision === "reject") {
+        await returnToPapers(trx, bookingId, now);
+        continue;
+      }
+      const started = await startPayClockIfCleared(trx, bookingId, now);
+      if (started) renterNotices.push(await noticePayNow(trx, started));
+    }
   });
+  await enqueueRenterNotificationDelivery(renterNotices);
 
   // After the commit, deliberately - a renter has no in-app notification
   // channel yet (notifications.merchant_id is NOT NULL; that's Migration B

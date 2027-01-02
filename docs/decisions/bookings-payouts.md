@@ -49,11 +49,65 @@ are in the roadmap.
   completing one moves the booking only `confirmed` to `active` or `active`
   to `completed` (409 `booking_changed`), so a cancelled booking can't come
   back.
-- An unpaid pickup is still allowed until HS3, so a completed hire can be
-  unpaid. It is released but never payable (Payouts, below).
+- A completed hire can still be unpaid: those from before HS3, and any
+  started while "Require payment" is off. It is released but never payable
+  (Payouts, below).
+
+### The hold: papers, pay, release (hire safety HS3, 2027-01-02)
+
+- **One Ops switch, "Require payment to hold and start a hire"**
+  (`lib/hire-settings.ts`, `platform_settings` key `hire.payment_required`,
+  `GET`/`PUT /admin/settings/hire`; `admin_super` writes, audited). No row:
+  `HIRE_PAYMENT_REQUIRED_DEFAULT=on|off`, else off in production and on
+  elsewhere. No cache, unlike the launch switch: money rules read the
+  current value. **Off**: no deadlines, and a pickup ignores payment. The
+  overlap check, the pickup code, refunds of stray payments, `dates_taken`,
+  the stuck-hire rule and the payout rules don't read it.
+- **Any change of the switch clears every running deadline**, both ways, so
+  one written weeks ago can't release a booking when it is turned on again.
+  The next sweep gives each unpaid accepted hire a fresh one.
+- **A held booking stays `confirmed`.** `bookings.hold_step` (`papers` or
+  `pay`) and `hold_due_at` say where it is; both null when it is paid.
+  `lib/booking-hold.ts` is the only writer. Papers: 24 hours, or the end of
+  the hire. Pay: 12 hours, or the pickup, but never under 1 hour. It starts
+  at pay when the papers are already cleared; accepting a quote counts.
+- **Ops clearing the last paper starts the pay clock** in the decision's own
+  transaction, on every waiting booking of that renter. Withdrawing a
+  cleared one goes back to papers with a fresh 24 hours, once per booking
+  (`hold_restarted`). The renter replacing their own paper moves nothing, so
+  nobody can extend their own hold.
+- **"Paid" means the full price** (`lib/booking-paid.ts`, one copy, used by
+  holds, pickup, cancellation, the driver's SMS and payouts). A 15% deposit
+  paid alone doesn't stop the clock or start a hire; it goes back if the
+  booking is released. The owner decided this for payouts ("Full payment
+  only"); using it at pickup too is for them to confirm.
+- **Paying after the deadline is 409 `hold_ended`**, even before the sweep.
+- **The sweep** (`bookings/hold-sweep.ts`, every 5 minutes) gives a deadline
+  to accepted bookings without one (not if the hire is over), starts a missed
+  pay clock, reminds once with 2 hours left when the window was over 3, and
+  releases: `expired` with `close_reason` `not_paid` or `papers_not_cleared`.
+  It waits while a payment prompt under 15 minutes old is undecided.
+  `scheduleBookingExpirySweep` removes the old 15-minute repeat from Redis.
+- **Other requests for held dates wait.** Their answer clocks stop while a
+  deadline is running, though each still ends at its own pickup time. When
+  the dates come free they get a fresh 12 hours (48 for a quote). When the
+  hire is paid they are declined with `dates_taken`, in the settlement.
+- **Everything that closes a booking calls
+  `lib/booking-closed.ts#onBookingClosed`** in its transaction: it closes
+  handovers, reopens waiting requests, and tells the renter about a linked
+  half. Call it from anything new that closes one.
+- **A stuck hire goes back whole** (owner's decision, 2026-12-30;
+  `lib/booking-cancel.ts`): paid, not picked up, and its papers aren't
+  cleared or its linked half fell through. The renter can cancel at any time
+  and the owner pays no fee. Every other late owner cancellation of a paid
+  hire keeps the 25%; an unpaid one never has a fee.
+- Messages are in `lib/booking-notices.ts`, deadlines in Nairobi time as
+  "Thu 6:40 pm".
 
 ### Handover
 
+- **A pickup needs the full price paid** to open and to complete (HS3, 409
+  `booking_not_paid`), while "Require payment" is on.
 - **The pickup code can't be skipped** (HS1): the condition step needs a
   verified code (409 `code_not_verified`). It also accepts a `confirmed`
   session, because the merchant's sheet runs condition, confirm and complete
@@ -95,7 +149,7 @@ are in the roadmap.
   normally; filing a claim extends it to 48h from `bookings.returned_at`
   (`CLAIM_DEPOSIT_HOLD_HOURS`) while CRAL reviews.
 - **The booking sweep ends the hold** (HS2, 2027-01-02;
-  `bookings/service.ts#releaseEndedDepositHolds`, every 15 minutes): a
+  `bookings/service.ts#releaseEndedDepositHolds`, every 5 minutes): a
   `completed` booking past its `deposit_release_at` gets `deposit_released`
   and one `booking.deposit_hold_released` audit row. Nothing set it before,
   so no hire was ever payable. It moves no money, and runs for unpaid hires

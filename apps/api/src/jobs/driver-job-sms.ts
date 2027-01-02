@@ -3,6 +3,7 @@ import { generateId } from "../lib/ids.js";
 import { writeAuditEntry } from "../lib/audit.js";
 import { smsAdapter } from "../lib/adapters.js";
 import { generateOtpCode, hashCode } from "../lib/otp.js";
+import { isPaidInFull } from "../lib/booking-paid.js";
 import { PICKUP_CODE_DIGITS } from "../lib/handover-codes.js";
 import type { BookingRow, HandoverRow } from "../modules/bookings/db-types.js";
 
@@ -36,7 +37,7 @@ export async function deliverDriverJobSms(bookingId: string): Promise<void> {
   const booking = await db<BookingRow>("bookings").where({ id: bookingId }).first();
   if (!booking || !booking.driver_id || booking.driver_sms_sent_at) return;
   // Paid, and not since cancelled or already under way.
-  if (booking.status !== "confirmed" || !booking.payment_request_id) return;
+  if (booking.status !== "confirmed" || !(await isPaidInFull(booking))) return;
 
   const driver = await db("drivers").where({ id: booking.driver_id }).first("full_name", "phone");
   if (!driver?.phone) return;

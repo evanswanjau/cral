@@ -50,8 +50,14 @@ owner/Co-op blockers).
   full, `booking_closed`, and `payment_request_id` stays null. These two
   reasons are one refund **per payment** (`refunds_booking_payment_reason`);
   the others stay one per booking and reason (`refunds_booking_reason`).
-- **"Paid" means `bookings.payment_request_id` is set**, never "some
-  payment succeeded": a payment that went back also reads `success`.
+- **"Paid" means `bookings.payment_request_id` names a `full` payment**
+  (`lib/booking-paid.ts`), never "some payment succeeded": a payment that
+  went back also reads `success`, and the 15% deposit alone doesn't pay for
+  a hire. A full payment also ends the booking's hold, declines overlapping
+  requests and tells both sides (HS3, `bookings-payouts.md`).
+- **A booking past its pay deadline can't be paid** (409 `hold_ended`, HS3).
+  A prompt sent in time and answered late is refunded as `booking_closed` if
+  the dates have been released by then.
   `recordRefund` refunds that payment, not the newest one.
 - **Garage orders pay through the same path** (Phase 4 GS3,
   `garage.md`): `startStkPush` writes the row before the push for a

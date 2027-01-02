@@ -340,8 +340,11 @@ paths:
       operationId: cancelMyBooking
       description: >
         A `requested` booking can be withdrawn freely. A `confirmed` one
-        can be cancelled up to the pickup moment; after that it is the
-        merchant's cancellation path, not the renter's. Requires an
+        can be cancelled up to the pickup moment. After that it is the
+        merchant's cancellation path, not the renter's, except for a paid
+        hire that can't start (CRAL withdrew a paper, or the linked car or
+        driver fell through): the renter can cancel that one at any time.
+        Whatever was paid goes back in full. Requires an
         `Idempotency-Key` because a confirmed cancellation can move money
         once a payment rail is live. Any open handover session on the
         booking is closed with it.

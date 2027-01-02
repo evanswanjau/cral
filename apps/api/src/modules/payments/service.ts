@@ -9,8 +9,15 @@ import { paymentAdapter } from "../../lib/adapters.js";
 import type { ParsedCallback } from "../../adapters/payment/index.js";
 import type { BookingRow } from "../bookings/db-types.js";
 import { executeRefund, recordBookingPaymentRefund } from "../../lib/refunds.js";
+import { declineDatesTaken } from "../../lib/booking-closed.js";
+import { endHold, payDeadlinePassed } from "../../lib/booking-hold.js";
+import { noticePaid } from "../../lib/booking-notices.js";
 import { bookingPapers } from "../../lib/renter-papers.js";
-import { enqueueDriverJobSms, enqueueNotificationDelivery } from "../../jobs/notification-delivery.js";
+import {
+  enqueueDriverJobSms,
+  enqueueNotificationDelivery,
+  enqueueRenterNotificationDelivery,
+} from "../../jobs/notification-delivery.js";
 import { applyOrderPayment, orderRefFor } from "../garage/order-settlement.js";
 import { applyInvoicePayment } from "../sale-fees/service.js";
 import { applyCheckoutPayment } from "../parts-orders/settlement.js";
@@ -115,6 +122,17 @@ export async function initiatePayment(
   // than pushing a second prompt at the same phone.
   if (settled?.status === "pending" && settled.expires_at.getTime() > Date.now()) {
     return { payment_request_id: settled.id, status: settled.status };
+  }
+
+  // The dates are as good as released, even if the sweep hasn't run yet
+  // (hire safety HS3): money taken now would only have to go back.
+  if (await payDeadlinePassed(booking)) {
+    throw new ApiError({
+      status: 409,
+      type: "conflict",
+      code: "hold_ended",
+      message: "The time to pay for these dates has passed. Send a new request if you still need them.",
+    });
   }
 
   // No money until Ops has cleared the papers this hire needs (owner's
@@ -347,6 +365,7 @@ export async function applySettlement(
   // Bookings with a driver whose payment just landed: the driver is texted
   // after commit (DR4, `jobs/driver-job-sms.ts`).
   const driverJobs: string[] = [];
+  const renterNotices: string[] = [];
   await db.transaction(async (trx) => {
     const existing = await trx<PaymentRequestRow>("payment_requests")
       .where({ provider_request_id: parsed.reference })
@@ -400,7 +419,7 @@ export async function applySettlement(
       const booking = await trx<BookingRow>("bookings")
         .where({ id: existing.booking_id })
         .forUpdate()
-        .first("id", "ref", "status", "driver_id", "payment_request_id");
+        .first();
       if (!booking) throw new Error(`Payment ${existing.id} has no booking`);
       const unusable = booking.payment_request_id
         ? ("booking_duplicate" as const)
@@ -418,7 +437,16 @@ export async function applySettlement(
         if (refundId) refundsToSend.push({ refundId, ref: booking.ref });
       } else {
         await trx<BookingRow>("bookings").where({ id: booking.id }).update({ payment_request_id: existing.id });
-        if (booking.driver_id) driverJobs.push(booking.id);
+        // The 15% deposit alone is not payment in full (`lib/booking-paid.ts`):
+        // it is kept on the booking, but the hold's clock goes on.
+        if (existing.purpose === "full") {
+          await endHold(trx, booking.id);
+          if (booking.driver_id) driverJobs.push(booking.id);
+          const told = await noticePaid(trx, booking);
+          renterNotices.push(told.renter);
+          merchantNotices.push({ merchantId: booking.merchant_id, id: told.owner });
+          if (booking.status !== "completed") renterNotices.push(...(await declineDatesTaken(trx, booking)));
+        }
       }
     }
     // A garage order's money (Phase 4 GS3): the order's own state moves in
@@ -468,6 +496,7 @@ export async function applySettlement(
     });
   });
   for (const n of merchantNotices) await enqueueNotificationDelivery(n.merchantId, [n.id]);
+  await enqueueRenterNotificationDelivery(renterNotices);
   await enqueueDriverJobSms(driverJobs);
   for (const r of refundsToSend) {
     await executeRefund(r.refundId, "orderId" in r ? await orderRefFor(r.orderId) : r.ref);

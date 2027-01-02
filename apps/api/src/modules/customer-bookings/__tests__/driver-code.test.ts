@@ -305,8 +305,9 @@ describe("POST /bookings/:id/driver-code (DR4)", () => {
 
     const audit = await db("audit_log").where({ entity_id: booking.id, action: "booking.activated" }).first();
     expect(audit?.actor_id).toBe(hirer.userId);
-    const note = await db("notifications").where({ merchant_id: booking.merchant_id, ref: booking.ref }).first();
-    expect(note?.title).toBe(`${booking.ref} · job started`);
+    // The first is "paid" (HS3).
+    const notes = await db("notifications").where({ merchant_id: booking.merchant_id, ref: booking.ref }).pluck("title");
+    expect(notes).toContain(`${booking.ref} · job started`);
 
     const again = await request(app)
       .post(`/bookings/${booking.id}/driver-code`)

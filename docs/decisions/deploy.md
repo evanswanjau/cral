@@ -39,6 +39,10 @@ the Vercel project. Why it works this way:
   (dev runs `NODE_ENV=production`, so it would otherwise start with
   garage, parts and towing closed); unset in `/srv/cral/.env`, so
   production starts closed until the owner flips each in Ops.
+- `HIRE_PAYMENT_REQUIRED_DEFAULT` (hire safety HS3): `on` in
+  `/srv/cral-dev/.env`, for the same reason; unset in `/srv/cral/.env`, so
+  production starts with "Require payment" off until the owner turns it on
+  (`bookings-payouts.md`).
 
 ## How a PR ships
 
