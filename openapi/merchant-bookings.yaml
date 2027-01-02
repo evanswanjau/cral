@@ -966,6 +966,47 @@ components:
                 is ever charged before the merchant accepts. A merchant
                 deciding whether to accept must not be told their money
                 is banked when it is not.
+            payment_required:
+              type: boolean
+              description: >
+                Whether a pickup needs the hire paid in full (the Ops
+                switch "Require payment"). While true, an unpaid
+                `confirmed` booking can't be started.
+            hold:
+              type: object
+              nullable: true
+              required: [step, due_at]
+              description: >
+                How long this accepted, unpaid booking keeps its dates.
+                `papers`: CRAL is clearing the renter's papers. `pay`: the
+                renter has until `due_at` to pay. Null otherwise.
+              properties:
+                step: { type: string, enum: [papers, pay] }
+                due_at: { type: string, format: date-time }
+            dates_held:
+              type: object
+              nullable: true
+              required: [until]
+              description: >
+                On an open request: another renter has these dates, so it
+                can't be accepted yet (it can be declined). Never says who.
+              properties:
+                until:
+                  type: string
+                  format: date-time
+                  nullable: true
+                  description: When those dates are released if the other renter doesn't pay. Null when they have no deadline.
+            close_reason:
+              type: string
+              nullable: true
+              enum: [papers_not_cleared, not_paid, null]
+              description: Why an accepted booking was released (`expired`).
+            late_fee_applies:
+              type: boolean
+              description: >
+                Whether cancelling at or after the pickup time costs the
+                late fee. False while the hire is unpaid, or paid but unable
+                to start.
             gross: { $ref: "#/components/schemas/Money" }
             commission: { $ref: "#/components/schemas/Money" }
             merchant_net: { $ref: "#/components/schemas/Money" }

@@ -102,7 +102,54 @@ are in the roadmap.
   and the owner pays no fee. Every other late owner cancellation of a paid
   hire keeps the 25%; an unpaid one never has a fee.
 - Messages are in `lib/booking-notices.ts`, deadlines in Nairobi time as
-  "Thu 6:40 pm".
+  "Thu 6:40 pm" (`@cral/types#nairobiDeadline`, shared with the screens).
+
+#### Before turning it on (production, owner)
+
+In this order:
+
+1. Payments work on production.
+2. One real payment has gone through, and one real refund has come back.
+3. Run both queries below and settle what they show, by hand.
+4. Ops -> Settings -> Services -> "Hire payments", turn it on. Every
+   accepted, unpaid hire that isn't over gets a 24-hour deadline at the next
+   sweep, so clear waiting papers that day.
+
+Both queries only read. `/100.0` is for reading only. Times are UTC.
+
+Accepted hires that overlap on one car or one driver, from before HS1
+stopped it. One of each pair has to be moved or cancelled:
+
+```sql
+SELECT CASE WHEN a.vehicle_id = b.vehicle_id THEN 'vehicle ' || a.vehicle_id
+            ELSE 'driver ' || a.driver_id END AS shared,
+       a.ref AS ref_a, a.status AS status_a, a.pickup_at AS pickup_a, a.dropoff_at AS dropoff_a,
+       a.gross_amount / 100.0 AS kes_a, a.payment_request_id IS NOT NULL AS has_payment_a,
+       b.ref AS ref_b, b.status AS status_b, b.pickup_at AS pickup_b, b.dropoff_at AS dropoff_b,
+       b.gross_amount / 100.0 AS kes_b, b.payment_request_id IS NOT NULL AS has_payment_b
+  FROM bookings a
+  JOIN bookings b
+    ON a.id < b.id
+   AND (a.vehicle_id = b.vehicle_id OR a.driver_id = b.driver_id)
+   AND a.pickup_at < b.dropoff_at
+   AND b.pickup_at < a.dropoff_at
+ WHERE a.status IN ('confirmed', 'active')
+   AND b.status IN ('confirmed', 'active')
+ ORDER BY a.pickup_at;
+```
+
+Hires that started or finished with no payment on them. They are never paid
+out (see Payouts), so a person decides what the renter and the owner owe:
+
+```sql
+SELECT ref, status, pickup_at, dropoff_at,
+       gross_amount / 100.0 AS amount_kes,
+       merchant_net_amount / 100.0 AS owner_kes
+  FROM bookings
+ WHERE status IN ('active', 'completed')
+   AND payment_request_id IS NULL
+ ORDER BY pickup_at;
+```
 
 ### Handover
 

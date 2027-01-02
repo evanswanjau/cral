@@ -69,7 +69,7 @@ paths:
           schema: { type: string, minLength: 2, maxLength: 80 }
         - name: sort
           in: query
-          description: "`waiting` is the queue's own order: pending, then rejected, then verified, each newest upload first."
+          description: "`waiting` is the queue's own order: pending renters whose papers hold a car (soonest `holding_until` first), then pending, then rejected, then verified, each newest upload first."
           schema: { type: string, enum: [waiting, uploaded, name, joined], default: waiting }
         - name: dir
           in: query
@@ -208,7 +208,7 @@ components:
   schemas:
     RenterQueueRow:
       type: object
-      required: [user_id, name, email, phone, status, uploaded_at, member_since]
+      required: [user_id, name, email, phone, status, uploaded_at, member_since, holding_until]
       properties:
         user_id: { type: string }
         name: { type: string }
@@ -223,6 +223,14 @@ components:
           type: string
           format: date-time
           description: Most recent document upload on this renter's account.
+        holding_until:
+          type: string
+          format: date-time
+          nullable: true
+          description: >
+            The soonest deadline of an accepted hire whose dates are held
+            while this renter's papers are read. Null when none is: no
+            hire, the papers are cleared, it is paid, or it was released.
 
     RenterDocument:
       type: object

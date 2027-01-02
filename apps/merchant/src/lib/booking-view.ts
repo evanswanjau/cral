@@ -1,3 +1,4 @@
+import { nairobiDeadline } from "@cral/types";
 import type { StatusTone } from "@cral/ui/v2";
 import type { BookingDetail, BookingStatus, Handover } from "./bookings-api.js";
 
@@ -92,15 +93,23 @@ export function canRate(b: Pick<BookingDetail, "status" | "rating_open_until" | 
  * The one primary action for a booking's status, or null when there is
  * none. A driver-only job (no vehicle of yours) reads as a job: the driver
  * normally starts it with the renter's code, and this is the fallback.
+ * Nothing to accept while another renter has the dates, and nothing to
+ * start until the hire is paid (HS5); `holdLine` says so instead.
  */
-export function nextAction(b: Pick<BookingDetail, "status" | "rating_open_until" | "events" | "vehicle_registration">, now: Date): { kind: BookingAction; label: string } | null {
+export function nextAction(
+  b: Pick<BookingDetail, "status" | "rating_open_until" | "events" | "vehicle_registration" | "payment_state" | "payment_required" | "dates_held">,
+  now: Date,
+): { kind: BookingAction; label: string } | null {
   const job = !b.vehicle_registration;
   switch (b.status) {
     case "requested":
+      if (b.dates_held) return null;
       return { kind: "accept", label: job ? "Accept job" : "Accept booking" };
     case "quote_requested":
+      if (b.dates_held) return null;
       return { kind: "quote", label: "Send a price" };
     case "confirmed":
+      if (b.payment_required && b.payment_state !== "paid") return null;
       return { kind: "pickup", label: job ? "Start the job" : "Start the hire" };
     case "active":
       return { kind: "return", label: job ? "Mark the job done" : "Mark returned" };
@@ -109,6 +118,30 @@ export function nextAction(b: Pick<BookingDetail, "status" | "rating_open_until"
     default:
       return null;
   }
+}
+
+/**
+ * Where the dates and the money stand, in one line, or null when there is
+ * nothing to say. Never another renter's name, never a deposit.
+ */
+export function holdLine(
+  b: Pick<BookingDetail, "status" | "hold" | "payment_state" | "payment_required" | "dates_held" | "close_reason">,
+  now: Date,
+): string | null {
+  if (b.dates_held) {
+    return b.dates_held.until ? `Held for another renter until ${nairobiDeadline(b.dates_held.until)}.` : "Another renter has these dates.";
+  }
+  if (b.status === "expired" && b.close_reason) {
+    return b.close_reason === "not_paid"
+      ? "The renter didn't pay in time, so the dates were released."
+      : "CRAL couldn't clear the renter's papers in time, so the dates were released.";
+  }
+  if (b.status !== "confirmed") return null;
+  if (b.payment_state === "paid") return "Paid.";
+  if (b.hold && Date.parse(b.hold.due_at) <= now.getTime()) return "The time is up. The dates are being released.";
+  if (b.hold?.step === "papers") return `Dates held. CRAL is checking the renter's papers (until ${nairobiDeadline(b.hold.due_at)}).`;
+  if (b.hold) return `Waiting for payment until ${nairobiDeadline(b.hold.due_at)}.`;
+  return b.payment_required ? "Waiting for payment." : "Not paid yet.";
 }
 
 export interface PayLine {

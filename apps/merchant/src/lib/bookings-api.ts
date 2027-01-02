@@ -82,6 +82,16 @@ export interface BookingDetail extends BookingSummary {
    * been charged.
    */
   payment_state: "paid" | "pending" | "unpaid";
+  /** A pickup needs the hire paid in full (HS5). */
+  payment_required: boolean;
+  /** How long this accepted, unpaid booking keeps its dates. */
+  hold: { step: "papers" | "pay"; due_at: string } | null;
+  /** On an open request: another renter has the dates, and until when if they haven't paid. */
+  dates_held: { until: string | null } | null;
+  /** Why an accepted booking was released. */
+  close_reason: "papers_not_cleared" | "not_paid" | null;
+  /** Cancelling at or after pickup time costs the late fee. */
+  late_fee_applies: boolean;
   gross: Money;
   commission: Money;
   cancellation_fee: Money | null;

@@ -331,7 +331,7 @@ Build plan, one PR per fresh session, in order:
 | HS2 | Owners are paid for paid hires: `deposit_released` is set by the sweep, and only a paid booking is payable. **Built** ([`bookings-payouts.md`](../decisions/bookings-payouts.md)) | Opus |
 | HS3 | The hold: papers and pay deadlines, releases, payment needed at pickup, behind one Ops switch (off in production). "Paid" is the full price everywhere, as in HS2; the owner has still to confirm that for pickup. **Built** ([`bookings-payouts.md`](../decisions/bookings-payouts.md)) | Opus |
 | HS4 | What the renter sees: deadlines, released trips, the pickup address once paid. **Built** ([`customer-portal.md`](../decisions/customer-portal.md)) | Opus |
-| HS5 | What owners and Ops see: the hold on the booking page, papers that are holding a car | Opus |
+| HS5 | What owners and Ops see: the hold on the booking page, papers that are holding a car. **Built** ([`merchant-portal.md`](../decisions/merchant-portal.md), [`admin-ops.md`](../decisions/admin-ops.md)). The owner turns the switch on: [`bookings-payouts.md`](../decisions/bookings-payouts.md), "Before turning it on" | Opus |
 
 ---
 

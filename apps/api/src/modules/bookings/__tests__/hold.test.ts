@@ -4,7 +4,15 @@ import { ulid } from "ulid";
 import { createApp } from "../../../app.js";
 import { db } from "../../../db/client.js";
 import { setHireSettingsKeyForTests } from "../../../lib/hire-settings.js";
-import { copyTestBooking, createTestAdmin, createTestHire, deleteTestHires, type TestPapers } from "../../../test/helpers.js";
+import {
+  copyTestBooking,
+  createTestAdmin,
+  createTestHire,
+  createVerifiedTestUser,
+  deleteTestHires,
+  markBookingPaid,
+  type TestPapers,
+} from "../../../test/helpers.js";
 
 /**
  * When an accepted hire's clock starts, moves and stops a payment (hire
@@ -176,5 +184,62 @@ describe("paying", () => {
 
     await db("bookings").where({ id: h.bookingId }).update({ hold_due_at: new Date(Date.now() + HOUR) });
     expect((await pay(h)).status).toBe(202);
+  });
+});
+
+describe("what the owner sees (HS5)", () => {
+  const open = async (h: { ownerToken: string; bookingId: string }) => {
+    const res = await request(app).get(`/merchant/bookings/${h.bookingId}`).set({ Authorization: `Bearer ${h.ownerToken}` });
+    expect(res.status).toBe(200);
+    return res.body;
+  };
+
+  it("the hold on an accepted hire, then paid", async () => {
+    const due = new Date(Date.now() + 5 * HOUR);
+    const h = await createTestHire(userIds, { hold_step: "pay", hold_due_at: due });
+    expect(await open(h)).toMatchObject({
+      hold: { step: "pay", due_at: due.toISOString() },
+      payment_state: "unpaid",
+      payment_required: true,
+      dates_held: null,
+      close_reason: null,
+      late_fee_applies: false,
+    });
+    await markBookingPaid(h.bookingId);
+    expect(await open(h)).toMatchObject({ hold: null, payment_state: "paid", late_fee_applies: true });
+
+    // Paid, but CRAL withdrew a paper: nobody owes a fee.
+    await db("documents").where({ user_id: h.hirerId, kind: "national_id" }).update({ review_state: "rejected" });
+    expect((await open(h)).late_fee_applies).toBe(false);
+  });
+
+  it("a request whose dates are held says until when, never by whom, and can still be declined", async () => {
+    const h = await createTestHire(userIds, { status: "requested" });
+    expect((await open(h)).dates_held).toBeNull();
+    const other = await createVerifiedTestUser();
+    userIds.push(other.userId);
+    await db("users").where({ id: other.userId }).update({ full_name: "Zawadi Otherrenter" });
+    const due = new Date(Date.now() + 5 * HOUR);
+    const holder = await copyTestBooking(h.bookingId, { hirer_id: other.userId, status: "confirmed", hold_step: "pay", hold_due_at: due });
+
+    const held = await open(h);
+    expect(held.dates_held).toEqual({ until: due.toISOString() });
+    expect(JSON.stringify(held)).not.toMatch(/Otherrenter/);
+    expect(JSON.stringify(held)).not.toContain(other.userId);
+
+    await markBookingPaid(holder);
+    expect((await open(h)).dates_held).toEqual({ until: null });
+
+    const res = await request(app)
+      .post(`/merchant/bookings/${h.bookingId}/decline`)
+      .set(headers(h.ownerToken))
+      .send({ reason_code: "not_free" });
+    expect(res.status).toBe(200);
+  });
+
+  it("payment_required follows the switch", async () => {
+    await db("platform_settings").insert({ key: KEY, value: JSON.stringify(false) });
+    const h = await createTestHire(userIds);
+    expect((await open(h)).payment_required).toBe(false);
   });
 });

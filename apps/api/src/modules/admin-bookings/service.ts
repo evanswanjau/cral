@@ -1,5 +1,6 @@
 import { ApiError, kes, type Money } from "@cral/types";
 import { db } from "../../db/client.js";
+import { holdOf } from "../../lib/booking-hold.js";
 import { applyCursor, toPaginatedResult } from "../../lib/pagination.js";
 import type { BookingRow, BookingStatus, HandoverRow } from "../bookings/db-types.js";
 import { readCaseDocument } from "../admin-vehicles/service.js";
@@ -322,6 +323,9 @@ export async function getAdminBooking(id: string) {
       ? { id: driver.id, full_name: driver.full_name, phone: driver.phone, county: driver.county, status: driver.status, has_photo: !!driver.photo_id }
       : null,
     hire_car_details: booking.hire_car_details,
+    // How long the dates are held, and why they were released (HS5).
+    hold: holdOf(booking),
+    close_reason: booking.close_reason,
     linked_booking: linked ? { id: linked.id, ref: linked.ref, status: linked.status } : null,
     rate_unit: booking.rate_unit,
     rate_quantity: booking.rate_quantity,

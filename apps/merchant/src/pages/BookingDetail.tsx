@@ -8,7 +8,7 @@ import { ApiClientError } from "../lib/api.js";
 import { SUPPORT_EMAIL } from "../lib/support.js";
 import { formatPayload } from "../lib/vehicle-categories.js";
 import { useBookingDetail, useHirerHistory } from "../lib/bookings-api.js";
-import { answerBy, bookingStatus, dayTime, daysWord, hireDays, nextAction, papersLine, payoutMethodLabel, ratingWords } from "../lib/booking-view.js";
+import { answerBy, bookingStatus, dayTime, daysWord, hireDays, holdLine, nextAction, papersLine, payoutMethodLabel, ratingWords } from "../lib/booking-view.js";
 import { PayCard } from "../components/bookings/PayCard.js";
 import { AcceptSheet, CancelSheet, DeclineSheet, HandoverSheet, HirerHistorySheet, QuoteSheet, RateSheet } from "../components/bookings/BookingSheets.js";
 import "../components/bookings/bookings.css";
@@ -45,7 +45,8 @@ export function BookingDetail(): JSX.Element {
     if (!b || q.isFetching || deepLinked.current === b.id || !new URLSearchParams(search).has("handover")) return;
     deepLinked.current = b.id;
     const kind = handoverParam(search, b.status);
-    if (kind) {
+    // An unpaid hire can't start yet: no code goes out for it.
+    if (kind && nextAction(b, new Date())?.kind === kind) {
       setHandoverKind(kind);
       setSheet("handover");
     }
@@ -88,6 +89,7 @@ export function BookingDetail(): JSX.Element {
   const s = bookingStatus(b.status);
   const now = new Date();
   const primary = nextAction(b, now);
+  const held = holdLine(b, now);
   const hasVehicle = !!b.vehicle_registration;
   const papers = papersLine(hirerHistory, b.status, hasVehicle);
   const rating = ratingWords(b.hirer_rating);
@@ -119,12 +121,17 @@ export function BookingDetail(): JSX.Element {
         <div className="m-bk__tags">
           <Plate value={b.ref} kind="Booking" />
           <StatusBadge tone={s.tone} label={s.label} />
-          {(b.status === "requested" || b.status === "quote_requested") && b.response_due_at && <StatusBadge tone="pending" label={answerBy(b.response_due_at, now)} />}
+          {(b.status === "requested" || b.status === "quote_requested") && !b.dates_held && b.response_due_at && <StatusBadge tone="pending" label={answerBy(b.response_due_at, now)} />}
         </div>
         <h1 className="cr-title m-bk__h">{b.hirer_name}</h1>
         <p className="m-bk__muted">
           {b.subject_label}, {daysWord(hireDays(b.pickup_at, b.dropoff_at))}
         </p>
+        {held && (
+          <p className="m-bk__muted" role="status">
+            {held}
+          </p>
+        )}
         {b.status === "quoted" && b.quote && (
           <p className="m-bk__muted">
             You quoted <span className="cr-money">{formatKes(b.quote.amount.amount)}</span>

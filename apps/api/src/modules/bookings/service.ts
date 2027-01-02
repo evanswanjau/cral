@@ -41,12 +41,12 @@ import type {
   VerifyHandoverOtpInput,
 } from "./schemas.js";
 import { routeAndLoadOf } from "../../lib/booking-route.js";
-import { QUOTE_VALID_HOURS, quoteOf } from "../../lib/booking-quote.js";
+import { OPEN_REQUEST_STATUSES, QUOTE_VALID_HOURS, quoteOf } from "../../lib/booking-quote.js";
 import { bookingPapers } from "../../lib/renter-papers.js";
 import { OTP_MAX_ATTEMPTS, PICKUP_CODE_DIGITS } from "../../lib/handover-codes.js";
-import { lockAndAssertDatesFree } from "../../lib/hire-dates.js";
+import { findDateClash, lockAndAssertDatesFree } from "../../lib/hire-dates.js";
 import { onBookingClosed } from "../../lib/booking-closed.js";
-import { startHold } from "../../lib/booking-hold.js";
+import { holdOf, startHold } from "../../lib/booking-hold.js";
 import { holdStepLine, noticeAccepted } from "../../lib/booking-notices.js";
 import { isPaidInFull } from "../../lib/booking-paid.js";
 import { isStuckHire } from "../../lib/booking-cancel.js";
@@ -233,16 +233,33 @@ async function paymentStateFor(booking: BookingRow): Promise<"paid" | "pending" 
   return "unpaid";
 }
 
+/** On an open request: another renter has these dates, and until when if they haven't paid. Never who. */
+async function datesHeldFor(booking: BookingRow): Promise<{ until: string | null } | null> {
+  if (!(OPEN_REQUEST_STATUSES as readonly string[]).includes(booking.status)) return null;
+  const clash = await findDateClash(db, booking);
+  return clash ? { until: holdOf(clash.booking)?.due_at ?? null } : null;
+}
+
 async function serializeDetail(booking: BookingRow, subject: BookingSubject, hirer: HirerInfo) {
-  const [events, hirerRating, paymentState] = await Promise.all([
+  const [events, hirerRating, paymentState, paymentRequired, datesHeld, stuck] = await Promise.all([
     db<BookingEventRow>("booking_events").where({ booking_id: booking.id }).orderBy("occurred_at", "desc"),
     ratingSummary(booking.hirer_id, "hirer"),
     paymentStateFor(booking),
+    isHirePaymentRequired(),
+    datesHeldFor(booking),
+    isStuckHire(booking),
   ]);
 
   return {
     ...serializeSummary(booking, subject, hirer, hirerRating),
     payment_state: paymentState,
+    // Hire safety HS5: why the hire can or can't start, and how long the dates are held.
+    payment_required: paymentRequired,
+    hold: holdOf(booking),
+    dates_held: datesHeld,
+    close_reason: booking.close_reason,
+    // The same rule as `ownerCancelTerms`, so the cancel sheet can't threaten a fee nobody charges.
+    late_fee_applies: (booking.status === "confirmed" || booking.status === "active") && paymentState === "paid" && !stuck,
     gross: kes(booking.gross_amount),
     // The driver's share of `gross`, when a driver is on the booking.
     driver_amount: money(booking.driver_amount, booking.driver_currency),

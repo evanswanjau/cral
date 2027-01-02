@@ -12,6 +12,8 @@ export interface RenterQueueRow {
   status: RenterQueueStatus;
   uploaded_at: string;
   member_since: string;
+  /** The soonest deadline of a hire whose dates wait on this renter's papers. */
+  holding_until: string | null;
 }
 
 export type RenterListSort = "waiting" | "uploaded" | "name" | "joined";

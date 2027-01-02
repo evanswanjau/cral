@@ -696,6 +696,12 @@ Renters (`admin-renters`, renter ID/licence review), Bookings
 contract in `openapi/admin-*.yaml`. They use the simpler list-and-file
 idiom of `Renters.tsx`/`RenterFile.tsx` unless they need a checklist.
 
+**Renters whose papers hold a car come first** (hire safety HS5,
+2027-01-02): in the "waiting" order, a pending renter with an accepted hire
+waiting on those papers goes above the rest, soonest `holding_until` first,
+since missing that deadline releases the dates. The booking page shows the
+same deadline, and why a hire was released.
+
 ## Settings and Team
 
 - `/settings` is the canvas's six tabs: Review rules · Money ·
@@ -707,6 +713,10 @@ idiom of `Renters.tsx`/`RenterFile.tsx` unless they need a checklist.
   message from the row; it becomes Comms runs (`launch_<service>`, one
   per channel) in Communications -> Logs. `POST /admin/comms/send` never
   accepts those audience keys.
+- **Services, "Hire payments"** (hire safety HS5): the "Require payment to
+  hold and start a hire" switch, for `admin_super`, behind a confirm sheet
+  (`pages/settings/HirePaymentCard.tsx`). What it does, and what to check
+  first: `bookings-payouts.md`.
 - **Services** (Phase 7 R2): the launch switch for garage, parts and
   towing (`modules/admin-settings/`, `openapi/admin-settings.yaml`). Every
   Ops role can read it; only `admin_super` flips it, which stands in for
