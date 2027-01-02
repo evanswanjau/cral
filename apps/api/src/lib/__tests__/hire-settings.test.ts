@@ -35,7 +35,7 @@ async function admin(role: Parameters<typeof createTestAdmin>[0]) {
   adminIds.push(a.adminId);
   return { ...a, auth: { Authorization: `Bearer ${a.token}` } };
 }
-const put = (auth: object, body: object) => request(app).put("/admin/settings/hire").set(auth).send(body);
+const put = (auth: Record<string, string>, body: object) => request(app).put("/admin/settings/hire").set(auth).send(body);
 
 describe("the default", () => {
   const saved = { node: process.env.NODE_ENV, flag: process.env.HIRE_PAYMENT_REQUIRED_DEFAULT };

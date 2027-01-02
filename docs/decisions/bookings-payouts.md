@@ -79,8 +79,8 @@ are in the roadmap.
 - **"Paid" means the full price** (`lib/booking-paid.ts`, one copy, used by
   holds, pickup, cancellation, the driver's SMS and payouts). A 15% deposit
   paid alone doesn't stop the clock or start a hire; it goes back if the
-  booking is released. The owner decided this for payouts ("Full payment
-  only"); using it at pickup too is for them to confirm.
+  booking is released. Owner's decision, for payouts ("Full payment only")
+  and for pickup (2027-01-02).
 - **Paying after the deadline is 409 `hold_ended`**, even before the sweep.
 - **The sweep** (`bookings/hold-sweep.ts`, every 5 minutes) gives a deadline
   to accepted bookings without one (not if the hire is over), starts a missed
